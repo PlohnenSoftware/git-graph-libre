@@ -38,15 +38,17 @@ What changed in behavior, beyond the credential:
 - **Dry runs are unchanged.** `release` still runs only on a tag push or a
   manual run with `publish` ticked. The job runs in the `publish` GitHub
   environment (maintainer instruction, `2026-11-05`, created the same day
-  through the API): `zamkorus` is its required reviewer, so a publish run
-  waits for that approval before the job starts; self-review is allowed and
-  administrators can bypass, since a solo maintainer both tags and approves;
-  its deployment policy allows only the `main` branch (manual publishes)
-  and `v*` tags. Both registry registrations name this environment, so an
-  OIDC token from a run outside it cannot publish. The environment's rules
-  live in the repository settings; only its name appears in the workflow,
-  and the three must stay in step. Because the GitHub release is created by
-  the same job, the approval also gates it.
+  through the API): its deployment policy allows only the `main` branch
+  (manual publishes) and `v*` tags, and both registry registrations name this
+  environment so an OIDC token from a run outside it cannot publish. On
+  `2026-11-24`, at the maintainer's request, the `required_reviewers` rule
+  (`zamkorus`) was removed from `publish` so maintainer releases deploy
+  without a manual approval click, and an active tag ruleset (`Protect
+  release tags`, id `28017637`) was added restricting `refs/tags/v*`
+  creation, update and deletion to repository admins (`RepositoryRole` `5`,
+  `bypass_mode: always`). The environment and ruleset live in repository
+  settings; only the environment name appears in the workflow, and the three
+  must stay in step.
 
 **Neither CLI needed a bump (checked `2026-11-05`).** After
 `pnpm install --frozen-lockfile`, the lockfile resolves `@vscode/vsce` `4.0.0`
