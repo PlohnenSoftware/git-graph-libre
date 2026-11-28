@@ -126,7 +126,11 @@ pub fn read_blame(repo: &Repo, file_path: &str, rev: &str) -> Result<BlameResult
         return Err(decline("invalid blame request arguments"));
     }
 
-    let git = repo.borrow();
+    let mut git = repo.borrow();
+    // Blame reads each tree and blob of its walk about once and keeps what it does reuse itself
+    // (directory entries, and the blobs and line tokens of pending parents), so the shared object
+    // cache would only add a copy and an eviction to every read.
+    git.object_cache_size(0);
     text::ensure_utf8_output(&git)?;
 
     if has_replace_refs(&git)? {

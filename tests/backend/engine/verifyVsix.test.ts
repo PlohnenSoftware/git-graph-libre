@@ -5,6 +5,13 @@ import * as path from "node:path";
 import * as zlib from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  ENGINE_PLATFORM_DIRECTORIES,
+  EXPECTED_ENGINE_VERSION,
+  loadEngineAddon,
+  platformDirectoriesFor,
+  validateLoadedAddon
+} from "@/backend/engine/addon";
+import {
   cleanupWorkDirectory,
   nativeContents,
   PLATFORM_DIRECTORIES,
@@ -16,13 +23,6 @@ import {
   runningLibc,
   writeFixtureRepository
 } from "../../../engine/scripts/verify-vsix.mjs";
-import {
-  ENGINE_PLATFORM_DIRECTORIES,
-  EXPECTED_ENGINE_VERSION,
-  loadEngineAddon,
-  platformDirectoriesFor,
-  validateLoadedAddon
-} from "@/backend/engine/addon";
 
 /**
  * The release check that loads the engine out of the packaged VSIX on every
@@ -109,7 +109,7 @@ describe("verify-vsix mirrors the loader", () => {
 describe("verify-vsix reads the package", () => {
   const binary = Buffer.from("not really a binary, but bytes all the same\n".repeat(50));
   const shipped = Object.values(PLATFORM_DIRECTORIES).map((dir) => ({
-    name: `extension/engine/native/${dir}/git-graph.node`,
+    name: `extension/engine/native/${dir}/git-graph-libre.node`,
     data: binary,
     deflate: true
   }));
@@ -167,7 +167,7 @@ describe("verify-vsix cleanup", () => {
     const repository = path.join(work, "repository");
     fs.mkdirSync(repository);
     fs.writeFileSync(path.join(repository, "file"), "x");
-    const binary = path.join(work, "git-graph.node");
+    const binary = path.join(work, "git-graph-libre.node");
     fs.writeFileSync(binary, "x");
     return { work, repository, binary };
   }

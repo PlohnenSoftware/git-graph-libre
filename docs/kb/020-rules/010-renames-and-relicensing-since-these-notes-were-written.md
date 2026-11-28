@@ -2,7 +2,9 @@
 summary: >-
   Reading note: the project was renamed from the MIT fork `neo-git-graph` to
   Git Graph Libre; `neo-git-graph.*` IDs are now `git-graph-libre.*`, AGPL
-  from 1.0.0, Sonar key `git-graph-libre`; old notes are kept as written.
+  from 1.0.0, Sonar key `git-graph-libre`; since `2026-11-28` the engine
+  crates are `ggl-*` and the addon is `git-graph-libre.node`; old notes are
+  kept as written.
 always_read: true
 ---
 
@@ -21,3 +23,11 @@ apply these facts:
 - The SonarQube project key is `git-graph-libre`, not `neo-git-graph`.
 - The local SonarQube setup recorded below belonged to an earlier machine and
   no longer exists; see the SonarQube bullets under Current Architecture.
+- Since `2026-11-28` the engine's Rust crates are named `ggl-*`:
+  `git-graph-core` is `ggl-core`, `git-graph-node` is `ggl-node` and
+  `git-graph-diff` is `ggl-diff` (Rust paths `ggl_core`, `ggl_node`,
+  `ggl_diff`); `ggl-blame` was named that way from the start. The compiled
+  addon `engine/native/<platform>/git-graph.node` is now
+  `git-graph-libre.node` (napi `binaryName` `git-graph-libre`, the
+  `ENGINE_BINARY_NAME` constant). Notes written before that date keep the
+  old names.

@@ -13,6 +13,7 @@ use crate::types::{BlameEntry, Change, Either, LineRange, Offset, UnblamedHunk};
 
 pub(super) mod arena;
 pub(super) mod function;
+pub(super) mod lru;
 
 /// Whether the last line of `test` lies inside `containing_range`.
 fn actual_end_in_range(test: &Range<u32>, containing_range: &Range<u32>) -> bool {
@@ -248,8 +249,16 @@ pub(super) fn process_changes_linear(
 
     mine.sort_by_key(|h| h.get_range(&suspect).map_or(0, |r| r.start));
     if suspect_ranges_overlap(&mine, &suspect) {
+        let index = ChangeIndex::new(changes);
         for hunk in mine {
-            pass_hunk_alone(&mut new_hunks_to_blame, hunk, changes, suspect, parent);
+            pass_hunk_alone(
+                &mut new_hunks_to_blame,
+                hunk,
+                changes,
+                &index,
+                suspect,
+                parent,
+            );
         }
     } else {
         pass_hunks_in_one_sweep(&mut new_hunks_to_blame, mine, changes, suspect, parent);
@@ -266,26 +275,86 @@ fn suspect_ranges_overlap(hunks: &[UnblamedHunk], suspect: &ObjectId) -> bool {
     })
 }
 
-/// The fallback for overlapping hunks: walk every change again for this hunk alone.
+/// The fallback for overlapping hunks: walk the changes again for this hunk alone.
+///
+/// Changes that end at or before the hunk's start in `suspect` only shift the offset, so the
+/// walk starts at the first change that can touch the hunk (found by binary search in `index`)
+/// with the offset accumulated before it, instead of replaying every earlier change.
 fn pass_hunk_alone(
     new_hunks_to_blame: &mut Vec<UnblamedHunk>,
     hunk: UnblamedHunk,
     changes: &[Change],
+    index: &ChangeIndex,
     suspect: ObjectId,
     parent: ObjectId,
 ) {
+    let hunk_start = hunk.get_range(&suspect).map_or(0, |r| r.start);
+    let (first, offset) = index.start_for(hunk_start);
     let mut pass = HunkPass {
         new_hunks_to_blame,
-        offset: Offset::Added(0),
+        offset,
         suspect,
         parent,
     };
-    let mut changes_iter = changes.iter().cloned();
+    let mut changes_iter = changes[first..].iter().cloned();
     let mut change = changes_iter.next();
     let mut hunk = Some(hunk);
     while hunk.is_some() {
         (hunk, change) = pass.process_change(hunk, change);
         change = change.or_else(|| changes_iter.next());
+    }
+}
+
+/// Where [`pass_hunk_alone()`] can start walking `changes` for a hunk.
+///
+/// A change that ends at or before a hunk's first line in the suspect (an unchanged or added
+/// range ending there, or a deletion at or before it) leaves the hunk whole and only moves the
+/// line offset, so it can be skipped as long as its offset is accounted for.
+struct ChangeIndex {
+    /// Per change, the line at or before which a hunk is unaffected by it but for the offset;
+    /// non-decreasing, as changes are ordered by their position in the suspect.
+    ends: Vec<u32>,
+    /// Per change, the signed line offset all changes before it accumulate, plus the total.
+    offsets_before: Vec<i64>,
+}
+
+impl ChangeIndex {
+    fn new(changes: &[Change]) -> Self {
+        let mut ends = Vec::with_capacity(changes.len());
+        let mut offsets_before = Vec::with_capacity(changes.len() + 1);
+        let mut offset = 0i64;
+        offsets_before.push(offset);
+        for change in changes {
+            let (end, shift) = match change {
+                Change::Unchanged(range) => (range.end, 0),
+                Change::AddedOrReplaced(range, deleted) => (
+                    range.end,
+                    i64::from(range.end - range.start) - i64::from(*deleted),
+                ),
+                Change::Deleted(line, deleted) => (*line, -i64::from(*deleted)),
+            };
+            ends.push(end);
+            offset += shift;
+            offsets_before.push(offset);
+        }
+        Self {
+            ends,
+            offsets_before,
+        }
+    }
+
+    /// The index of the first change that can touch a hunk starting at `hunk_start`, and the
+    /// offset accumulated before it.
+    fn start_for(&self, hunk_start: u32) -> (usize, Offset) {
+        let first = self.ends.partition_point(|&end| end <= hunk_start);
+        let offset = self.offsets_before[first];
+        let magnitude = u32::try_from(offset.unsigned_abs()).expect("line offsets fit in u32");
+        let offset = if offset >= 0 {
+            Offset::Added(magnitude)
+        } else {
+            Offset::Deleted(magnitude)
+        };
+        (first, offset)
     }
 }
 

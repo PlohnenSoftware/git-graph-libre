@@ -34,7 +34,8 @@ platform look like a slow one.
   native build, package, verify — and `release` runs only on a tag push.
 - **What a leg checks** (`engine/scripts/verify-vsix.mjs`, plain Node, no
   dependencies): the VSIX holds exactly the six `engine/native/<dir>/
-  git-graph.node` entries and nothing else there (a `.vscodeignore`
+  git-graph-libre.node` entries (`git-graph.node` until `2026-11-28`) and
+  nothing else there (a `.vscodeignore`
   regression once shipped Rust sources); this platform's binary, extracted
   with a built-in zip reader (CRC and size checked), `require()`s; it exports
   everything `isEngineAddon` requires; `engineVersion()` equals both

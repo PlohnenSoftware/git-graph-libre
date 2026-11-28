@@ -33,13 +33,25 @@ revisiting `F4-09`).
   ("Interactive rebase", integration log).
 - The incremental `SPDX-License-Identifier` rule (Licensing).
 
-Open from it:
+**Done (`2026-11-29`) on `main`:**
 
-- `ggl-blame` is 11–15 % slower than `git blame` on two git.git files
-  without Bloom filters.
+- `ggl-blame` performance follow-up. Opt-level 3 for the hot crates,
+  multi-entry token and blob caches, the object cache off for blame, and an
+  indexed overlap pass. It now beats `git blame` 1.27–1.81× on all eight
+  files (F4-09's Report).
+- The pack cache is bounded at 16 MiB per handle and honors
+  `core.deltaBaseCacheLimit` ("Engine gaps", 3.7).
+- No SonarQube cognitive-complexity finding is left in the engine.
+- The crates are renamed to `ggl-*` and the addon to `git-graph-libre.node`
+  ("Renames and relicensing since these notes were written").
+
+The maintainer declined the upstream gitoxide pull requests: they need
+upstream discussions. Still open:
+
 - The gitoxide MIT notice for `ggl-blame` is only in `engine/NOTICE.md`,
   which the VSIX does not ship.
-- The upstream gitoxide pull requests.
+- gix-pack does not cache delta bases (about 50 ms on `diff.c`), which only
+  gitoxide can fix.
 
 **Now (`2026-11-23`): `main` carries the Git Graph+ line.** The maintainer
 tagged and pushed `v1.11.0` (`bb6e4037`), reset local `main` to `gg-plus/next`

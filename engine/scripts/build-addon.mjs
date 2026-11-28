@@ -2,7 +2,7 @@
 
 /**
  * Build the native addon and put it where the extension loads it from,
- * `native/<platform>/git-graph.node`.
+ * `native/<platform>/git-graph-libre.node`.
  *
  * The cargo plumbing is delegated to `@napi-rs/cli` (`napi build`), which knows where the
  * artifact lands and what it is called for each target. This script only maps the target triple
@@ -335,10 +335,10 @@ function copyReplacingHeldFile(artifact, destination) {
 function place(artifact, target, directory, options) {
 	const destinationDirectory = path.join(root, 'native', directory);
 	fs.mkdirSync(destinationDirectory, { recursive: true });
-	const destination = path.join(destinationDirectory, 'git-graph.node');
+	const destination = path.join(destinationDirectory, 'git-graph-libre.node');
 	// Best-effort cleanup of files a previous build moved aside once their holder let go.
 	for (const stale of fs.readdirSync(destinationDirectory)) {
-		if (stale.startsWith('git-graph.node.held-')) {
+		if (stale.startsWith('git-graph-libre.node.held-')) {
 			try {
 				fs.rmSync(path.join(destinationDirectory, stale), { force: true });
 			} catch {
@@ -348,7 +348,7 @@ function place(artifact, target, directory, options) {
 	}
 	copyReplacingHeldFile(artifact, destination);
 	const size = (fs.statSync(destination).size / (1024 * 1024)).toFixed(1);
-	console.log(`Built ${target} (${options.release ? 'release' : 'debug'}) -> native/${directory}/git-graph.node (${size} MB)`);
+	console.log(`Built ${target} (${options.release ? 'release' : 'debug'}) -> native/${directory}/git-graph-libre.node (${size} MB)`);
 }
 
 /**

@@ -145,7 +145,7 @@ function main() {
 			[path.join(HERE, 'build-addon.mjs'), '--release', '--target', triple, '--cross-compile'],
 			{ env, cwd: path.resolve(ENGINE, '..') }
 		);
-		const artifact = path.join(ENGINE, 'native', directory, 'git-graph.node');
+		const artifact = path.join(ENGINE, 'native', directory, 'git-graph-libre.node');
 		if (!existsSync(artifact)) throw new Error(`${triple} produced no binary at ${artifact}`);
 		built.push(directory);
 	}

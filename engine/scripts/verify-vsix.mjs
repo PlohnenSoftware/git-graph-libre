@@ -68,7 +68,7 @@ export const REQUIRED_EXPORTS = [
 ];
 
 const NATIVE_PREFIX = 'extension/engine/native/';
-const BINARY_NAME = 'git-graph.node';
+const BINARY_NAME = 'git-graph-libre.node';
 
 /** The directory this platform's binary ships in, or undefined when none does. */
 export function platformDirectoryFor(platform, arch) {

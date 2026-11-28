@@ -172,12 +172,12 @@ jobs:
       # is designed to hide — so the count is asserted rather than trusted.
       - name: Assert every platform is present
         run: |
-          staged="$(ls -1 engine/native/*/git-graph.node 2>/dev/null | wc -l)"
+          staged="$(ls -1 engine/native/*/git-graph-libre.node 2>/dev/null | wc -l)"
           if [ "$staged" -ne 6 ]; then
             echo "::error::expected 6 engine binaries, found $staged"
             exit 1
           fi
-          ls -l engine/native/*/git-graph.node
+          ls -l engine/native/*/git-graph-libre.node
 
       # `vsce package` runs `vscode:prepublish`, which typechecks, lints, and
       # builds the production bundle before writing the VSIX. It does not

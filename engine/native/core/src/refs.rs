@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 //! Reading the references a view load needs, in one pass.
 //!
 //! Refs dominate the cost of opening the view on a large repository. Two things keep this
@@ -46,20 +47,50 @@ pub fn read_refs(repo: &Repo, options: &RefReadOptions) -> Result<RefSnapshot> {
             .map(bstr_to_string)
     });
 
-    /* Local branches */
+    read_local_branches(&git, &mut ref_data, &mut branches)?;
+    read_local_tags(&git, &mut ref_data, &mut tag_names, &mut local_tag_ids)?;
+
+    /* Remote-tracking refs */
+    if options.show_remote_branches {
+        read_remote_refs(&git, options, &local_tag_ids, &mut ref_data, &mut branches)?;
+    }
+
+    if let Some(head) = &branch_head {
+        list_checked_out_first(&mut branches, head);
+    }
+
+    tag_names.sort();
+    Ok(RefSnapshot {
+        ref_data,
+        branches,
+        branch_head,
+        tag_names,
+    })
+}
+
+/// The name of `reference` with `prefix` removed, or `None` if it does not start with it.
+fn name_below(reference: &gix::Reference<'_>, prefix: &[u8]) -> Option<String> {
+    reference
+        .name()
+        .as_bstr()
+        .strip_prefix(prefix)
+        .map(bstr_to_string)
+}
+
+/// Collect the local branches into `ref_data.heads` and `branches`.
+fn read_local_branches(
+    git: &gix::Repository,
+    ref_data: &mut GitRefData,
+    branches: &mut Vec<String>,
+) -> Result<()> {
     let platform = git.references().git_ctx("Could not read references")?;
     for reference in platform
         .prefixed("refs/heads/")
         .git_ctx("Could not read branches")?
         .filter_map(std::result::Result::ok)
     {
-        let name = match reference
-            .name()
-            .as_bstr()
-            .strip_prefix(b"refs/heads/".as_slice())
-        {
-            Some(name) => bstr_to_string(name),
-            None => continue,
+        let Some(name) = name_below(&reference, b"refs/heads/") else {
+            continue;
         };
         // Branches point straight at a commit, so the target is the hash: no object read needed.
         if let Some(hash) = direct_target(&reference) {
@@ -70,24 +101,28 @@ pub fn read_refs(repo: &Repo, options: &RefReadOptions) -> Result<RefSnapshot> {
             branches.push(name);
         }
     }
+    Ok(())
+}
 
-    /* Local tags */
-    // Both records `git show-ref --tags -d` prints are reproduced: the tag ref itself, and — for an
-    // annotated tag — the peeled record pointing at the commit. The graph attaches a tag label by
-    // matching hashes, so an annotated tag only finds its commit through the peeled record.
+/// Collect the local tags into `ref_data.tags`, `tag_names` and `local_tag_ids`.
+///
+/// Both records `git show-ref --tags -d` prints are reproduced: the tag ref itself, and — for an
+/// annotated tag — the peeled record pointing at the commit. The graph attaches a tag label by
+/// matching hashes, so an annotated tag only finds its commit through the peeled record.
+fn read_local_tags(
+    git: &gix::Repository,
+    ref_data: &mut GitRefData,
+    tag_names: &mut Vec<String>,
+    local_tag_ids: &mut HashMap<String, String>,
+) -> Result<()> {
     let platform = git.references().git_ctx("Could not read references")?;
     for mut reference in platform
         .prefixed("refs/tags/")
         .git_ctx("Could not read tags")?
         .filter_map(std::result::Result::ok)
     {
-        let name = match reference
-            .name()
-            .as_bstr()
-            .strip_prefix(b"refs/tags/".as_slice())
-        {
-            Some(name) => bstr_to_string(name),
-            None => continue,
+        let Some(name) = name_below(&reference, b"refs/tags/") else {
+            continue;
         };
         let Some(id) = direct_target_id(&reference) else {
             continue;
@@ -95,7 +130,7 @@ pub fn read_refs(repo: &Repo, options: &RefReadOptions) -> Result<RefSnapshot> {
         let hash = id.to_string();
         // The signature belongs to the tag object, so it is read once and carried by both
         // records: the graph attaches the peeled one, but a caller matching by name sees either.
-        let signed = tag_signature_present(&git, id);
+        let signed = tag_signature_present(git, id);
         ref_data.tags.push(GitTagRef {
             hash: hash.clone(),
             name: name.clone(),
@@ -105,48 +140,47 @@ pub fn read_refs(repo: &Repo, options: &RefReadOptions) -> Result<RefSnapshot> {
         });
         tag_names.push(name.clone());
         local_tag_ids.insert(name.clone(), hash.clone());
+        push_peeled_local_tag(&mut reference, &hash, name, signed, ref_data);
+    }
+    Ok(())
+}
 
-        if let Ok(peeled) = reference.peel_to_id() {
-            let peeled = peeled.detach().to_string();
-            if peeled != hash {
-                ref_data.tags.push(GitTagRef {
-                    hash: peeled,
-                    ref_name: format!("refs/tags/{name}"),
-                    name,
-                    annotated: true,
-                    signed,
-                });
-            }
+/// For an annotated local tag, push the second record: the one at the commit the tag peels to.
+fn push_peeled_local_tag(
+    reference: &mut gix::Reference<'_>,
+    hash: &str,
+    name: String,
+    signed: bool,
+    ref_data: &mut GitRefData,
+) {
+    let Ok(peeled) = reference.peel_to_id() else {
+        return;
+    };
+    let peeled = peeled.detach().to_string();
+    if peeled != hash {
+        ref_data.tags.push(GitTagRef {
+            hash: peeled,
+            ref_name: format!("refs/tags/{name}"),
+            name,
+            annotated: true,
+            signed,
+        });
+    }
+}
+
+/// List the checked-out branch first, as `git branch` lists it.
+fn list_checked_out_first(branches: &mut Vec<String>, head: &str) {
+    match branches.iter().position(|branch| branch == head) {
+        Some(0) => {}
+        Some(index) => {
+            let name = branches.remove(index);
+            branches.insert(0, name);
         }
+        // An unborn branch (a fresh repository, no commits yet): the ref does not exist, but
+        // the checked-out name is still listed first — as the CLI backend and `git status`
+        // report it, and as the view names the branch the first commit will land on.
+        None => branches.insert(0, head.to_string()),
     }
-
-    /* Remote-tracking refs */
-    if options.show_remote_branches {
-        read_remote_refs(&git, options, &local_tag_ids, &mut ref_data, &mut branches)?;
-    }
-
-    /* The checked-out branch is listed first, as `git branch` lists it */
-    if let Some(head) = &branch_head {
-        match branches.iter().position(|branch| branch == head) {
-            Some(0) => {}
-            Some(index) => {
-                let name = branches.remove(index);
-                branches.insert(0, name);
-            }
-            // An unborn branch (a fresh repository, no commits yet): the ref does not exist, but
-            // the checked-out name is still listed first — as the CLI backend and `git status`
-            // report it, and as the view names the branch the first commit will land on.
-            None => branches.insert(0, head.clone()),
-        }
-    }
-
-    tag_names.sort();
-    Ok(RefSnapshot {
-        ref_data,
-        branches,
-        branch_head,
-        tag_names,
-    })
 }
 
 /// Scan `refs/remotes/`, the one unavoidably broad pass, and classify each ref.
@@ -171,29 +205,11 @@ fn read_remote_refs(
         let Some(remote_ref) = full_name.strip_prefix("refs/remotes/") else {
             continue;
         };
-
-        // A hidden remote is one whose name is followed by `/` in the ref. Comparing without
-        // formatting `<remote>/` per ref keeps this check allocation-free.
-        if options.hide_remotes.iter().any(|remote| {
-            remote_ref
-                .strip_prefix(remote.as_str())
-                .is_some_and(|rest| rest.starts_with('/'))
-        }) {
+        if !remote_ref_shown(options, remote_ref) {
             continue;
         }
-        if !options.show_remote_heads && remote_ref.ends_with("/HEAD") {
+        let Some(hash) = remote_ref_hash(&mut reference) else {
             continue;
-        }
-        // `refs/remotes/<remote>/HEAD` is symbolic, and `for-each-ref %(objectname)` reports the
-        // object it resolves to rather than skipping it — so it is resolved here too. Resolving
-        // costs one lookup and only ever applies to the handful of `/HEAD` refs a remote has; a
-        // symbolic ref that resolves to nothing is dropped, as the CLI drops an unborn one.
-        let hash = match reference.target() {
-            gix::refs::TargetRef::Object(id) => id.to_string(),
-            gix::refs::TargetRef::Symbolic(_) => match reference.peel_to_id() {
-                Ok(id) => id.detach().to_string(),
-                Err(_) => continue,
-            },
         };
 
         if let Some((name, tag)) = remote_tag_name(remote_ref) {
@@ -220,7 +236,46 @@ fn read_remote_refs(
         }
     }
 
-    /* Peel the (rare) remote tag refs, so that their commits carry the tag label */
+    peel_remote_tags(git, remote_tags_to_peel, ref_data);
+    Ok(())
+}
+
+/// Does the view show this `<remote>/…` ref? Decided on the name alone, before any object is read.
+fn remote_ref_shown(options: &RefReadOptions, remote_ref: &str) -> bool {
+    // A hidden remote is one whose name is followed by `/` in the ref. Comparing without
+    // formatting `<remote>/` per ref keeps this check allocation-free.
+    let hidden = options.hide_remotes.iter().any(|remote| {
+        remote_ref
+            .strip_prefix(remote.as_str())
+            .is_some_and(|rest| rest.starts_with('/'))
+    });
+    !hidden && (options.show_remote_heads || !remote_ref.ends_with("/HEAD"))
+}
+
+/// The hash a remote ref points at, or `None` for a symbolic ref that resolves to nothing.
+///
+/// `refs/remotes/<remote>/HEAD` is symbolic, and `for-each-ref %(objectname)` reports the object it
+/// resolves to rather than skipping it — so it is resolved here too. Resolving costs one lookup and
+/// only ever applies to the handful of `/HEAD` refs a remote has; a symbolic ref that resolves to
+/// nothing is dropped, as the CLI drops an unborn one.
+fn remote_ref_hash(reference: &mut gix::Reference<'_>) -> Option<String> {
+    match reference.target() {
+        gix::refs::TargetRef::Object(id) => Some(id.to_string()),
+        gix::refs::TargetRef::Symbolic(_) => reference
+            .peel_to_id()
+            .ok()
+            .map(|id| id.detach().to_string()),
+    }
+}
+
+/// Peel the (rare) remote tag refs, so that their commits carry the tag label.
+///
+/// Each entry is the index of the tag's unpeeled record in `ref_data.tags` and its full ref name.
+fn peel_remote_tags(
+    git: &gix::Repository,
+    remote_tags_to_peel: Vec<(usize, String)>,
+    ref_data: &mut GitRefData,
+) {
     for (index, full_name) in remote_tags_to_peel {
         let Ok(Some(mut reference)) = git.try_find_reference(full_name.as_str()) else {
             continue;
@@ -247,8 +302,6 @@ fn read_remote_refs(
             });
         }
     }
-
-    Ok(())
 }
 
 /// For `<remote>/tags/<tag>`, the displayed tag name `<remote>/<tag>` and the bare `<tag>`.

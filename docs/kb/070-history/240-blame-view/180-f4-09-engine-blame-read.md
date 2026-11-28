@@ -5,9 +5,11 @@ summary: >-
   1.3–2.2× slower than `git blame`), then done `2026-11-28` through
   `ggl-blame`, an in-tree fork of `gix-blame` with tail-trim parity,
   persistent line interning and changed-path Bloom filters: 0 mismatching
-  lines against `git blame` on eight files, 0.85–1.67× its speed. An
-  optional `loadBlame` export (no engine version bump), clean declines, and
-  cross-backend parity tests.
+  lines against `git blame` on eight files, 0.85–1.67× its speed, and
+  1.27–1.81× after the `2026-11-29` follow-up (opt-level 3 hot crates,
+  multi-entry token and blob caches, no object cache, indexed overlap pass,
+  a 16 MiB pack cache). An optional `loadBlame` export (no engine version
+  bump), clean declines, and cross-backend parity tests.
 ---
 
 # F4-09 — Optional: Rust engine blame read with parity tests
@@ -195,3 +197,89 @@ toward stock `gix-blame`.
   (`file/function.rs`, 221). Both are gix-blame's own structure. Splitting
   them would move the fork away from upstream just as the plan is to
   upstream the fixes and shrink back toward stock `gix-blame`.
+  **Superseded `2026-11-29`:** the maintainer will not send these fixes
+  upstream, because that needs upstream discussions ("i wont do these prs
+  because it requires opening discussions"). So `ggl-blame` is a fork that
+  is meant to diverge. Both functions were split up for SonarQube (below).
+
+**Follow-up (`2026-11-29`), after studying Git's own blame.** A research
+agent profiled `ggl-blame` with `std::time` counters and an instrumented
+scratch build of Git, read only for ideas (Git is GPL-2.0-only; nothing
+was copied). It found where the time goes. On `diff.c`, Git spends 201 ms
+in path-limited tree diffs and 311 ms hashing both files' lines for every
+diff. It reads 1,622 blobs at about 15 µs each, its Myers search takes
+11 ms, and passing blame chunks takes 2.5 ms. It caches nothing across
+diffs and walks every commit. `ggl-blame` lost time in five places, all
+fixed, with every function kept under SonarQube's complexity limit:
+
+- **Build profile.** The workspace's opt-level `"s"` also covered the hot
+  path. Fourteen crates now build at opt-level 3 (`engine/Cargo.toml`):
+  `ggl-blame`, `ggl-core`, `gix-imara-diff`, `gix-diff`, `gix-object`,
+  `gix-pack`, `gix-odb`, `gix-hash`, `gix-revwalk`, `gix-commitgraph`,
+  `zlib-rs`, `hashbrown`, `foldhash` and `memchr`. They are 12–17 %
+  faster on long histories, and the addon grows from 5.44 to 5.76 MB.
+- **Object cache.** gix's 32 MiB object cache made each read about 30 %
+  slower in a walk that reads each object about once. `read_blame`
+  switches it off on its own handle only.
+- **Token cache.** The token cache had one slot, so on `diff.c` 1,078 of
+  1,775 diffs re-tokenized the newer blob. It is now `OidLru`
+  (`file/lru.rs`), an oldest-first cache capped at 2^18 tokens.
+- **Blob reads.** Every diff read both blobs through the gix-diff
+  Platform: 3,550 reads where Git does 1,622. `BlobReader`
+  (`file/function.rs`) now sends only the first diff of each (path,
+  previous path) pair through the Platform. Later diffs read from a
+  16 MiB blob cache or the object database. A blob that fails the content
+  checks (a NUL byte in the first 8,000 bytes, or larger than
+  `core.bigFileThreshold`) goes back through the Platform for that diff.
+  This is exact because gix reads attributes once per request, from the
+  current index. A `.gitattributes` that changes across history therefore
+  cannot change the outcome, and a text diff driver still lets NUL bytes
+  through (`engine/native/core/tests/blame_attributes.rs`).
+- **Overlap fallback.** The fallback replayed every change for each
+  overlapping hunk, O(hunks × changes), and it ran in 574 of 1,775 calls.
+  `ChangeIndex` (`file/mod.rs`) now binary-searches the first change that
+  can touch a hunk, carrying the offset accumulated so far.
+
+Two optional micro-fixes were tried and dropped. A `memmem` tree-entry
+scan can be fooled by names that contain the target. A fast path inside
+unchanged ranges had nothing left to save.
+
+Interleaved medians of 9 runs, release addon, 0 mismatching lines:
+
+| Repository | File (lines) | before | after | `git blame` | Speed vs Git |
+| --- | --- | ---: | ---: | ---: | ---: |
+| git.git (no Bloom) | `diff.c` (7,860) | 716.0 ms | 436.0 ms | 650.5 ms | 1.49× |
+| git.git | `sequencer.c` (7,089) | 529.6 ms | 327.7 ms | 575.9 ms | 1.76× |
+| git.git | `builtin/blame.c` (1,334) | 282.7 ms | 191.4 ms | 247.5 ms | 1.29× |
+| git.git | `refs/files-backend.c` (4,116) | 274.6 ms | 178.2 ms | 323.1 ms | 1.81× |
+| this repository (Bloom) | `src/webview/main.ts` (10,120) | 89.1 ms | 69.9 ms | 122.5 ms | 1.75× |
+| this repository | `src/extension/messageHandler.ts` (1,756) | 15.1 ms | 12.8 ms | 16.3 ms | 1.27× |
+| this repository | `src/extension/commandManager.ts` (994) | 6.9 ms | 6.1 ms | 8.2 ms | 1.34× |
+| this repository | `src/backend/queries/blame.ts` (713) | 2.7 ms | 2.6 ms | 4.1 ms | 1.58× |
+
+Peak RSS for one git.git `diff.c` blame fell from 300 to 249 MB.
+
+- **Adversarial check.** An independent reviewer found no regression
+  against the `2026-11-28` build and no mismatch with `git blame` in any
+  case the engine did not decline. Its coverage:
+  - about 300 fuzzed histories: merges, branches, renames back and forth,
+    duplicate-heavy and 24,000-line files, CRLF, missing final newlines,
+    blames at older revisions;
+  - a 200,000-case property test of `ChangeIndex`;
+  - 58 hand-built cases, including `.gitattributes` flipping between
+    text, binary and `-diff` (16 declined, the same as before);
+  - 40 files sampled from git.git.
+- **SonarQube.** `file()` became `BlameWalk`, a struct with about twenty
+  short methods. `process_change` became `HunkPass`. The four older
+  findings in `ggl-core` (`refs.rs` `read_refs` and `read_remote_refs`,
+  `log.rs` `rewrite_parents`, `search.rs` `search_commits`) were split the
+  same way. The project now has no rust:S3776 finding. The gate is `OK`
+  with 0 new issues.
+- **What remains is in gitoxide.** gix-pack caches only the final object of
+  a delta chain, never the full or intermediate bases. Each blob read
+  therefore costs about 50 µs where Git pays about 15, roughly 50 ms on
+  `diff.c`. Only a gitoxide change can fix that, and the maintainer will
+  not open one, so it is recorded here as a known limit.
+- **Behavior already different from Git, unchanged here.** `git blame`
+  applies textconv by default. The engine declines when a textconv driver
+  is active, so the CLI answers those files.

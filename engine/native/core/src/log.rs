@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 //! Walking the commit graph.
 //!
 //! ## Ordering
@@ -441,21 +442,7 @@ fn rewrite_parents(records: &mut [CommitRecord], visited: &[(String, Vec<String>
     // the oldest backwards means every lookup a commit needs is already resolved.
     let mut nearest: HashMap<&str, Vec<String>> = HashMap::new();
     for (hash, parents) in visited.iter().rev() {
-        let mut resolved: Vec<String> = Vec::new();
-        for parent in parents {
-            if shown.contains(parent.as_str()) {
-                if !resolved.contains(parent) {
-                    resolved.push(parent.clone());
-                }
-            } else if let Some(ancestors) = nearest.get(parent.as_str()) {
-                // The hidden parent's own nearest shown ancestors take its place.
-                for ancestor in ancestors {
-                    if !resolved.contains(ancestor) {
-                        resolved.push(ancestor.clone());
-                    }
-                }
-            }
-        }
+        let resolved = nearest_shown_parents(parents, &shown, &nearest);
         nearest.insert(hash.as_str(), resolved);
     }
 
@@ -463,6 +450,37 @@ fn rewrite_parents(records: &mut [CommitRecord], visited: &[(String, Vec<String>
         if let Some(parents) = nearest.get(record.hash.as_str()) {
             record.parents = parents.clone();
         }
+    }
+}
+
+/// The shown commits one commit's parents stand for, in parent order and without repeats.
+///
+/// A shown parent stands for itself; a hidden one is replaced by the nearest shown ancestors that
+/// were already resolved for it (`nearest`). A hidden parent with no entry there, because the walk
+/// never read it, contributes nothing.
+fn nearest_shown_parents(
+    parents: &[String],
+    shown: &HashSet<&str>,
+    nearest: &HashMap<&str, Vec<String>>,
+) -> Vec<String> {
+    let mut resolved: Vec<String> = Vec::new();
+    for parent in parents {
+        if shown.contains(parent.as_str()) {
+            push_unique(&mut resolved, parent);
+        } else if let Some(ancestors) = nearest.get(parent.as_str()) {
+            // The hidden parent's own nearest shown ancestors take its place.
+            for ancestor in ancestors {
+                push_unique(&mut resolved, ancestor);
+            }
+        }
+    }
+    resolved
+}
+
+/// Append `hash` to `list` unless it is already there.
+fn push_unique(list: &mut Vec<String>, hash: &str) {
+    if !list.iter().any(|existing| existing == hash) {
+        list.push(hash.to_owned());
     }
 }
 

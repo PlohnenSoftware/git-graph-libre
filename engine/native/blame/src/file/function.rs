@@ -2,8 +2,9 @@
 // Derived from `gix-blame/src/file/function.rs` (gitoxide 55b8042, MIT OR Apache-2.0).
 // Modified for Git Graph Libre (`AGPL-3.0-or-later`): persistent `LineArena` diffing,
 // changed-path Bloom filter skip (`file_with_bloom`), per-commit hunk bucketing,
-// intermediate directory tree caching, `previous`/`boundary` tracking, and bounded
-// `resource_cache` cleanup.
+// intermediate directory tree caching, `previous`/`boundary` tracking, bounded
+// `resource_cache` cleanup, and the recent-blob cache that skips `resource_cache` for paths it
+// already vetted (`BlobReader`).
 
 use std::collections::hash_map::Entry as MapEntry;
 use std::collections::{HashMap, HashSet};
@@ -20,6 +21,7 @@ use gix_revision::{Graph, PriorityQueue};
 use smallvec::SmallVec;
 
 use super::arena::LineArena;
+use super::lru::OidLru;
 use super::{process_changes_linear, UnblamedHunk};
 use crate::bloom::{BloomIndex, BloomPathKeys};
 use crate::types::{BlamePathEntry, Start};
@@ -27,6 +29,128 @@ use crate::{BlameEntry, Options, Outcome, Statistics};
 
 /// Periodic reset cadence for `resource_cache` so long histories do not accumulate unbounded memory.
 const RESOURCE_CACHE_CLEAR_INTERVAL: usize = 256;
+/// How many bytes of blob data [`BlobReader`] keeps for parents that are diffed again later.
+const MAX_CACHED_BLOB_BYTES: usize = 16 * 1024 * 1024;
+/// How far into a blob Git and `gix-diff` look for a NUL byte to call it binary.
+const BINARY_SNIFF_BYTES: usize = 8000;
+
+/// Reads blobs for line diffs, keeping recent ones so a parent's blob read for one diff is not
+/// read again when that parent becomes the suspect.
+///
+/// The first diff of each `(path, previous path)` pair goes through `gix-diff`'s resource cache,
+/// which applies the paths' attributes (diff driver, `binary`, `-diff`, text conversion) and
+/// declines what blame cannot diff as plain text. Later diffs of a pair that passed read the
+/// blobs straight from the object database, which hands the diff the very bytes the resource
+/// cache would have, because:
+///
+/// - The resource cache converts nothing in [`Mode::ToGit`] without worktree roots: an object's
+///   diffable form is its stored bytes, or binary. Any other set-up never takes the shortcut.
+/// - What the resource cache decides from attributes depends on the path alone, never on the
+///   commit: it reads `.gitattributes` once, from the index (or `HEAD`) at the time of the
+///   request, not from the commits being walked, so a `.gitattributes` that changes across
+///   history changes nothing here (nor for `git blame`, which also reads the current ones).
+/// - What it decides from content (a NUL byte in the first 8000 bytes, or a size above
+///   `core.bigFileThreshold`, either of which makes a blob binary unless the diff driver says
+///   otherwise) is checked again for every blob. A blob that trips either check sends that diff
+///   back through the resource cache, which settles it exactly as before.
+///
+/// [`Mode::ToGit`]: gix_diff::blob::pipeline::Mode::ToGit
+struct BlobReader {
+    blobs: OidLru<Vec<u8>>,
+    /// `(path, previous path)` pairs whose first diff the resource cache allowed. Blame follows
+    /// one path at a time and a new pair only comes with a rename, so this stays short.
+    validated: Vec<(BString, BString)>,
+    /// Whether the resource cache diffs objects as stored, the condition for any shortcut.
+    reads_raw_objects: bool,
+    /// The size above which the resource cache treats a blob as binary, or zero for no limit.
+    large_file_threshold: u64,
+}
+
+impl BlobReader {
+    fn new(resource_cache: &gix_diff::blob::Platform) -> Self {
+        Self {
+            blobs: OidLru::new(MAX_CACHED_BLOB_BYTES),
+            validated: Vec::new(),
+            reads_raw_objects: resource_cache.filter_mode == gix_diff::blob::pipeline::Mode::ToGit
+                && resource_cache.filter.roots.is_unset(),
+            large_file_threshold: resource_cache.filter.options.large_file_threshold_bytes,
+        }
+    }
+
+    fn is_validated(&self, path: &BStr, previous_path: &BStr) -> bool {
+        self.validated
+            .iter()
+            .any(|(p, pp)| p == path && pp == previous_path)
+    }
+
+    /// Remember that the resource cache diffed `previous_path` against `path` as plain text.
+    fn mark_validated(&mut self, path: &BStr, previous_path: &BStr) {
+        if self.reads_raw_objects && !self.is_validated(path, previous_path) {
+            self.validated
+                .push((path.to_owned(), previous_path.to_owned()));
+        }
+    }
+
+    /// The bytes of `blobs.previous_id` and `blobs.id`, when both are plain text by content.
+    /// Otherwise both go back into the cache and the caller asks the resource cache instead.
+    fn read_plain_pair(
+        &mut self,
+        odb: &impl gix_object::Find,
+        blobs: &BlobPair,
+    ) -> Result<Option<(Vec<u8>, Vec<u8>)>> {
+        let before = self.take_or_read(odb, blobs.previous_id)?;
+        let after = self.take_or_read(odb, blobs.id)?;
+        if self.is_plain_text(&before) && self.is_plain_text(&after) {
+            return Ok(Some((before, after)));
+        }
+        self.put(blobs.id, after);
+        self.put(blobs.previous_id, before);
+        Ok(None)
+    }
+
+    /// Whether the resource cache would read `data` as text unless a diff driver says otherwise.
+    fn is_plain_text(&self, data: &[u8]) -> bool {
+        let within_threshold =
+            self.large_file_threshold == 0 || data.len() as u64 <= self.large_file_threshold;
+        within_threshold && !data[..data.len().min(BINARY_SNIFF_BYTES)].contains(&0)
+    }
+
+    fn take_or_read(&mut self, odb: &impl gix_object::Find, id: ObjectId) -> Result<Vec<u8>> {
+        match self.blobs.take(&id) {
+            Some(data) => Ok(data),
+            None => read_blob(odb, id),
+        }
+    }
+
+    fn put(&mut self, id: ObjectId, data: Vec<u8>) {
+        let weight = data.len().max(1);
+        self.blobs.put(id, data, weight);
+    }
+}
+
+/// The bytes of blob `id`, in a buffer of their own.
+fn read_blob(odb: &impl gix_object::Find, id: ObjectId) -> Result<Vec<u8>> {
+    let mut buf = Vec::new();
+    let (start, len) = {
+        let blob = odb
+            .find_blob(&id, &mut buf)
+            .or_raise(|| message("Could not find existing blob"))?;
+        (blob.data.as_ptr() as usize, blob.data.len())
+    };
+    // Object stores decode into the buffer they are given; keep just the object's bytes.
+    let base = buf.as_ptr() as usize;
+    if start >= base && start + len <= base + buf.len() {
+        let offset = start - base;
+        buf.truncate(offset + len);
+        buf.drain(..offset);
+        return Ok(buf);
+    }
+    Ok(odb
+        .find_blob(&id, &mut buf)
+        .or_raise(|| message("Could not find existing blob"))?
+        .data
+        .to_vec())
+}
 
 /// Commit metadata retained in the revision graph by [`file()`] and [`file_with_bloom()`].
 #[derive(Default, Clone)]
@@ -77,6 +201,7 @@ pub fn file_with_bloom(
     let mut stats = Statistics::default();
     let mut buf = Vec::new();
     let mut arena = LineArena::new();
+    let blob_reader = BlobReader::new(resource_cache);
 
     let cached_path: BString = file_path.to_owned();
     let mut dir_cache: DirCache = HashMap::new();
@@ -119,6 +244,7 @@ pub fn file_with_bloom(
         buf2: Vec::new(),
         buf3: Vec::new(),
         arena,
+        blob_reader,
         cached_path,
         dir_cache,
         bloom_keys,
@@ -210,6 +336,7 @@ struct BlameWalk<'a, 'g, 'c, O> {
     buf2: Vec<u8>,
     buf3: Vec<u8>,
     arena: LineArena,
+    blob_reader: BlobReader,
     /// The path the cached directory entries and Bloom keys belong to.
     cached_path: BString,
     dir_cache: DirCache,
@@ -739,17 +866,7 @@ where
         blobs: &BlobPair,
         previous_path: &BStr,
     ) -> Result<Vec<UnblamedHunk>> {
-        let changes = blob_changes(
-            &self.odb,
-            self.resource_cache,
-            &mut self.arena,
-            blobs.id,
-            blobs.previous_id,
-            suspect.path.as_ref(),
-            previous_path,
-            self.options.diff_algorithm,
-            &mut self.stats,
-        )?;
+        let changes = self.blob_changes(blobs, suspect.path.as_ref(), previous_path)?;
         self.diffs_since_clear += 1;
         if self.diffs_since_clear >= RESOURCE_CACHE_CLEAR_INTERVAL {
             self.resource_cache.clear_resource_cache_keep_allocation();
@@ -761,6 +878,45 @@ where
             suspect.id,
             parent_id,
         ))
+    }
+
+    /// The line changes from `blobs.previous_id` (at `previous_path`) to `blobs.id` (at `path`),
+    /// read through [`BlobReader`] once the resource cache has vetted that pair of paths.
+    fn blob_changes(
+        &mut self,
+        blobs: &BlobPair,
+        path: &BStr,
+        previous_path: &BStr,
+    ) -> Result<Vec<super::Change>> {
+        if self.blob_reader.is_validated(path, previous_path) {
+            if let Some((before, after)) = self.blob_reader.read_plain_pair(&self.odb, blobs)? {
+                let changes = self.arena.diff_blobs(
+                    Some(blobs.id),
+                    Some(blobs.previous_id),
+                    &before,
+                    &after,
+                    self.options.diff_algorithm,
+                    &mut self.stats,
+                );
+                // The parent's blob goes in last, as the parent is usually diffed next.
+                self.blob_reader.put(blobs.id, after);
+                self.blob_reader.put(blobs.previous_id, before);
+                return Ok(changes);
+            }
+        }
+        let changes = blob_changes(
+            &self.odb,
+            self.resource_cache,
+            &mut self.arena,
+            blobs.id,
+            blobs.previous_id,
+            path,
+            previous_path,
+            self.options.diff_algorithm,
+            &mut self.stats,
+        )?;
+        self.blob_reader.mark_validated(path, previous_path);
+        Ok(changes)
     }
 
     /// Attribute to `suspect` the hunks only it still holds (it introduced them), and put

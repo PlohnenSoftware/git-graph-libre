@@ -242,7 +242,7 @@ const PLATFORM_DIRECTORIES: Record<string, string | undefined> = {
 };
 
 /** The binary's file name inside every platform directory. */
-export const ENGINE_BINARY_NAME = "git-graph.node";
+export const ENGINE_BINARY_NAME = "git-graph-libre.node";
 
 /**
  * Every `engine/native` directory this project ships a binary in. The
@@ -277,7 +277,7 @@ function platformDirectories(): string[] {
  * dual-anchor pattern the backend manifest tests rely on. The first anchor is
  * the one that resolves in a packaged VSIX, where `.vscodeignore` whitelists
  * `engine/native/*&#47;*.node` and the binary sits at
- * `extension/engine/native/<platform>/git-graph.node` beside `extension/out/`.
+ * `extension/engine/native/<platform>/git-graph-libre.node` beside `extension/out/`.
  * The published VSIX carries every platform's binary and this picks the one
  * for the host; a platform with no directory of its own misses both anchors
  * and the load below falls through to null (and the CLI).

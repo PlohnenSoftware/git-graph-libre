@@ -5,7 +5,7 @@
 //! Across a blame traversal, consecutive diffs compare `(parent_blob, commit_blob)`
 //! where `parent_blob` immediately becomes `commit_blob` at the next step and >99% of
 //! lines are unchanged. Retaining one arena (`bytes`, `spans`, `indents`, `HashTable`),
-//! one reusable `imara_diff::Diff` scratch buffer, and the previously tokenized blob's
+//! one reusable `imara_diff::Diff` scratch buffer, and the recently tokenized blobs'
 //! `(tokens, line_end_offsets)` eliminates repeated hashing, allocation, and indentation
 //! computation on every commit.
 
@@ -19,9 +19,18 @@ use hashbrown::{DefaultHashBuilder, HashTable};
 use crate::types::{Change, Statistics};
 
 use super::function::tokens_for_diffing;
+use super::lru::OidLru;
 
 const MAX_ARENA_TOKENS: usize = 262_144;
 const MAX_ARENA_BYTES: usize = 32 * 1024 * 1024;
+/// How many line tokens (4 bytes each, plus 4 bytes of line end) the per-blob token cache keeps.
+const MAX_CACHED_TOKENS: usize = 1 << 18;
+
+/// A blob's line tokens and the byte offset just past each line.
+struct TokenizedBlob {
+    tokens: Vec<Token>,
+    line_ends: Vec<u32>,
+}
 
 /// Match Git's zero-context `xdi_diff()`, which trims whole identical 1 KiB blocks from
 /// the end and keeps bytes through the first newline of those blocks to leave a complete
@@ -40,16 +49,16 @@ pub(super) fn common_tail_bytes_to_trim(before: &[u8], after: &[u8]) -> usize {
         .map_or(0, |newline| common_len - newline - 1)
 }
 
-/// Persistent line interner + previous-blob token cache reused across all diffs of one blame.
+/// Persistent line interner + recent-blob token cache reused across all diffs of one blame.
 pub(super) struct LineArena {
     bytes: Vec<u8>,
     spans: Vec<(u32, u32)>,
     indents: Vec<IndentLevel>,
     table: HashTable<Token>,
     hasher: DefaultHashBuilder,
-    cached_oid: Option<ObjectId>,
-    cached_tokens: Vec<Token>,
-    cached_line_ends: Vec<u32>,
+    /// Line tokens of recently diffed blobs, so a parent's blob is not tokenized again when it
+    /// becomes the newer side of a later diff.
+    blobs: OidLru<TokenizedBlob>,
     before_tokens: Vec<Token>,
     after_tokens: Vec<Token>,
     diff: Diff,
@@ -63,9 +72,7 @@ impl LineArena {
             indents: Vec::with_capacity(8_192),
             table: HashTable::with_capacity(16_384),
             hasher: DefaultHashBuilder::default(),
-            cached_oid: None,
-            cached_tokens: Vec::new(),
-            cached_line_ends: Vec::new(),
+            blobs: OidLru::new(MAX_CACHED_TOKENS),
             before_tokens: Vec::new(),
             after_tokens: Vec::new(),
             diff: Diff::default(),
@@ -78,9 +85,7 @@ impl LineArena {
             self.spans.clear();
             self.indents.clear();
             self.table.clear();
-            self.cached_oid = None;
-            self.cached_tokens.clear();
-            self.cached_line_ends.clear();
+            self.blobs.clear();
         }
     }
 
@@ -112,24 +117,36 @@ impl LineArena {
         token
     }
 
-    fn ensure_cached_after(&mut self, oid: Option<ObjectId>, new_data: &[u8]) {
-        if oid.is_some() && self.cached_oid == oid {
-            return;
+    /// The tokens of `new_data` (blob `oid`), from the cache when an earlier diff produced them.
+    fn take_tokenized(&mut self, oid: Option<ObjectId>, new_data: &[u8]) -> TokenizedBlob {
+        if let Some(cached) = oid.and_then(|oid| self.blobs.take(&oid)) {
+            return cached;
         }
-        self.cached_tokens.clear();
-        self.cached_line_ends.clear();
+        let mut blob = TokenizedBlob {
+            tokens: Vec::new(),
+            line_ends: Vec::new(),
+        };
         let mut pos = 0u32;
         for line in tokens_for_diffing(new_data).tokenize() {
             let tok = self.intern(line);
-            self.cached_tokens.push(tok);
+            blob.tokens.push(tok);
             pos += line.len() as u32;
-            self.cached_line_ends.push(pos);
+            blob.line_ends.push(pos);
         }
-        self.cached_oid = oid;
+        blob
     }
 
-    /// Diff `old_data` (`prev_oid`) -> `new_data` (`oid`), reusing prefix and tail tokens
-    /// from the previously tokenized blob whenever `oid` matches the cache.
+    /// Cache `blob` as the tokens of `oid`, when there is one.
+    fn keep_tokenized(&mut self, oid: Option<ObjectId>, blob: TokenizedBlob) {
+        if let Some(oid) = oid {
+            let weight = blob.tokens.len().max(1);
+            self.blobs.put(oid, blob, weight);
+        }
+    }
+
+    /// Diff `old_data` (`prev_oid`) -> `new_data` (`oid`), reusing `oid`'s tokens when an earlier
+    /// diff produced them, and building `prev_oid`'s tokens from them by copying the common
+    /// prefix and tail and interning only the lines in between. Both stay cached afterwards.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn diff_blobs(
         &mut self,
@@ -143,29 +160,30 @@ impl LineArena {
         self.reset_if_oversized();
 
         if old_data == new_data {
-            return self.identical_blob_changes(oid, prev_oid, new_data, stats);
+            return self.identical_blob_changes(oid, new_data, stats);
         }
 
         let trimmed = common_tail_bytes_to_trim(old_data, new_data);
         let old_keep = old_data.len() - trimmed;
         let new_keep = new_data.len() - trimmed;
 
-        self.ensure_cached_after(oid, new_data);
+        let after_blob = self.take_tokenized(oid, new_data);
 
         let after_len = if new_keep == 0 {
             0
         } else {
-            self.cached_line_ends
+            after_blob
+                .line_ends
                 .partition_point(|&end| (end as usize) < new_keep)
                 + 1
         };
-        debug_assert!(after_len <= self.cached_tokens.len());
-        debug_assert!(after_len == 0 || self.cached_line_ends[after_len - 1] as usize == new_keep);
-        let total_after_lines = self.cached_tokens.len() as u32;
+        debug_assert!(after_len <= after_blob.tokens.len());
+        debug_assert!(after_len == 0 || after_blob.line_ends[after_len - 1] as usize == new_keep);
+        let total_after_lines = after_blob.tokens.len() as u32;
 
         self.after_tokens.clear();
         self.after_tokens
-            .extend_from_slice(&self.cached_tokens[..after_len]);
+            .extend_from_slice(&after_blob.tokens[..after_len]);
 
         // Copy common-prefix tokens directly without re-hashing while keeping the full
         // untrimmed prefix in `before`/`after` so Myers cleanup record counts match Git.
@@ -173,19 +191,19 @@ impl LineArena {
         let prefix_lines = if prefix_bytes == 0 {
             0
         } else {
-            self.cached_line_ends[..after_len].partition_point(|&end| (end as usize) < prefix_bytes)
+            after_blob.line_ends[..after_len].partition_point(|&end| (end as usize) < prefix_bytes)
                 + 1
         };
         debug_assert!(
-            prefix_lines == 0 || self.cached_line_ends[prefix_lines - 1] as usize == prefix_bytes
+            prefix_lines == 0 || after_blob.line_ends[prefix_lines - 1] as usize == prefix_bytes
         );
 
-        let tail_count = self.cached_tokens.len() - after_len;
-        let mut new_ends = Vec::with_capacity(self.cached_line_ends.len());
+        let tail_count = after_blob.tokens.len() - after_len;
+        let mut new_ends = Vec::with_capacity(after_blob.line_ends.len());
         self.before_tokens.clear();
         self.before_tokens
-            .extend_from_slice(&self.cached_tokens[..prefix_lines]);
-        new_ends.extend_from_slice(&self.cached_line_ends[..prefix_lines]);
+            .extend_from_slice(&after_blob.tokens[..prefix_lines]);
+        new_ends.extend_from_slice(&after_blob.line_ends[..prefix_lines]);
 
         let mut pos = prefix_bytes as u32;
         for line in tokens_for_diffing(&old_data[prefix_bytes..old_keep]).tokenize() {
@@ -196,20 +214,26 @@ impl LineArena {
         }
         let before_len = self.before_tokens.len();
 
-        // Splice the unchanged tail onto `prev_oid`'s cached token array without hashing it.
+        // Splice the unchanged tail onto `prev_oid`'s token array without hashing it.
         if prev_oid.is_some() {
             let delta = old_keep as i64 - new_keep as i64;
-            let mut next_cached_tokens = Vec::with_capacity(before_len + tail_count);
-            next_cached_tokens.extend_from_slice(&self.before_tokens);
-            next_cached_tokens.extend_from_slice(&self.cached_tokens[after_len..]);
-            for &end in &self.cached_line_ends[after_len..] {
+            let mut before_blob_tokens = Vec::with_capacity(before_len + tail_count);
+            before_blob_tokens.extend_from_slice(&self.before_tokens);
+            before_blob_tokens.extend_from_slice(&after_blob.tokens[after_len..]);
+            for &end in &after_blob.line_ends[after_len..] {
                 new_ends.push((end as i64 + delta) as u32);
             }
-            self.cached_tokens = next_cached_tokens;
-            self.cached_line_ends = new_ends;
-            self.cached_oid = prev_oid;
+            // The parent's tokens go in last, as the parent is usually diffed next.
+            self.keep_tokenized(oid, after_blob);
+            self.keep_tokenized(
+                prev_oid,
+                TokenizedBlob {
+                    tokens: before_blob_tokens,
+                    line_ends: new_ends,
+                },
+            );
         } else {
-            self.cached_oid = None;
+            self.keep_tokenized(oid, after_blob);
         }
 
         let before = &self.before_tokens[..before_len];
@@ -228,20 +252,17 @@ impl LineArena {
         changes
     }
 
-    /// The whole file unchanged, for byte-identical blobs. When `new_data` is the cached
-    /// blob, the cache moves on to `prev_oid` (same tokens) instead of re-tokenizing it.
+    /// The whole file unchanged, for byte-identical blobs. Those share one object id, so the
+    /// token cache needs no update; it only saves counting the lines again.
     fn identical_blob_changes(
-        &mut self,
+        &self,
         oid: Option<ObjectId>,
-        prev_oid: Option<ObjectId>,
         new_data: &[u8],
         stats: &mut Statistics,
     ) -> Vec<Change> {
-        let total_lines = if oid.is_some() && self.cached_oid == oid {
-            self.cached_oid = prev_oid;
-            self.cached_tokens.len() as u32
-        } else {
-            tokens_for_diffing(new_data).tokenize().count() as u32
+        let total_lines = match oid.and_then(|oid| self.blobs.get(&oid)) {
+            Some(cached) => cached.tokens.len() as u32,
+            None => tokens_for_diffing(new_data).tokenize().count() as u32,
         };
         stats.blobs_diffed += 1;
         if total_lines > 0 {

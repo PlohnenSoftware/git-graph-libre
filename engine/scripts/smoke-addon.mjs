@@ -1,7 +1,7 @@
 /**
  * Smoke test for the locally built engine addon (Phase 16, slice 16.2).
  *
- * require()s `engine/native/<platform>/git-graph.node` for the host triple
+ * require()s `engine/native/<platform>/git-graph-libre.node` for the host triple
  * and asserts `engineVersion()` equals the workspace version declared in
  * `engine/Cargo.toml`. A mismatch means the binary is stale — built from
  * different sources than the tree — and must not be trusted by the loader
@@ -10,7 +10,7 @@
  * Run by hand via `pnpm run engine:smoke`, not by vitest: it needs a compiled
  * binary, which the TypeScript test projects never build.
  *
- * Usage: node engine/scripts/smoke-addon.mjs [path-to-git-graph.node]
+ * Usage: node engine/scripts/smoke-addon.mjs [path-to-git-graph-libre.node]
  */
 
 import { spawnSync } from 'node:child_process';
@@ -62,7 +62,7 @@ function main() {
 		const target = hostTarget();
 		const directory = TARGET_DIRECTORIES[target];
 		if (directory === undefined) throw new Error(`No extension directory is defined for the host target ${target}.`);
-		addon = path.join(root, 'native', directory, 'git-graph.node');
+		addon = path.join(root, 'native', directory, 'git-graph-libre.node');
 	}
 	if (!fs.existsSync(addon)) {
 		throw new Error(`No addon at ${addon}. Run \`pnpm run engine:build\` first.`);

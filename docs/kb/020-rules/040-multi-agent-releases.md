@@ -266,7 +266,7 @@ Graph+ slices mid-run; the committed work survived on the slice branches,
 but the worktrees had to be recreated and `git worktree prune`d. A release
 file that still names `/tmp/ggl-*` paths reads as this directory. Each
 worktree gets a `node_modules` symlink to the main checkout's and a copy of
-the built addon (`engine/native/linux-x64/git-graph.node`); agents never
+the built addon (`engine/native/linux-x64/git-graph-libre.node`); agents never
 run `pnpm install` in it.
 
 Slices dispatched in parallel share one base. Integrate them in dependency

@@ -80,8 +80,8 @@ jobs:
 
       - name: Report what was built
         run: |
-          ls -l engine/native/*/git-graph.node
-          sha256sum engine/native/*/git-graph.node
+          ls -l engine/native/*/git-graph-libre.node
+          sha256sum engine/native/*/git-graph-libre.node
 
       # One artifact carrying all six platform directories, so the packaging
       # job restores them in one step and the layout it gets is the layout
@@ -90,5 +90,5 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: native-all
-          path: engine/native/*/git-graph.node
+          path: engine/native/*/git-graph-libre.node
           if-no-files-found: error

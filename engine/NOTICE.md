@@ -310,7 +310,7 @@ Rust crate attribution below — are reproduced in this file instead.
 The addon statically links roughly 175 Rust crates, overwhelmingly
 `MIT OR Apache-2.0`, plus `zlib-rs` (Zlib) and `encoding_rs` (which carries a
 BSD-3-Clause component). All are compatible with a copyleft-licensed
-distribution, but **shipping a compiled `git-graph.node` requires attributing
+distribution, but **shipping a compiled `git-graph-libre.node` requires attributing
 them**, including the Apache-2.0 §4(d) notice requirement for binary
 redistribution. The authoritative version list is `Cargo.lock` at the commit
 the binary was built from; regenerate the inventory with:

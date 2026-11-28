@@ -250,7 +250,7 @@ describe("engine addon loader", () => {
     ],
     ["a missing engineVersion export", { remoteUrl: async () => null }],
     ["a null module", null],
-    ["a string module", "git-graph.node"]
+    ["a string module", "git-graph-libre.node"]
   ];
   it.each(refusals)("refuses %s into null", (_name, loaded) => {
     expect(validateLoadedAddon(loaded)).toBeNull();

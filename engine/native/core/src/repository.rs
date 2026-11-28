@@ -18,10 +18,13 @@ use crate::error::{Error, Result, ResultExt};
 /// graph walk reads each of them at least twice (once to order, once to render), so a modest
 /// cache removes the second decompression entirely.
 const OBJECT_CACHE_BYTES: usize = 32 * 1024 * 1024;
-/// How much decompressed pack-delta base data to retain per thread-local request, matching Git's
-/// default `core.deltaBaseCacheLimit` (96 MiB). The cache grows lazily on demand and is released
-/// when the request's thread-local repository handle drops.
-const PACK_CACHE_BYTES: usize = 96 * 1024 * 1024;
+/// The most decompressed pack-delta base data one request handle retains.
+///
+/// This is per request handle, unlike Git's single process-wide 96 MiB `core.deltaBaseCacheLimit`
+/// cache, and concurrent requests each hold their own, so it is kept well below Git's figure. The
+/// cache fills lazily on demand and is released when the handle drops. Only blame benefits, and
+/// it sits on the measured speed plateau: 4 MiB already matched 96 MiB.
+const PACK_CACHE_BYTES: usize = 16 * 1024 * 1024;
 
 /// An open repository, shareable across threads.
 ///
@@ -38,6 +41,10 @@ pub struct Repo {
     linked: bool,
     /// The configuration files the handle was opened with, as they were then.
     config: ConfigStamp,
+    /// The pack delta-base cache size for each request handle, read from
+    /// `core.deltaBaseCacheLimit` at open like the rest of the configuration (see
+    /// [`Repo::config_is_current`]). Zero means no cache.
+    pack_cache_bytes: usize,
 }
 
 impl Repo {
@@ -98,6 +105,8 @@ impl Repo {
             )));
         }
         let config = ConfigStamp::of(&repo);
+        let pack_cache_bytes =
+            effective_pack_cache_bytes(repo.config_snapshot().integer("core.deltaBaseCacheLimit"));
         let linked = repo.kind() == gix::repository::Kind::LinkedWorkTree;
         Ok(Repo {
             inner: repo.into_sync(),
@@ -105,6 +114,7 @@ impl Repo {
             git_dir,
             linked,
             config,
+            pack_cache_bytes,
         })
     }
 
@@ -127,11 +137,13 @@ impl Repo {
     pub fn borrow(&self) -> gix::Repository {
         let mut repo = self.inner.to_thread_local();
         repo.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
-        repo.objects.set_pack_cache(|| {
-            Box::new(gix::odb::pack::cache::lru::MemoryCappedHashmap::new(
-                PACK_CACHE_BYTES,
-            ))
-        });
+        // `MemoryCappedHashmap` panics on a zero capacity, so no cache is installed for zero.
+        let bytes = self.pack_cache_bytes;
+        if bytes > 0 {
+            repo.objects.set_pack_cache(move || {
+                Box::new(gix::odb::pack::cache::lru::MemoryCappedHashmap::new(bytes))
+            });
+        }
         repo
     }
 
@@ -165,6 +177,17 @@ impl Repo {
     /// Resolve a revision specification (`HEAD`, a branch name, a hash, `HEAD~2`, ...) to a commit.
     pub fn resolve_commit(&self, rev: &str) -> Result<gix::ObjectId> {
         resolve_commit_in(&self.borrow(), rev)
+    }
+}
+
+/// The per-handle pack cache size for a configured `core.deltaBaseCacheLimit`: unset means the
+/// default, zero or negative disables the cache, and anything else is an upper bound on the
+/// default, never a way to raise it.
+fn effective_pack_cache_bytes(configured: Option<i64>) -> usize {
+    match configured {
+        None => PACK_CACHE_BYTES,
+        Some(limit) if limit <= 0 => 0,
+        Some(limit) => usize::try_from(limit).map_or(PACK_CACHE_BYTES, |l| l.min(PACK_CACHE_BYTES)),
     }
 }
 
@@ -428,4 +451,18 @@ impl RepoManager {
 pub fn repo_root(path: &str) -> Result<String> {
     let repo = Repo::discover(path)?;
     Ok(repo.root().display().to_string())
+}
+
+#[cfg(test)]
+mod pack_cache_tests {
+    use super::{effective_pack_cache_bytes, PACK_CACHE_BYTES};
+
+    #[test]
+    fn the_configured_limit_only_ever_lowers_the_default() {
+        assert_eq!(effective_pack_cache_bytes(None), PACK_CACHE_BYTES);
+        assert_eq!(effective_pack_cache_bytes(Some(0)), 0);
+        assert_eq!(effective_pack_cache_bytes(Some(-5)), 0);
+        assert_eq!(effective_pack_cache_bytes(Some(1024)), 1024);
+        assert_eq!(effective_pack_cache_bytes(Some(i64::MAX)), PACK_CACHE_BYTES);
+    }
 }

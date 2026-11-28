@@ -4,7 +4,8 @@ use gix_diff::blob::Algorithm;
 use gix_hash::ObjectId;
 
 use super::arena::{common_tail_bytes_to_trim, LineArena};
-use super::process_changes_linear;
+use super::{process_changes_linear, ChangeIndex};
+use crate::types::Offset;
 use crate::types::{Change, Statistics, UnblamedHunk};
 
 fn oid(byte: u8) -> ObjectId {
@@ -121,4 +122,109 @@ fn line_arena_prefix_and_tail_cache_matches_fresh_diff_across_chain() {
     // Identical large tail trims whole 1 KiB blocks past the first newline.
     assert!(common_tail_bytes_to_trim(b0.as_bytes(), b1.as_bytes()) >= 1024);
     assert_eq!(common_tail_bytes_to_trim(b"abc", b"def"), 0);
+}
+
+#[test]
+fn change_index_skips_changes_that_end_before_a_hunk() {
+    let changes = vec![
+        Change::Unchanged(0..2),
+        Change::AddedOrReplaced(2..4, 1),
+        Change::Unchanged(4..7),
+        Change::Deleted(7, 5),
+        Change::Unchanged(7..10),
+    ];
+    let index = ChangeIndex::new(&changes);
+    assert_eq!(index.ends, vec![2, 4, 7, 7, 10]);
+    assert_eq!(index.offsets_before, vec![0, 0, 1, 1, -4, -4]);
+    assert_eq!(index.start_for(0), (0, Offset::Added(0)));
+    assert_eq!(index.start_for(2), (1, Offset::Added(0)));
+    assert_eq!(index.start_for(5), (2, Offset::Added(1)));
+    // A deletion at the hunk's first line only shifts it.
+    assert_eq!(index.start_for(7), (4, Offset::Deleted(4)));
+    assert_eq!(index.start_for(12), (5, Offset::Deleted(4)));
+}
+
+/// Overlapping hunks are each walked alone from where [`ChangeIndex`] says; that must give what
+/// walking each of them alone from the first change gives (a single hunk takes the sweep path).
+#[test]
+fn overlapping_hunks_match_independent_passes_from_the_start() {
+    let suspect = oid(1);
+    let parent = oid(2);
+    let change_sets = [
+        vec![
+            Change::Unchanged(0..2),
+            Change::AddedOrReplaced(2..4, 1),
+            Change::Unchanged(4..7),
+            Change::Deleted(7, 2),
+            Change::Unchanged(7..12),
+            Change::AddedOrReplaced(12..13, 0),
+            Change::Unchanged(13..20),
+        ],
+        vec![
+            Change::Deleted(0, 3),
+            Change::Unchanged(0..5),
+            Change::AddedOrReplaced(5..9, 6),
+            Change::Unchanged(9..20),
+        ],
+        vec![Change::AddedOrReplaced(0..20, 4)],
+    ];
+    for changes in &change_sets {
+        for (start_a, start_b, len) in [(1, 2, 4), (0, 3, 6), (6, 7, 5), (11, 12, 8), (3, 3, 2)] {
+            let make = |blamed: u32, start: u32| {
+                let mut hunk = UnblamedHunk::new(blamed..blamed + len, suspect);
+                hunk.suspects[0].1 = start..start + len;
+                hunk
+            };
+            let expected: Vec<UnblamedHunk> = [make(0, start_a), make(len, start_b)]
+                .into_iter()
+                .flat_map(|hunk| process_changes_linear(vec![hunk], changes, suspect, parent))
+                .collect();
+            let hunks = vec![make(0, start_a), make(len, start_b)];
+            let result = process_changes_linear(hunks, changes, suspect, parent);
+            assert_eq!(
+                result, expected,
+                "changes {changes:?}, starts {start_a}/{start_b}"
+            );
+        }
+    }
+}
+
+#[test]
+fn token_cache_serves_interleaved_parents_like_a_fresh_arena() {
+    let base: Vec<String> = (0..200).map(|i| format!("shared line {i:04}\n")).collect();
+    let mut left = base.clone();
+    left[10] = "left edit\n".into();
+    let mut right = base.clone();
+    right[150] = "right edit\n".into();
+    let mut merged = left.clone();
+    merged[150] = "right edit\n".into();
+    let blobs = [
+        base.concat(),
+        left.concat(),
+        right.concat(),
+        merged.concat(),
+    ];
+    // A merge walk: merged against both sides, then each side against the base.
+    let steps = [(3u8, 1u8), (3, 2), (1, 0), (2, 0)];
+
+    let mut arena = LineArena::new();
+    let mut fresh = LineArena::new();
+    let mut stats = Statistics::default();
+    for (new, old) in steps {
+        let (new_data, old_data) = (
+            blobs[new as usize].as_bytes(),
+            blobs[old as usize].as_bytes(),
+        );
+        let cached = arena.diff_blobs(
+            Some(oid(new)),
+            Some(oid(old)),
+            old_data,
+            new_data,
+            Algorithm::Myers,
+            &mut stats,
+        );
+        let expected =
+            fresh.diff_blobs(None, None, old_data, new_data, Algorithm::Myers, &mut stats);
+        assert_eq!(cached, expected, "diff {old} -> {new}");
+    }
 }
