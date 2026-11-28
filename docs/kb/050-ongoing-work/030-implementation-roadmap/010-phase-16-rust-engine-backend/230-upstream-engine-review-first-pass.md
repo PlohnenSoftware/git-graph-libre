@@ -1,10 +1,10 @@
 ---
 summary: >-
-  Upstream engine audits through `c9be390` (`2026-11-08`), compared with
-  GGL engine 1.0.31: prioritized candidates for ref-error reporting, bounded
-  reads, author-date pagination, encoding, gitlink content, topo seeding,
-  first-parent path filtering and allocation reductions. Includes reproduced
-  failures, adoption caveats, already-covered changes and licensing boundaries.
+  Upstream engine audits through `c217533` (`origin/main`) and `20598b2`
+  (`origin/dev`, `2026-11-28`), compared with GGL engine 1.0.33: prioritized
+  candidates for committed symlinks, empty/shallow statistics, status rename
+  config and RD paths, per-file diff cache clearing, poison-safe RepoManager
+  locks, Windows HOME/UNC config paths, and longer-term dev-branch work.
 ---
 
 # Upstream engine review, first pass (`2026-10-16`)
@@ -120,3 +120,116 @@ Documentation checks: `node docs/kb/housekeeping.mjs --check` and
 could not start because pnpm could not open its store operation lock on
 the read-only filesystem. The equivalent direct KB check passed; graph
 artifacts were not refreshed. The review note remains uncommitted.
+
+## Follow-up review (`2026-11-28`)
+
+Reviewed GGL `main` at `0491a352` (engine `1.0.33`, `gix 0.91.0` at
+`55b8042`; the `2026-11-08` candidates above were already integrated as
+slices R01–R09 in [220-engine-upstream-integration.md](../../../070-history/220-engine-upstream-integration.md),
+followed by Statistics mailmap parity in F3-05) against freshly fetched
+upstream refs in `/home/zam/Desktop/prog/_GGL/vscode-git-graph-rs`:
+
+- **`origin/main` at `c217533880b05f2cc1a04422e42b32fa784d08d4`**
+  (`2026-11-26`, tag `v1.0.29`): 12 commits after `c9be390`, 5 touching
+  `native/`: `b66a718`, `a05e9b4`, `364db90`, `3cab4b4`, and `c217533`.
+- **`origin/dev` at `20598b239f001593349c22d5e5915bad95f4c292`**
+  (`2026-11-24`): active refactor/hardening branch, 21 non-Gerrit `native/`
+  commits ahead of `origin/main` (`d3e3d69` through `52a3a37`).
+
+No upstream code was incorporated by this review.
+
+**Licensing and Mission check:** the upstream root `LICENSE` is unchanged on
+both `origin/main` and `origin/dev`; `native/` remains MIT (Copyright 2026
+penghongxia) with the standing Gerrit carve-out. A filename-only grep of both
+fetched trees for all nine Mission markers returned zero matches. Only
+non-Gerrit paths under `native/` were inspected (`-- native/ ':!native/core/src/gerrit*' ':!native/core/src/read/gerrit*' ':!native/core/tests/gerrit*'`).
+Both `b66a718` and `c217533` also touch Gerrit and restricted host/webview
+layers, so neither commit may be merged as a whole. Adapt only clean
+non-Gerrit `native/` hunks and update `LICENSE.mit`, `NOTICE.md`, and
+`engine/NOTICE.md` in the same change.
+
+### Recommended candidates from `origin/main` (small, targeted slices)
+
+In implementation priority order, verified against GGL engine `1.0.33`
+source and reproduced against `engine/native/linux-x64/git-graph.node`:
+
+| Source | Candidate | Current GGL `1.0.33` evidence and adoption notes |
+| --- | --- | --- |
+| `b66a718` | Read committed symlinks (`120000`) in `blob::blob_at` | **Reproduced (live bug):** `engine/native/core/src/blob.rs` checks `entry.mode().is_blob()`, which is false for symlinks (`EntryKind::Link`). On a plumbing `120000` entry, `git show <hash>:link.txt` and `loadIndexFile` return `"a.txt\n"`, while `loadCommitFile` fails with `NotFound`. This forces CLI fallback in `DiffDocProvider` and `engineSource.ts`, and causes `diff_file_at_revisions` (`engine/native/node/src/diff_wire.rs`, which treats `NotFound` as empty text) to diff symlinks as empty files. Change to `entry.mode().is_blob_or_symlink()` and add a plumbing `120000` test (cross-platform, no symlink privileges needed). |
+| `b66a718`, `c217533` (+ `Shallow` in `stats.rs`) | Statistics fixes: empty/unborn repos, shallow-boundary merges, and timestamp overflow | **Reproduced (live bug in Statistics tab F3-01–F3-05):** (1) On an empty/unborn repo, `authorStats` and `activityHeatmap` return `NotFound: The repository has no commits`, which `src/backend/engine/stats.ts` turns into `{ state: "unavailable", reason: "failed" }` instead of empty arrays for the `stats.empty` UI state (`git shortlog -sne --all --no-merges` prints empty). (2) On a `--depth=1` shallow clone whose tip is a merge commit, `git shortlog -sne --all --no-merges` counts `1`, whereas GGL `stats.rs` returns `[]` because it checks `commit.parent_ids().count() > 1` instead of `Shallow::of(&git).parents(&commit).len() > 1` (upstream's `stats.rs` already uses `Shallow`). (3) Use `time.seconds.saturating_add(i64::from(time.offset))` in `activity_heatmap` so corrupt timestamps near `i64::MIN`/`i64::MAX` cannot overflow/panic. **GGL caveat:** keep `log::all_tips` returning `NotFound` (`src/backend/engine/repoInfo.ts` relies on `authors` failing on unborn branches), and handle `ErrorKind::NotFound` in `stats.rs` while still preserving `stash_tip` and `other_worktree_heads`. |
+| `b66a718`, `364db90` | Status rename config (`copies`, boolean spellings, `track_empty`) and `RD` deleted-rename path | **Reproduced (live bug in `Uncommitted Changes (N)` row):** (1) With `status.renames=copies` and `diff.renames=false`, `git status --porcelain` reports `1` line while `countUncommittedChanges` returns `2` (`config.boolean("status.renames")` misses `"copies"` and falls through to `diff.renames=false`). Take `364db90`'s `config.boolean(key).or_else(|| config.string(key).map(|_| true))` rather than `b66a718`'s `== b"false"` check so `no`/`off`/`0`/`FALSE` also work; verify against Git how invalid values behave. (2) A staged empty-file rename (`git mv empty.txt empty_moved.txt`) counts `2` in `countUncommittedChanges` vs `1` in Git because `status.rs` uses `TrackRenames::AsConfigured` / `Rewrites::default()` (`track_empty: false`) instead of `TrackRenames::Given(diff::rewrites())` (`track_empty: true`). (3) **Library surface (unwired in TS):** for a staged rename deleted in the worktree (`RD`), `loadUncommittedDetails` reports `oldFilePath: "a.txt", newFilePath: "b.txt", type: "D"` instead of `"a.txt"` on both sides (`git diff HEAD --name-status` prints `D a.txt`). Apply to `status::uncommitted_changes` and `diff::diff_against_worktree`. |
+| `b66a718` | Clear per-file resource cache in `diff::line_counts` | **Source inspection (live in Commit Details / Commit Comparison):** `engine/native/core/src/diff.rs` reuses one `gix::diff::blob::Platform` across every requested path in `line_counts` without clearing it between files. Calling `cache.clear_resource_cache_keep_allocation()` at the end of each counted file matches gix's own diff-statistics loop, prevents stale slot state across `count_against_gitlink` calls, and avoids retaining populated resource entries across large multi-file commits. Evaluate `clear_resource_cache()` as well if shrinking backing capacity after a single huge blob matters. |
+| `3cab4b4` (also `fac1cb9`) | Poison-safe mutexes in `RepoManager` | **Source inspection (live resilience):** all five `self.repos.lock().unwrap()` calls in `engine/native/core/src/repository.rs` (`get`, `cached`, `close`, `close_all`, `open_count`) permanently poison the process-wide handle cache if any request panics while holding the lock. Replace with a small helper using `unwrap_or_else(|e| e.into_inner())`. |
+| `b66a718` | Empty `HOME` fallback and Windows UNC prefix handling in `config.rs` | **Reproduced (live on Windows in `configList`):** setting `HOME=""` with `USERPROFILE` populated returns `{}` from `configList(repo, false)` instead of reading `%USERPROFILE%\.gitconfig`. Filter `!value.is_empty()` on both `HOME` and `USERPROFILE` in `engine/native/core/src/config.rs`, and apply the matching fix to the TypeScript mirror `src/backend/utils/gitConfigPaths.ts` (`process.env.HOME ?? process.env.USERPROFILE` stops on `""`). Also strip `\\?\UNC\` to `\\` before stripping `\\?\` in `config::submodule_root` (unwired in TS). |
+| `b66a718` | Low-priority / unwired consistency fixes (`graph.rs`, `details.rs`, `log.rs`) | (1) **`show_stashes` + `--glob=` in `graph.rs`:** TS (`src/backend/engine/commits.ts`) already declines `--glob=` and strips stash rows when `showStashes` is false, but `graph::load_commits` still reads `refs/stash` and pushes `stash.base_hash` into walk tips even when `showStashes` is false (GGL's CLI skips stashes altogether there). Adding `show_stashes` (serde default `true`) avoids wasted work and stops unreachable stash bases from leaking; refusing `--glob=` in `graph::resolve_tips` matches `count_commits_before`. (2) **Lightweight tag encoding in `details::tag_details` (unwired in TS):** reproduced — a lightweight tag on an ISO-8859-1 commit returns `caf<U+FFFD>` (lossy UTF-8 replacement) because `tag_details` still uses `message_raw()?.to_string()` instead of `ensure_utf8_output` + `CommitText::of(&commit)`. (3) **`filter_paths` normalization in `log.rs` (unwired in TS):** reproduced — `./sub/a.txt` and `sub\a.txt` return `0` commits vs `1` for `sub/a.txt`, and `authors: Some(vec![])` matches nothing. Currently `loadCommits` pins `filterPaths: []` and F3-07 File History uses the CLI query `src/backend/queries/fileHistory.ts`; normalize separators and leading `./` if File History moves onto the engine. |
+
+### Longer-term / architectural candidates from `origin/dev` (not yet on upstream `main`)
+
+These require explicit architectural review and benchmarking rather than direct
+porting:
+
+| Source | Candidate | Assessment for GGL |
+| --- | --- | --- |
+| `974255c`, `52a3a37` | Topological `--date-order` collection (`walk_date_order_window`) | **Reproduced divergence:** when a non-`HEAD` branch tip (`side-pinned`, date `1600000000`) is a child of `HEAD` (`c270`, date `1700001270` over 270 commits), `git log --all --date-order` puts `side-pinned` first, while GGL's windowed `CommitOrdering::Date` drops `side-pinned` from the page; because `HEAD` is still present, the TS `HEAD`-missing CLI fallback (`src/backend/engine/index.ts`) does not trigger. **Trade-off:** `974255c` counts every reachable commit's children even for plain `date` order, which regresses cold open on a 150k-commit history from ~1 ms to ~614 ms / 81 MB (per R03's measurement). Do **not** remove the `Date` window without commit-graph generation-number bounding or incremental caching + large-repo benchmarks. Keep the skewed-clock side-branch fixture for GGL's `date`-order parity backlog (alongside the pre-existing filtered `date`-order note in `220-engine-upstream-integration.md`). |
+| `fac1cb9` | Canonical `git_dir` handle keying and 10-minute idle eviction in `RepoManager` | Shares one handle and 32 MiB object cache across symlinks, Windows 8.3 paths, and subdirectories (bounded path-to-key memo, cap 1024) and evicts unused repos after 10 minutes while keeping in-flight `Arc<Repo>` alive. If adopted, preserve GGL's `ConfigStamp` freshness check and `Repo::is_gone()` vanished-linked-worktree eviction (ensure a cached memo entry never bypasses `is_gone()`). |
+| `78794a9`, `35043b4`, `fa87d70`, `52a3a37` | Cooperative cancellation (`Cancel` token, single-mutex `RegistryState`, bounded 64-entry pre-cancelled FIFO) | `ErrorKind::Cancelled` already exists in GGL, and TS currently discards stale graph/stats replies by `requestId` without unwinding in-flight Rust walks. Useful if full-history `topo`/`author-date` walks, `search_commits`, or `stats` cause wasted CPU on rapid refreshes; defer until a measured need justifies the N-API ABI addition (`requestId` + `cancel`). Note `52a3a37`'s single-mutex `RegistryState` fixes a TOCTOU race in the original `78794a9` design. |
+| `27fc59d`, `fac1cb9` | Incremental traversal cache (64 MiB byte-budgeted LRU) | High complexity (invalidation around shallow boundaries, linked worktrees, replacement refs, and stashes); only worth evaluating if `Date` ordering drops its window or large-repo refresh latency becomes a bottleneck. |
+| `c7c46cc` | Fat LTO (`lto = true` vs `lto = "thin"`) | Upstream measured ~5.1% smaller `.node` output on Windows. Worth a quick size-vs-compile-time check across our 6 release targets in `engine/Cargo.toml` before adopting. |
+
+### Do not take or already covered in GGL `1.0.33`
+
+- **`reject_replace_refs()` / `uses_replace_refs()` (`b66a718`, `c217533`):**
+  upstream `origin/main` is still on `gix 0.87`/`0.88`, where `core.useReplaceRefs`
+  is inverted. GGL already runs `gix 0.91.0` (`55b8042`), which supports
+  replacement objects natively (`engine/native/core/tests/git_parity.rs` pins
+  both `core.useReplaceRefs=true` and `false`).
+- **`config_list` linked worktree `common_dir()` (`b66a718`):** already in
+  GGL `engine/native/core/src/config.rs` (since W07).
+- **Encoding-aware author filter (`b66a718`):** already in GGL
+  `engine/native/core/src/log/authors.rs` via `CommitText` (R04/R08), with a
+  stricter Git-verified allowlist that declines to the CLI instead of silently
+  guessing.
+- **`walk_author_date_window` duplicate-tip deduplication and `shown` set
+  removal (`b66a718`, `a05e9b4`, `c217533`):** GGL's `log/ranked.rs`
+  deduplicates tips on `Discovery::see` (`index_of`) and seeds from unique
+  `visited` indices, so duplicate tips cannot double-count parents or stall
+  the walk.
+- **`working_tree_path` `RootDir`/`Prefix` guard (`c217533`):** GGL
+  `engine/native/core/src/file_read.rs` already uses an allowlist
+  (`Component::Normal | Component::CurDir`) and bounds the read stream itself
+  (`take(limit + 1)`).
+- **`index_file_bytes` staged submodule (`b66a718`, `52a3a37`),
+  `commit_file_diff` rename+recreate (`b66a718`), and `dispatch.rs` `"close"`
+  (`b66a718`):** GGL excludes raw-byte hex-viewer exports, `commit_file_diff`
+  (replaced by Phase 17 `git-graph-diff`), and `dispatch.rs`. GGL's
+  `blob::index_file` already handles staged submodules (`is_submodule()`), and
+  `close_repository` already drops handles without opening the repo.
+- **`origin/dev` N-API 3 single-request `protocol.rs` + `ts-rs` (`3251806`)
+  and 2-slot `unsafe` worker gate (`585301e`, `52a3a37`):** upstream built
+  those for N-API 3 (VS Code 1.38–1.39 compatibility) and because N-API 3
+  `AsyncTask` runs on libuv's 4-thread pool. GGL targets VS Code `1.98+`,
+  already runs all async engine calls on `napi::tokio::task::spawn_blocking`
+  (`engine/native/node/src/lib.rs`, never blocking libuv), and relies on
+  per-export optionality for GGL-only surfaces (`diffTexts`, `listWorktrees`,
+  `loadReflog`, `searchCommits`, `authorStats`, `activityHeatmap`).
+- **`origin/dev` `gix 0.87 -> 0.90` (`d3e3d69`):** GGL is already ahead on
+  `gix 0.91.0`.
+- **`gerrit.rs`, `read/gerrit/**`, `tests/gerrit*`, `src/`, `web/`:**
+  excluded by the standing licensing verdict; never inspect or copy.
+
+Verification: fetched `origin` in `/home/zam/Desktop/prog/_GGL/vscode-git-graph-rs`,
+verified unchanged `LICENSE` and zero matches across all nine Mission markers
+on both `origin/main` and `origin/dev`, inspected all non-Gerrit `native/`
+diffs since `c9be390` against GGL `1.0.33` source, and reproduced the symlink,
+empty-repo stats, shallow-merge stats, `status.renames=copies`, empty-file
+staged rename, `RD`, skewed-clock side-branch `date`-order, empty-`HOME`,
+lightweight-tag encoding, and `filter_paths` cases directly against
+`engine/native/linux-x64/git-graph.node` (`1.0.33`) using temporary `/tmp`
+Git fixtures (removed after the run). No Rust or TypeScript code was modified
+in this review.
+
+For GGL's own engine gaps across recent features (Reflog, Worktrees, File
+History/Timeline, Blame, Interactive Rebase, Statistics) and architectural
+surfaces (SHA-256/reftable, routing/telemetry, unwired exports, handle
+lifecycle, cancellation), see
+[300-engine-gaps-recent-features-and-architecture.md](300-engine-gaps-recent-features-and-architecture.md).
