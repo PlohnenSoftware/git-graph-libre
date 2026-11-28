@@ -415,7 +415,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "git-graph-core"
+name = "ggl-core"
 version = "1.0.33"
 dependencies = [
  "bstr",
@@ -429,18 +429,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "git-graph-diff"
+name = "ggl-diff"
 version = "1.0.33"
 dependencies = [
  "wasm-bindgen",
 ]
 
 [[package]]
-name = "git-graph-node"
+name = "ggl-node"
 version = "1.0.33"
 dependencies = [
- "git-graph-core",
- "git-graph-diff",
+ "ggl-core",
+ "ggl-diff",
  "napi",
  "napi-build",
  "napi-derive",

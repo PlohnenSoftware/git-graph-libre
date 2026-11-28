@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The Find dialogue's search, checked against the semantics the `git` CLI backend has.
 //!
 //! The CLI searches with `--fixed-strings` (literal) plus a separate `--author` pass and a hash
@@ -8,9 +10,9 @@
 #[macro_use]
 mod common;
 
-use git_graph_core::repository::Repo;
-use git_graph_core::search::search_commits;
-use git_graph_core::types::SearchOptions;
+use ggl_core::repository::Repo;
+use ggl_core::search::search_commits;
+use ggl_core::types::SearchOptions;
 
 use common::TestRepo;
 

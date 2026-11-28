@@ -1,10 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The assembled graph, the file lists, and the working tree state.
 
 #[macro_use]
 mod common;
 
-use git_graph_core::types::{GitFileStatus, LogOptions, RefReadOptions, UNCOMMITTED};
-use git_graph_core::{details, diff, graph, repository::Repo, stash, status};
+use ggl_core::types::{GitFileStatus, LogOptions, RefReadOptions, UNCOMMITTED};
+use ggl_core::{details, diff, graph, repository::Repo, stash, status};
 
 use common::TestRepo;
 
@@ -131,7 +133,7 @@ fn declines_graphs_that_include_reflog_commits() {
     options.include_commits_mentioned_by_reflogs = true;
 
     let error = graph::load_commits(&engine, &options).unwrap_err();
-    assert_eq!(error.kind, git_graph_core::ErrorKind::Unsupported);
+    assert_eq!(error.kind, ggl_core::ErrorKind::Unsupported);
 }
 
 #[test]
@@ -175,7 +177,7 @@ fn declines_mailmapped_graphs_only_when_a_mailmap_exists() {
         "Proper Name <proper@example.com> <first@example.com>\n",
     );
     let error = graph::load_commits(&engine, &options).unwrap_err();
-    assert_eq!(error.kind, git_graph_core::ErrorKind::Unsupported);
+    assert_eq!(error.kind, ggl_core::ErrorKind::Unsupported);
 
     // Without the option the engine serves the graph, as it always has.
     graph::load_commits(&engine, &view_options(100)).unwrap();
@@ -392,7 +394,7 @@ fn settles_the_line_counts_of_a_stash_against_its_base() {
     assert_eq!(stashes[0].base_hash, base);
 
     // The stash's own file list arrives as statuses only, like every other details load.
-    let commit_stash = git_graph_core::types::GitCommitStash {
+    let commit_stash = ggl_core::types::GitCommitStash {
         selector: stashes[0].selector.clone(),
         base_hash: stashes[0].base_hash.clone(),
         untracked_files_hash: None,
@@ -691,7 +693,7 @@ fn records_the_untracked_files_of_a_stash_taken_with_them() {
         .expect("the third parent recording the untracked files is missing");
 
     // The untracked file is listed as untracked, not as an addition.
-    let commit_stash = git_graph_core::types::GitCommitStash {
+    let commit_stash = ggl_core::types::GitCommitStash {
         selector: stashes[0].selector.clone(),
         base_hash: stashes[0].base_hash.clone(),
         untracked_files_hash: Some(untracked_hash),
@@ -798,7 +800,7 @@ fn keeps_repository_handles_open_across_requests() {
     let mut repo = TestRepo::new();
     repo.commit_file("a.txt", "1", "first");
 
-    let manager = git_graph_core::RepoManager::new();
+    let manager = ggl_core::RepoManager::new();
     let first = manager.get(repo.path()).unwrap();
     let second = manager.get(repo.path()).unwrap();
 
@@ -817,7 +819,7 @@ fn reopens_a_handle_whose_configuration_changed() {
     let mut repo = TestRepo::new();
     repo.commit_file("a.txt", "1", "first");
 
-    let manager = git_graph_core::RepoManager::new();
+    let manager = ggl_core::RepoManager::new();
     let warm = manager.get(repo.path()).unwrap();
     assert!(warm.remote_names().is_empty());
 
@@ -836,7 +838,7 @@ fn reopens_a_handle_whose_configuration_changed() {
     ]);
     let after_set_url = manager.get(repo.path()).unwrap();
     assert_eq!(
-        git_graph_core::config::remote_url(&after_set_url, "origin").unwrap(),
+        ggl_core::config::remote_url(&after_set_url, "origin").unwrap(),
         Some("https://example.com/elsewhere.git".to_string())
     );
 

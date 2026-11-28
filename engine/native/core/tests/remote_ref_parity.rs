@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Remote-tracking refs, checked against what git itself reports for the same repository.
 //!
 //! Every `refs/remotes/*` entry is a remote branch, as the CLI shows it, except the
@@ -8,9 +10,9 @@
 #[macro_use]
 mod common;
 
-use git_graph_core::refs::read_refs;
-use git_graph_core::repository::Repo;
-use git_graph_core::types::{GitTagRef, RefReadOptions, RefSnapshot};
+use ggl_core::refs::read_refs;
+use ggl_core::repository::Repo;
+use ggl_core::types::{GitTagRef, RefReadOptions, RefSnapshot};
 
 use common::TestRepo;
 

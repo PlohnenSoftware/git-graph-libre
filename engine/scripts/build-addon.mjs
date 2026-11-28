@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 /**
  * Build the native addon and put it where the extension loads it from,
  * `native/<platform>/git-graph.node`.
@@ -88,9 +90,9 @@ function osFamilyOf(target) {
  */
 function cargoArtifactName(target) {
 	const family = osFamilyOf(target);
-	if (family === 'windows') return 'git_graph_node.dll';
-	if (family === 'darwin') return 'libgit_graph_node.dylib';
-	return 'libgit_graph_node.so';
+	if (family === 'windows') return 'ggl_node.dll';
+	if (family === 'darwin') return 'libggl_node.dylib';
+	return 'libggl_node.so';
 }
 
 /**

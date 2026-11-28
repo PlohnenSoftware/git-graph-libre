@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! A failed ref scan reaches the caller instead of being served as an empty repository, while the
 //! benign cases (an unborn HEAD, no stash) still load.
 
@@ -6,10 +8,10 @@ mod common;
 
 use std::process::Command;
 
-use git_graph_core::error::ErrorKind;
-use git_graph_core::graph;
-use git_graph_core::repository::Repo;
-use git_graph_core::types::{LogOptions, RefReadOptions};
+use ggl_core::error::ErrorKind;
+use ggl_core::graph;
+use ggl_core::repository::Repo;
+use ggl_core::types::{LogOptions, RefReadOptions};
 
 use common::TestRepo;
 

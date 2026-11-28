@@ -1,5 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 [package]
-name = "git-graph-node"
+name = "ggl-node"
 description = "Node-API bindings for the Git Graph engine"
 version.workspace = true
 edition.workspace = true
@@ -10,8 +11,8 @@ license.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-git-graph-core = { path = "../core" }
-git-graph-diff = { path = "../diff" }
+ggl-core = { path = "../core" }
+ggl-diff = { path = "../diff" }
 napi = { version = "3", default-features = false, features = ["napi4", "async", "serde-json"] }
 napi-derive = "3"
 serde.workspace = true

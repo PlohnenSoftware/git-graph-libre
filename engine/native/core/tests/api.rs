@@ -1,12 +1,14 @@
-//! The library façade (`git_graph_core::api::Engine`) end to end on a fixture repository: the
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
+//! The library façade (`ggl_core::api::Engine`) end to end on a fixture repository: the
 //! calls a host makes to draw a graph, show a commit, diff, read a file at a revision and list
 //! the working tree's state, all through the one public interface file.
 
 #[macro_use]
 mod common;
 
-use git_graph_core::api::{Engine, GraphOptions, INDEX, WORKING_TREE};
-use git_graph_core::types::GitFileStatus;
+use ggl_core::api::{Engine, GraphOptions, INDEX, WORKING_TREE};
+use ggl_core::types::GitFileStatus;
 
 use common::TestRepo;
 

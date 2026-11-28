@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! `read_reflog` against the CLI query's own commands (`git log -g`, two
 //! passes for index and entry time) on repositories built with the `git`
 //! command line: the engine must give the same page, or decline so the CLI
@@ -9,9 +11,9 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-use git_graph_core::error::ErrorKind;
-use git_graph_core::reflog::{read_reflog, ReflogPage, ReflogState};
-use git_graph_core::Repo;
+use ggl_core::error::ErrorKind;
+use ggl_core::reflog::{read_reflog, ReflogPage, ReflogState};
+use ggl_core::Repo;
 
 use common::TestRepo;
 
@@ -20,7 +22,7 @@ fn engine(
     ref_name: &str,
     limit: usize,
     offset: usize,
-) -> git_graph_core::Result<ReflogPage> {
+) -> ggl_core::Result<ReflogPage> {
     read_reflog(
         &Repo::discover(from).expect("could not open the repository"),
         ref_name,
@@ -29,7 +31,7 @@ fn engine(
     )
 }
 
-fn declined(result: git_graph_core::Result<ReflogPage>) -> String {
+fn declined(result: ggl_core::Result<ReflogPage>) -> String {
     let error = result.expect_err("the engine should have declined");
     assert_eq!(error.kind, ErrorKind::Unsupported, "{error}");
     error.message

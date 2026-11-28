@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 // Compares the Rust `compute_diff` with the oracle corpus produced by running
 // VS Code's own `DefaultLinesDiffComputer.computeDiff`
 // (tests/oracle/gen-default-lines-diff-computer.mjs, microsoft/vscode at commit
@@ -8,7 +10,7 @@
 // `extendToSubwords` the generator draws. Cases on which VS Code throws must
 // come back as an error.
 // This test is part of Git Graph Libre, AGPL-3.0-or-later.
-use git_graph_diff::{
+use ggl_diff::{
     compute_diff, DetailedLineRangeMapping, LineRange, LinesDiffOptions, MovedText, Range,
     SystemClock, TextModel,
 };

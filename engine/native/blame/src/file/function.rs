@@ -8,6 +8,7 @@
 use std::collections::hash_map::Entry as MapEntry;
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
+use std::ops::ControlFlow;
 
 use gix_diff::blob::TokenSource;
 use gix_error::{bail, message, ErrorExt, OptionExt, Result, ResultExt};
@@ -74,17 +75,17 @@ pub fn file_with_bloom(
     let _span = gix_trace::coarse!("ggl_blame::file()", ?file_path, ?start);
 
     let mut stats = Statistics::default();
-    let (mut buf, mut buf2, mut buf3) = (Vec::new(), Vec::new(), Vec::new());
+    let mut buf = Vec::new();
     let mut arena = LineArena::new();
 
-    let mut cached_path: BString = file_path.to_owned();
+    let cached_path: BString = file_path.to_owned();
     let mut dir_cache: DirCache = HashMap::new();
-    let mut bloom_keys = bloom.map(|_| BloomPathKeys::from_path(cached_path.as_ref()));
+    let bloom_keys = bloom.map(|_| BloomPathKeys::from_path(cached_path.as_ref()));
 
     let InitialState {
         blamed_file_blob,
         hunks_to_blame,
-        mut out,
+        out,
         first_suspect,
         initial_entry,
     } = initial_state(
@@ -100,207 +101,411 @@ pub fn file_with_bloom(
     )?;
 
     if hunks_to_blame.is_empty() {
-        out.sort_by_key(|entry| entry.start_in_blamed_file);
-        return Ok(Outcome {
-            entries: coalesce_blame_entries(out),
-            blob: blamed_file_blob,
-            statistics: stats,
-            blame_path: None,
-        });
+        return Ok(finish_outcome(out, blamed_file_blob, stats, None));
     }
 
-    let mut by_commit: HashMap<ObjectId, Vec<UnblamedHunk>> = HashMap::new();
-    let mut multi_hunks: Vec<UnblamedHunk> = Vec::new();
-    for hunk in hunks_to_blame {
-        store_hunk(hunk, &mut by_commit, &mut multi_hunks);
-    }
-
-    let mut queue = PriorityQueue::new();
-    let mut in_queue: HashSet<ObjectId> = HashSet::new();
-    if let Some(first_suspect) = first_suspect {
-        let info = commit_info(graph, &first_suspect)?;
-        queue.insert(info.commit_time, first_suspect);
-        in_queue.insert(first_suspect);
-    }
-
-    let mut diff_state = gix_diff::tree::State::default();
     // (commit_id, path, blob_oid) carried across adjacent linear steps.
-    let mut previous_entry: Option<(ObjectId, BString, ObjectId)> =
-        initial_entry.map(|(cid, blob_id)| (cid, file_path.to_owned(), blob_id));
-    let mut blame_path = options.debug_track_path.then(Vec::new);
-    let mut diffs_since_clear = 0usize;
+    let previous_entry = initial_entry.map(|(cid, blob_id)| (cid, file_path.to_owned(), blob_id));
+    let blame_path = options.debug_track_path.then(Vec::new);
+    let mut walk = BlameWalk {
+        odb,
+        graph,
+        resource_cache,
+        file_path,
+        options,
+        bloom,
+        stats,
+        buf,
+        buf2: Vec::new(),
+        buf3: Vec::new(),
+        arena,
+        cached_path,
+        dir_cache,
+        bloom_keys,
+        out,
+        by_commit: HashMap::new(),
+        multi_hunks: Vec::new(),
+        queue: PriorityQueue::new(),
+        in_queue: HashSet::new(),
+        diff_state: gix_diff::tree::State::default(),
+        previous_entry,
+        blame_path,
+        diffs_since_clear: 0,
+    };
+    for hunk in hunks_to_blame {
+        store_hunk(hunk, &mut walk.by_commit, &mut walk.multi_hunks);
+    }
+    if let Some(first_suspect) = first_suspect {
+        let info = commit_info(walk.graph, &first_suspect)?;
+        walk.enqueue(first_suspect, info.commit_time);
+    }
 
-    'outer: while let Some(suspect) = queue.pop_value() {
-        in_queue.remove(&suspect);
-        stats.commits_traversed += 1;
-        if by_commit.is_empty() && multi_hunks.is_empty() {
-            break;
+    walk.run()?;
+
+    debug_assert!(
+        walk.all_hunks_blamed(),
+        "blame must attribute every requested hunk"
+    );
+    Ok(finish_outcome(
+        walk.out,
+        blamed_file_blob,
+        walk.stats,
+        walk.blame_path,
+    ))
+}
+
+/// Sort `out` by position in the blamed file, merge adjacent entries, and wrap up the result.
+fn finish_outcome(
+    mut out: Vec<BlameEntry>,
+    blob: Vec<u8>,
+    statistics: Statistics,
+    blame_path: Option<Vec<BlamePathEntry>>,
+) -> Outcome {
+    out.sort_by_key(|entry| entry.start_in_blamed_file);
+    Outcome {
+        entries: coalesce_blame_entries(out),
+        blob,
+        statistics,
+        blame_path,
+    }
+}
+
+/// The commit whose hunks are being blamed, with the path and blob the file has there.
+struct Suspect<'p> {
+    id: ObjectId,
+    /// The path of the blamed file in this commit, which differs from the requested one
+    /// after a rename.
+    path: &'p BString,
+    root_tree_id: ObjectId,
+    /// The blob at `path` in this commit.
+    entry_id: ObjectId,
+}
+
+/// The blob in the suspect (`id`) and the one in a parent (`previous_id`) it is diffed against.
+struct BlobPair {
+    id: ObjectId,
+    previous_id: ObjectId,
+}
+
+/// What [`BlameWalk::scan_parents()`] learned about the parents of a suspect.
+enum ParentScan {
+    /// This parent has the very same blob, so it takes all of the suspect's blame.
+    Identical { id: ObjectId, commit_time: i64 },
+    /// The file differs from every parent; these still have to be diffed.
+    Changed(SmallVec<[ParentInfo; 2]>),
+}
+
+/// The state of one blame walk, from the start commit back through history until every
+/// line of the blamed file is attributed to the commit that introduced it.
+struct BlameWalk<'a, 'g, 'c, O> {
+    odb: O,
+    graph: &'a mut Graph<'g, 'c, CommitMetadata>,
+    resource_cache: &'a mut gix_diff::blob::Platform,
+    /// The path that was asked for at the start commit.
+    file_path: &'a BStr,
+    options: Options,
+    bloom: Option<&'a BloomIndex>,
+    stats: Statistics,
+    buf: Vec<u8>,
+    buf2: Vec<u8>,
+    buf3: Vec<u8>,
+    arena: LineArena,
+    /// The path the cached directory entries and Bloom keys belong to.
+    cached_path: BString,
+    dir_cache: DirCache,
+    bloom_keys: Option<BloomPathKeys>,
+    /// The entries attributed so far, in no particular order.
+    out: Vec<BlameEntry>,
+    /// Hunks with a single suspect, keyed by that suspect.
+    by_commit: HashMap<ObjectId, Vec<UnblamedHunk>>,
+    /// Hunks shared by several suspects, as after a merge.
+    multi_hunks: Vec<UnblamedHunk>,
+    /// Commits still to visit, newest commit time first.
+    queue: PriorityQueue<i64, ObjectId>,
+    in_queue: HashSet<ObjectId>,
+    diff_state: gix_diff::tree::State,
+    /// `(commit_id, path, blob_oid)` carried across adjacent linear steps.
+    previous_entry: Option<(ObjectId, BString, ObjectId)>,
+    blame_path: Option<Vec<BlamePathEntry>>,
+    diffs_since_clear: usize,
+}
+
+impl<O> BlameWalk<'_, '_, '_, O>
+where
+    O: gix_object::Find + gix_object::FindHeader,
+{
+    /// Visit queued commits until every hunk is attributed or no commit is left.
+    fn run(&mut self) -> Result<()> {
+        while let Some(suspect) = self.queue.pop_value() {
+            self.in_queue.remove(&suspect);
+            self.stats.commits_traversed += 1;
+            if self.all_hunks_blamed() {
+                break;
+            }
+            if self.blame_suspect(suspect)?.is_break() {
+                break;
+            }
         }
+        Ok(())
+    }
 
-        let (mut suspect_hunks, pulled_multi) =
-            take_suspect_hunks(&suspect, &mut by_commit, &mut multi_hunks);
+    /// Whether no hunk is waiting for a suspect any more.
+    fn all_hunks_blamed(&self) -> bool {
+        self.by_commit.is_empty() && self.multi_hunks.is_empty()
+    }
+
+    /// Stop the walk once every hunk is attributed, or go on with the next commit.
+    fn finished_or_next(&self) -> ControlFlow<()> {
+        if self.all_hunks_blamed() {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    }
+
+    /// Queue `id` for a visit unless it is already queued.
+    fn enqueue(&mut self, id: ObjectId, commit_time: i64) {
+        if self.in_queue.insert(id) {
+            self.queue.insert(commit_time, id);
+        }
+    }
+
+    /// Attribute what can be attributed among the hunks `suspect` holds, and pass the
+    /// rest on to its parents.
+    fn blame_suspect(&mut self, suspect: ObjectId) -> Result<ControlFlow<()>> {
+        let (suspect_hunks, pulled_multi) =
+            take_suspect_hunks(&suspect, &mut self.by_commit, &mut self.multi_hunks);
         if suspect_hunks.is_empty() {
-            continue 'outer;
+            return Ok(ControlFlow::Continue(()));
         }
 
         let current_file_path = suspect_hunks[0]
             .source_file_name
             .clone()
-            .unwrap_or_else(|| file_path.to_owned());
+            .unwrap_or_else(|| self.file_path.to_owned());
+        self.follow_path(&current_file_path);
 
-        if current_file_path != cached_path {
-            cached_path = current_file_path.clone();
-            dir_cache.clear();
-            previous_entry = None;
-            if bloom.is_some() {
-                bloom_keys = Some(BloomPathKeys::from_path(cached_path.as_ref()));
-            }
+        let meta = commit_info(self.graph, &suspect)?;
+        if self.is_before_since(meta.commit_time) {
+            emit_all_hunks(suspect_hunks, &mut self.out, suspect, None, true);
+            return Ok(self.finished_or_next());
         }
-
-        let meta = commit_info(graph, &suspect)?;
-
-        if let Some(since) = options.since {
-            if meta.commit_time < since.seconds {
-                emit_all_hunks(suspect_hunks, &mut out, suspect, None, true);
-                if by_commit.is_empty() && multi_hunks.is_empty() {
-                    break 'outer;
-                }
-                continue 'outer;
-            }
-        }
-
         if meta.parents.is_empty() {
-            let mut deferred = Vec::new();
-            for hunk in suspect_hunks {
-                if hunk.suspects.len() == 1 || queue.is_empty() {
-                    if let Some(entry) = BlameEntry::from_unblamed_hunk(&hunk, suspect, None, true)
-                    {
-                        out.push(entry);
-                    }
-                } else {
-                    deferred.push(hunk);
-                }
-            }
-            if !deferred.is_empty() {
-                for hunk in deferred {
-                    store_hunk(hunk, &mut by_commit, &mut multi_hunks);
-                }
-                if in_queue.insert(suspect) {
-                    queue.insert(i64::MIN, suspect);
-                }
-            } else {
-                if let Some(ref mut bp) = blame_path {
-                    let blob_id = previous_entry
-                        .take()
-                        .filter(|(id, p, _)| *id == suspect && *p == current_file_path)
-                        .map(|(_, _, oid)| oid)
-                        .unwrap_or_else(|| suspect.kind().null());
-                    bp.push(BlamePathEntry {
-                        source_file_path: current_file_path.clone(),
-                        previous_source_file_path: None,
-                        commit_id: suspect,
-                        blob_id,
-                        previous_blob_id: suspect.kind().null(),
-                        parent_index: 0,
-                    });
-                }
-                if by_commit.is_empty() && multi_hunks.is_empty() {
-                    break 'outer;
-                }
-            }
-            continue 'outer;
+            return Ok(self.blame_root(suspect, suspect_hunks, &current_file_path));
         }
 
-        let cached_entry = previous_entry
-            .take()
-            .filter(|(id, p, _)| *id == suspect && *p == current_file_path)
-            .map(|(_, _, oid)| oid);
+        let cached_entry = self.take_previous_entry(suspect, &current_file_path);
 
         // Changed-path Bloom filter fast-path against first parent (`parents[0]`):
         // when the commit-graph proves `current_file_path` did not change vs first parent,
         // pass all blame to `parents[0]` without decoding either tree.
-        if let (Some(bloom_idx), Some(ref keys)) = (bloom, &bloom_keys) {
-            if !bloom_idx.maybe_changed(&suspect, keys) {
-                let first_parent = meta.parents[0];
-                let pmeta = commit_info(graph, &first_parent)?;
-                stats.bloom_skips += 1;
-                if let Some(oid) = cached_entry {
-                    previous_entry = Some((first_parent, current_file_path, oid));
-                }
-                pass_hunks_to_parent(
-                    suspect,
-                    first_parent,
-                    suspect_hunks,
-                    pulled_multi,
-                    &mut by_commit,
-                    &mut multi_hunks,
-                );
-                if in_queue.insert(first_parent) {
-                    queue.insert(pmeta.commit_time, first_parent);
-                }
-                continue 'outer;
-            }
+        if self.bloom_proves_unchanged(&suspect) {
+            self.pass_to_first_parent(
+                suspect,
+                meta.parents[0],
+                suspect_hunks,
+                pulled_multi,
+                cached_entry,
+                current_file_path,
+            )?;
+            return Ok(ControlFlow::Continue(()));
         }
 
         let components: SmallVec<[&[u8]; 8]> = current_file_path.split(|&b| b == b'/').collect();
         let entry = match cached_entry {
             Some(oid) => Some(oid),
-            None => find_blob_entry_cached(
-                &odb,
-                meta.root_tree_id,
-                &components,
-                &mut dir_cache,
-                &mut buf,
-                &mut stats,
-            )?,
+            None => self.find_blob_entry(meta.root_tree_id, &components)?,
         };
         let Some(entry_id) = entry else {
             for hunk in suspect_hunks {
-                store_hunk(hunk, &mut by_commit, &mut multi_hunks);
+                store_hunk(hunk, &mut self.by_commit, &mut self.multi_hunks);
             }
-            continue 'outer;
+            return Ok(ControlFlow::Continue(()));
         };
 
-        // Loop 1: check each parent for an identical blob OID (passes blame without diffing).
-        let mut parent_info: SmallVec<[ParentInfo; 2]> = SmallVec::new();
-        for (pid, &parent_id) in meta.parents.iter().enumerate() {
-            let pmeta = commit_info(graph, &parent_id)?;
-            let parent_entry = if pmeta.root_tree_id == meta.root_tree_id {
-                Some(entry_id)
+        let suspect = Suspect {
+            id: suspect,
+            path: &current_file_path,
+            root_tree_id: meta.root_tree_id,
+            entry_id,
+        };
+        match self.scan_parents(&suspect, &meta.parents, &components)? {
+            ParentScan::Identical { id, commit_time } => {
+                pass_hunks_to_parent(
+                    suspect.id,
+                    id,
+                    suspect_hunks,
+                    pulled_multi,
+                    &mut self.by_commit,
+                    &mut self.multi_hunks,
+                );
+                self.enqueue(id, commit_time);
+                Ok(ControlFlow::Continue(()))
+            }
+            ParentScan::Changed(parent_info) => {
+                self.diff_against_parents(&suspect, suspect_hunks, parent_info)
+            }
+        }
+    }
+
+    /// Switch the per-path caches over when the walk follows the file to `current_file_path`.
+    fn follow_path(&mut self, current_file_path: &BString) {
+        if *current_file_path == self.cached_path {
+            return;
+        }
+        self.cached_path = current_file_path.clone();
+        self.dir_cache.clear();
+        self.previous_entry = None;
+        if self.bloom.is_some() {
+            self.bloom_keys = Some(BloomPathKeys::from_path(self.cached_path.as_ref()));
+        }
+    }
+
+    /// Whether `commit_time` lies before the `since` cut-off, which makes its commit a boundary.
+    fn is_before_since(&self, commit_time: i64) -> bool {
+        self.options
+            .since
+            .as_ref()
+            .is_some_and(|since| commit_time < since.seconds)
+    }
+
+    /// The blob remembered from the previous step, if it belongs to `suspect` at `path`.
+    /// The memory is used up either way.
+    fn take_previous_entry(&mut self, suspect: ObjectId, path: &BString) -> Option<ObjectId> {
+        self.previous_entry
+            .take()
+            .filter(|(id, p, _)| *id == suspect && p == path)
+            .map(|(_, _, oid)| oid)
+    }
+
+    /// Whether the changed-path Bloom filter proves the followed path unchanged between
+    /// `suspect` and its first parent.
+    fn bloom_proves_unchanged(&self, suspect: &ObjectId) -> bool {
+        match (self.bloom, &self.bloom_keys) {
+            (Some(bloom_idx), Some(keys)) => !bloom_idx.maybe_changed(suspect, keys),
+            _ => false,
+        }
+    }
+
+    /// The blob at the path split into `components` in `root_tree`, if there is one.
+    fn find_blob_entry(
+        &mut self,
+        root_tree: ObjectId,
+        components: &[&[u8]],
+    ) -> Result<Option<ObjectId>> {
+        find_blob_entry_cached(
+            &self.odb,
+            root_tree,
+            components,
+            &mut self.dir_cache,
+            &mut self.buf,
+            &mut self.stats,
+        )
+    }
+
+    /// Attribute the hunks of a root commit, which has no parent to pass blame to.
+    ///
+    /// Hunks other suspects still share wait, re-queued at the very end, until those
+    /// suspects have had their turn.
+    fn blame_root(
+        &mut self,
+        suspect: ObjectId,
+        suspect_hunks: Vec<UnblamedHunk>,
+        current_file_path: &BString,
+    ) -> ControlFlow<()> {
+        let mut deferred = Vec::new();
+        for hunk in suspect_hunks {
+            if hunk.suspects.len() == 1 || self.queue.is_empty() {
+                if let Some(entry) = BlameEntry::from_unblamed_hunk(&hunk, suspect, None, true) {
+                    self.out.push(entry);
+                }
             } else {
-                find_blob_entry_cached(
-                    &odb,
-                    pmeta.root_tree_id,
-                    &components,
-                    &mut dir_cache,
-                    &mut buf,
-                    &mut stats,
-                )?
-            };
-            if let Some(pe_id) = parent_entry {
-                if pid == 0 {
-                    previous_entry = Some((parent_id, current_file_path.clone(), pe_id));
+                deferred.push(hunk);
+            }
+        }
+        if !deferred.is_empty() {
+            for hunk in deferred {
+                store_hunk(hunk, &mut self.by_commit, &mut self.multi_hunks);
+            }
+            self.enqueue(suspect, i64::MIN);
+            return ControlFlow::Continue(());
+        }
+        self.record_root_path(suspect, current_file_path);
+        self.finished_or_next()
+    }
+
+    /// Log the root commit in the blame path, when the path is tracked.
+    fn record_root_path(&mut self, suspect: ObjectId, current_file_path: &BString) {
+        if self.blame_path.is_none() {
+            return;
+        }
+        let blob_id = self
+            .take_previous_entry(suspect, current_file_path)
+            .unwrap_or_else(|| suspect.kind().null());
+        if let Some(bp) = &mut self.blame_path {
+            bp.push(BlamePathEntry {
+                source_file_path: current_file_path.clone(),
+                previous_source_file_path: None,
+                commit_id: suspect,
+                blob_id,
+                previous_blob_id: suspect.kind().null(),
+                parent_index: 0,
+            });
+        }
+    }
+
+    /// Pass all of `suspect`'s hunks to `first_parent` after the Bloom filter proved the file
+    /// unchanged between them.
+    fn pass_to_first_parent(
+        &mut self,
+        suspect: ObjectId,
+        first_parent: ObjectId,
+        suspect_hunks: Vec<UnblamedHunk>,
+        pulled_multi: bool,
+        cached_entry: Option<ObjectId>,
+        current_file_path: BString,
+    ) -> Result<()> {
+        let pmeta = commit_info(self.graph, &first_parent)?;
+        self.stats.bloom_skips += 1;
+        if let Some(oid) = cached_entry {
+            self.previous_entry = Some((first_parent, current_file_path, oid));
+        }
+        pass_hunks_to_parent(
+            suspect,
+            first_parent,
+            suspect_hunks,
+            pulled_multi,
+            &mut self.by_commit,
+            &mut self.multi_hunks,
+        );
+        self.enqueue(first_parent, pmeta.commit_time);
+        Ok(())
+    }
+
+    /// Look up the file in every parent, stopping at the first with the very same blob
+    /// (which passes blame without diffing).
+    fn scan_parents(
+        &mut self,
+        suspect: &Suspect<'_>,
+        parents: &[ObjectId],
+        components: &[&[u8]],
+    ) -> Result<ParentScan> {
+        let mut parent_info: SmallVec<[ParentInfo; 2]> = SmallVec::new();
+        for (pid, &parent_id) in parents.iter().enumerate() {
+            let pmeta = commit_info(self.graph, &parent_id)?;
+            let parent_entry = self.parent_blob_entry(suspect, &pmeta, components)?;
+            let identical = parent_entry == Some(suspect.entry_id);
+            if let Some(pe_id) = parent_entry.filter(|_| pid == 0 || identical) {
+                self.previous_entry = Some((parent_id, suspect.path.clone(), pe_id));
+            }
+            if identical {
+                if pid == 0 && self.bloom.is_some() {
+                    self.stats.bloom_false_positives += 1;
                 }
-                if entry_id == pe_id {
-                    if pid == 0 && bloom.is_some() {
-                        stats.bloom_false_positives += 1;
-                    }
-                    if pid > 0 {
-                        previous_entry = Some((parent_id, current_file_path.clone(), pe_id));
-                    }
-                    pass_hunks_to_parent(
-                        suspect,
-                        parent_id,
-                        suspect_hunks,
-                        pulled_multi,
-                        &mut by_commit,
-                        &mut multi_hunks,
-                    );
-                    if in_queue.insert(parent_id) {
-                        queue.insert(pmeta.commit_time, parent_id);
-                    }
-                    continue 'outer;
-                }
+                return Ok(ParentScan::Identical {
+                    id: parent_id,
+                    commit_time: pmeta.commit_time,
+                });
             }
             parent_info.push(ParentInfo {
                 id: parent_id,
@@ -309,176 +514,263 @@ pub fn file_with_bloom(
                 entry: parent_entry,
             });
         }
+        Ok(ParentScan::Changed(parent_info))
+    }
 
-        // Loop 2: `suspect` changed (or added/renamed) `current_file_path` relative to every parent.
+    /// The blob at the suspect's path in a parent, reusing the suspect's own entry when both
+    /// commits share their root tree.
+    fn parent_blob_entry(
+        &mut self,
+        suspect: &Suspect<'_>,
+        pmeta: &CommitInfo,
+        components: &[&[u8]],
+    ) -> Result<Option<ObjectId>> {
+        if pmeta.root_tree_id == suspect.root_tree_id {
+            return Ok(Some(suspect.entry_id));
+        }
+        self.find_blob_entry(pmeta.root_tree_id, components)
+    }
+
+    /// `suspect` changed (or added, or renamed) its file relative to every parent: diff
+    /// against each, and attribute to `suspect` what no parent explains.
+    fn diff_against_parents(
+        &mut self,
+        suspect: &Suspect<'_>,
+        mut suspect_hunks: Vec<UnblamedHunk>,
+        parent_info: SmallVec<[ParentInfo; 2]>,
+    ) -> Result<ControlFlow<()>> {
         let more_than_one_parent = parent_info.len() > 1;
         let mut first_previous_origin: Option<(ObjectId, BString)> = None;
 
         for (index, parent) in parent_info.into_iter().enumerate() {
-            let ParentInfo {
-                id: parent_id,
-                commit_time: parent_commit_time,
-                tree_id: parent_tree_id,
-                entry: parent_entry,
-            } = parent;
-            if in_queue.insert(parent_id) {
-                queue.insert(parent_commit_time, parent_id);
-            }
-
-            let modification = match parent_entry {
-                Some(previous_id) => Some(TreeDiffChange::Modification {
-                    previous_id,
-                    id: entry_id,
-                }),
-                None => {
-                    if let Some(rewrites) = options.rewrites {
-                        let parent_tree_iter = odb
-                            .find_tree_iter(&parent_tree_id, &mut buf2)
-                            .or_raise(|| message("Could not find existing iterator over a tree"))?;
-                        stats.trees_decoded += 1;
-                        let tree_iter = odb
-                            .find_tree_iter(&meta.root_tree_id, &mut buf3)
-                            .or_raise(|| message("Could not find existing iterator over a tree"))?;
-                        stats.trees_decoded += 1;
-                        tree_diff_with_rewrites_at_file_path(
-                            &odb,
-                            current_file_path.as_ref(),
-                            &mut stats,
-                            &mut diff_state,
-                            resource_cache,
-                            parent_tree_iter,
-                            tree_iter,
-                            rewrites,
-                        )?
-                        .or(Some(TreeDiffChange::Addition { id: entry_id }))
-                    } else {
-                        Some(TreeDiffChange::Addition { id: entry_id })
-                    }
-                }
-            };
-
-            let Some(modification) = modification else {
-                if more_than_one_parent {
-                    for hunk in &mut suspect_hunks {
-                        hunk.clone_blame(suspect, parent_id);
-                    }
-                } else {
-                    for hunk in &mut suspect_hunks {
-                        hunk.pass_blame(suspect, parent_id);
-                    }
-                }
+            self.enqueue(parent.id, parent.commit_time);
+            let Some(change) = self.change_from_parent(suspect, &parent)? else {
+                share_blame(
+                    &mut suspect_hunks,
+                    suspect.id,
+                    parent.id,
+                    more_than_one_parent,
+                );
                 continue;
             };
-
-            match modification {
+            match change {
                 TreeDiffChange::Addition { id } => {
                     if !more_than_one_parent {
-                        emit_all_hunks(suspect_hunks, &mut out, suspect, None, false);
-                        if let Some(ref mut bp) = blame_path {
-                            bp.push(BlamePathEntry {
-                                source_file_path: current_file_path.clone(),
-                                previous_source_file_path: None,
-                                commit_id: suspect,
-                                blob_id: id,
-                                previous_blob_id: suspect.kind().null(),
-                                parent_index: index,
-                            });
-                        }
-                        if by_commit.is_empty() && multi_hunks.is_empty() {
-                            break 'outer;
-                        }
-                        continue 'outer;
+                        return Ok(self.blame_addition(suspect, suspect_hunks, id, index));
                     }
                 }
                 TreeDiffChange::Deletion => {
                     unreachable!("file_path was verified present in suspect^{{tree}}")
                 }
                 TreeDiffChange::Modification { previous_id, id } => {
-                    if first_previous_origin.is_none() {
-                        first_previous_origin = Some((parent_id, current_file_path.clone()));
-                    }
-                    let changes = blob_changes(
-                        &odb,
-                        resource_cache,
-                        &mut arena,
-                        id,
-                        previous_id,
-                        current_file_path.as_ref(),
-                        current_file_path.as_ref(),
-                        options.diff_algorithm,
-                        &mut stats,
+                    first_previous_origin.get_or_insert_with(|| (parent.id, suspect.path.clone()));
+                    suspect_hunks = self.diff_modification(
+                        suspect,
+                        suspect_hunks,
+                        parent.id,
+                        index,
+                        BlobPair { id, previous_id },
                     )?;
-                    diffs_since_clear += 1;
-                    if diffs_since_clear >= RESOURCE_CACHE_CLEAR_INTERVAL {
-                        resource_cache.clear_resource_cache_keep_allocation();
-                        diffs_since_clear = 0;
-                    }
-                    suspect_hunks =
-                        process_changes_linear(suspect_hunks, &changes, suspect, parent_id);
-                    if let Some(ref mut bp) = blame_path {
-                        if suspect_hunks.iter().any(|h| h.has_suspect(&parent_id)) {
-                            bp.push(BlamePathEntry {
-                                source_file_path: current_file_path.clone(),
-                                previous_source_file_path: Some(current_file_path.clone()),
-                                commit_id: suspect,
-                                blob_id: id,
-                                previous_blob_id: previous_id,
-                                parent_index: index,
-                            });
-                        }
-                    }
                 }
                 TreeDiffChange::Rewrite {
                     source_location,
                     source_id,
                     id,
                 } => {
-                    if first_previous_origin.is_none() {
-                        first_previous_origin = Some((parent_id, source_location.clone()));
-                    }
-                    let changes = blob_changes(
-                        &odb,
-                        resource_cache,
-                        &mut arena,
-                        id,
-                        source_id,
-                        current_file_path.as_ref(),
-                        source_location.as_ref(),
-                        options.diff_algorithm,
-                        &mut stats,
+                    first_previous_origin
+                        .get_or_insert_with(|| (parent.id, source_location.clone()));
+                    suspect_hunks = self.diff_rewrite(
+                        suspect,
+                        suspect_hunks,
+                        parent.id,
+                        index,
+                        source_location,
+                        BlobPair {
+                            id,
+                            previous_id: source_id,
+                        },
                     )?;
-                    diffs_since_clear += 1;
-                    if diffs_since_clear >= RESOURCE_CACHE_CLEAR_INTERVAL {
-                        resource_cache.clear_resource_cache_keep_allocation();
-                        diffs_since_clear = 0;
-                    }
-                    suspect_hunks =
-                        process_changes_linear(suspect_hunks, &changes, suspect, parent_id);
-
-                    let mut passed = false;
-                    for hunk in &mut suspect_hunks {
-                        if hunk.has_suspect(&parent_id) {
-                            hunk.source_file_name = Some(source_location.clone());
-                            passed = true;
-                        }
-                    }
-                    if passed {
-                        if let Some(ref mut bp) = blame_path {
-                            bp.push(BlamePathEntry {
-                                source_file_path: current_file_path.clone(),
-                                previous_source_file_path: Some(source_location.clone()),
-                                commit_id: suspect,
-                                blob_id: id,
-                                previous_blob_id: source_id,
-                                parent_index: index,
-                            });
-                        }
-                    }
                 }
             }
         }
 
-        // Hunks that still only have `suspect` were introduced by `suspect` itself.
+        self.settle_suspect_hunks(suspect.id, suspect_hunks, first_previous_origin);
+        Ok(ControlFlow::Continue(()))
+    }
+
+    /// How the suspect's file relates to the file in `parent`: modified when the parent has
+    /// it at the same path, otherwise renamed (when rewrite tracking finds a source) or added.
+    fn change_from_parent(
+        &mut self,
+        suspect: &Suspect<'_>,
+        parent: &ParentInfo,
+    ) -> Result<Option<TreeDiffChange>> {
+        if let Some(previous_id) = parent.entry {
+            return Ok(Some(TreeDiffChange::Modification {
+                previous_id,
+                id: suspect.entry_id,
+            }));
+        }
+        let Some(rewrites) = self.options.rewrites else {
+            return Ok(Some(TreeDiffChange::Addition {
+                id: suspect.entry_id,
+            }));
+        };
+        let parent_tree_iter = self
+            .odb
+            .find_tree_iter(&parent.tree_id, &mut self.buf2)
+            .or_raise(|| message("Could not find existing iterator over a tree"))?;
+        self.stats.trees_decoded += 1;
+        let tree_iter = self
+            .odb
+            .find_tree_iter(&suspect.root_tree_id, &mut self.buf3)
+            .or_raise(|| message("Could not find existing iterator over a tree"))?;
+        self.stats.trees_decoded += 1;
+        Ok(tree_diff_with_rewrites_at_file_path(
+            &self.odb,
+            suspect.path.as_ref(),
+            &mut self.stats,
+            &mut self.diff_state,
+            self.resource_cache,
+            parent_tree_iter,
+            tree_iter,
+            rewrites,
+        )?
+        .or(Some(TreeDiffChange::Addition {
+            id: suspect.entry_id,
+        })))
+    }
+
+    /// Attribute all hunks to `suspect`, which added the file relative to its only parent.
+    fn blame_addition(
+        &mut self,
+        suspect: &Suspect<'_>,
+        suspect_hunks: Vec<UnblamedHunk>,
+        id: ObjectId,
+        index: usize,
+    ) -> ControlFlow<()> {
+        emit_all_hunks(suspect_hunks, &mut self.out, suspect.id, None, false);
+        if let Some(bp) = &mut self.blame_path {
+            bp.push(BlamePathEntry {
+                source_file_path: suspect.path.clone(),
+                previous_source_file_path: None,
+                commit_id: suspect.id,
+                blob_id: id,
+                previous_blob_id: suspect.id.kind().null(),
+                parent_index: index,
+            });
+        }
+        self.finished_or_next()
+    }
+
+    /// Diff the file against the same path in parent number `index` and pass the unchanged
+    /// lines to that parent.
+    fn diff_modification(
+        &mut self,
+        suspect: &Suspect<'_>,
+        suspect_hunks: Vec<UnblamedHunk>,
+        parent_id: ObjectId,
+        index: usize,
+        blobs: BlobPair,
+    ) -> Result<Vec<UnblamedHunk>> {
+        let suspect_hunks = self.diff_into_parent(
+            suspect,
+            suspect_hunks,
+            parent_id,
+            &blobs,
+            suspect.path.as_ref(),
+        )?;
+        let Some(bp) = &mut self.blame_path else {
+            return Ok(suspect_hunks);
+        };
+        if suspect_hunks.iter().any(|h| h.has_suspect(&parent_id)) {
+            bp.push(BlamePathEntry {
+                source_file_path: suspect.path.clone(),
+                previous_source_file_path: Some(suspect.path.clone()),
+                commit_id: suspect.id,
+                blob_id: blobs.id,
+                previous_blob_id: blobs.previous_id,
+                parent_index: index,
+            });
+        }
+        Ok(suspect_hunks)
+    }
+
+    /// Diff the file against its rename source `source_location` in parent number `index`,
+    /// pass the unchanged lines to that parent, and have them follow the old name.
+    fn diff_rewrite(
+        &mut self,
+        suspect: &Suspect<'_>,
+        suspect_hunks: Vec<UnblamedHunk>,
+        parent_id: ObjectId,
+        index: usize,
+        source_location: BString,
+        blobs: BlobPair,
+    ) -> Result<Vec<UnblamedHunk>> {
+        let mut suspect_hunks = self.diff_into_parent(
+            suspect,
+            suspect_hunks,
+            parent_id,
+            &blobs,
+            source_location.as_ref(),
+        )?;
+        let passed = rename_hunks_of(&mut suspect_hunks, &parent_id, &source_location);
+        let Some(bp) = self.blame_path.as_mut().filter(|_| passed) else {
+            return Ok(suspect_hunks);
+        };
+        bp.push(BlamePathEntry {
+            source_file_path: suspect.path.clone(),
+            previous_source_file_path: Some(source_location),
+            commit_id: suspect.id,
+            blob_id: blobs.id,
+            previous_blob_id: blobs.previous_id,
+            parent_index: index,
+        });
+        Ok(suspect_hunks)
+    }
+
+    /// Diff `blobs.previous_id` (at `previous_path` in `parent_id`) against `blobs.id` (in the
+    /// suspect) and hand the lines they share to `parent_id`.
+    fn diff_into_parent(
+        &mut self,
+        suspect: &Suspect<'_>,
+        suspect_hunks: Vec<UnblamedHunk>,
+        parent_id: ObjectId,
+        blobs: &BlobPair,
+        previous_path: &BStr,
+    ) -> Result<Vec<UnblamedHunk>> {
+        let changes = blob_changes(
+            &self.odb,
+            self.resource_cache,
+            &mut self.arena,
+            blobs.id,
+            blobs.previous_id,
+            suspect.path.as_ref(),
+            previous_path,
+            self.options.diff_algorithm,
+            &mut self.stats,
+        )?;
+        self.diffs_since_clear += 1;
+        if self.diffs_since_clear >= RESOURCE_CACHE_CLEAR_INTERVAL {
+            self.resource_cache.clear_resource_cache_keep_allocation();
+            self.diffs_since_clear = 0;
+        }
+        Ok(process_changes_linear(
+            suspect_hunks,
+            &changes,
+            suspect.id,
+            parent_id,
+        ))
+    }
+
+    /// Attribute to `suspect` the hunks only it still holds (it introduced them), and put
+    /// the rest back for the parents they were passed to.
+    fn settle_suspect_hunks(
+        &mut self,
+        suspect: ObjectId,
+        suspect_hunks: Vec<UnblamedHunk>,
+        first_previous_origin: Option<(ObjectId, BString)>,
+    ) {
         for mut hunk in suspect_hunks {
             if hunk.suspects.len() == 1 {
                 if let Some(entry) = BlameEntry::from_unblamed_hunk(
@@ -487,29 +779,52 @@ pub fn file_with_bloom(
                     first_previous_origin.clone(),
                     false,
                 ) {
-                    out.push(entry);
+                    self.out.push(entry);
                     continue;
                 }
             }
             hunk.remove_blame(suspect);
             if !hunk.suspects.is_empty() {
-                store_hunk(hunk, &mut by_commit, &mut multi_hunks);
+                store_hunk(hunk, &mut self.by_commit, &mut self.multi_hunks);
             }
         }
     }
+}
 
-    debug_assert!(
-        by_commit.is_empty() && multi_hunks.is_empty(),
-        "blame must attribute every requested hunk"
-    );
+/// Hand every hunk of `suspect` to `parent_id` unchanged: shared with it when the commit
+/// has several parents, passed outright when it has just this one.
+fn share_blame(
+    suspect_hunks: &mut [UnblamedHunk],
+    suspect: ObjectId,
+    parent_id: ObjectId,
+    more_than_one_parent: bool,
+) {
+    if more_than_one_parent {
+        for hunk in suspect_hunks {
+            hunk.clone_blame(suspect, parent_id);
+        }
+    } else {
+        for hunk in suspect_hunks {
+            hunk.pass_blame(suspect, parent_id);
+        }
+    }
+}
 
-    out.sort_by_key(|entry| entry.start_in_blamed_file);
-    Ok(Outcome {
-        entries: coalesce_blame_entries(out),
-        blob: blamed_file_blob,
-        statistics: stats,
-        blame_path,
-    })
+/// Have the hunks passed to `parent_id` follow the file to its old name `source_location`.
+/// Returns whether any hunk was passed.
+fn rename_hunks_of(
+    suspect_hunks: &mut [UnblamedHunk],
+    parent_id: &ObjectId,
+    source_location: &BString,
+) -> bool {
+    let mut passed = false;
+    for hunk in suspect_hunks {
+        if hunk.has_suspect(parent_id) {
+            hunk.source_file_name = Some(source_location.clone());
+            passed = true;
+        }
+    }
+    passed
 }
 
 fn store_hunk(

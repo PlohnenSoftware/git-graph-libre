@@ -1,10 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Configuration reads, file contents at a revision, and single-file diffs.
 
 #[macro_use]
 mod common;
 
-use git_graph_core::repository::Repo;
-use git_graph_core::{blob, config};
+use ggl_core::repository::Repo;
+use ggl_core::{blob, config};
 
 use common::TestRepo;
 
@@ -162,7 +164,7 @@ fn a_missing_path_is_not_found() {
     let engine = open(&repo);
     let error = blob::commit_file(&engine, &hash, "no-such.txt").unwrap_err();
 
-    assert_eq!(error.kind, git_graph_core::ErrorKind::NotFound);
+    assert_eq!(error.kind, ggl_core::ErrorKind::NotFound);
 }
 
 #[test]
@@ -212,5 +214,5 @@ fn a_path_outside_the_index_is_not_found() {
     let engine = open(&repo);
     let error = blob::index_file(&engine, "untracked.txt").unwrap_err();
 
-    assert_eq!(error.kind, git_graph_core::ErrorKind::NotFound);
+    assert_eq!(error.kind, ggl_core::ErrorKind::NotFound);
 }

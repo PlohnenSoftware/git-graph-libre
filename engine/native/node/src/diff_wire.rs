@@ -1,19 +1,21 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The wire forms of the Phase 17 diff port: the options a caller sends and the `LinesDiff` it
 //! gets back, both as JSON.
 //!
 //! The output is VS Code's own shape (`changes` with their `innerChanges`, `moves` with theirs,
 //! `hitTimeout`), field names and all, so a TypeScript reader can be checked against VS Code's
 //! computer without translation. Columns are UTF-16 code units, as the crate reports them. The
-//! `git-graph-diff` crate has no serde dependency by design, so the shapes are mirrored here.
+//! `ggl-diff` crate has no serde dependency by design, so the shapes are mirrored here.
 
-use git_graph_diff::{
+use ggl_diff::{
     DetailedLineRangeMapping, LineRange, LineRangeMapping, LinesDiff, LinesDiffOptions, MovedText,
     Range, RangeMapping, SystemClock, TextModel,
 };
 use serde::{Deserialize, Serialize};
 
-use git_graph_core::types::CommitFile;
-use git_graph_core::{blob, Error, ErrorKind, Repo, Result};
+use ggl_core::types::CommitFile;
+use ggl_core::{blob, Error, ErrorKind, Repo, Result};
 
 /// The options of `diff_texts` and `diff_file_at_revisions`. An omitted field means "off", and a
 /// limit of 0 means no limit, as in VS Code.
@@ -37,7 +39,7 @@ pub fn diff_to_json(original: &str, modified: &str, options_json: &str) -> Resul
         compute_moves: payload.compute_moves,
         extend_to_subwords: payload.extend_to_subwords,
     };
-    let diff = git_graph_diff::compute_diff(
+    let diff = ggl_diff::compute_diff(
         &TextModel::from_text(original),
         &TextModel::from_text(modified),
         options,
@@ -226,7 +228,7 @@ mod tests {
     #[test]
     fn a_bad_options_payload_is_an_invalid_argument() {
         let error = diff_to_json("a", "b", "[").unwrap_err();
-        assert_eq!(error.kind, git_graph_core::ErrorKind::InvalidArgument);
+        assert_eq!(error.kind, ggl_core::ErrorKind::InvalidArgument);
     }
 
     #[test]

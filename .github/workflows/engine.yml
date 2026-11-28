@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 name: engine
 
 # Rust gate for `engine/` (Phase 16, slice 16.1). These cargo checks complement
@@ -82,7 +83,7 @@ jobs:
         run: pnpm run diff:wasm
 
       - name: Check the build exists
-        run: test -f engine/target/diff-wasm/git_graph_diff.js
+        run: test -f engine/target/diff-wasm/ggl_diff.js
 
       - name: Build the native addon
         run: pnpm run engine:build

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Every read the extension wires to the engine, run on a linked worktree and checked against what
 //! `git` itself reports from inside that worktree (W40).
 //!
@@ -12,12 +14,12 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use git_graph_core::error::ErrorKind;
-use git_graph_core::log::{self, WalkOptions};
-use git_graph_core::repository::{Repo, RepoManager};
-use git_graph_core::search::search_commits;
-use git_graph_core::types::{CommitOrdering, RefReadOptions, SearchOptions};
-use git_graph_core::{blob, config, details, diff, refs, stash, stats, status};
+use ggl_core::error::ErrorKind;
+use ggl_core::log::{self, WalkOptions};
+use ggl_core::repository::{Repo, RepoManager};
+use ggl_core::search::search_commits;
+use ggl_core::types::{CommitOrdering, RefReadOptions, SearchOptions};
+use ggl_core::{blob, config, details, diff, refs, stash, stats, status};
 
 use common::TestRepo;
 

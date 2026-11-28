@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Size-bounded single-file reads: a blob at a revision, a staged blob and a working-tree file.
 //!
 //! Each reader takes its limit as a parameter, so the boundary is tested with a tiny limit; the
@@ -6,10 +8,10 @@
 #[macro_use]
 mod common;
 
-use git_graph_core::error::ErrorKind;
-use git_graph_core::file_read::{read_bounded_from, working_tree_file_limited, MAX_READ_BYTES};
-use git_graph_core::repository::Repo;
-use git_graph_core::{blob, Engine};
+use ggl_core::error::ErrorKind;
+use ggl_core::file_read::{read_bounded_from, working_tree_file_limited, MAX_READ_BYTES};
+use ggl_core::repository::Repo;
+use ggl_core::{blob, Engine};
 
 use common::TestRepo;
 
@@ -114,22 +116,18 @@ fn the_facade_reads_the_working_tree_strictly() {
     std::fs::write(repo.path().join("latin1.txt"), [b'c', b'a', b'f', 0xE9]).unwrap();
     let engine = Engine::open(repo.path()).unwrap();
 
-    let ok = engine
-        .file(git_graph_core::api::WORKING_TREE, "ok.txt")
-        .unwrap();
+    let ok = engine.file(ggl_core::api::WORKING_TREE, "ok.txt").unwrap();
     assert_eq!(ok.contents.as_deref(), Some("hello\n"));
 
     // Not valid UTF-8: binary with no contents, never a lossy decode.
     let latin1 = engine
-        .file(git_graph_core::api::WORKING_TREE, "latin1.txt")
+        .file(ggl_core::api::WORKING_TREE, "latin1.txt")
         .unwrap();
     assert!(latin1.binary);
     assert_eq!(latin1.contents, None);
 
     for bad in ["../outside.txt", "/etc/hostname", "sub/../../x", ""] {
-        let error = engine
-            .file(git_graph_core::api::WORKING_TREE, bad)
-            .unwrap_err();
+        let error = engine.file(ggl_core::api::WORKING_TREE, bad).unwrap_err();
         assert_eq!(error.kind, ErrorKind::InvalidArgument, "{bad}: {error}");
     }
 }

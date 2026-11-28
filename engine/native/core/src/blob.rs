@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Single-file reads: the content of a file at one revision or in the index.
 //!
 //! The Commit Details view lets the user open one file of a commit. The original extension
 //! spawned `git show <hash>:<path>` for each click; here the answer comes from the tree walk the
 //! engine already uses. The unified-diff export that used to live here was replaced by the
-//! Phase 17 diff port (`git-graph-diff`).
+//! Phase 17 diff port (`ggl-diff`).
 
 use crate::error::{Error, Result, ResultExt};
 use crate::file_read::{too_large, MAX_READ_BYTES};

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The on-demand reads: commit bodies, subjects and summaries, history search, tag details,
 //! remote URLs, upstream names, submodule roots, rename tracking and commit counting.
 
@@ -6,8 +8,8 @@ mod common;
 
 use std::process::Command;
 
-use git_graph_core::repository::Repo;
-use git_graph_core::{config, details, diff, log, ErrorKind};
+use ggl_core::repository::Repo;
+use ggl_core::{config, details, diff, log, ErrorKind};
 
 use common::TestRepo;
 
@@ -340,11 +342,11 @@ fn a_bare_repository_has_no_submodules_and_still_reads_objects() {
 
 /// The assertion helper the loop above uses, so each rejected name is reported individually.
 trait UnwrapErrOrElse {
-    fn unwrap_err_or_else(self, message: impl FnOnce() -> String) -> git_graph_core::Error;
+    fn unwrap_err_or_else(self, message: impl FnOnce() -> String) -> ggl_core::Error;
 }
 
-impl UnwrapErrOrElse for Result<git_graph_core::types::GitTagDetails, git_graph_core::Error> {
-    fn unwrap_err_or_else(self, message: impl FnOnce() -> String) -> git_graph_core::Error {
+impl UnwrapErrOrElse for Result<ggl_core::types::GitTagDetails, ggl_core::Error> {
+    fn unwrap_err_or_else(self, message: impl FnOnce() -> String) -> ggl_core::Error {
         match self {
             Ok(_) => panic!("{}", message()),
             Err(error) => error,
@@ -424,7 +426,7 @@ fn finds_the_repository_root_from_a_subdirectory() {
     repo.write("nested/deep/file.txt", "x\n");
 
     let nested = repo.path().join("nested").join("deep");
-    let root = git_graph_core::repository::repo_root(nested.to_str().unwrap()).unwrap();
+    let root = ggl_core::repository::repo_root(nested.to_str().unwrap()).unwrap();
 
     let normalise = |path: String| {
         path.trim_start_matches(r"\\?\")
@@ -437,7 +439,7 @@ fn finds_the_repository_root_from_a_subdirectory() {
     );
 
     let error =
-        git_graph_core::repository::repo_root(std::env::temp_dir().to_str().unwrap()).unwrap_err();
+        ggl_core::repository::repo_root(std::env::temp_dir().to_str().unwrap()).unwrap_err();
     assert_eq!(error.kind, ErrorKind::NotARepository);
 }
 
@@ -614,11 +616,11 @@ fn aggregates_authors_like_shortlog() {
     assert_eq!(
         authors,
         vec![
-            git_graph_core::types::GitAuthor {
+            ggl_core::types::GitAuthor {
                 name: "Second Author".into(),
                 email: "second@example.com".into()
             },
-            git_graph_core::types::GitAuthor {
+            ggl_core::types::GitAuthor {
                 name: "Test User".into(),
                 email: "test@example.com".into()
             },

@@ -1,12 +1,14 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The commit walk's traversal, compared with what `git log` reports for the same repository:
 //! first-parent path filtering, topological order, and author-date page membership.
 
 #[macro_use]
 mod common;
 
-use git_graph_core::log::{self, WalkOptions};
-use git_graph_core::repository::Repo;
-use git_graph_core::types::CommitOrdering;
+use ggl_core::log::{self, WalkOptions};
+use ggl_core::repository::Repo;
+use ggl_core::types::CommitOrdering;
 
 use common::TestRepo;
 use std::collections::HashMap;

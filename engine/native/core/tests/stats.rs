@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The Statistics view's two reads, checked against what they're meant to reproduce:
 //! `git shortlog -sne --all --no-merges` and `git log --all --format=%aI --no-merges` binned by
 //! author-local weekday/hour.
@@ -8,8 +10,8 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use git_graph_core::repository::Repo;
-use git_graph_core::stats;
+use ggl_core::repository::Repo;
+use ggl_core::stats;
 
 use common::TestRepo;
 
@@ -456,5 +458,5 @@ fn non_utf8_canonical_name_declines_instead_of_guessing() {
         .expect("could not write the mailmap");
     let engine = open(&repo);
     let error = stats::author_stats(&engine).expect_err("the read must decline");
-    assert_eq!(error.kind, git_graph_core::error::ErrorKind::Unsupported);
+    assert_eq!(error.kind, ggl_core::error::ErrorKind::Unsupported);
 }

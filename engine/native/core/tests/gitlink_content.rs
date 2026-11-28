@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! A gitlink (submodule entry, mode 160000) read at a revision or from the index.
 //!
 //! The answer is the diff-display line `Subproject commit <hash>\n`, as text. It is what a diff
@@ -7,9 +9,9 @@
 #[macro_use]
 mod common;
 
-use git_graph_core::blob;
-use git_graph_core::error::ErrorKind;
-use git_graph_core::repository::Repo;
+use ggl_core::blob;
+use ggl_core::error::ErrorKind;
+use ggl_core::repository::Repo;
 
 use common::TestRepo;
 

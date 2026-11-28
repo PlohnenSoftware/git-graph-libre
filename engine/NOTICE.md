@@ -9,10 +9,10 @@ Visual Studio Code.
 
 Three crates plus the blame library:
 
-- `native/core` (`git-graph-core`) — the engine. `native/core/src/api.rs` is
+- `native/core` (`ggl-core`) — the engine. `native/core/src/api.rs` is
   its contract; the per-topic modules behind it are the implementation.
-- `native/node` (`git-graph-node`) — the Node-API bindings.
-- `native/diff` (`git-graph-diff`) — the Phase 17 diff crate.
+- `native/node` (`ggl-node`) — the Node-API bindings.
+- `native/diff` (`ggl-diff`) — the Phase 17 diff crate.
 - `native/blame` (`ggl-blame`) — the in-process blame library derived from
   `gix-blame`.
 

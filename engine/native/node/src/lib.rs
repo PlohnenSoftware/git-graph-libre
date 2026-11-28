@@ -16,8 +16,8 @@ use napi_derive::napi;
 
 mod diff_wire;
 
-use git_graph_core::types::{LogOptions, RefReadOptions, SearchOptions};
-use git_graph_core::{
+use ggl_core::types::{LogOptions, RefReadOptions, SearchOptions};
+use ggl_core::{
     blame, blob, config, details, diff, graph, log, reflog, refs, search, stash, stats, status,
     worktrees, Error, ErrorKind, RepoManager,
 };
@@ -154,7 +154,7 @@ pub async fn load_uncommitted_details(path: String) -> Result<String> {
 #[napi]
 pub async fn load_stash_details(path: String, hash: String, stash_json: String) -> Result<String> {
     run(move || {
-        let commit_stash: git_graph_core::types::GitCommitStash = decode(&stash_json)?;
+        let commit_stash: ggl_core::types::GitCommitStash = decode(&stash_json)?;
         let repo = RepoManager::global().get(&path)?;
         encode(&details::stash_details(&repo, &hash, &commit_stash)?)
     })
@@ -390,7 +390,7 @@ pub async fn count_commits_before(
 /// The root of the repository containing a path, without keeping the repository open.
 #[napi]
 pub async fn repo_root(path: String) -> Result<String> {
-    run(move || git_graph_core::repository::repo_root(&path)).await
+    run(move || ggl_core::repository::repo_root(&path)).await
 }
 /// The distinct commit authors of the current branch's history, as a JSON array.
 #[napi]
@@ -457,7 +457,7 @@ pub fn engine_version() -> String {
 /// conversion to a JavaScript error happens here.
 async fn run<T, F>(work: F) -> Result<T>
 where
-    F: FnOnce() -> git_graph_core::Result<T> + Send + 'static,
+    F: FnOnce() -> ggl_core::Result<T> + Send + 'static,
     T: Send + 'static,
 {
     let outcome = napi::tokio::task::spawn_blocking(work)
@@ -490,7 +490,7 @@ fn to_js_error(error: Error) -> napi::Error {
 
 /// Serialising a response cannot fail for the engine's own types, but a failure would mean the
 /// view silently rendered nothing, so it is reported rather than swallowed.
-fn encode<T: serde::Serialize>(value: &T) -> git_graph_core::Result<String> {
+fn encode<T: serde::Serialize>(value: &T) -> ggl_core::Result<String> {
     serde_json::to_string(value).map_err(|e| {
         Error::new(
             ErrorKind::Git,
@@ -501,7 +501,7 @@ fn encode<T: serde::Serialize>(value: &T) -> git_graph_core::Result<String> {
 
 /// A malformed request means the TypeScript and Rust sides disagree about the contract, which is a
 /// bug rather than a user error — so it names the field that did not fit.
-fn decode<T: serde::de::DeserializeOwned>(json: &str) -> git_graph_core::Result<T> {
+fn decode<T: serde::de::DeserializeOwned>(json: &str) -> ggl_core::Result<T> {
     serde_json::from_str(json).map_err(|e| {
         Error::new(
             ErrorKind::InvalidArgument,

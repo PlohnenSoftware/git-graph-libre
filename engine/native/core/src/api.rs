@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 
-//! The public interface of `git-graph-core` as a library: **one type, one file**.
+//! The public interface of `ggl-core` as a library: **one type, one file**.
 //!
 //! Everything a host (the VS Code extension's Node addon, Git Graph Studio, a CLI, your own
 //! program) needs is on [`Engine`]. The modules behind it (`graph`, `log`, `status`, `diff`,
@@ -8,7 +8,7 @@
 //! not have to read them: this file is the contract, and it is kept small and stable.
 //!
 //! ```no_run
-//! use git_graph_core::api::{Engine, GraphOptions};
+//! use ggl_core::api::{Engine, GraphOptions};
 //!
 //! let engine = Engine::open("/path/inside/a/repository")?;
 //! let page = engine.graph(&GraphOptions::default())?;
@@ -18,7 +18,7 @@
 //! for change in engine.status()? {
 //!     println!("{:?} {}", change.staged, change.path);
 //! }
-//! # Ok::<(), git_graph_core::Error>(())
+//! # Ok::<(), ggl_core::Error>(())
 //! ```
 //!
 //! Design rules for this surface:

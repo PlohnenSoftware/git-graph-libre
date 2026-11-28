@@ -14,202 +14,217 @@ use crate::types::{BlameEntry, Change, Either, LineRange, Offset, UnblamedHunk};
 pub(super) mod arena;
 pub(super) mod function;
 
-/// Compare a section from a potential *Source File* (`hunk`) with a change from a diff and see if
-/// there is an intersection with `change`.
-fn process_change(
-    new_hunks_to_blame: &mut Vec<UnblamedHunk>,
-    offset: &mut Offset,
+/// Whether the last line of `test` lies inside `containing_range`.
+fn actual_end_in_range(test: &Range<u32>, containing_range: &Range<u32>) -> bool {
+    (test.end - 1) >= containing_range.start && test.end <= containing_range.end
+}
+
+/// One pass that hands the hunks of `suspect` to `parent`, change by change.
+///
+/// It collects the hunks it is done with in `new_hunks_to_blame` and tracks the line
+/// `offset` between `suspect` and `parent` accumulated by the changes walked so far.
+struct HunkPass<'a> {
+    new_hunks_to_blame: &'a mut Vec<UnblamedHunk>,
+    offset: Offset,
     suspect: ObjectId,
     parent: ObjectId,
-    hunk: Option<UnblamedHunk>,
-    change: Option<Change>,
-) -> (Option<UnblamedHunk>, Option<Change>) {
-    fn actual_end_in_range(test: &Range<u32>, containing_range: &Range<u32>) -> bool {
-        (test.end - 1) >= containing_range.start && test.end <= containing_range.end
+}
+
+impl HunkPass<'_> {
+    /// Compare a section from a potential *Source File* (`hunk`) with a change from a diff and
+    /// see if there is an intersection with `change`.
+    ///
+    /// Returns the part of `hunk` still to compare with the next change, and `change` if the
+    /// next hunk still has to be compared with it.
+    fn process_change(
+        &mut self,
+        hunk: Option<UnblamedHunk>,
+        change: Option<Change>,
+    ) -> (Option<UnblamedHunk>, Option<Change>) {
+        let Some(hunk) = hunk else {
+            self.skip_change(change);
+            return (None, None);
+        };
+        let Some(change) = change else {
+            self.pass_to_parent(hunk);
+            return (None, None);
+        };
+        let Some(range_in_suspect) = hunk.get_range(&self.suspect).cloned() else {
+            self.new_hunks_to_blame.push(hunk);
+            return (None, Some(change));
+        };
+        match change {
+            Change::Unchanged(unchanged) => self.on_unchanged(hunk, &range_in_suspect, unchanged),
+            Change::AddedOrReplaced(added, number_of_lines_deleted) => {
+                self.on_added(hunk, &range_in_suspect, added, number_of_lines_deleted)
+            }
+            Change::Deleted(line_number_in_destination, number_of_lines_deleted) => self
+                .on_deleted(
+                    hunk,
+                    &range_in_suspect,
+                    line_number_in_destination,
+                    number_of_lines_deleted,
+                ),
+        }
     }
 
-    match (hunk, change) {
-        (Some(hunk), Some(Change::Unchanged(unchanged))) => {
-            let Some(range_in_suspect) = hunk.get_range(&suspect) else {
-                new_hunks_to_blame.push(hunk);
-                return (None, Some(Change::Unchanged(unchanged)));
-            };
-
-            match (
-                range_in_suspect.contains(&unchanged.start),
-                actual_end_in_range(&unchanged, range_in_suspect),
-            ) {
-                (_, true) => (Some(hunk), None),
-                (true, false) => {
-                    new_hunks_to_blame
-                        .push(hunk.passed_blame(suspect, parent).shift_by(parent, *offset));
-                    (None, Some(Change::Unchanged(unchanged)))
-                }
-                (false, false) => {
-                    if unchanged.end <= range_in_suspect.start {
-                        (Some(hunk), None)
-                    } else {
-                        new_hunks_to_blame
-                            .push(hunk.passed_blame(suspect, parent).shift_by(parent, *offset));
-                        (None, Some(Change::Unchanged(unchanged)))
-                    }
-                }
+    /// Account for a change that no remaining hunk overlaps.
+    fn skip_change(&mut self, change: Option<Change>) {
+        match change {
+            Some(Change::AddedOrReplaced(added, number_of_lines_deleted)) => {
+                self.offset += added.len() as u32;
+                self.offset -= number_of_lines_deleted;
             }
-        }
-        (Some(hunk), Some(Change::AddedOrReplaced(added, number_of_lines_deleted))) => {
-            let Some(range_in_suspect) = hunk.get_range(&suspect).cloned() else {
-                new_hunks_to_blame.push(hunk);
-                return (
-                    None,
-                    Some(Change::AddedOrReplaced(added, number_of_lines_deleted)),
-                );
-            };
-
-            let suspect_contains_added_start = range_in_suspect.contains(&added.start);
-            let suspect_contains_added_end = actual_end_in_range(&added, &range_in_suspect);
-            match (suspect_contains_added_start, suspect_contains_added_end) {
-                (true, true) => {
-                    let hunk_starting_at_added = match hunk.split_at(suspect, added.start) {
-                        Either::Left(hunk) => hunk,
-                        Either::Right((before, after)) => {
-                            new_hunks_to_blame.push(
-                                before
-                                    .passed_blame(suspect, parent)
-                                    .shift_by(parent, *offset),
-                            );
-                            after
-                        }
-                    };
-
-                    *offset += added.end - added.start;
-                    *offset -= number_of_lines_deleted;
-
-                    match hunk_starting_at_added.split_at(suspect, added.end) {
-                        Either::Left(hunk) => {
-                            new_hunks_to_blame.push(hunk);
-                            (None, None)
-                        }
-                        Either::Right((hunk, after)) => {
-                            new_hunks_to_blame.push(hunk);
-                            (Some(after), None)
-                        }
-                    }
-                }
-                (true, false) => {
-                    let hunk_starting_at_added = match hunk.split_at(suspect, added.start) {
-                        Either::Left(hunk) => hunk,
-                        Either::Right((before, after)) => {
-                            new_hunks_to_blame.push(
-                                before
-                                    .passed_blame(suspect, parent)
-                                    .shift_by(parent, *offset),
-                            );
-                            after
-                        }
-                    };
-
-                    new_hunks_to_blame.push(hunk_starting_at_added);
-                    (
-                        None,
-                        Some(Change::AddedOrReplaced(added, number_of_lines_deleted)),
-                    )
-                }
-                (false, true) => {
-                    *offset += added.end - added.start;
-                    *offset -= number_of_lines_deleted;
-
-                    match hunk.split_at(suspect, added.end) {
-                        Either::Left(hunk) => {
-                            new_hunks_to_blame.push(hunk);
-                            (None, None)
-                        }
-                        Either::Right((before, after)) => {
-                            new_hunks_to_blame.push(before);
-                            (Some(after), None)
-                        }
-                    }
-                }
-                (false, false) => {
-                    if added.end <= range_in_suspect.start {
-                        *offset += added.end - added.start;
-                        *offset -= number_of_lines_deleted;
-                        (Some(hunk), None)
-                    } else if range_in_suspect.end <= added.start {
-                        new_hunks_to_blame
-                            .push(hunk.passed_blame(suspect, parent).shift_by(parent, *offset));
-                        (
-                            None,
-                            Some(Change::AddedOrReplaced(added, number_of_lines_deleted)),
-                        )
-                    } else {
-                        new_hunks_to_blame.push(hunk);
-                        (
-                            None,
-                            Some(Change::AddedOrReplaced(added, number_of_lines_deleted)),
-                        )
-                    }
-                }
+            Some(Change::Deleted(_, number_of_lines_deleted)) => {
+                self.offset -= number_of_lines_deleted;
             }
+            Some(Change::Unchanged(_)) | None => {}
         }
-        (
-            Some(hunk),
-            Some(Change::Deleted(line_number_in_destination, number_of_lines_deleted)),
-        ) => {
-            let Some(range_in_suspect) = hunk.get_range(&suspect) else {
-                new_hunks_to_blame.push(hunk);
-                return (
-                    None,
-                    Some(Change::Deleted(
-                        line_number_in_destination,
-                        number_of_lines_deleted,
-                    )),
-                );
-            };
+    }
 
-            if line_number_in_destination < range_in_suspect.start {
-                *offset -= number_of_lines_deleted;
-                (Some(hunk), None)
-            } else if line_number_in_destination < range_in_suspect.end {
-                let new_hunk = match hunk.split_at(suspect, line_number_in_destination) {
-                    Either::Left(hunk) => hunk,
-                    Either::Right((before, after)) => {
-                        new_hunks_to_blame.push(
-                            before
-                                .passed_blame(suspect, parent)
-                                .shift_by(parent, *offset),
-                        );
-                        after
-                    }
-                };
-                *offset -= number_of_lines_deleted;
-                (Some(new_hunk), None)
-            } else {
-                new_hunks_to_blame
-                    .push(hunk.passed_blame(suspect, parent).shift_by(parent, *offset));
+    /// An unchanged region: `hunk` stays for the next change unless the region ends inside it
+    /// or lies wholly before it, in which case it passes to `parent`.
+    fn on_unchanged(
+        &mut self,
+        hunk: UnblamedHunk,
+        range_in_suspect: &Range<u32>,
+        unchanged: Range<u32>,
+    ) -> (Option<UnblamedHunk>, Option<Change>) {
+        let starts_inside = range_in_suspect.contains(&unchanged.start);
+        let ends_inside = actual_end_in_range(&unchanged, range_in_suspect);
+        if ends_inside || (!starts_inside && unchanged.end <= range_in_suspect.start) {
+            return (Some(hunk), None);
+        }
+        self.pass_to_parent(hunk);
+        (None, Some(Change::Unchanged(unchanged)))
+    }
+
+    /// Added or replaced lines: the part of `hunk` they cover stays with `suspect`, the part
+    /// before them passes to `parent`, and the part after them waits for the next change.
+    fn on_added(
+        &mut self,
+        hunk: UnblamedHunk,
+        range_in_suspect: &Range<u32>,
+        added: Range<u32>,
+        number_of_lines_deleted: u32,
+    ) -> (Option<UnblamedHunk>, Option<Change>) {
+        let starts_inside = range_in_suspect.contains(&added.start);
+        let ends_inside = actual_end_in_range(&added, range_in_suspect);
+        match (starts_inside, ends_inside) {
+            (true, true) => {
+                let hunk_starting_at_added = self.split_passing_before(hunk, added.start);
+                self.shift_offset(&added, number_of_lines_deleted);
+                (self.keep_until(hunk_starting_at_added, added.end), None)
+            }
+            (true, false) => {
+                let hunk_starting_at_added = self.split_passing_before(hunk, added.start);
+                self.new_hunks_to_blame.push(hunk_starting_at_added);
                 (
                     None,
-                    Some(Change::Deleted(
-                        line_number_in_destination,
-                        number_of_lines_deleted,
-                    )),
+                    Some(Change::AddedOrReplaced(added, number_of_lines_deleted)),
                 )
             }
+            (false, true) => {
+                self.shift_offset(&added, number_of_lines_deleted);
+                (self.keep_until(hunk, added.end), None)
+            }
+            (false, false) => {
+                self.on_added_outside(hunk, range_in_suspect, added, number_of_lines_deleted)
+            }
         }
-        (Some(hunk), None) => {
-            new_hunks_to_blame.push(hunk.passed_blame(suspect, parent).shift_by(parent, *offset));
-            (None, None)
+    }
+
+    /// Added or replaced lines that neither start nor end inside `hunk`: they lie wholly
+    /// before it, wholly after it, or cover it entirely.
+    fn on_added_outside(
+        &mut self,
+        hunk: UnblamedHunk,
+        range_in_suspect: &Range<u32>,
+        added: Range<u32>,
+        number_of_lines_deleted: u32,
+    ) -> (Option<UnblamedHunk>, Option<Change>) {
+        if added.end <= range_in_suspect.start {
+            self.shift_offset(&added, number_of_lines_deleted);
+            return (Some(hunk), None);
         }
-        (None, Some(Change::Unchanged(_))) => (None, None),
-        (None, Some(Change::AddedOrReplaced(added, number_of_lines_deleted))) => {
-            *offset += added.len() as u32;
-            *offset -= number_of_lines_deleted;
-            (None, None)
+        if range_in_suspect.end <= added.start {
+            self.pass_to_parent(hunk);
+        } else {
+            self.new_hunks_to_blame.push(hunk);
         }
-        (None, Some(Change::Deleted(_, number_of_lines_deleted))) => {
-            *offset -= number_of_lines_deleted;
-            (None, None)
+        (
+            None,
+            Some(Change::AddedOrReplaced(added, number_of_lines_deleted)),
+        )
+    }
+
+    /// Deleted lines: the part of `hunk` before the deletion passes to `parent`, and the rest
+    /// waits for the next change.
+    fn on_deleted(
+        &mut self,
+        hunk: UnblamedHunk,
+        range_in_suspect: &Range<u32>,
+        line_number_in_destination: u32,
+        number_of_lines_deleted: u32,
+    ) -> (Option<UnblamedHunk>, Option<Change>) {
+        if line_number_in_destination < range_in_suspect.start {
+            self.offset -= number_of_lines_deleted;
+            return (Some(hunk), None);
         }
-        (None, None) => (None, None),
+        if line_number_in_destination < range_in_suspect.end {
+            let new_hunk = self.split_passing_before(hunk, line_number_in_destination);
+            self.offset -= number_of_lines_deleted;
+            return (Some(new_hunk), None);
+        }
+        self.pass_to_parent(hunk);
+        (
+            None,
+            Some(Change::Deleted(
+                line_number_in_destination,
+                number_of_lines_deleted,
+            )),
+        )
+    }
+
+    /// Move the line offset by the lines `added` and the lines deleted in their place.
+    fn shift_offset(&mut self, added: &Range<u32>, number_of_lines_deleted: u32) {
+        self.offset += added.end - added.start;
+        self.offset -= number_of_lines_deleted;
+    }
+
+    /// Hand `hunk` to `parent`, shifted by the current offset.
+    fn pass_to_parent(&mut self, hunk: UnblamedHunk) {
+        let passed = hunk
+            .passed_blame(self.suspect, self.parent)
+            .shift_by(self.parent, self.offset);
+        self.new_hunks_to_blame.push(passed);
+    }
+
+    /// Split `hunk` at `line` in `suspect`, hand the part before it to `parent`, and return
+    /// the part starting at `line` (all of `hunk` when there is nothing before it).
+    fn split_passing_before(&mut self, hunk: UnblamedHunk, line: u32) -> UnblamedHunk {
+        match hunk.split_at(self.suspect, line) {
+            Either::Left(hunk) => hunk,
+            Either::Right((before, after)) => {
+                self.pass_to_parent(before);
+                after
+            }
+        }
+    }
+
+    /// Keep the part of `hunk` before `end` with `suspect` and return the part from `end` on,
+    /// if any.
+    fn keep_until(&mut self, hunk: UnblamedHunk, end: u32) -> Option<UnblamedHunk> {
+        match hunk.split_at(self.suspect, end) {
+            Either::Left(hunk) => {
+                self.new_hunks_to_blame.push(hunk);
+                None
+            }
+            Either::Right((before, after)) => {
+                self.new_hunks_to_blame.push(before);
+                Some(after)
+            }
+        }
     }
 }
 
@@ -259,19 +274,17 @@ fn pass_hunk_alone(
     suspect: ObjectId,
     parent: ObjectId,
 ) {
-    let mut offset = Offset::Added(0);
+    let mut pass = HunkPass {
+        new_hunks_to_blame,
+        offset: Offset::Added(0),
+        suspect,
+        parent,
+    };
     let mut changes_iter = changes.iter().cloned();
     let mut change = changes_iter.next();
     let mut hunk = Some(hunk);
     while hunk.is_some() {
-        (hunk, change) = process_change(
-            new_hunks_to_blame,
-            &mut offset,
-            suspect,
-            parent,
-            hunk,
-            change,
-        );
+        (hunk, change) = pass.process_change(hunk, change);
         change = change.or_else(|| changes_iter.next());
     }
 }
@@ -285,20 +298,18 @@ fn pass_hunks_in_one_sweep(
     suspect: ObjectId,
     parent: ObjectId,
 ) {
-    let mut offset = Offset::Added(0);
+    let mut pass = HunkPass {
+        new_hunks_to_blame,
+        offset: Offset::Added(0),
+        suspect,
+        parent,
+    };
     let mut changes_iter = changes.iter().cloned();
     let mut change = changes_iter.next();
     for hunk in hunks {
         let mut hunk = Some(hunk);
         while hunk.is_some() {
-            (hunk, change) = process_change(
-                new_hunks_to_blame,
-                &mut offset,
-                suspect,
-                parent,
-                hunk,
-                change,
-            );
+            (hunk, change) = pass.process_change(hunk, change);
             change = change.or_else(|| changes_iter.next());
         }
     }

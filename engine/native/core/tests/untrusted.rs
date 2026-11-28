@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! A repository Git refuses as owned by someone else is refused by the engine, with its own error
 //! kind, instead of being opened with reduced trust (W41).
 //!
@@ -13,8 +15,8 @@ mod common;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
-use git_graph_core::error::ErrorKind;
-use git_graph_core::repository::Repo;
+use ggl_core::error::ErrorKind;
+use ggl_core::repository::Repo;
 
 use common::TestRepo;
 
@@ -43,7 +45,7 @@ impl Drop for GlobalConfig<'_> {
     }
 }
 
-fn reduced(path: &Path) -> Result<Repo, git_graph_core::Error> {
+fn reduced(path: &Path) -> Result<Repo, ggl_core::Error> {
     Repo::discover_assuming_reduced_trust(path)
 }
 

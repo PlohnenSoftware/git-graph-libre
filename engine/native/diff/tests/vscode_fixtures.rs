@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 // Runs VS Code's 58 diffing fixtures (vendored in tests/fixtures/vscode-diff,
 // MIT, Copyright (c) Microsoft Corporation; see that folder's README) through
 // the Rust port and compares the result with `advanced.expected.diff.json`
@@ -13,8 +15,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use git_graph_diff::fixture::format_lines_diff;
-use git_graph_diff::{compute_diff, LinesDiff, LinesDiffOptions, SystemClock, TextModel};
+use ggl_diff::fixture::format_lines_diff;
+use ggl_diff::{compute_diff, LinesDiff, LinesDiffOptions, SystemClock, TextModel};
 
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 

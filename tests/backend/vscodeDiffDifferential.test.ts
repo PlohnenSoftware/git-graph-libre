@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
@@ -26,7 +28,7 @@ import { diffTexts } from "@/backend/engine/diffTexts";
  * everywhere else — nothing is loosened.
  */
 const FIXTURES_DIR = path.resolve(__dirname, "../fixtures/vscode-diff");
-const OUR_WASM_PATH = path.resolve(__dirname, "../../engine/target/diff-wasm/git_graph_diff.js");
+const OUR_WASM_PATH = path.resolve(__dirname, "../../engine/target/diff-wasm/ggl_diff.js");
 
 type RangePair = { originalRange: string; modifiedRange: string };
 type FixtureDiff = RangePair & { innerChanges: RangePair[] | null };

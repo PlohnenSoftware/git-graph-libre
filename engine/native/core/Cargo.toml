@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 
 [package]
-name = "git-graph-core"
+name = "ggl-core"
 description = "Git engine for the Git Graph VS Code extension"
 version.workspace = true
 edition.workspace = true

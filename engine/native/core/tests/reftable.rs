@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Repositories that store their refs in the reftable format.
 //!
 //! gitoxide reads only the files backend (loose refs and `packed-refs`), so a reftable repository
@@ -9,8 +11,8 @@
 #[macro_use]
 mod common;
 
-use git_graph_core::error::ErrorKind;
-use git_graph_core::repository::Repo;
+use ggl_core::error::ErrorKind;
+use ggl_core::repository::Repo;
 
 use std::process::Command;
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Commit text in other encodings, checked against what `git log` prints.
 //!
 //! Git converts a commit's author, committer and message to UTF-8 from the commit's `encoding`
@@ -14,15 +16,15 @@ use std::io::Write;
 use std::ops::RangeInclusive;
 use std::process::{Command, Stdio};
 
-use git_graph_core::details::{commit_bodies, commit_details_base, commit_summaries};
-use git_graph_core::error::{ErrorKind, Result};
-use git_graph_core::log::{self, WalkOptions};
-use git_graph_core::repository::Repo;
-use git_graph_core::search::search_commits;
-use git_graph_core::stash::read_stashes;
-use git_graph_core::stats::author_stats;
-use git_graph_core::types::{CommitRecord, SearchOptions};
-use git_graph_core::{Engine, GraphOptions};
+use ggl_core::details::{commit_bodies, commit_details_base, commit_summaries};
+use ggl_core::error::{ErrorKind, Result};
+use ggl_core::log::{self, WalkOptions};
+use ggl_core::repository::Repo;
+use ggl_core::search::search_commits;
+use ggl_core::stash::read_stashes;
+use ggl_core::stats::author_stats;
+use ggl_core::types::{CommitRecord, SearchOptions};
+use ggl_core::{Engine, GraphOptions};
 
 use common::TestRepo;
 

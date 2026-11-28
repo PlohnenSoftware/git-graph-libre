@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! `list_worktrees` against `git worktree list --porcelain -z` on repositories built with the
 //! `git` command line: the engine must give the same list, or decline so the CLI answers.
 //!
@@ -10,9 +12,9 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-use git_graph_core::error::ErrorKind;
-use git_graph_core::worktrees::{list_worktrees, Worktree};
-use git_graph_core::Repo;
+use ggl_core::error::ErrorKind;
+use ggl_core::worktrees::{list_worktrees, Worktree};
+use ggl_core::Repo;
 
 use common::TestRepo;
 
@@ -61,7 +63,7 @@ fn cli_list(repo: &TestRepo, from: &Path) -> Vec<Worktree> {
     list
 }
 
-fn engine_list(from: &Path) -> Result<Vec<Worktree>, git_graph_core::Error> {
+fn engine_list(from: &Path) -> Result<Vec<Worktree>, ggl_core::Error> {
     list_worktrees(&Repo::discover(from).expect("could not open the repository"))
 }
 
@@ -83,7 +85,7 @@ fn add(repo: &TestRepo, parent: &Path, name: &str, args: &[&str]) -> String {
     path
 }
 
-fn declined(result: Result<Vec<Worktree>, git_graph_core::Error>) -> String {
+fn declined(result: Result<Vec<Worktree>, ggl_core::Error>) -> String {
     let error = result.expect_err("the engine should have declined");
     assert_eq!(error.kind, ErrorKind::Unsupported, "{error}");
     error.message

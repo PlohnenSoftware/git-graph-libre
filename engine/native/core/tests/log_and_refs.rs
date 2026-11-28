@@ -1,12 +1,14 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The commit walk and the ref scan, checked against what git itself reports.
 
 #[macro_use]
 mod common;
 
-use git_graph_core::log::{self, WalkOptions};
-use git_graph_core::refs::read_refs;
-use git_graph_core::repository::Repo;
-use git_graph_core::types::{CommitOrdering, RefReadOptions};
+use ggl_core::log::{self, WalkOptions};
+use ggl_core::refs::read_refs;
+use ggl_core::repository::Repo;
+use ggl_core::types::{CommitOrdering, RefReadOptions};
 
 use common::TestRepo;
 
@@ -639,7 +641,7 @@ fn resolves_a_symbolic_remote_head_rather_than_dropping_it() {
     assert_eq!(entry.hash, head, "the symref resolved to the wrong object");
 }
 
-fn tag_hashes(snapshot: &git_graph_core::types::RefSnapshot, name: &str) -> Vec<String> {
+fn tag_hashes(snapshot: &ggl_core::types::RefSnapshot, name: &str) -> Vec<String> {
     snapshot
         .ref_data
         .tags

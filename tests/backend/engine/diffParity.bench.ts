@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
@@ -49,7 +51,7 @@ const COMMITS = positiveInt("GGL_PARITY_COMMITS", 100);
 const MAX_LINES = positiveInt("GGL_PARITY_MAX_LINES", 50000);
 const EXAMPLES_PER_PAIR = positiveInt("GGL_PARITY_EXAMPLES", 5);
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-const OUR_WASM_PATH = path.resolve(__dirname, "../../../engine/target/diff-wasm/git_graph_diff.js");
+const OUR_WASM_PATH = path.resolve(__dirname, "../../../engine/target/diff-wasm/ggl_diff.js");
 
 function positiveInt(name: string, fallback: number): number {
   const raw = process.env[name];

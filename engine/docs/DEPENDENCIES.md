@@ -52,7 +52,7 @@ This is where every obstacle this project hit on Windows came from — each one 
 Two crates, ~174 unique crates in the workspace graph, everything from crates.io, versions
 pinned by `Cargo.lock`. All direct dependencies are MIT OR Apache-2.0.
 
-### `git-graph-core` (the engine — no Node, no VS Code)
+### `ggl-core` (the engine — no Node, no VS Code)
 
 | Dependency | What it is used for |
 |---|---|
@@ -62,7 +62,7 @@ pinned by `Cargo.lock`. All direct dependencies are MIT OR Apache-2.0.
 | `thiserror` | The engine's error type (`ErrorKind` drives CLI fallback decisions) |
 | `tempfile` *(dev)* | Fixture repositories for `cargo test` |
 
-### `git-graph-node` (the Node-API addon)
+### `ggl-node` (the Node-API addon)
 
 | Dependency | What it is used for |
 |---|---|
@@ -104,7 +104,7 @@ these crates appears in the build graph at all:
 ## Re-verifying all of this
 
 ```sh
-cargo tree -p git-graph-core --depth 1        # the engine's direct dependencies
+cargo tree -p ggl-core --depth 1        # the engine's direct dependencies
 cargo tree --workspace -i cc                  # → "did not match any packages" (no C compiled)
 cargo tree --workspace -i libz-sys            # → same, for every C-backed optional
 find native -name '*.c' -o -name '*.cpp'      # → nothing

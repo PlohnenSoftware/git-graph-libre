@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Where gix and git read the same repository differently, checked against git itself.
 //!
 //! Each test pins one place the engine disagreed with the `git` command line: the objects a tag
@@ -14,10 +16,10 @@ mod common;
 
 use std::process::Command;
 
-use git_graph_core::repository::Repo;
-use git_graph_core::search::search_commits;
-use git_graph_core::types::{GitFileStatus, LogOptions, SearchOptions};
-use git_graph_core::{blob, details, diff, graph, log, status};
+use ggl_core::repository::Repo;
+use ggl_core::search::search_commits;
+use ggl_core::types::{GitFileStatus, LogOptions, SearchOptions};
+use ggl_core::{blob, details, diff, graph, log, status};
 
 use common::TestRepo;
 
@@ -232,7 +234,7 @@ fn status_letter(kind: GitFileStatus) -> &'static str {
 }
 
 /// `<letter>\t<path>` lines for the engine's file changes, to set beside `--name-status`.
-fn name_status_lines(changes: &[git_graph_core::types::GitFileChange]) -> Vec<String> {
+fn name_status_lines(changes: &[ggl_core::types::GitFileChange]) -> Vec<String> {
     changes
         .iter()
         .map(|change| format!("{}\t{}", status_letter(change.kind), change.new_file_path))
