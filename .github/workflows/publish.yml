@@ -22,6 +22,11 @@ permissions:
 #                                 (e.g. 1.11.9001) with `--pre-release` without
 #                                 modifying git files. That sits above 1.11.x
 #                                 hotfixes and graduates cleanly to 1.12.0.
+#                                 All 6 engine binaries are still compiled and
+#                                 packaged; only the verify matrix is cropped
+#                                 to the 5 x64 legs (Linux glibc, glibc 2.28,
+#                                 musl; macOS x64; Windows x64), with default
+#                                 `max_not_run` lowered to 1.
 #
 # Manual inputs:
 #   tag       an existing tag to build (empty: the branch the run is started
@@ -30,7 +35,8 @@ permissions:
 #             pre-release per the tag conventions above)
 #   skip_legs comma-separated verify leg names to leave out (an unknown name
 #             fails the run); see .github/verify-vsix-legs.json
-#   max_not_run  how many verify legs may never get a runner (default 2)
+#   max_not_run  how many verify legs may never get a runner (empty: default
+#                2 for stable releases, 1 for pre-releases)
 #
 # The release gate (`verify-gate`) replaces "every leg green": a leg that ran
 # and failed always blocks the release, but up to `max_not_run` legs that never
@@ -62,9 +68,9 @@ on:
         type: string
         default: ""
       max_not_run:
-        description: Legs that may never get a runner and still pass
+        description: Legs that may never get a runner and still pass (empty uses 2 stable, 1 pre-release)
         type: string
-        default: "2"
+        default: ""
 
 jobs:
   # Reads the leg list, applies `skip_legs`, checks the manual inputs, and
@@ -81,6 +87,7 @@ jobs:
       legs: ${{ steps.plan.outputs.legs }}
       count: ${{ steps.plan.outputs.count }}
       skipped: ${{ steps.plan.outputs.skipped }}
+      max_not_run: ${{ steps.plan.outputs.max_not_run }}
       release_tag: ${{ steps.plan.outputs.release_tag }}
       pre_release: ${{ steps.plan.outputs.pre_release }}
       vsix_version: ${{ steps.plan.outputs.vsix_version }}
@@ -271,7 +278,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LEGS: ${{ needs.plan.outputs.legs }}
           SKIPPED: ${{ needs.plan.outputs.skipped }}
-          MAX_NOT_RUN: ${{ inputs.max_not_run }}
+          MAX_NOT_RUN: ${{ needs.plan.outputs.max_not_run }}
           CHECKOUT_REF: ${{ inputs.tag }}
           VERIFY_QUEUE_TIMEOUT_MINUTES: ${{ vars.VERIFY_QUEUE_TIMEOUT_MINUTES || '5' }}
         run: node scripts/release-verify-gate.mjs gate

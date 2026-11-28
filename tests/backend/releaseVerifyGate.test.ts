@@ -1,7 +1,11 @@
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  DEFAULT_MAX_NOT_RUN,
+  DEFAULT_PRE_RELEASE_MAX_NOT_RUN,
   DEFAULT_QUEUE_TIMEOUT_MINUTES,
   evaluateGate,
   type GateApi,
@@ -281,6 +285,37 @@ describe("evaluateGate", () => {
   });
 });
 
+function runPlanCliForTest(
+  tempDir: string,
+  pkgPath: string,
+  outputFileName: string,
+  extraEnv: Record<string, string>
+): Record<string, string> {
+  const script = path.resolve(__dirname, "../../scripts/release-verify-gate.mjs");
+  const legsFile = path.resolve(__dirname, "../../.github/verify-vsix-legs.json");
+  const outputPath = path.join(tempDir, outputFileName);
+  execFileSync(process.execPath, [script, "plan"], {
+    env: {
+      PATH: process.env.PATH ?? "",
+      GITHUB_OUTPUT: outputPath,
+      LEGS_FILE: legsFile,
+      PACKAGE_JSON: pkgPath,
+      ...extraEnv
+    },
+    encoding: "utf8"
+  });
+  return Object.fromEntries(
+    fs
+      .readFileSync(outputPath, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => {
+        const splitAt = line.indexOf("=");
+        return [line.slice(0, splitAt), line.slice(splitAt + 1)];
+      })
+  );
+}
+
 describe("planLegs and the manual inputs", () => {
   const all = LEGS.map((name) => ({ name, runner: "x" }));
 
@@ -313,27 +348,111 @@ describe("planLegs and the manual inputs", () => {
     expect(() => validateManualInputs({ event: "push", tag: "", publish: "" })).not.toThrow();
   });
 
-  it("parses max_not_run, defaulting to 2 and rejecting nonsense", () => {
+  it("parses max_not_run, defaulting to 2 for stable, 1 for pre-release, and rejecting nonsense", () => {
+    expect(DEFAULT_MAX_NOT_RUN).toBe(2);
+    expect(DEFAULT_PRE_RELEASE_MAX_NOT_RUN).toBe(1);
     expect(parseMaxNotRun("")).toBe(2);
     expect(parseMaxNotRun(undefined)).toBe(2);
+    expect(parseMaxNotRun("", { preRelease: false })).toBe(2);
+    expect(parseMaxNotRun("", { preRelease: true })).toBe(1);
+    expect(parseMaxNotRun(undefined, { preRelease: true })).toBe(1);
     expect(parseMaxNotRun("0")).toBe(0);
+    expect(parseMaxNotRun("0", { preRelease: true })).toBe(0);
+    expect(parseMaxNotRun("2", { preRelease: true })).toBe(2);
     expect(parseMaxNotRun("3")).toBe(3);
     expect(() => parseMaxNotRun("-1")).toThrow(/whole number/);
     expect(() => parseMaxNotRun("two")).toThrow(/whole number/);
   });
 
-  it("the shipped leg list names ten distinct legs with the keys the workflow reads", () => {
+  it("crops pre-release plans to legs marked preRelease while still validating skip_legs", () => {
+    const tagged = [
+      { name: "Linux x64 (glibc)", runner: "ubuntu-24.04", preRelease: true },
+      { name: "macOS arm64", runner: "macos-15", preRelease: false },
+      { name: "Windows x64", runner: "windows-2025", preRelease: true }
+    ];
+    expect(planLegs(tagged, "", { preRelease: true })).toEqual({
+      legs: [tagged[0], tagged[2]],
+      skipped: []
+    });
+    expect(planLegs(tagged, "Windows x64", { preRelease: true })).toEqual({
+      legs: [tagged[0]],
+      skipped: ["Windows x64"]
+    });
+    expect(planLegs(tagged, "macOS arm64", { preRelease: true })).toEqual({
+      legs: [tagged[0], tagged[2]],
+      skipped: []
+    });
+    expect(() => planLegs(tagged, "macOS arm65", { preRelease: true })).toThrow(
+      /Unknown leg name\(s\) in skip_legs: macOS arm65/
+    );
+  });
+
+  it("the shipped leg list names ten distinct legs and crops pre-releases to the five x64 legs", () => {
     const file = path.resolve(__dirname, "../../.github/verify-vsix-legs.json");
     const legs = JSON.parse(fs.readFileSync(file, "utf8")) as {
       name: string;
       runner: string;
       args: string;
+      preRelease: boolean;
     }[];
     expect(legs).toHaveLength(10);
     expect(new Set(legs.map((leg) => leg.name)).size).toBe(10);
     for (const leg of legs) {
       expect(typeof leg.runner).toBe("string");
       expect(typeof leg.args).toBe("string");
+      expect(typeof leg.preRelease).toBe("boolean");
+    }
+    const preRelease = planLegs(legs, "", { preRelease: true });
+    expect(preRelease.skipped).toEqual([]);
+    expect(preRelease.legs.map((leg) => leg.name)).toEqual([
+      "Linux x64 (glibc)",
+      "Linux x64 (glibc 2.28, Debian 10)",
+      "Linux x64 (musl)",
+      "macOS x64",
+      "Windows x64"
+    ]);
+  });
+
+  it("writes the cropped pre-release plan and full stable plan through the plan CLI", () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-release-plan-"));
+    try {
+      const pkgPath = path.join(tempDir, "package.json");
+      fs.writeFileSync(pkgPath, JSON.stringify({ version: "1.11.0" }));
+
+      const pre = runPlanCliForTest(tempDir, pkgPath, "pre.txt", {
+        GITHUB_EVENT_NAME: "push",
+        GITHUB_REF_NAME: "v1.12.0-pre.1",
+        SKIP_LEGS: "",
+        MAX_NOT_RUN: ""
+      });
+      expect(pre.pre_release).toBe("true");
+      expect(pre.count).toBe("5");
+      expect(pre.max_not_run).toBe("1");
+      expect(pre.vsix_version).toBe("1.11.9001");
+      const preLegs = JSON.parse(pre.legs) as Record<string, unknown>[];
+      expect(preLegs.map((leg) => leg.name)).toEqual([
+        "Linux x64 (glibc)",
+        "Linux x64 (glibc 2.28, Debian 10)",
+        "Linux x64 (musl)",
+        "macOS x64",
+        "Windows x64"
+      ]);
+      for (const leg of preLegs) {
+        expect(Object.hasOwn(leg, "preRelease")).toBe(false);
+      }
+
+      const stable = runPlanCliForTest(tempDir, pkgPath, "stable.txt", {
+        GITHUB_EVENT_NAME: "push",
+        GITHUB_REF_NAME: "v1.11.0",
+        SKIP_LEGS: "",
+        MAX_NOT_RUN: ""
+      });
+      expect(stable.pre_release).toBe("false");
+      expect(stable.count).toBe("10");
+      expect(stable.max_not_run).toBe("2");
+      expect(stable.vsix_version).toBe("1.11.0");
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
 });
@@ -470,6 +589,32 @@ describe("githubApi listJobs", () => {
     const jobs = await api.listJobs("run");
     expect(jobs.map((entry) => entry.id)).toEqual(pages.flat().map((entry) => entry.id));
     expect(requested.map((url) => new URL(url).searchParams.get("page"))).toEqual(["1", "2"]);
+  });
+
+  it("strips preRelease metadata when dispatching a one-leg retry", async () => {
+    let dispatchedBody: { inputs: { legs: string } } | undefined;
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      dispatchedBody = JSON.parse(String(init?.body)) as { inputs: { legs: string } };
+      return new Response(null, { status: 204 });
+    });
+    const api = githubApi(
+      {
+        GITHUB_REPOSITORY: "o/r",
+        GITHUB_RUN_ID: "42",
+        GITHUB_REF_NAME: "main",
+        GH_TOKEN: "t"
+      },
+      {
+        allLegs: [
+          { name: "Windows x64", runner: "windows-2025", args: "", preRelease: true },
+          { name: "Windows arm64", runner: "windows-11-arm", args: "", preRelease: false }
+        ]
+      }
+    );
+    await api.dispatchRetry("Windows x64", "tok-1");
+    expect(JSON.parse(dispatchedBody?.inputs.legs ?? "[]")).toEqual([
+      { name: "Windows x64", runner: "windows-2025", args: "" }
+    ]);
   });
 });
 

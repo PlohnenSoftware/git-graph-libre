@@ -65,6 +65,7 @@ export type ReleaseTarget = {
 };
 
 export declare const DEFAULT_MAX_NOT_RUN: number;
+export declare const DEFAULT_PRE_RELEASE_MAX_NOT_RUN: number;
 export declare const DEFAULT_QUEUE_TIMEOUT_MINUTES: number;
 export declare const PRE_RELEASE_PATCH_BASE: number;
 
@@ -73,9 +74,10 @@ export declare function classifyJob(
   options: { now: number; since?: number; queueTimeoutMinutes: number }
 ): LegOutcome;
 export declare function evaluateGate(input: GateInput, options: GateOptions): GateResult;
-export declare function planLegs<T extends { name: string }>(
+export declare function planLegs<T extends { name: string; preRelease?: boolean }>(
   allLegs: readonly T[],
-  skipText: string | undefined
+  skipText: string | undefined,
+  options?: { preRelease?: boolean }
 ): { legs: T[]; skipped: string[] };
 export declare function validateManualInputs(inputs: { event?: string; tag?: string; publish?: string }): void;
 export declare function resolveReleaseTarget(inputs: {
@@ -85,7 +87,7 @@ export declare function resolveReleaseTarget(inputs: {
   publish?: string;
   packageVersion?: string;
 }): ReleaseTarget;
-export declare function parseMaxNotRun(text: string | undefined): number;
+export declare function parseMaxNotRun(text: string | undefined, options?: { preRelease?: boolean }): number;
 export declare function renderSummary(result: GateResult, skipped: readonly string[], maxNotRun: number): string;
 export declare function runGate(
   config: GateConfig,
@@ -94,5 +96,5 @@ export declare function runGate(
 ): Promise<GateResult>;
 export declare function githubApi(
   env: Record<string, string | undefined>,
-  ctx: { allLegs: readonly { name: string }[] }
+  ctx: { allLegs: readonly { name: string; [key: string]: unknown }[] }
 ): GateApi;

@@ -13,7 +13,10 @@ summary: >-
   pre-releases (`v<major>.<minor>.0-pre.<N>`) package onto the `9000+` patch
   band of `package.json`'s base minor (`1.11.9001`) with `--pre-release` and
   publish to GitHub Releases (`--prerelease`), VS Marketplace (`--pre-release`),
-  and Open VSX (via `extension.vsixmanifest`).
+  and Open VSX (via `extension.vsixmanifest`); since `2026-11-28` pre-releases
+  still build and package all six engine binaries unchanged but crop the verify
+  matrix to the five x64 legs (Linux glibc, glibc 2.28, musl; macOS x64;
+  Windows x64) with default `max_not_run` lowered to 1.
 ---
 
 # Verifying the packaged VSIX on every platform (`2026-10-17`)
@@ -184,5 +187,16 @@ registrations stay unchanged.
   and publishes the same `.vsix` to Open VSX without `--pre-release` (`ovsx`
   ignores `--pre-release` on prepackaged `.vsix` files; Open VSX reads
   `Microsoft.VisualStudio.Code.PreRelease` from `extension.vsixmanifest`).
+- **Cropped verify matrix (`2026-11-28`, maintainer request):** pre-releases
+  keep compilation and packaging untouched (`native-build.yml` and `package`
+  still build and assert all six platform binaries), but `plan` crops the
+  verify matrix to the five x64 legs marked `"preRelease": true` in
+  `.github/verify-vsix-legs.json` (`Linux x64 (glibc)`,
+  `Linux x64 (glibc 2.28, Debian 10)`, `Linux x64 (musl)`, `macOS x64`, and
+  `Windows x64`) and lowers the default `max_not_run` from `2` to `1`
+  (`DEFAULT_PRE_RELEASE_MAX_NOT_RUN`). Stable releases and untagged dry runs
+  still verify all ten legs with default `max_not_run = 2`, and manual
+  `workflow_dispatch` inputs (`skip_legs`, `max_not_run`) still override the
+  defaults.
 - **Manual runs:** `gh workflow run publish.yml --ref main -f tag=v1.12.0-pre.1`
   runs a pre-release dry run; add `-f publish=true` to publish that tag.

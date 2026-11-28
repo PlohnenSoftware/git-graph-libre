@@ -4,8 +4,9 @@
  * GitHub-hosted runners are sometimes simply not there: a verify leg is queued,
  * GitHub gives up on it, and it ends `cancelled` with no runner and no steps.
  * That says nothing about the VSIX, so up to `max_not_run` such legs (default
- * 2) do not block a release, after one automatic retry each. A leg that did
- * run and did not succeed, a timeout included, always blocks it.
+ * 2 for stable releases, 1 for pre-releases) do not block a release, after one
+ * automatic retry each. A leg that did run and did not succeed, a timeout
+ * included, always blocks it.
  *
  * Outcomes of a leg:
  * - passed: it ran and succeeded;
@@ -25,6 +26,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const DEFAULT_MAX_NOT_RUN = 2;
+export const DEFAULT_PRE_RELEASE_MAX_NOT_RUN = 1;
 export const DEFAULT_QUEUE_TIMEOUT_MINUTES = 5;
 export const DEFAULT_POLL_SECONDS = 30;
 export const PRE_RELEASE_PATCH_BASE = 9000;
@@ -147,18 +149,23 @@ function splitNames(text) {
     .filter((name) => name !== "");
 }
 
-/** Removes the `skip_legs` names from the leg list; a name that is not a leg is an error. */
-export function planLegs(allLegs, skipText) {
+/**
+ * Selects the verify legs for this release (all legs for stable/dry runs, only
+ * `preRelease: true` legs for pre-releases) and removes any `skip_legs` names.
+ * Any name that is not in `allLegs` is an error.
+ */
+export function planLegs(allLegs, skipText, { preRelease = false } = {}) {
   const known = new Set(allLegs.map((leg) => leg.name));
   const skip = splitNames(skipText);
   const unknown = skip.filter((name) => !known.has(name));
   if (unknown.length > 0) {
     throw new Error(`Unknown leg name(s) in skip_legs: ${unknown.join(", ")}. Known legs: ${[...known].join(", ")}.`);
   }
+  const baseLegs = preRelease ? allLegs.filter((leg) => leg.preRelease === true) : allLegs;
   const skipped = new Set(skip);
   return {
-    legs: allLegs.filter((leg) => !skipped.has(leg.name)),
-    skipped: allLegs.filter((leg) => skipped.has(leg.name)).map((leg) => leg.name)
+    legs: baseLegs.filter((leg) => !skipped.has(leg.name)),
+    skipped: baseLegs.filter((leg) => skipped.has(leg.name)).map((leg) => leg.name)
   };
 }
 
@@ -260,8 +267,10 @@ export function resolveReleaseTarget({ event, refName, tag, publish, packageVers
   return resolveStableTag(effectiveTag, packageVersion);
 }
 
-export function parseMaxNotRun(text) {
-  if ((text ?? "").trim() === "") return DEFAULT_MAX_NOT_RUN;
+export function parseMaxNotRun(text, { preRelease = false } = {}) {
+  if ((text ?? "").trim() === "") {
+    return preRelease ? DEFAULT_PRE_RELEASE_MAX_NOT_RUN : DEFAULT_MAX_NOT_RUN;
+  }
   const value = Number(text);
   if (!Number.isInteger(value) || value < 0) throw new Error(`max_not_run must be a whole number, got "${text}".`);
   return value;
@@ -393,6 +402,10 @@ async function listAllJobs(env, repo, runId) {
   return [...first.jobs, ...rest.flatMap((data) => data.jobs)];
 }
 
+function stripLegMetadata(leg) {
+  return Object.fromEntries(Object.entries(leg).filter(([key]) => key !== "preRelease"));
+}
+
 /** The GitHub-backed `api` of `runGate`; exported so tests can drive it with a stubbed `fetch`. */
 export function githubApi(env, ctx) {
   const repo = `/repos/${env.GITHUB_REPOSITORY}`;
@@ -400,7 +413,7 @@ export function githubApi(env, ctx) {
     listJobs: (runId) => listAllJobs(env, repo, runId),
     async dispatchRetry(leg, token) {
       const inputs = {
-        legs: JSON.stringify(ctx.allLegs.filter((entry) => entry.name === leg)),
+        legs: JSON.stringify(ctx.allLegs.filter((entry) => entry.name === leg).map(stripLegMetadata)),
         artifact_run_id: String(env.GITHUB_RUN_ID),
         retry_token: token,
         checkout_ref: env.CHECKOUT_REF ?? ""
@@ -438,7 +451,6 @@ function readPackageVersion(env) {
 
 function runPlan(env) {
   validateManualInputs({ event: env.GITHUB_EVENT_NAME, tag: env.TAG, publish: env.PUBLISH });
-  parseMaxNotRun(env.MAX_NOT_RUN);
   const release = resolveReleaseTarget({
     event: env.GITHUB_EVENT_NAME,
     refName: env.GITHUB_REF_NAME,
@@ -446,17 +458,21 @@ function runPlan(env) {
     publish: env.PUBLISH,
     packageVersion: readPackageVersion(env)
   });
-  const { legs, skipped } = planLegs(readLegFile(env), env.SKIP_LEGS);
-  writeOutput(env, "legs", JSON.stringify(legs));
+  const maxNotRun = parseMaxNotRun(env.MAX_NOT_RUN, { preRelease: release.preRelease });
+  const { legs, skipped } = planLegs(readLegFile(env), env.SKIP_LEGS, { preRelease: release.preRelease });
+  writeOutput(env, "legs", JSON.stringify(legs.map(stripLegMetadata)));
   writeOutput(env, "count", String(legs.length));
   writeOutput(env, "skipped", skipped.join(","));
+  writeOutput(env, "max_not_run", String(maxNotRun));
   writeOutput(env, "release_tag", release.tag);
   writeOutput(env, "pre_release", String(release.preRelease));
   writeOutput(env, "vsix_version", release.vsixVersion);
   writeOutput(env, "override_version", String(release.overrideVersion));
   const kind = release.preRelease ? "pre-release" : "release";
   const target = release.tag ? `${release.tag} -> ${release.vsixVersion}` : release.vsixVersion;
-  console.log(`Planned ${kind} (${target}); verifying ${legs.length} leg(s); skipped: ${skipped.join(", ") || "none"}.`);
+  console.log(
+    `Planned ${kind} (${target}); verifying ${legs.length} leg(s) (max_not_run=${maxNotRun}); skipped: ${skipped.join(", ") || "none"}.`
+  );
 }
 
 async function runGateCli(env) {
