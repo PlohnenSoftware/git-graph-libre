@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import path from "node:path";
 
 import * as vscode from "vscode";
@@ -851,7 +853,9 @@ export function createCommandManager(deps: CommandManagerDeps) {
             trimmed: false
           }),
         gitPath: () => deps.config.gitPath(),
-        record: recordGitCommand
+        record: recordGitCommand,
+        backend: deps.config.backend,
+        isVerified: deps.isVerified
       }),
       {
         extensionPath:

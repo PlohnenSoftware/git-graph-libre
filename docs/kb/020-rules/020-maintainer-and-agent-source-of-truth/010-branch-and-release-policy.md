@@ -105,6 +105,10 @@ Workflow rules:
 - Do not use `var` in new code, and remove `var` from files touched in a slice
   by replacing it with `const` or `let`. Keep `var` only when a reviewed,
   documented function-scoped escape behavior is required.
+- Add an accurate `SPDX-License-Identifier` header to every source file created
+  or touched in a slice (line 1, or line 2 after `#!`), choosing the expression
+  from [SPDX license identifiers](../../../030-licensing/010-licensing/050-spdx-license-identifiers.md);
+  do not run a dedicated whole-tree header sweep.
 - Use OKLCH for repo-owned visual colors in CSS and webview rendering code.
   Prefer semantic CSS custom properties for repeated colors, preserve VS Code
   theme tokens as the primary source where available, and use OKLCH fallbacks

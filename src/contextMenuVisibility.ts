@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { ContextMenuActionsVisibility } from "@/types";
 
 export const DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY = {
@@ -7,7 +9,6 @@ export const DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY = {
     delete: true,
     merge: true,
     rebase: true,
-    interactiveRebase: true,
     push: true,
     pull: true,
     viewIssue: true,
@@ -34,7 +35,6 @@ export const DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY = {
     drop: true,
     merge: true,
     rebase: true,
-    interactiveRebase: true,
     createFixup: true,
     createSquash: true,
     createReword: true,

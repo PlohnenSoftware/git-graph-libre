@@ -1,16 +1,21 @@
 ---
 summary: >-
-  F4-09 (optional, gated on BQ8 and profiling): Serve plain revision blame
-  reads through the Rust engine (`gix` blame) with CLI as reference and
-  fallback, clean declines for unsupported flags (`-M`, `-C`, `--contents`,
-  `.git-blame-ignore-revs`), and cross-backend parity tests.
+  F4-09: plain revision blame through the Rust engine, with the CLI as
+  reference and fallback. Deferred `2026-11-23` (stock `gix` blame was
+  1.3–2.2× slower than `git blame`), then done `2026-11-28` through
+  `ggl-blame`, an in-tree fork of `gix-blame` with tail-trim parity,
+  persistent line interning and changed-path Bloom filters: 0 mismatching
+  lines against `git blame` on eight files, 0.85–1.67× its speed. An
+  optional `loadBlame` export (no engine version bump), clean declines, and
+  cross-backend parity tests.
 ---
 
 # F4-09 — Optional: Rust engine blame read with parity tests
 
-Status: deferred (`2026-11-23`) — BQ8's profiling found no speedup: `gix`
-blame is slower than `git blame` on every file measured (below). Not part of
-release 1.11.0. Revisit when a newer `gix` changes the numbers.
+Status: done (`2026-11-28`), on `main` after release 1.11.0, through
+`ggl-blame` rather than stock `gix` blame (Report, below). It had been
+deferred on `2026-11-23`: BQ8's profiling found no speedup, since `gix` blame
+was slower than `git blame` on every file measured (below).
 
 **BQ8 profiling (`2026-11-23`, integrator).** Wall-clock time of
 `git blame --porcelain -- <file>` (Git `2.56.1`, process start included)
@@ -112,4 +117,81 @@ result. Claim and changes are separate signed commits; never push.
 
 ## Report
 
-Not started.
+**Done `2026-11-28` (maintainer's request; Gemini 4 Neon via `agy`, gated
+and committed by Claude Opus 5.5).** The maintainer chose to fork rather
+than wait for upstream: "copy over gix-blame to here; rename it to ggl-blame
+and then apply fixes". The slice spec above (stock `gix` blame, no version
+changes) is superseded where it differs.
+
+- **`ggl-blame` (`engine/native/blame/`).** A workspace crate derived from
+  `gix-blame` `0.21.0` at gitoxide `55b8042`, which is `MIT OR Apache-2.0`.
+  Its license texts are kept beside it, and the provenance is in
+  `NOTICE.md` and `engine/NOTICE.md`. The changes are the fixes the engine
+  gaps audit measured ("Engine gaps: recent features and architecture",
+  Blame view):
+  - the 1 KiB common-tail trim for Myers as well as Histogram, matching
+    Git's `xdi_diff()`, which fixes the 25 mismatching lines;
+  - a persistent arena line interner, reused across commits (`file/arena.rs`);
+  - a single linear `process_changes` pass;
+  - a directory-tree lookup cache;
+  - `previous` and `boundary` tracking for the porcelain shape;
+  - a clean-room commit-graph `BIDX`/`BDAT` changed-path Bloom filter
+    reader (`bloom.rs`) for single and split chains.
+
+  Its dependencies are inherited from `[workspace.dependencies]` in
+  `engine/Cargo.toml`, so one Dependabot bump of gitoxide moves `gix` and
+  the sub-crates together.
+- **Engine read.** `engine/native/core/src/blame.rs` (`load_blame`) and an
+  optional `loadBlame` N-API export map the result into F4-01's
+  `GitBlameResult`. It declines (`Unsupported`) for shallow clones, replace
+  refs, `blame.ignoreRevsFile`/`blame.showRoot`, non-blob targets, non-UTF-8
+  blobs or paths, unverified commit encodings, textconv, and unresolvable
+  revisions. `Repo::borrow()` now also installs a 96 MiB
+  `MemoryCappedHashmap` pack-delta cache (`pack-cache-lru-dynamic`, Git's
+  `core.deltaBaseCacheLimit` default) on every borrowed handle. That cache
+  serves every engine read, not only blame.
+- **TypeScript.** `src/backend/engine/blame.ts` (`readBlame`) is engine-first
+  under `backend: "auto"` and a Git-verified repository. Working-tree blame,
+  `contents`, `-w`/`-M`/`-C` and ignore-revs go to the CLI, and so does a
+  missing, throwing or malformed engine answer. Each route is logged with
+  `logBackendRoute("loadBlame", …)`. `createBlameSource` calls it.
+  `EXPECTED_ENGINE_VERSION` stays `1.0.33`, because an older binary without
+  `loadBlame` falls back to the CLI.
+- **Parity.** `tests/backend/engine/blameParity.test.ts` compares the engine
+  with the CLI on real-Git fixtures: HEAD, branches, revision expressions,
+  folded paths, merges, renames and parent rewinds, single and split Bloom
+  chains, non-ASCII paths and messages, mailmap, and empty, binary,
+  too-large, unborn, bare and linked-worktree cases. It also checks every
+  decline.
+- **Benchmark (`2026-11-28`, release addon of the committed code).** Median
+  of three warm runs with `JSON.parse` included, against
+  `git blame --porcelain HEAD -- <file>`. Every blamed line matched Git's
+  commit.
+
+| Repository | File (lines) | `git blame` | engine | Speed |
+| --- | --- | ---: | ---: | ---: |
+| this repository (Bloom) | `src/webview/main.ts` (10,120) | 116.3 ms | 98.8 ms | 1.18× |
+| this repository | `src/extension/messageHandler.ts` (1,756) | 15.6 ms | 15.7 ms | 0.99× |
+| this repository | `src/extension/commandManager.ts` (994) | 7.9 ms | 6.6 ms | 1.19× |
+| this repository | `src/backend/queries/blame.ts` (713) | 3.9 ms | 2.3 ms | 1.67× |
+| git.git (no Bloom) | `diff.c` (7,860) | 630.1 ms | 711.4 ms | 0.89× |
+| git.git | `sequencer.c` (7,089) | 557.5 ms | 528.0 ms | 1.06× |
+| git.git | `builtin/blame.c` (1,334) | 239.3 ms | 282.3 ms | 0.85× |
+| git.git | `refs/files-backend.c` (4,116) | 309.6 ms | 261.2 ms | 1.19× |
+
+In this repository, whose commit-graph has Bloom filters, the engine is as
+fast as `git blame` or faster. On git.git, which has none, it is mixed:
+`diff.c` and `builtin/blame.c` are 11–15 % slower than `git blame`. The
+audit's scratch prototype matched `git blame` on `diff.c` (642.8 ms against
+646.8 ms), so the integrated build has ground to recover there. Open: that
+gap on Bloom-less repositories, and the upstream gitoxide pull requests
+(PR 1 and PR 2 in the audit), which would let `ggl-blame` shrink back
+toward stock `gix-blame`.
+- **SonarQube.** The gate is `OK` after the GGL-written functions were split
+  under the cognitive-complexity limit (`bloom.rs`, `arena.rs`,
+  `process_changes_linear`, `find_blob_entry_cached`, `Mailmap::load`, and
+  the payload parser in `blame.ts`). Two complexity findings remain open on
+  purpose: `process_change` (`file/mod.rs`) and `file()`
+  (`file/function.rs`, 221). Both are gix-blame's own structure. Splitting
+  them would move the fork away from upstream just as the plan is to
+  upstream the fixes and shrink back toward stock `gix-blame`.

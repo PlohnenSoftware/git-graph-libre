@@ -1,9 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as path from "node:path";
 
 import * as vscode from "vscode";
 
 import type { AvatarManager } from "@/avatarManager";
-import { createSimpleGit } from "@/backend/gitClient";
 import { archiveFormatFromPath, createArchive } from "@/backend/actions/archive";
 import {
   checkoutAndFastForward,
@@ -82,6 +83,7 @@ import {
 } from "@/backend/engine/index";
 import { readWorktrees as readWorktreeList } from "@/backend/engine/worktrees";
 import type { GitClient } from "@/backend/gitClient";
+import { createSimpleGit } from "@/backend/gitClient";
 import { branchPushDefaults } from "@/backend/queries/branchPushDefaults";
 import { commitSignatures } from "@/backend/queries/commitSignatures";
 import { loadFileHistory } from "@/backend/queries/fileHistory";
@@ -490,26 +492,6 @@ function isHttpUrl(value: string) {
   }
 }
 
-const shellSingleQuoteEscape = String.raw`'\''`;
-
-function quoteTerminalArg(value: string) {
-  return `'${value.replaceAll("'", shellSingleQuoteEscape)}'`;
-}
-
-function openInteractiveRebaseTerminal(
-  msg: Extract<RequestMessage, { command: "rebaseCurrentBranch" }>
-) {
-  const targetLabel = msg.targetType === "commit" ? abbrevCommit(msg.target, 8) : msg.target;
-  const terminal = vscode.window.createTerminal({
-    name: `Git Graph Libre: Rebase on ${targetLabel}`,
-    cwd: msg.repo
-  });
-  terminal.show();
-  // The rebase target can be a branch/ref name, so quote it as one shell token
-  // before sending the user-visible command to the VS Code terminal.
-  terminal.sendText(`git rebase --interactive ${quoteTerminalArg(msg.target)}`);
-}
-
 /** Asks the user for a folder with VS Code's folder picker; null when the picker is cancelled. */
 async function pickFolder(title: string, openLabel: string): Promise<string | null> {
   const picked = await vscode.window.showOpenDialog({
@@ -674,7 +656,9 @@ export function registerMessageHandlers(
               trimmed: false
             }),
           gitPath: config.gitPath,
-          record: recordGitCommand
+          record: recordGitCommand,
+          backend: config.backend,
+          isVerified: (repoPath) => deps.repoSearch?.isVerified(repoPath) ?? false
         }),
         {
           extensionPath,
@@ -959,13 +943,9 @@ export function registerMessageHandlers(
   registerAction("mergeCommit", (msg) =>
     mergeCommit(gitClient.getInstance(), msg, recordGitCommand)
   );
-  registerAction("rebaseCurrentBranch", async (msg) => {
-    if (msg.interactive) {
-      openInteractiveRebaseTerminal(msg);
-    } else {
-      await rebaseCurrentBranch(gitClient.getInstance(), msg, recordGitCommand);
-    }
-  });
+  registerAction("rebaseCurrentBranch", (msg) =>
+    rebaseCurrentBranch(gitClient.getInstance(), msg, recordGitCommand)
+  );
   registerAction("interactiveRebase", async (msg) => {
     const result = await runInteractiveRebase(
       gitClient.getInstance(),

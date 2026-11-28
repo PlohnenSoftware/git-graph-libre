@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Node-API bindings: the seam between the extension host and the Git engine.
 //!
 //! The ABI is deliberately small — a handful of functions, with structured data carried as JSON.
@@ -16,8 +18,8 @@ mod diff_wire;
 
 use git_graph_core::types::{LogOptions, RefReadOptions, SearchOptions};
 use git_graph_core::{
-    blob, config, details, diff, graph, log, reflog, refs, search, stash, stats, status, worktrees,
-    Error, ErrorKind, RepoManager,
+    blame, blob, config, details, diff, graph, log, reflog, refs, search, stash, stats, status,
+    worktrees, Error, ErrorKind, RepoManager,
 };
 
 /// Open a repository and keep it open.
@@ -252,6 +254,19 @@ pub async fn load_reflog(
             limit as usize,
             offset as usize,
         )?)
+    })
+    .await
+}
+
+/// Plain revision blame for one file at `rev`, as `git blame --porcelain` reports it. Answers
+/// `Unsupported` wherever Git's own answer could differ (shallow clones, replace refs, configured
+/// `blame.ignoreRevsFile` or `blame.showRoot`, non-blob targets, non-UTF-8 blobs or paths, ...),
+/// and the caller reads with the CLI.
+#[napi]
+pub async fn load_blame(path: String, file_path: String, rev: String) -> Result<String> {
+    run(move || {
+        let repo = RepoManager::global().get(&path)?;
+        encode(&blame::read_blame(&repo, &file_path, &rev)?)
     })
     .await
 }

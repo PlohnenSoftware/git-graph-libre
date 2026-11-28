@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The Git engine behind the Git Graph VS Code extension.
 //!
 //! This crate never shells out to `git`. It reads the object database, the index and the refs
@@ -11,6 +13,7 @@
 //! the implementation; they stay public for finer-grained access, but `api` is the contract.
 
 pub mod api;
+pub mod blame;
 pub mod blob;
 pub mod config;
 pub mod details;

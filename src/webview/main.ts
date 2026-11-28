@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type {
   CommitOrdering,
   GitCommandStatus,
@@ -47,7 +49,6 @@ import { resolveGlobalShortcut } from "./keyboardShortcuts";
 import { renderRebaseBanner } from "./rebaseBanner";
 import {
   createRebaseEditorState,
-  evaluateInteractiveRebaseMenuState,
   findOtherWorktreeForBranch,
   openRebaseEditorDialog,
   type RebaseEditorController
@@ -4002,30 +4003,6 @@ class GitGraphView {
     }
     if (items.length > 0) menu.push(null, ...items);
   }
-  private buildInteractiveRebaseMenuItems(
-    group: "commit" | "branch",
-    onClick: () => void
-  ): ContextMenuElement[] {
-    if (!this.isContextMenuActionVisible(group, "interactiveRebase")) return [];
-    const menuState = evaluateInteractiveRebaseMenuState({
-      operationState: this.operationState,
-      currentBranch: this.gitBranchHead,
-      worktrees: this.gitWorktrees
-    });
-    if (!menuState.disabled) {
-      return [{ title: l10n.interactiveRebase + ELLIPSIS, onClick }];
-    }
-    const disabledItem: ContextMenuItem = {
-      title: l10n.interactiveRebase + ELLIPSIS,
-      disabled: true,
-      reason: menuState.reason,
-      onClick: () => undefined
-    };
-    if (menuState.kind === "worktree" && this.gitBranchHead !== null) {
-      return [disabledItem, this.buildOpenWorktreeMenuItem(this.gitBranchHead)];
-    }
-    return [disabledItem];
-  }
   private buildCommitFixupMenuItems(hash: string, sourceElem: HTMLElement): ContextMenuElement[] {
     if (!this.isHeadAncestor(hash)) return [];
     return [
@@ -4057,11 +4034,6 @@ class GitGraphView {
         title: l10n.rebase + ELLIPSIS,
         onClick: () => this.showRebaseDialog(hash, this.displayHash(hash), "commit", sourceElem)
       }),
-      ...(this.isStrictHeadAncestor(hash)
-        ? this.buildInteractiveRebaseMenuItems("commit", () =>
-            this.requestInteractiveRebaseRange(hash, this.displayHash(hash), sourceElem)
-          )
-        : []),
       ...this.buildCommitFixupMenuItems(hash, sourceElem),
       this.visibleContextMenuItem("commit", "reset", {
         title: l10n.reset + ELLIPSIS,
@@ -4111,9 +4083,6 @@ class GitGraphView {
     // HEAD-history selection, squashing for one unbroken chain in it. The
     // backend checks both again against the real range before Git runs.
     const headAncestors = this.loadedHeadAncestors();
-    const oldestHash = selectedCommits.at(-1);
-    const oldestCommit =
-      oldestHash === undefined ? undefined : this.commits[this.commitLookup[oldestHash]];
     if (
       this.selectedCommitsAreLoadedChain(selectedCommits, headAncestors) &&
       this.isContextMenuActionVisible("commit", "squashSelection")
@@ -4132,15 +4101,6 @@ class GitGraphView {
         onClick: () => this.showDropSelectedCommitsDialog(selectedCommits, sourceElem)
       });
     }
-    if (oldestCommit !== undefined && this.selectedCommitsAreLoadedHeadChain(selectedCommits)) {
-      const parentHash = oldestCommit.parentHashes[0] ?? null;
-      const baseLabel = parentHash === null ? l10n.rebaseEditorRoot : this.displayHash(parentHash);
-      menu.push(
-        ...this.buildInteractiveRebaseMenuItems("commit", () =>
-          this.requestInteractiveRebaseRange(parentHash, baseLabel, sourceElem)
-        )
-      );
-    }
     return menu;
   }
   private shouldShowSelectedCommitContextMenu(hash: string) {
@@ -4158,16 +4118,6 @@ class GitGraphView {
         (this.commitLookup[a] ?? Number.MAX_SAFE_INTEGER) -
         (this.commitLookup[b] ?? Number.MAX_SAFE_INTEGER)
     );
-  }
-  private selectedCommitsAreLoadedHeadChain(selectedCommits: readonly string[]) {
-    if (selectedCommits.length < 2 || selectedCommits[0] !== this.commitHead) return false;
-    for (let i = 0; i < selectedCommits.length - 1; i++) {
-      const currentCommit = this.commits[this.commitLookup[selectedCommits[i]]];
-      if (currentCommit?.parentHashes[0] !== selectedCommits[i + 1]) {
-        return false;
-      }
-    }
-    return true;
   }
   /**
    * Whether the selection is one unbroken first-parent chain in HEAD's
@@ -4449,7 +4399,8 @@ class GitGraphView {
     target: string,
     targetLabel: string,
     targetType: "branch" | "commit",
-    sourceElem: HTMLElement
+    sourceElem: HTMLElement,
+    interactiveBase: string | null = null
   ) {
     showFormDialog(
       l10n.dialogRebaseConfirm
@@ -4461,18 +4412,18 @@ class GitGraphView {
       ],
       l10n.dialogRebaseSubmit,
       (values) => {
-        const interactive = values[0] === "checked";
+        if (values[0] === "checked") {
+          this.requestInteractiveRebaseRange(interactiveBase ?? target, targetLabel, sourceElem);
+          return;
+        }
         sendMessage({
           command: "rebaseCurrentBranch",
           repo: this.currentRepo,
           target,
           targetType,
-          interactive,
           ignoreDate: values[1] === "checked"
         });
-        showActionRunningDialog(
-          interactive ? l10n.statusLaunchingInteractiveRebase : l10n.statusRebasing
-        );
+        showActionRunningDialog(l10n.statusRebasing);
       },
       sourceElem
     );
@@ -5504,18 +5455,12 @@ class GitGraphView {
       }),
       this.visibleContextMenuItem("branch", "rebase", {
         title: l10n.rebase + ELLIPSIS,
-        onClick: () => this.showRebaseDialog(refName, refName, "branch", sourceElem)
+        onClick: () =>
+          // Pin the interactive rebase base to the branch tip hash when known,
+          // so the visual range stays stable even if the branch later moves.
+          this.showRebaseDialog(refName, refName, "branch", sourceElem, branchHash)
       })
     );
-    if (branchHash !== null && this.isStrictHeadAncestor(branchHash)) {
-      menu.push(
-        ...this.buildInteractiveRebaseMenuItems("branch", () =>
-          // The base is the branch tip's hash, not its name, so the range
-          // stays the one that was read even if the branch later moves.
-          this.requestInteractiveRebaseRange(branchHash, refName, sourceElem)
-        )
-      );
-    }
   }
   private appendBranchArchiveItem(menu: ContextMenuElement[], refName: string) {
     if (!this.isContextMenuActionVisible("branch", "createArchive")) return;
@@ -6901,10 +6846,6 @@ class GitGraphView {
   }
   private isHeadAncestor(hash: string): boolean {
     if (hash === "*" || this.commitHead === null) return false;
-    return this.loadedHeadAncestors().has(hash);
-  }
-  private isStrictHeadAncestor(hash: string): boolean {
-    if (hash === "*" || this.commitHead === null || hash === this.commitHead) return false;
     return this.loadedHeadAncestors().has(hash);
   }
   private mutedCommitHashesNotInHeadAncestry() {

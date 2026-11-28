@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Interactive rebase protections (F2-07): dirty-tree autostash choice,
  * published-commit acknowledgement checkbox (IQ5), branch-in-other-worktree
@@ -8,7 +10,7 @@
  * row-editing changes in `model.ts` and `view.ts`.
  */
 
-import type { GitOperationStateResult, GitWorktree, RebasePreflightReason } from "@/backend/types";
+import type { GitWorktree, RebasePreflightReason } from "@/backend/types";
 import { abbrevCommit } from "@/backend/utils/string";
 import { octicon } from "@/octicons";
 import { escapeHtml } from "@/webview/utils/html";
@@ -23,22 +25,6 @@ import {
 
 const MAX_LISTED_PUBLISHED_COMMITS = 12;
 
-export type InteractiveRebaseMenuInput = {
-  readonly operationState: GitOperationStateResult | null;
-  readonly currentBranch: string | null;
-  readonly worktrees: readonly GitWorktree[];
-};
-
-export type InteractiveRebaseMenuState =
-  | { readonly disabled: false }
-  | { readonly disabled: true; readonly kind: "inProgress"; readonly reason: string }
-  | {
-      readonly disabled: true;
-      readonly kind: "worktree";
-      readonly reason: string;
-      readonly worktreePath: string;
-    };
-
 export type ProtectionNoticesOptions = {
   readonly canOpenWorktree?: boolean;
 };
@@ -50,32 +36,6 @@ export function findOtherWorktreeForBranch(
 ): GitWorktree | null {
   if (branch === null) return null;
   return worktrees.find((wt) => wt.branch === branch && !wt.isCurrent) ?? null;
-}
-
-/**
- * Decides whether the graph's "Interactive Rebase…" menu entry should be
- * disabled before opening the editor, and with what localized reason.
- */
-export function evaluateInteractiveRebaseMenuState(
-  input: InteractiveRebaseMenuInput
-): InteractiveRebaseMenuState {
-  if (input.operationState?.kind === "rebase") {
-    return {
-      disabled: true,
-      kind: "inProgress",
-      reason: l10n.rebaseMenuDisabledInProgress
-    };
-  }
-  const otherWorktree = findOtherWorktreeForBranch(input.worktrees, input.currentBranch);
-  if (otherWorktree !== null) {
-    return {
-      disabled: true,
-      kind: "worktree",
-      reason: l10n.rebaseMenuDisabledWorktree.replace("{0}", () => otherWorktree.path),
-      worktreePath: otherWorktree.path
-    };
-  }
-  return { disabled: false };
 }
 
 function formatHashList(rows: readonly RebaseEditorRow[], shortHashLength: number): string {

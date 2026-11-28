@@ -7,11 +7,14 @@ directly and in process, through [gix], and exposes them to a Node host as a
 Node-API addon. It never shells out to `git`, and it knows nothing about
 Visual Studio Code.
 
-Two crates:
+Three crates plus the blame library:
 
 - `native/core` (`git-graph-core`) — the engine. `native/core/src/api.rs` is
   its contract; the per-topic modules behind it are the implementation.
 - `native/node` (`git-graph-node`) — the Node-API bindings.
+- `native/diff` (`git-graph-diff`) — the Phase 17 diff crate.
+- `native/blame` (`ggl-blame`) — the in-process blame library derived from
+  `gix-blame`.
 
 ## Provenance
 
@@ -220,6 +223,46 @@ V8's license, BSD-3-Clause:
 > THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 > (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 > OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## Blame engine (`native/blame`, `ggl-blame`)
+
+`native/blame` (`ggl-blame`) is derived from `gix-blame` `0.21.0` in
+[GitoxideLabs/gitoxide](https://github.com/GitoxideLabs/gitoxide) at commit
+`55b8042cb50039bb78609ed8c3ab4952b6336980`, dual-licensed `MIT OR Apache-2.0`,
+authored by Christoph Rüßler and Sebastian Thiel. Its MIT and Apache-2.0 license
+texts are preserved verbatim in `native/blame/LICENSE-MIT` and
+`native/blame/LICENSE-APACHE`.
+
+Git Graph Libre's modifications and additions to `ggl-blame` — persistent arena
+line interning (`src/file/arena.rs`), Myers/Histogram common-tail trimming,
+linear hunk progression, per-commit hunk bucketing, intermediate directory tree
+caching, `previous`/`boundary` tracking, and the clean-room pure-Rust
+`BIDX`/`BDAT` changed-path Bloom filter reader (`src/bloom.rs`, written from
+Git's public `commit-graph` format specification and public-domain MurmurHash3
+32-bit by Austin Appleby) — are licensed under `AGPL-3.0-or-later`. No code from
+`git/git` (`GPL-2.0-only`, which is incompatible with `AGPL-3.0-or-later`) is
+copied or ported. Accordingly, the crate declares
+`license = "AGPL-3.0-or-later AND (MIT OR Apache-2.0)"`.
+
+`gix-blame`'s MIT notice, preserved verbatim:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
 
 ## What was deliberately not imported
 

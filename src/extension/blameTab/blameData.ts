@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { SimpleGit } from "simple-git";
 
-import { loadBlame } from "@/backend/queries/blame";
+import { readBlame } from "@/backend/engine/blame";
 import { fetchCommitInfo } from "@/backend/queries/commitInfo";
 import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
 import { type BlameHotspotMode, scoreBlameHunks } from "@/blameHotspot";
@@ -17,6 +19,7 @@ import type {
   BlamePayload,
   BlameSource
 } from "@/blameTabTypes";
+import type { EngineBackend } from "@/types";
 import { isBareCommonDir } from "../repoLayout";
 
 /** The repository-root file GitHub and `BQ5` auto-detect for ignored revisions. */
@@ -34,6 +37,10 @@ export type BlameSourceDeps = {
    */
   gitPath: () => string;
   record?: GitCommandRecorder;
+  /** Backend preference read live per load; defaults to `"git-cli"` when omitted. */
+  backend?: () => EngineBackend;
+  /** Whether Git confirmed it accepts the repository; defaults to `false` when omitted. */
+  isVerified?: (repo: string) => boolean;
   /**
    * The heat mode every load is scored with; `age` (file-relative
    * rank-quantile recency) unless a test says otherwise. F4-04 draws the
@@ -132,7 +139,7 @@ export function createBlameSource(deps: BlameSourceDeps): BlameSource {
           ignoreRevsFileUsed: null
         };
       }
-      const result = await loadBlame(
+      const result = await readBlame(
         deps.createGit(repo),
         repo,
         {
@@ -146,6 +153,7 @@ export function createBlameSource(deps: BlameSourceDeps): BlameSource {
           ignoreRevsFile,
           ignoreRevs
         },
+        { backend: deps.backend, isVerified: deps.isVerified },
         deps.record
       );
       if (result.error !== null) {

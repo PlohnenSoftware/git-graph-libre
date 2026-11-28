@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The public interface of `git-graph-core` as a library: **one type, one file**.
 //!
 //! Everything a host (the VS Code extension's Node addon, Git Graph Studio, a CLI, your own
@@ -221,6 +223,12 @@ impl Engine {
             return crate::blob::index_file(&self.repo, path);
         }
         crate::blob::commit_file(&self.repo, revision, path)
+    }
+
+    /// Plain revision blame for one file at `revision`, using `ggl-blame` with commit-graph
+    /// changed-path Bloom filter acceleration when available.
+    pub fn blame(&self, revision: &str, path: &str) -> Result<crate::blame::BlameResult> {
+        crate::blame::read_blame(&self.repo, path, revision)
     }
 
     /* ---------- The working tree ---------- */

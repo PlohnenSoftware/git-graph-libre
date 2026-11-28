@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { SimpleGit } from "simple-git";
 import { describe, expect, it, vi } from "vitest";
 
@@ -19,8 +21,7 @@ describe("rebaseCurrentBranch", () => {
         repo: "/repo",
         target: "abc123",
         targetType: "commit",
-        ignoreDate: true,
-        interactive: false
+        ignoreDate: true
       },
       (record) => records.push(record)
     );
@@ -41,8 +42,7 @@ describe("rebaseCurrentBranch", () => {
     await rebaseCurrentBranch(git, {
       target: "feature",
       targetType: "branch",
-      ignoreDate: false,
-      interactive: false
+      ignoreDate: false
     });
 
     expect(git.raw).toHaveBeenCalledWith(["rebase", "feature"]);
@@ -55,8 +55,7 @@ describe("rebaseCurrentBranch", () => {
       rebaseCurrentBranch(git, {
         target: "",
         targetType: "branch",
-        ignoreDate: false,
-        interactive: false
+        ignoreDate: false
       })
     ).rejects.toThrow("Rebase target is required");
   });

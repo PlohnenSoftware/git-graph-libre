@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -621,105 +623,60 @@ function clickMenuItem(label: string) {
   item.click();
 }
 
+function startInteractiveRebaseFromDialog() {
+  const interactiveCheckbox = document.getElementById("dialogInput0") as HTMLInputElement | null;
+  if (interactiveCheckbox === null) {
+    throw new Error("Missing interactive rebase checkbox in rebase dialog");
+  }
+  expect(document.getElementById("dialog")?.textContent).toContain("Launch interactive rebase");
+  expect(document.getElementById("dialog")?.textContent).not.toContain("in a terminal");
+  interactiveCheckbox.checked = true;
+  document.getElementById("dialogAction")?.dispatchEvent(new MouseEvent("click"));
+}
+
 describe("rebaseEditor webview integration", () => {
-  it("offers Interactive Rebase… on ancestor commits, ancestor branches, and contiguous HEAD multi-selections", async () => {
+  it("omits separate Interactive Rebase… menu items and launches the visual editor from the rebase dialog", async () => {
     const vscodeMock = await bootWebview();
 
-    // HEAD commit itself does NOT offer Interactive Rebase… (HEAD..HEAD is empty)
-    document
-      .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_C}"]`)
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    expect(contextMenuItems()).not.toContain("Interactive Rebase…");
-
-    // Non-ancestor commit does NOT offer Interactive Rebase…
-    document
-      .querySelector<HTMLElement>(`tr.commit[data-hash="${SIDE_HASH}"]`)
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    expect(contextMenuItems()).not.toContain("Interactive Rebase…");
-
-    // Ancestor commit offers Interactive Rebase… and keeps Rebase current branch here…
+    // Commit context menus no longer carry a separate Interactive Rebase… entry
     document
       .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_A}"]`)
       ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     expect(contextMenuItems()).toContain("Rebase current branch here…");
-    expect(contextMenuItems()).toContain("Interactive Rebase…");
-
-    // Ancestor branch ("main" on HASH_A) offers Interactive Rebase…; non-ancestor branch ("side") does not
-    document
-      .querySelector<HTMLElement>(`tr.commit[data-hash="${SIDE_HASH}"] .gitRef.head`)
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     expect(contextMenuItems()).not.toContain("Interactive Rebase…");
 
-    document
-      .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_A}"] .gitRef.head`)
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    expect(contextMenuItems()).toContain("Interactive Rebase…");
-    clickMenuItem("Interactive Rebase…");
+    // Launching interactive rebase from the commit rebase dialog requests rebaseRange for the commit hash
+    clickMenuItem("Rebase current branch here…");
+    startInteractiveRebaseFromDialog();
     expect(latestRequest(vscodeMock.sentMessages, "rebaseRange")).toMatchObject({
       command: "rebaseRange",
       repo: REPO,
       base: HASH_A
     });
 
-    // Multi-selection ending at HEAD (HASH_C + HASH_B) starts after HASH_B's parent (HASH_A).
-    // A plain click first clears the single selection left by the menus above.
+    // Branch context menu also omits Interactive Rebase… and launches the visual editor pinned to the branch tip hash
+    document
+      .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_A}"] .gitRef.head`)
+      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    expect(contextMenuItems()).toContain("Rebase current branch here…");
+    expect(contextMenuItems()).not.toContain("Interactive Rebase…");
+    clickMenuItem("Rebase current branch here…");
+    startInteractiveRebaseFromDialog();
+    expect(latestRequest(vscodeMock.sentMessages, "rebaseRange")).toMatchObject({
+      command: "rebaseRange",
+      repo: REPO,
+      base: HASH_A
+    });
+
+    // Multi-selection context menu also omits Interactive Rebase…
     document
       .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_C}"]`)
       ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    for (const hash of [HASH_C, HASH_B]) {
-      document
-        .querySelector<HTMLElement>(`tr.commit[data-hash="${hash}"]`)
-        ?.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
-    }
     document
       .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_B}"]`)
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    expect(contextMenuItems()).toContain("Interactive Rebase…");
-    clickMenuItem("Interactive Rebase…");
-    expect(latestRequest(vscodeMock.sentMessages, "rebaseRange")).toMatchObject({
-      command: "rebaseRange",
-      repo: REPO,
-      base: HASH_A
-    });
-
-    // Multi-selection reaching the root commit (HASH_C + HASH_B + HASH_A) sends base: null (--root)
-    document
-      .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_A}"]`)
       ?.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
     document
-      .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_A}"]`)
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    clickMenuItem("Interactive Rebase…");
-    expect(latestRequest(vscodeMock.sentMessages, "rebaseRange")).toMatchObject({
-      command: "rebaseRange",
-      repo: REPO,
-      base: null
-    });
-  });
-
-  it("hides Interactive Rebase… when commit or branch interactiveRebase visibility is disabled", async () => {
-    await bootWebview({
-      ...defaultViewState,
-      contextMenuActionsVisibility: {
-        ...DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,
-        branch: {
-          ...DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY.branch,
-          interactiveRebase: false
-        },
-        commit: {
-          ...DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY.commit,
-          interactiveRebase: false
-        }
-      }
-    });
-
-    document
-      .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_A}"]`)
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    expect(contextMenuItems()).not.toContain("Interactive Rebase…");
-
-    document
-      .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_A}"] .gitRef.head`)
+      .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_B}"]`)
       ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     expect(contextMenuItems()).not.toContain("Interactive Rebase…");
   });
@@ -730,7 +687,8 @@ describe("rebaseEditor webview integration", () => {
     document
       .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_A}"]`)
       ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    clickMenuItem("Interactive Rebase…");
+    clickMenuItem("Rebase current branch here…");
+    startInteractiveRebaseFromDialog();
 
     const rangeReq = latestRequest(vscodeMock.sentMessages, "rebaseRange");
     expect(rangeReq.base).toBe(HASH_A);

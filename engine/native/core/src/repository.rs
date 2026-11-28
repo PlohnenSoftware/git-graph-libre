@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Repository discovery and the handle cache.
 //!
 //! The original extension answered every question by spawning `git`, which re-reads the pack
@@ -16,6 +18,10 @@ use crate::error::{Error, Result, ResultExt};
 /// graph walk reads each of them at least twice (once to order, once to render), so a modest
 /// cache removes the second decompression entirely.
 const OBJECT_CACHE_BYTES: usize = 32 * 1024 * 1024;
+/// How much decompressed pack-delta base data to retain per thread-local request, matching Git's
+/// default `core.deltaBaseCacheLimit` (96 MiB). The cache grows lazily on demand and is released
+/// when the request's thread-local repository handle drops.
+const PACK_CACHE_BYTES: usize = 96 * 1024 * 1024;
 
 /// An open repository, shareable across threads.
 ///
@@ -121,6 +127,11 @@ impl Repo {
     pub fn borrow(&self) -> gix::Repository {
         let mut repo = self.inner.to_thread_local();
         repo.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
+        repo.objects.set_pack_cache(|| {
+            Box::new(gix::odb::pack::cache::lru::MemoryCappedHashmap::new(
+                PACK_CACHE_BYTES,
+            ))
+        });
         repo
     }
 
@@ -314,6 +325,11 @@ impl Shallow {
             Ok(Some(commits)) => Shallow(commits.iter().copied().collect()),
             _ => Shallow::default(),
         }
+    }
+
+    /// True when the repository has no shallow boundary commits.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 
     /// A commit's parents as git reports them: none for a commit on the shallow boundary.

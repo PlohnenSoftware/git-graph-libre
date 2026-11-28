@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -474,7 +476,7 @@ describe("rebaseEditor conflict prediction", () => {
       error: null
     });
 
-    // Open interactive rebase editor via context menu on ROOT_HASH.
+    // Open interactive rebase editor via the rebase dialog on ROOT_HASH.
     const rootRow = document.querySelector<HTMLElement>(`tr.commit[data-hash="${ROOT_HASH}"]`);
     expect(rootRow).not.toBeNull();
     rootRow?.dispatchEvent(
@@ -483,11 +485,13 @@ describe("rebaseEditor conflict prediction", () => {
     const menuItems = Array.from(
       document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem")
     );
-    const rebaseItem = menuItems.find(
-      (item) => item.textContent === `${strings.interactiveRebase}…`
-    );
+    const rebaseItem = menuItems.find((item) => item.textContent === `${strings.rebase}…`);
     expect(rebaseItem).toBeDefined();
     rebaseItem?.click();
+    const interactiveCheckbox = document.getElementById("dialogInput0") as HTMLInputElement | null;
+    if (interactiveCheckbox === null) throw new Error("Missing interactive rebase checkbox");
+    interactiveCheckbox.checked = true;
+    document.getElementById("dialogAction")?.dispatchEvent(new MouseEvent("click"));
 
     const rangeReq = latestRequest("rebaseRange");
     receive({

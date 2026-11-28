@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -16,7 +18,6 @@ import type * as GGL from "@/types";
 import {
   canStartInteractiveRebase,
   createRebaseEditorState,
-  evaluateInteractiveRebaseMenuState,
   findOtherWorktreeForBranch,
   type InteractiveRebaseStartPayload,
   openRebaseEditorDialog,
@@ -398,53 +399,6 @@ describe("rebaseEditor protections (unit & dialog)", () => {
     ];
     expect(findOtherWorktreeForBranch(worktrees, "feature")?.path).toBe(OTHER_WORKTREE);
     expect(findOtherWorktreeForBranch(worktrees, null)).toBeNull();
-
-    expect(
-      evaluateInteractiveRebaseMenuState({
-        operationState: {
-          kind: "rebase",
-          rebase: {
-            backend: "merge",
-            stoppedHash: HASH_B,
-            subject: "Commit B",
-            current: 1,
-            total: 2,
-            branch: "feature",
-            onto: ROOT_HASH,
-            stopReason: "edit"
-          },
-          conflictFiles: [],
-          error: null
-        },
-        currentBranch: "feature",
-        worktrees
-      })
-    ).toEqual({
-      disabled: true,
-      kind: "inProgress",
-      reason: strings.rebaseMenuDisabledInProgress
-    });
-
-    expect(
-      evaluateInteractiveRebaseMenuState({
-        operationState: null,
-        currentBranch: "feature",
-        worktrees
-      })
-    ).toEqual({
-      disabled: true,
-      kind: "worktree",
-      reason: strings.rebaseMenuDisabledWorktree.replace("{0}", OTHER_WORKTREE),
-      worktreePath: OTHER_WORKTREE
-    });
-
-    expect(
-      evaluateInteractiveRebaseMenuState({
-        operationState: null,
-        currentBranch: "feature",
-        worktrees: [worktreeEntry({ path: REPO, isCurrent: true })]
-      })
-    ).toEqual({ disabled: false });
   });
 
   it("keeps protection CSS on VS Code theme tokens, OKLCH fallbacks, and forced-colors", () => {
@@ -604,85 +558,77 @@ async function bootWebview(worktrees: GitWorktree[] = []) {
   return vscodeMock;
 }
 
+function openInteractiveRebaseViaDialog(targetSelector: string) {
+  document
+    .querySelector<HTMLElement>(targetSelector)
+    ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  const item = Array.from(
+    document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem")
+  ).find((el) => el.textContent === `${strings.rebase}…`);
+  if (item === undefined) throw new Error("Missing rebase context menu item");
+  item.click();
+  const interactiveCheckbox = document.getElementById("dialogInput0") as HTMLInputElement | null;
+  if (interactiveCheckbox === null) throw new Error("Missing interactive rebase checkbox");
+  interactiveCheckbox.checked = true;
+  document.getElementById("dialogAction")?.dispatchEvent(new MouseEvent("click"));
+}
+
 describe("rebaseEditor protections webview integration", () => {
-  it("disables Interactive Rebase in commit and branch menus with worktree path and offers Open Worktree", async () => {
+  it("blocks starting in the visual editor when the branch is checked out in another worktree and offers Open Worktree", async () => {
     const vscodeMock = await bootWebview([
       worktreeEntry({ path: REPO, isCurrent: true }),
       worktreeEntry({ path: OTHER_WORKTREE, isMain: false, isCurrent: false })
     ]);
 
-    document
-      .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_A}"]`)
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    openInteractiveRebaseViaDialog(`tr.commit[data-hash="${HASH_A}"]`);
 
-    const disabledItem = document.querySelector<HTMLElement>(
-      "#contextMenu .contextMenuItemDisabled"
-    );
-    expect(disabledItem).not.toBeNull();
-    expect(disabledItem?.getAttribute("aria-disabled")).toBe("true");
-    expect(disabledItem?.textContent).toContain("Interactive Rebase…");
-    expect(disabledItem?.textContent).toContain(`Checked out at ${OTHER_WORKTREE}`);
+    const rangeReq = latestRequest(vscodeMock.sentMessages, "rebaseRange");
+    receive({
+      command: "rebaseRange",
+      requestId: rangeReq.requestId,
+      repo: REPO,
+      ...makeRange({
+        alreadyUsedElsewhere: true,
+        preflight: { canStart: false, reasons: ["alreadyUsedElsewhere"] }
+      })
+    });
 
-    // Clicking the disabled item does not request rebaseRange
-    disabledItem?.click();
-    expect(vscodeMock.sentMessages.some((m) => m.command === "rebaseRange")).toBe(false);
+    const dialog = document.getElementById("dialog");
+    expect(dialog?.textContent).toContain(OTHER_WORKTREE);
+    expect(dialog?.querySelector<HTMLButtonElement>("#dialogAction")?.disabled).toBe(true);
 
-    // Open Worktree… is offered right beside it and opens the W31 dialog
-    const openWorktreeItem = Array.from(
-      document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem")
-    ).find((el) => el.textContent === `${strings.openWorktree}…`);
-    expect(openWorktreeItem).toBeDefined();
-    openWorktreeItem?.click();
+    const openWorktreeBtn = dialog?.querySelector<HTMLButtonElement>("#rebaseEditorOpenWorktree");
+    expect(openWorktreeBtn).not.toBeNull();
+    openWorktreeBtn?.click();
     expect(document.getElementById("dialog")?.textContent).toContain(OTHER_WORKTREE);
   });
 
-  it("disables Interactive Rebase in menus when a rebase is already in progress and points at the F2-03 banner", async () => {
+  it("blocks starting in the visual editor when a rebase is already in progress", async () => {
     const vscodeMock = await bootWebview();
 
-    const opReq = latestRequest(vscodeMock.sentMessages, "operationState");
+    openInteractiveRebaseViaDialog(`tr.commit[data-hash="${HASH_A}"] .gitRef.head`);
+
+    const rangeReq = latestRequest(vscodeMock.sentMessages, "rebaseRange");
     receive({
-      command: "operationState",
-      requestId: opReq.requestId,
+      command: "rebaseRange",
+      requestId: rangeReq.requestId,
       repo: REPO,
-      kind: "rebase",
-      rebase: {
-        backend: "merge",
-        stoppedHash: HASH_B,
-        subject: "Commit B",
-        current: 1,
-        total: 2,
-        branch: "feature",
-        onto: HASH_A,
-        stopReason: "edit"
-      },
-      conflictFiles: [],
-      error: null
+      ...makeRange({
+        inProgress: true,
+        inProgressKind: "rebase",
+        preflight: { canStart: false, reasons: ["inProgress"] }
+      })
     });
 
-    document
-      .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_A}"] .gitRef.head`)
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-
-    const disabledItem = document.querySelector<HTMLElement>(
-      "#contextMenu .contextMenuItemDisabled"
-    );
-    expect(disabledItem?.getAttribute("aria-disabled")).toBe("true");
-    expect(disabledItem?.textContent).toContain(strings.rebaseMenuDisabledInProgress);
-
-    disabledItem?.click();
-    expect(vscodeMock.sentMessages.some((m) => m.command === "rebaseRange")).toBe(false);
+    const dialog = document.getElementById("dialog");
+    expect(dialog?.textContent).toContain(strings.rebasePreflightRebaseInProgress);
+    expect(dialog?.querySelector<HTMLButtonElement>("#dialogAction")?.disabled).toBe(true);
   });
 
   it("forwards autostash: true, shows Git stderr on refusal, and renders autostash conflict banner", async () => {
     const vscodeMock = await bootWebview();
 
-    document
-      .querySelector<HTMLElement>(`tr.commit[data-hash="${HASH_A}"]`)
-      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    const item = Array.from(
-      document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem")
-    ).find((el) => el.textContent === "Interactive Rebase…");
-    item?.click();
+    openInteractiveRebaseViaDialog(`tr.commit[data-hash="${HASH_A}"]`);
 
     const rangeReq = latestRequest(vscodeMock.sentMessages, "rebaseRange");
     receive({

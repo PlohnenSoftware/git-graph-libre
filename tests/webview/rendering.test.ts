@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -3445,7 +3447,6 @@ describe("webview rendering", () => {
       repo: REPO,
       target: "abc123",
       targetType: "commit",
-      interactive: false,
       ignoreDate: true
     });
 
@@ -4038,7 +4039,6 @@ describe("webview rendering", () => {
       repo: REPO,
       target: "feature/menu",
       targetType: "branch",
-      interactive: false,
       ignoreDate: true
     });
 

@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later AND (MIT OR Apache-2.0)
+
+[package]
+name = "ggl-blame"
+description = "Blame algorithm derived from gix-blame with persistent line interning and changed-path Bloom filter acceleration"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "AGPL-3.0-or-later AND (MIT OR Apache-2.0)"
+
+[features]
+sha1 = ["gix-hash/sha1"]
+sha256 = ["gix-hash/sha256"]
+
+[dependencies]
+gix-date.workspace = true
+gix-diff = { workspace = true, features = ["blob"] }
+gix-error.workspace = true
+gix-hash.workspace = true
+gix-object.workspace = true
+gix-revision.workspace = true
+gix-trace.workspace = true
+hashbrown = "0.17"
+smallvec = "1"
+
+[dev-dependencies]
+tempfile = "3"

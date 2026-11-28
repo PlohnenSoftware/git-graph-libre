@@ -13,7 +13,8 @@ summary: >-
 # Blame view (`2026-11-23`)
 
 Status: done (`2026-11-23`) in release 1.11.0 (prepared, release commit
-`74ff94fe`): F4-01 to F4-08 integrated; F4-09 deferred.
+`74ff94fe`): F4-01 to F4-08 integrated; F4-09 deferred, then done on
+`main` on `2026-11-28` through `ggl-blame` (its Report).
 
 **Maintainer goal, `2026-11-23`:** "implement the slices described in the
 recent commits and finalize release 1.11.0", with the orchestrating agent
@@ -143,7 +144,7 @@ worktrees under `/home/zam/Desktop/prog/_GGL/.ggl-wt/`.
 | F4-06 | Commit popover, Show in Graph, GGL Diff and Open File at Line | F4-05 | Sonnet | integrated `cb11d07c` |
 | F4-07 | Editor, Explorer, SCM and Commit Details entry points | F4-06 | Sonnet | integrated `f3a28214` |
 | F4-08 | Worktrees, bare repositories, unsaved buffers and watcher refresh | F4-07 | Sonnet | integrated `56cf6fc9` |
-| F4-09 | Optional: Rust engine blame read with parity tests | F4-01 | Muse Code | deferred (BQ8 profiling: `gix` slower) |
+| F4-09 | Optional: Rust engine blame read with parity tests | F4-01 | Muse Code | done `2026-11-28` via `ggl-blame` (deferred `2026-11-23`: BQ8 profiling, `gix` slower) |
 
 ## Integration acceptance
 

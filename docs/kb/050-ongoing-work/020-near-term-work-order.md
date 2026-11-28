@@ -11,6 +11,36 @@ always_read: true
 
 # Near-Term Work Order
 
+**Next engine roadmap additions (`2026-11-28`):** Enable SHA-256 repository
+support in the Rust engine (`gix` `"sha256"` feature, `search.rs` `4..=64`
+hash check, `repository.rs` `open_error` classification, size/RSS check, and
+SHA-256 parity tests, also unblocking engine-only Statistics); see
+[300-engine-gaps-recent-features-and-architecture.md](030-implementation-roadmap/010-phase-16-rust-engine-backend/300-engine-gaps-recent-features-and-architecture.md)
+for the full SHA-256 slice scope, upstream `vscode-git-graph-rs` candidates
+([230-upstream-engine-review-first-pass.md](030-implementation-roadmap/010-phase-16-rust-engine-backend/230-upstream-engine-review-first-pass.md)),
+`pack-cache-lru-dynamic` evaluation, and the empirical `gix-blame` upstream PR
+assessment (Myers tail-trim parity fix + interner/blame optimizations ahead of
+revisiting `F4-09`).
+
+**Done (`2026-11-28`) on `main`, after release 1.11.0:**
+
+- `F4-09`: plain revision blame through the engine, using `ggl-blame`, an
+  in-tree fork of `gix-blame` with the audited fixes. It finds the same
+  commit as `git blame` on every line of eight measured files, at 0.85–1.67×
+  its speed. Record: the slice's Report under "Blame view" (History).
+- The Rebase dialog's interactive checkbox opens the visual editor, and the
+  separate "Interactive Rebase…" menu items are gone. This supersedes IQ3
+  ("Interactive rebase", integration log).
+- The incremental `SPDX-License-Identifier` rule (Licensing).
+
+Open from it:
+
+- `ggl-blame` is 11–15 % slower than `git blame` on two git.git files
+  without Bloom filters.
+- The gitoxide MIT notice for `ggl-blame` is only in `engine/NOTICE.md`,
+  which the VSIX does not ship.
+- The upstream gitoxide pull requests.
+
 **Now (`2026-11-23`): `main` carries the Git Graph+ line.** The maintainer
 tagged and pushed `v1.11.0` (`bb6e4037`), reset local `main` to `gg-plus/next`
 (interactive rebase F2-01 to F2-08 and F2-10, statistics F3-01 to F3-05, File
@@ -32,7 +62,8 @@ history/statistics view continue on `gg-plus/next` and do not ship in 1.11.0.
 release 1.11.0.** Prepared beside the Git Graph+ phases as Feature 4
 (`040-blame-view.md` under Future work). Its record is "Blame view" (History,
 `240-blame-view.md`): slices `F4-01` to `F4-08` integrated; the optional engine
-slice `F4-09` is deferred on `BQ8` profiling.
+slice `F4-09` was deferred on `BQ8` profiling and is done since `2026-11-28`
+(below).
 
 **Fixed (`2026-11-23`): unreachable-commits scan broke graph load on a stale
 commit-graph.** Slice U1 (integrated `0a94f150`) runs the scan with

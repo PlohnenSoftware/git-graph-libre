@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The Statistics view's two reads: commits-per-author and the commit-activity heatmap.
 //!
 //! Both walk every commit reachable from `--all`'s real ref coverage (branches, tags,
@@ -102,7 +104,7 @@ struct MailmapEntry {
 /// `BOB@example.com` and `bob@example.com` stay two shortlog rows under a name-only entry.
 /// The lookup below therefore works from the snapshot's entries and replaces only the
 /// fields an entry actually provides.
-struct Mailmap(Vec<MailmapEntry>);
+pub(crate) struct Mailmap(Vec<MailmapEntry>);
 
 impl Mailmap {
     /// Load every mailmap source, in the order Git overrides them: the default `.mailmap`,
@@ -115,45 +117,19 @@ impl Mailmap {
     /// ([`MAX_READ_BYTES`], answered as too large) and a *matched* entry whose canonical name
     /// or email is not UTF-8 ([`Mailmap::apply`]): the engine declines rather than guess at
     /// bytes shortlog would print raw.
-    fn load(git: &gix::Repository) -> Result<Mailmap> {
+    pub(crate) fn load(git: &gix::Repository) -> Result<Mailmap> {
         let config = git.config_snapshot();
         let blob_spec = config.string("mailmap.blob").map(|value| value.to_owned());
+        let file_path = config.trusted_path("mailmap.file").ok().flatten();
+        // Read in the order Git overrides them, so a later source wins on merge.
+        let sources = [
+            default_mailmap_source(git, blob_spec.is_some())?,
+            blob_mailmap_source(git, blob_spec.as_ref().map(|spec| spec.as_bstr()))?,
+            file_mailmap_source(git, file_path)?,
+        ];
         let mut snapshot = gix::mailmap::Snapshot::default();
-
-        match git.workdir() {
-            Some(root) => {
-                if let Some(data) = read_worktree_mailmap(root)? {
-                    snapshot.merge(gix::mailmap::parse_ignore_errors(&data));
-                }
-            }
-            // Bare: Git falls back to the committed `.mailmap` unless a blob is configured.
-            None if blob_spec.is_none() => {
-                if let Some(id) = head_mailmap_blob(git) {
-                    if let Some(data) = read_mailmap_blob(git, id)? {
-                        snapshot.merge(gix::mailmap::parse_ignore_errors(&data));
-                    }
-                }
-            }
-            None => {}
-        }
-
-        if let Some(spec) = &blob_spec {
-            if let Ok(id) = git.rev_parse_single(spec.as_bstr()) {
-                if let Some(data) = read_mailmap_blob(git, id.detach())? {
-                    snapshot.merge(gix::mailmap::parse_ignore_errors(&data));
-                }
-            }
-        }
-
-        if let Some(path) = config.trusted_path("mailmap.file").ok().flatten() {
-            let path = if path.is_relative() {
-                mailmap_file_base(git).join(path)
-            } else {
-                path
-            };
-            if let Some(data) = read_mailmap_file(&path, true)? {
-                snapshot.merge(gix::mailmap::parse_ignore_errors(&data));
-            }
+        for data in sources.iter().flatten() {
+            snapshot.merge(gix::mailmap::parse_ignore_errors(data));
         }
 
         Ok(Mailmap(
@@ -174,7 +150,7 @@ impl Mailmap {
     /// matches, else the email-only entry, else the author unchanged. Email and name
     /// comparisons ignore ASCII case, as Git's do; fields the entry does not provide keep
     /// the commit's spelling, letter case included.
-    fn apply(&self, name: String, email: String) -> Result<(String, String)> {
+    pub(crate) fn apply(&self, name: String, email: String) -> Result<(String, String)> {
         let mut by_email: Option<&MailmapEntry> = None;
         let mut by_name: Option<&MailmapEntry> = None;
         for entry in &self.0 {
@@ -217,6 +193,46 @@ fn mailmap_text(bytes: &[u8], what: &str) -> Result<String> {
 
 /// The working tree's `.mailmap`, read without following symlinks: Git refuses a symlinked
 /// `.mailmap` and continues without it, so a symlink is skipped, not followed.
+/// The default `.mailmap`: the working tree's, or in a bare repository the committed one,
+/// which Git falls back to only while no `mailmap.blob` is configured.
+fn default_mailmap_source(git: &gix::Repository, blob_configured: bool) -> Result<Option<Vec<u8>>> {
+    match git.workdir() {
+        Some(root) => read_worktree_mailmap(root),
+        None if blob_configured => Ok(None),
+        None => match head_mailmap_blob(git) {
+            Some(id) => read_mailmap_blob(git, id),
+            None => Ok(None),
+        },
+    }
+}
+
+/// `mailmap.blob`, skipped as Git skips it when the spec does not resolve.
+fn blob_mailmap_source(
+    git: &gix::Repository,
+    spec: Option<&gix::bstr::BStr>,
+) -> Result<Option<Vec<u8>>> {
+    let Some(spec) = spec else {
+        return Ok(None);
+    };
+    match git.rev_parse_single(spec) {
+        Ok(id) => read_mailmap_blob(git, id.detach()),
+        Err(_) => Ok(None),
+    }
+}
+
+/// `mailmap.file`, a relative path taken from the base Git resolves it against.
+fn file_mailmap_source(git: &gix::Repository, path: Option<PathBuf>) -> Result<Option<Vec<u8>>> {
+    let Some(path) = path else {
+        return Ok(None);
+    };
+    let path = if path.is_relative() {
+        mailmap_file_base(git).join(path)
+    } else {
+        path
+    };
+    read_mailmap_file(&path, true)
+}
+
 fn read_worktree_mailmap(root: &Path) -> Result<Option<Vec<u8>>> {
     read_mailmap_file(&root.join(".mailmap"), false)
 }

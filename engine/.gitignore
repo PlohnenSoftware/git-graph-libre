@@ -8,6 +8,7 @@ native/*/
 !native/core/
 !native/node/
 !native/diff/
+!native/blame/
 
 # The pinned zig `build-all.mjs` installs. Outside target/ so a cache action
 # can own that directory without evicting this.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as vscode from "vscode";
 
 import * as l10n from "@/l10n";
@@ -494,7 +496,6 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     unableToContinueRebase: translate("rebase.unableToContinue"),
     unableToSkipRebase: translate("rebase.unableToSkip"),
     unableToAbortRebase: translate("rebase.unableToAbort"),
-    interactiveRebase: translate("rebase.interactiveMenu"),
     rebaseEditorTitle: translate("rebase.editorTitle"),
     rebaseEditorBranchOnto: translate("rebase.editorBranchOnto"),
     rebaseEditorDetachedOnto: translate("rebase.editorDetachedOnto"),
@@ -548,8 +549,6 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     rebasePublishedAck: translate("rebase.publishedAck"),
     rebasePublishedMore: translate("rebase.publishedMore"),
     rebaseUsedElsewhereAt: translate("rebase.usedElsewhereAt"),
-    rebaseMenuDisabledWorktree: translate("rebase.menuDisabledWorktree"),
-    rebaseMenuDisabledInProgress: translate("rebase.menuDisabledInProgress"),
     rebasePreflightRebaseInProgress: translate("rebase.preflightRebaseInProgress"),
     rebaseTooLongNotice: translate("rebase.tooLongNotice"),
     rebaseTooLongConfirm: translate("rebase.tooLongConfirm"),
@@ -749,7 +748,6 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     statusImportingExtensionSettings: translate("status.importingExtensionSettings"),
     statusUpdatingUserDetails: translate("status.updatingUserDetails"),
     statusRemovingUserDetails: translate("status.removingUserDetails"),
-    statusLaunchingInteractiveRebase: translate("status.launchingInteractiveRebase"),
     statusMergingBranch: translate("status.mergingBranch"),
     statusMergingCommit: translate("status.mergingCommit"),
     statusPoppingStash: translate("status.poppingStash"),

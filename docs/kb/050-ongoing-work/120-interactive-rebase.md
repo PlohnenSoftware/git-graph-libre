@@ -49,6 +49,12 @@ The UI slices (F2-03 onward) may proceed.
   which opens a terminal, and add the new editor as a second entry. Converge
   later on a `ui` or `classic` setting. Never drop the terminal path. Settled
   by the F2-01b spike, not by a vote in advance.
+  **Superseded by the maintainer on `2026-11-28`:** "change Launch
+  interactive rebase in a terminal in rebase menu into Launch interactive
+  rebase which will run internal built in visual rebase; and remove separate
+  Interactive Rebase... item from context menu". The terminal path is gone:
+  the Rebase dialog's checkbox opens the visual editor, and the separate
+  menu entries are removed (integration log, `2026-11-28`).
 - **IQ4. Reworded and squashed messages.** **Answered by the maintainer on
   `2026-11-23`: every recommended default accepted.** `exec git commit --amend
   -F <file>` lines, with message files under the per-worktree git dir. Settled
@@ -258,3 +264,19 @@ pushed, and nothing is tagged without the maintainer.
   markers outside the range). Gates on `94db854d`: typecheck, `l10n:check`,
   KB check, backend 1,785 passed (60 skipped) and webview 1,229 passed. The
   interactive rebase track is integrated except F2-09 (deferred, IQ8).
+- `2026-11-28`: one entry point, on `main`, per the maintainer's
+  redirect that supersedes IQ3 (Decisions). Muse Code started it (session
+  `01a223dc`) and was cut off by its quota; Gemini 4 Neon (`agy`) finished
+  it and Claude Opus 5.5 gated it. The Rebase dialog's checkbox now reads
+  "Launch interactive rebase" (`dialog.rebase.interactive`, all five
+  bundles) and opens the visual editor (`requestInteractiveRebaseRange`)
+  instead of a terminal. A branch target is pinned to the branch tip's
+  hash, so the range stays put if the branch moves while the editor is
+  open. Removed: `openInteractiveRebaseTerminal` and
+  `rebaseCurrentBranch`'s `interactive` flag; the "Interactive Rebase…"
+  commit, branch and selection menu items with
+  `evaluateInteractiveRebaseMenuState`; the `interactiveRebase` keys of
+  `contextMenuActionsVisibility` (never declared in `package.json`, so no
+  published setting changes); and four unused l10n keys. The editor's
+  worktree and in-progress protections (F2-07) still apply inside the
+  editor. Gate results are in the commit.

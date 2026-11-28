@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * The seam to the Rust engine addon (Phase 16, slice 16.3).
  *
@@ -142,6 +144,16 @@ export type EngineAddon = {
    * or empty `HEAD` log with its branch fallback).
    */
   loadReflog?(repoPath: string, ref: string, limit: number, offset: number): Promise<string>;
+  /**
+   * `load_blame` encoded as JSON: plain revision blame for one file at `rev`
+   * as `git blame --porcelain` reports it. Optional and deliberately absent
+   * from the shape check below, like `loadReflog`: binaries built before it
+   * still load and the reader falls back to the CLI query — no engine version
+   * bump. It rejects with an `Unsupported` error wherever Git's answer could
+   * differ (shallow clones, replace refs, configured `blame.ignoreRevsFile`
+   * or `blame.showRoot`, non-blob targets, non-UTF-8 blobs or paths).
+   */
+  loadBlame?(repoPath: string, filePath: string, rev: string): Promise<string>;
   /**
    * `diff_texts` encoded as JSON: VS Code's `LinesDiff` for two texts,
    * computed by the Phase 17 port, with UTF-16 columns. Options are the

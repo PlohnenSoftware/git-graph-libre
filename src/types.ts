@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type {
   ActionRequest,
   ActionResponse,
@@ -124,7 +126,6 @@ export type ContextMenuActionsVisibility = {
     delete: boolean;
     merge: boolean;
     rebase: boolean;
-    interactiveRebase: boolean;
     push: boolean;
     pull: boolean;
     viewIssue: boolean;
@@ -151,7 +152,6 @@ export type ContextMenuActionsVisibility = {
     drop: boolean;
     merge: boolean;
     rebase: boolean;
-    interactiveRebase: boolean;
     createFixup: boolean;
     createSquash: boolean;
     createReword: boolean;

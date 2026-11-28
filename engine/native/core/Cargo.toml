@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 [package]
 name = "git-graph-core"
 description = "Git engine for the Git Graph VS Code extension"
@@ -7,6 +9,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+ggl-blame = { path = "../blame", features = ["sha1"] }
 gix = { workspace = true, features = [
     "revision",
     "blob-diff",
@@ -15,6 +18,7 @@ gix = { workspace = true, features = [
     "index",
     "parallel",
     "mailmap",
+    "pack-cache-lru-dynamic",
     "sha1",
 ] }
 bstr = "1"

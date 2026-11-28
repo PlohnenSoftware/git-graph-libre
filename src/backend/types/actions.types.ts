@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type { TodoEntry } from "../rebase/todo";
 import type { GitResetMode } from "./git.types";
 
@@ -121,7 +123,6 @@ type ActionPayloads = {
     target: string;
     targetType: "branch" | "commit";
     ignoreDate: boolean;
-    interactive: boolean;
   };
   /**
    * Starts `git rebase -i` with a prepared todo (F2-01b). `entries` are the

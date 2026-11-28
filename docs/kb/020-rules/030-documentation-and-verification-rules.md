@@ -29,6 +29,10 @@ always_read: true
 - Treat `var` as forbidden in fresh and touched code. Prefer `const` by default,
   use `let` only for reassignment, and document the rare case where `var`
   function scoping is intentionally required.
+- Add an accurate `SPDX-License-Identifier` header on line 1 (or line 2 after
+  `#!`) of every source file created or touched in a slice — never as a
+  separate whole-tree sweep. Follow the expression table in
+  [SPDX license identifiers](../../030-licensing/010-licensing/050-spdx-license-identifiers.md).
 - Prefer small commits by feature slice.
 - Before calling a feature complete, record the exact checks run and any known
   gaps in the commit or handoff note.

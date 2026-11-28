@@ -235,6 +235,20 @@ V8's license, BSD-3-Clause:
 > (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 > OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+### Blame engine (`engine/native/blame/`, `ggl-blame`)
+
+The in-process blame library in `engine/native/blame` (`ggl-blame`) is derived
+from `gix-blame` `0.21.0` in [GitoxideLabs/gitoxide](https://github.com/GitoxideLabs/gitoxide)
+at commit `55b8042cb50039bb78609ed8c3ab4952b6336980`, dual-licensed
+`MIT OR Apache-2.0` (authored by Christoph Rüßler and Sebastian Thiel). Its
+original license texts are preserved in `engine/native/blame/LICENSE-MIT` and
+`engine/native/blame/LICENSE-APACHE`, and the MIT notice is reproduced in
+[engine/NOTICE.md](engine/NOTICE.md). Modifications and clean-room additions
+made here (persistent line interning, Myers tail-trim parity, linear hunk
+progression, directory caching, `previous`/`boundary` tracking, and the
+pure-Rust `BIDX`/`BDAT` changed-path Bloom filter reader) are
+`AGPL-3.0-or-later`.
+
 The upstream projects above remain available under the MIT license from their
 own repositories. The modifications and additions made in this fork are
 available only under the AGPL-3.0-or-later.

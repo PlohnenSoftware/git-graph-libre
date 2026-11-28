@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -1728,7 +1730,7 @@ describe("registerMessageHandlers", () => {
     ]);
   });
 
-  it("opens an interactive rebase terminal from the rebase action", async () => {
+  it("runs rebaseCurrentBranch without opening a terminal", async () => {
     resetVscodeMock();
     const { handlers, posts } = registerHandlersForTest();
     const handler = handlers.get("rebaseCurrentBranch");
@@ -1737,24 +1739,16 @@ describe("registerMessageHandlers", () => {
     await handler?.({
       command: "rebaseCurrentBranch",
       repo,
-      target: "feature/topic",
-      targetType: "branch",
-      ignoreDate: true,
-      interactive: true
+      target: "HEAD",
+      targetType: "commit",
+      ignoreDate: false
     });
 
     expect(posts[posts.length - 1]).toEqual({
       command: "rebaseCurrentBranch",
       status: null
     });
-    expect(createdTerminals).toHaveLength(1);
-    expect(createdTerminals[0]).toMatchObject({
-      options: {
-        cwd: repo
-      },
-      shown: true,
-      sentText: ["git rebase --interactive 'feature/topic'"]
-    });
+    expect(createdTerminals).toHaveLength(0);
   });
 
   it("opens the reflog tab for the graph's known repository (F1-03)", async () => {

@@ -34,7 +34,7 @@ together):
 | 17 VS Code's diff algorithm in the engine | Shipped in `1.9.0` (`2026-10-20`) — 17.0–17.8 via D20–D22 (22a–22j) and the GGL Diff tab D40–D47; 58/58 fixtures exact incl. moves, five-arm parity recorded at 17.6 (git.git, this repo, gitoxide); open: D5's CI WebAssembly wiring and D48's display half |
 | 18 Git worktree support | Done in `v1.10.0` (`2026-11-08`): every slice of release 1.10.0 "The Worktrees" integrated, including W22F, W23, W33, W34, W50 and W51; the record is "Release 1.10.0 — The Worktrees" (History); popup polish finished in release 1.11.0 (P1 and P1b, V1–V11) |
 | Reflog tab (Git Graph+ Feature 1) | Done in `v1.11.0` (prepared `2026-11-23`, release commit `74ff94fe`, not yet tagged): every planned slice F1-01 to F1-09F integrated, F1-06 as squash `953d4f55`; the record is "Reflog tab" (History) |
-| Blame view (Git Graph+ Feature 4) | Done in `v1.11.0` (prepared `2026-11-23`, release commit `74ff94fe`, not yet tagged): slices F4-01 to F4-08 integrated; optional F4-09 (Rust engine blame read) deferred on BQ8 profiling; the record is "Blame view" (History) |
+| Blame view (Git Graph+ Feature 4) | Done in `v1.11.0` (prepared `2026-11-23`, release commit `74ff94fe`, not yet tagged): slices F4-01 to F4-08 integrated; optional F4-09 (Rust engine blame read), deferred on BQ8 profiling, done on `main` `2026-11-28` through the `ggl-blame` fork of `gix-blame` (after 1.11.0); the record is "Blame view" (History) |
 | Immediate TODOs bug backlog (BUG-1 … BUG-6, `2026-08-25`) | Complete (`2026-08-25`; see the per-entry implementation records) |
 
 ## GitHub Issues Tracker (`gh issue list`, audited `2026-11-04`; #46 added `2026-11-05`; #36, #38, #41, #45 and #46 closed `2026-11-06`)

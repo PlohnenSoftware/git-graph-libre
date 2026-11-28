@@ -1,10 +1,12 @@
 ---
 summary: >-
   Audit (`2026-11-28`) of GGL engine 1.0.33 gaps across recent features
-  (Reflog tab, Worktrees, File History/Timeline, Blame, Interactive Rebase,
-  Statistics) and architectural surfaces (SHA-256/reftable, duplicated routing
-  and telemetry gaps, unwired N-API exports, handle lifecycle, cancellation,
-  traversal scaling, encoding, and Rust license inventory).
+  (Reflog tab, Worktrees, File History/Timeline, Blame + empirical gix-blame
+  profiling and upstream PR effort estimate, Interactive Rebase, Statistics)
+  and architectural surfaces (SHA-256 promoted to next roadmap item, reftable,
+  pack-cache-lru-dynamic (enabled `2026-11-28`), duplicated routing and telemetry gaps,
+  unwired N-API exports, handle lifecycle, cancellation, traversal scaling,
+  encoding, and Rust license inventory).
 ---
 
 # Engine gaps: recent features and architecture (`2026-11-28`)
@@ -71,13 +73,96 @@ repository). Several real-world gaps remain around it:
   notes gating Timeline on the Statistics engine-only availability key, even
   though F3-07 currently runs purely on the CLI with no engine dependency.
 
-### Blame view (`F4-01–F4-08`; `F4-09` deferred)
-- Intentionally CLI-only. BQ8 profiling (`2026-11-23`, recorded in
+### Blame view (`F4-01–F4-08`; `F4-09` done `2026-11-28` via `ggl-blame`; upstream `gix-blame` patch assessment `2026-11-28`)
+- **Update (`2026-11-28`):** the findings below were acted on in-tree. `F4-09`
+  serves plain revision blame through `ggl-blame` (`engine/native/blame`), a
+  fork of `gix-blame` carrying the tail-trim fix, the arena interner, the
+  linear pass, the directory-tree cache and a clean-room `BIDX`/`BDAT` reader.
+  Its parity and benchmark numbers are in F4-09's Report. The bullets below
+  are the audit as written. Until then the Blame view was CLI-only. BQ8 profiling (`2026-11-23`, recorded in
   [180-f4-09-engine-blame-read.md](../../../070-history/240-blame-view/180-f4-09-engine-blame-read.md))
   measured `gix blame` at **1.3–2.2× slower** than `git blame --porcelain`
-  across both `git.git` and GGL files, while also lacking `-M`, `-C`,
-  `--contents -`, and `.git-blame-ignore-revs`. Do not revisit unless a newer
-  `gix-blame` changes the benchmark decisively.
+  across `git.git` and GGL files. Note that `gix 0.91.0` (`55b8042`) *does*
+  support uncommitted/buffer input via `gix_blame::Start::Contents`, while
+  `-M`, `-C`, and `--ignore-rev` / `.git-blame-ignore-revs` remain absent
+  upstream (those options would cleanly decline to CLI under `F4-09`).
+- **Root-cause profiling of `gix-blame` (`55b8042`) vs `git/blame.c` (`6de20f6092`):**
+  Instrumenting `gix_blame::file()` stage-by-stage on the six BQ8 benchmark
+  files (warm cache, median of 3 runs, `gix` `max-performance` enabled with
+  `core.deltaBaseCacheLimit=100m`, Myers diff algorithm) revealed that the
+  bottlenecks are **not** primarily the naive loop scans (`pass_blame_from_to`
+  was only `0.4–2.1%`, `tree_diff_without_rewrites` `1.2–11.0%`,
+  `process_changes` `1.3–8.0%`). Instead, two factors dominate:
+  1. **Per-commit blob line interning (`blob_intern`: `29.7–41.5%` on large files):**
+     `gix-blame` creates a fresh `InternedInput::new(old, new)` on every
+     modifying commit, tokenizing and hashing *both* files from scratch (each
+     historical blob is hashed twice) and reallocating the interner hash table
+     every commit. Worse, `gix-blame/src/file/function.rs:833` only applies
+     `common_tail_bytes_to_trim` to `Algorithm::Histogram` — not `Myers`, even
+     though Git's `xdi_diff()` (`xdiff-interface.c:127-128`) trims 1 KiB common
+     tail blocks for *both* Myers and Histogram. Skipping tail-trim on Myers
+     also caused **25 line-attribution mismatches across 32,275 blamed lines**
+     against `git blame` (`diff.c`: 9, `sequencer.c`: 4, `builtin/blame.c`: 1,
+     `refs/files-backend.c`: 3, `messageHandler.ts`: 8).
+  2. **Root-tree ODB loads (`tree_odb_load`: `17.0–62.9%`) and missing
+     changed-path Bloom filters (`BIDX`/`BDAT`):** `gix-commitgraph` does not
+     parse `BIDX`/`BDAT` chunks at all. On `git.git` (whose commit-graph had no
+     Bloom chunks), `git blame` beat `gix-blame` purely on diff/tree efficiency.
+     On GGL (whose commit-graph *has* `BIDX`/`BDAT`), Bloom filters skipped
+     `1,396/1,600` (`87.3%`) commits on `src/webview/main.ts` (`208.3 ms` →
+     `136.2 ms`) and `1,437/1,558` (`92.2%`) commits on
+     `src/extension/messageHandler.ts` (`106.7 ms` → `32.2 ms`).
+  3. **Secondary overhead:** redundant full-repo `gix_diff::tree` after Loop 1
+     already looked up `parent_entry_id` (`tree_diff_no_rw`: `1.2–11.0%`),
+     O(hunks × changes) restart of `changes_iter` in `process_changes`
+     (`1.3–8.0%`), `TreeRefIter::lookup_entry` copying the entire root tree into
+     `buf2` on every lookup, no intermediate directory-tree cache, and
+     `resource_cache.diff_cache` retaining every historical blob in memory for
+     the lifetime of the blame call.
+- **Empirical prototype results (`gix-blame`-only fixes, no Bloom filters):**
+  Prototyping Patches 1+2 (tail-trim for Myers matching `xdi_diff()`, persistent
+  arena line interner reusing previous blob tokens across common prefix/tail via
+  existing `Diff::compute_with` / `Diff::postprocess_with`, skipping redundant
+  `tree_diff_without_rewrites`, linear `process_changes` + per-commit hunk
+  buckets, and intermediate dir-tree caching) dropped mismatches against
+  `git blame` from **25 → 0 across all 32,275 lines** and already beat
+  `git blame` on 5 of the 6 files:
+
+| File (lines) | `git blame` (CG) | `git blame` (no CG) | `gix-blame` base | Proto (no Bloom) | Mismatches vs `git` |
+| --- | ---: | ---: | ---: | ---: | :---: |
+| `git.git/diff.c` (7,860, no Bloom) | 646.8 ms | 740.8 ms | 864.8 ms | **642.8 ms** (1.35×) | `9 → 0` |
+| `git.git/sequencer.c` (7,089, no Bloom) | 574.8 ms | 633.9 ms | 615.1 ms | **447.9 ms** (1.37×) | `4 → 0` |
+| `git.git/builtin/blame.c` (1,334, no Bloom) | 259.3 ms | 320.4 ms | 300.3 ms | **252.0 ms** (1.19×) | `1 → 0` |
+| `git.git/refs/files-backend.c` (4,116, no Bloom) | 328.8 ms | 363.7 ms | 321.7 ms | **224.4 ms** (1.43×) | `3 → 0` |
+| `GGL/src/webview/main.ts` (10,120, **Bloom**) | 136.2 ms | 208.3 ms | 148.9 ms | **90.0 ms** (1.65×) | `0 → 0` |
+| `GGL/src/extension/messageHandler.ts` (1,756, **Bloom**) | 32.2 ms | 106.7 ms | 55.3 ms | **46.7 ms** (1.18×) | `8 → 0` |
+
+- **Upstream `GitoxideLabs/gitoxide` patch effort estimate** (note
+  `../gix/CONTRIBUTING.md` requires opening a GitHub Discussion before any PR
+  expected to add/modify > ~500 SLOC, plus explicit AI disclosure when an AI
+  posts via a human account; also rebase onto current `upstream/main` because
+  `../gix` `7540f69bf` predates `55b8042`'s `gix_revision::Graph` refactor;
+  never copy GPLv2 code from `../git` into MIT/Apache-2.0 `gix`):
+  - **PR 1 — Parity fix + surgical tree-diff cleanup (~100–150 SLOC, ~0.5–1 day, no Discussion needed):**
+    apply `common_tail_bytes_to_trim` to Myers as well as Histogram, reuse
+    Loop 1's `parent_entry_id` to skip `tree_diff_without_rewrites`, drop
+    `changes.clone()`, populate `CommitMetadata` in one lookup, deduplicate
+    `PriorityQueue`, and short-circuit identical root trees.
+  - **PR 2 — `gix-blame` hot-path perf (~250–380 SLOC, ~2–4 days, stays under ~500 SLOC):**
+    persistent arena line interner + common-prefix/tail token reuse via public
+    `Diff::compute_with`/`postprocess_with`, single-pass linear `process_changes`
+    with per-commit hunk buckets, intermediate dir-tree lookup cache (avoiding
+    `lookup_entry`'s root-tree copy), and bounded `resource_cache` memory.
+    Together with PR 1, this already delivers the `1.18–1.65×` speedup and
+    beats `git blame` on large files and non-Bloom repos.
+  - **PR 3 — Changed-path Bloom filters (`BIDX`/`BDAT`, ~700–1,200 SLOC across
+    `gix-commitgraph` + `gix-revision` + `gix-blame`, ~1–2 weeks, requires
+    upstream Discussion first):** clean-room Murmur3-32 (v2 + v1 high-bit
+    compatibility/fallback), `BIDX`/`BDAT` chunk parsing, bounds and split-chain
+    mixed-settings validation, `verify.rs` coverage, SHA-1/SHA-256 fixtures, and
+    `gix-blame` first-parent skip. Closes the remaining gap on small/cold files
+    in Bloom-indexed repos (`messageHandler.ts` `46.7 ms` → ~`12–15 ms`) and
+    also benefits future `gix` path-filtered log walks (`F3-07`).
 
 ### Interactive Rebase (`F2-01–F2-10`)
 - `operationState.ts` reads `.git/rebase-merge` / `rebase-apply` files directly
@@ -119,18 +204,33 @@ repository). Several real-world gaps remain around it:
 
 ## 3. Architectural and cross-cutting engine gaps
 
-### 3.1 Repository format coverage: SHA-256 and Reftable
-- **SHA-256 (`extensions.objectFormat=sha256`, reproduced):**
-  `engine/native/core/Cargo.toml` enables `gix`'s `"sha1"` feature only (no
-  `"sha256"`), even though all recent TypeScript parsers (`reflog.ts`,
+### 3.1 Repository format coverage: SHA-256 (promoted to next roadmap item) and Reftable
+- **SHA-256 (`extensions.objectFormat=sha256`, reproduced — next roadmap item, `2026-11-28`):**
+  `engine/native/core/Cargo.toml` currently enables `gix`'s `"sha1"` feature
+  only, even though `gix 0.91.0` already implements and QA-tests `"sha256"`
+  across every read crate GGL uses (`gix-hash`, `gix-object`, `gix-odb`,
+  `gix-pack`, `gix-ref`, `gix-commitgraph`, `gix-index`, `gix-diff`,
+  `gix-status`, `gix-blame`), and all recent TypeScript parsers (`reflog.ts`,
   `blame.ts`, `fileHistory.ts`, `rebaseRange.ts`, `rebasePrediction.ts`,
-  `lostCommits.ts`) accept 40- and 64-character hex OIDs. Probing a SHA-256
-  fixture against `1.0.33` failed `loadRepoInfo`, `loadReflog`, and
+  `lostCommits.ts`) already accept 40- and 64-character hex OIDs. Probing a
+  SHA-256 fixture against `1.0.33` failed `loadRepoInfo`, `loadReflog`, and
   `listWorktrees` with
-  `NotARepository: ... Repository configuration could not be loaded`. Dual-backend
-  reads fall back to the CLI because `NotARepository:` is a fallback prefix,
-  but (1) the error kind misclassifies a valid repository as "not a repository"
-  instead of `Unsupported`, and (2) engine-only Statistics fails outright.
+  `NotARepository: ... Repository configuration could not be loaded`, causing
+  engine-only Statistics to fail outright. Planned slice scope:
+  1. Add `"sha256"` to `gix` features in `engine/native/core/Cargo.toml` (pulls
+     the `sha2` crate; `gix_hash::ObjectId` grows from 20 B to 33 B payload).
+  2. Update `engine/native/core/src/search.rs:31-35` (`is_hash_like`) from
+     `(4..=40)` to `(4..=64)` (the only hardcoded 40-char assumption found in
+     `engine/native/core/src/` and `engine/native/node/src/`; also audit
+     TypeScript engine seam callers for any 40-char checks).
+  3. Fix `open_error` in `engine/native/core/src/repository.rs:163-170` to
+     classify unsupported extensions/formats as `Error::unsupported` instead of
+     `Error::not_a_repository`.
+  4. Measure release `.node` binary size delta (`sha2` + dual-hash paths) and
+     peak RSS/timing delta on large SHA-1 commit walks (from larger `ObjectId`).
+  5. Add real-Git `git init --object-format=sha256` cross-backend parity tests
+     for graph, details/diff, search, reflog, worktrees, and engine-only
+     Statistics.
 - **Reftable (`extensions.refStorage=reftable`):** `repository.rs` detects and
   declines reftable repos with `Unsupported` until upstream `gix` ships
   reftable support; dual-backend reads stay on CLI and engine-only Statistics
@@ -215,7 +315,21 @@ Since the `2026-09-23` audit (`170-the-engine-surface...md`), the addon grew to
   `mailmap.blob`, and bare `HEAD:.mailmap`, unlike `stats.rs` F3-05), and
   `buildLoadCommitsOptions` pins `useMailmap: false`.
 
-### 3.7 Diff parity, `gix` pin, and binary license inventory
+### 3.7 Diff parity, pack delta-base cache, `gix` pin, and binary license inventory
+- **Missing pack delta-base LRU cache features (`engine/native/core/Cargo.toml`, observed `2026-11-28`):**
+  `engine/native/core/Cargo.toml` enables `parallel` on `gix` but omits
+  `pack-cache-lru-dynamic` and `pack-cache-lru-static` (which `gix`'s
+  `max-control` / `max-performance` enables). During blame profiling on
+  `git.git`, omitting `pack-cache-lru-dynamic` caused a **2.2–3.7× slowdown**
+  on pack-heavy tree/blob reads (`diff.c`: `2,044 ms` vs `865 ms`;
+  `builtin/blame.c`: `1,149 ms` vs `300 ms`; `main.ts`: `247 ms` vs `149 ms`).
+  Evaluating `pack-cache-lru-dynamic` (with a sensible `core.deltaBaseCacheLimit`
+  default) is a low-risk win for pack-heavy diff, stats, and traversal reads.
+  **Enabled `2026-11-28` with F4-09:** `Repo::borrow()` installs a 96 MiB
+  `MemoryCappedHashmap` (Git's `core.deltaBaseCacheLimit` default) on every
+  borrowed handle, so every engine read gets it. It is filled lazily and freed
+  when the handle drops. Worst case it is 96 MiB per concurrent read, and that
+  memory has not yet been measured.
 - **Temporary line-count shim & rename scoring (`diff.rs`):** `count_lines`
   keeps the D30b byte-line shim until `gix` ships terminator-preserving counts,
   and `gix` inexact-rename scoring still differs from Git's `diffcore-delta.c`
@@ -231,9 +345,10 @@ Since the `2026-09-23` audit (`170-the-engine-surface...md`), the addon grew to
 
 | Priority | Area | Concrete next slices |
 | --- | --- | --- |
-| **High** | Correctness & upstream-aligned quick fixes | Committed symlinks (`blob.rs`), Statistics unborn/shallow/overflow (`stats.rs`), status rename config (`status.rs`), `diff::line_counts` cache clear, poison-safe `RepoManager`, empty `HOME` fallback (`config.rs` + `gitConfigPaths.ts`). |
+| **Next / High** | SHA-256 engine support (maintainer-selected `2026-11-28`) | Enable `gix` `"sha256"` feature in `engine/native/core/Cargo.toml`, widen `search.rs` `is_hash_like` to `4..=64` (audit TS seam too), classify unsupported open errors cleanly in `repository.rs`, measure `.node` size & `ObjectId` RSS delta, and add real-Git SHA-256 parity tests (also unblocking engine-only Statistics). |
+| **High** | Correctness & upstream-aligned quick fixes | Committed symlinks (`blob.rs`), Statistics unborn/shallow/overflow (`stats.rs`), status rename config (`status.rs`), `diff::line_counts` cache clear, poison-safe `RepoManager`, empty `HOME` fallback (`config.rs` + `gitConfigPaths.ts`), and measure the RSS of the `pack-cache-lru-dynamic` cache enabled `2026-11-28` under concurrent reads. |
 | **High** | Reflog engine completeness | (1) Switch `reflog.rs` validation to `find_header`, skip missing targets with preserved selector index (instead of declining the whole file), and drop the obsolete `has_replace_refs` decline. (2) Add engine-backed `load_reflog_entry_states` (or reachability check) and optional `grep` parameter to `load_reflog` so Reflog search and per-page badges stop spawning Git on every page. |
 | **Medium** | Worktrees & shared routing | Support relative `worktrees/<id>/gitdir` (Git 2.48+) in `worktrees.rs`; route `worktreeStatus.ts`, `rebaseRange.ts`, and `commandManager.ts` through `readWorktrees`; unify the duplicated optional-addon routing gate; consider wiring `worktreeStatus` dirty counts to the engine. |
-| **Medium** | Core architecture & packaging | Classify SHA-256 repos as `Unsupported` (or evaluate enabling `gix`'s `sha256` feature); prune genuinely dead unwired `#[napi]` exports (or wire what we want); generate `THIRD-PARTY-RUST.html`; evaluate canonical `git_dir` handle keying + idle eviction preserving `ConfigStamp`/`is_gone()`. |
-| **Low / Conditional** | Performance & deferred surfaces | Engine `loadBranches` (with upstream resolution); commit-graph generation bounds for `topo`/`author-date` and skewed-clock `date`-order parity; cooperative cancellation (`Cancel`); engine arm for File History (`F3-07`) if profiling justifies it; re-profile `gix-blame` (`F4-09`) only after upstream changes. |
+| **Medium** | Upstream `gix-blame` PRs & core packaging | Submit upstream `gitoxide` PR 1 (~120 SLOC: Myers tail-trim parity fix + skip redundant `tree_diff_without_rewrites`) and PR 2 (~300 SLOC: persistent arena interner + linear `process_changes` + dir-tree cache) — already beats `git blame` on 5/6 files with 0 mismatches; optionally start upstream Discussion for PR 3 (`BIDX`/`BDAT` Bloom filters, ~700–1,200 SLOC). `F4-09` shipped on the in-tree `ggl-blame` fork (`2026-11-28`); once these land, shrink `ggl-blame` back toward stock `gix-blame`. Also prune genuinely dead unwired `#[napi]` exports, generate `THIRD-PARTY-RUST.html`, and evaluate canonical `git_dir` handle keying + idle eviction. |
+| **Low / Conditional** | Performance & deferred surfaces | Engine `loadBranches` (with upstream resolution); commit-graph generation bounds for `topo`/`author-date` and skewed-clock `date`-order parity; cooperative cancellation (`Cancel`); engine arm for File History (`F3-07`) if profiling justifies it. |
 | **Keep on CLI** | Permanent non-goals / high risk | All Git writes, `commitSignatures` / `tagDetails` verification, `remoteTags` (`ls-remote`), `lostCommits` / `includeUnreachableCommits` (`fsck`), `rebasePrediction` (`merge-tree`). |
