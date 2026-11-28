@@ -21,10 +21,9 @@ import {
   shownWarningMessages,
   warningMessageResults
 } from "@tests/webview/__mocks__/vscode";
-import { simpleGit } from "simple-git";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AvatarManager } from "@/avatarManager";
-import type { GitClient } from "@/backend/gitClient";
+import { createSimpleGit, type GitClient } from "@/backend/gitClient";
 import { setOperationLog, traceRequest } from "@/backend/utils/operationLog";
 import type { BlameOpenTarget } from "@/blameTabTypes";
 import type { Config } from "@/config";
@@ -112,7 +111,7 @@ describe("registerMessageHandlers", () => {
       }
     } as unknown as WebviewBridge;
     const gitClient = {
-      getInstance: () => simpleGit(activeRepo),
+      getInstance: () => createSimpleGit({ baseDir: activeRepo, allowWorktreeDirFlag: true }),
       setRepo: vi.fn(),
       setGitPath: vi.fn()
     } as unknown as GitClient;

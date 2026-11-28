@@ -3,10 +3,10 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import simpleGit from "simple-git";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fetchIntoLocalBranch, updateBranchFromUpstream } from "@/backend/actions/branchRemote";
+import { createSimpleGit } from "@/backend/gitClient";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 
 import { git, makeRepo } from "../helpers";
@@ -81,7 +81,7 @@ describe("fetching into a branch checked out in another worktree", () => {
 
     await expect(
       fetchIntoLocalBranch(
-        simpleGit(repo),
+        createSimpleGit(repo),
         { repo, remote: "origin", remoteBranch: "feat", localBranch: "feat", force: false },
         (record: GitCommandRecord) => labels.push(record.label)
       )
@@ -95,7 +95,7 @@ describe("fetching into a branch checked out in another worktree", () => {
     const { repo } = makeFixture();
 
     await expect(
-      fetchIntoLocalBranch(simpleGit(repo), {
+      fetchIntoLocalBranch(createSimpleGit(repo), {
         repo,
         remote: "origin",
         remoteBranch: "feat",
@@ -108,7 +108,7 @@ describe("fetching into a branch checked out in another worktree", () => {
   it("still updates a branch that no worktree has checked out", async () => {
     const { repo } = makeFixture();
 
-    await fetchIntoLocalBranch(simpleGit(repo), {
+    await fetchIntoLocalBranch(createSimpleGit(repo), {
       repo,
       remote: "origin",
       remoteBranch: "idle",
@@ -123,7 +123,7 @@ describe("fetching into a branch checked out in another worktree", () => {
     const { repo } = makeFixture();
     git(["switch", "idle"], repo);
 
-    await fetchIntoLocalBranch(simpleGit(repo), {
+    await fetchIntoLocalBranch(createSimpleGit(repo), {
       repo,
       remote: "origin",
       remoteBranch: "idle",
@@ -141,7 +141,7 @@ describe("updating a branch from its upstream while another worktree has it", ()
     const before = rev(repo, "feat");
 
     await expect(
-      updateBranchFromUpstream(simpleGit(repo), { repo, branchName: "feat", force: false })
+      updateBranchFromUpstream(createSimpleGit(repo), { repo, branchName: "feat", force: false })
     ).rejects.toThrow(/wt feat é/);
 
     expect(rev(repo, "feat")).toBe(before);

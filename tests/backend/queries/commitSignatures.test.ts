@@ -4,9 +4,10 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { git, makeRepo } from "@tests/backend/helpers";
-import { type SimpleGit, simpleGit } from "simple-git";
+import type { SimpleGit } from "simple-git";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createSimpleGit } from "@/backend/gitClient";
 import { commitSignatures, parseCommitSignature } from "@/backend/queries/commitSignatures";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 
@@ -137,7 +138,7 @@ describe("commitSignatures against real repositories: SSH-signed commits", () =>
       const value = process.env[name];
       if (value !== undefined) env[name] = value;
     }
-    return simpleGit(repo).env(env);
+    return createSimpleGit(repo).env(env);
   }
 
   /**

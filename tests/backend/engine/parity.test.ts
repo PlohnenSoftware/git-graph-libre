@@ -3,9 +3,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
-import { simpleGit } from "simple-git";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { loadEngineAddon } from "@/backend/engine/addon";
+import { createSimpleGit } from "@/backend/gitClient";
 import {
   findStashEntry,
   mapEngineFileChange,
@@ -210,14 +210,14 @@ describe("engine/CLI parity: repoInfo", () => {
         createRepoReader({ preference: "auto", gitPath: "git" }).loadRepoInfo({
           repoPath: dir,
           showStashes,
-          git: simpleGit(dir)
+          git: createSimpleGit(dir)
         }),
         createRepoReader({ preference: "git-cli", gitPath: "git" }).loadRepoInfo({
           repoPath: dir,
           showStashes,
-          git: simpleGit(dir)
+          git: createSimpleGit(dir)
         }),
-        loadRepoInfo(simpleGit(dir), { repo: dir, showStashes })
+        loadRepoInfo(createSimpleGit(dir), { repo: dir, showStashes })
       ]);
       expect(viaAuto, name).toEqual(direct);
       expect(viaCli, name).toEqual(direct);
@@ -491,7 +491,7 @@ describe("engine/CLI parity: loadCommits", () => {
       dateType: "Commit Date",
       showUncommittedChanges: true,
       repoPath: dir,
-      git: simpleGit(dir),
+      git: createSimpleGit(dir),
       hard: false
     };
   }
@@ -509,9 +509,9 @@ describe("engine/CLI parity: loadCommits", () => {
     const [viaAuto, direct] = await Promise.all([
       createRepoReader({ preference: "auto", gitPath: "git" }).loadCommits({
         ...args,
-        git: simpleGit(fixture.dir)
+        git: createSimpleGit(fixture.dir)
       }),
-      loadCommits(simpleGit(fixture.dir), { ...input, repo: repoPath })
+      loadCommits(createSimpleGit(fixture.dir), { ...input, repo: repoPath })
     ]);
     expect(didEngineServeRead(), `${fixture.name} ${label} served`).toBe(expectedServed);
     const expectedCommits = maskVolatile(
@@ -674,7 +674,7 @@ describe("engine/CLI parity: loadCommits", () => {
     // pass with the engine still answering committer dates.
     async function cliDates(dateType: "Author Date" | "Commit Date"): Promise<number[]> {
       const { repoPath, git: _git, ...input } = { ...baseArgs(skewed.dir), dateType };
-      const result = await loadCommits(simpleGit(skewed.dir), { ...input, repo: repoPath });
+      const result = await loadCommits(createSimpleGit(skewed.dir), { ...input, repo: repoPath });
       return result.commits.filter((node) => node.hash !== "*").map((node) => node.date);
     }
     expect(await cliDates("Author Date")).not.toEqual(await cliDates("Commit Date"));
@@ -848,11 +848,11 @@ describe("engine/CLI parity: commit details, comparison and files", () => {
     const [viaAuto, direct] = await Promise.all([
       createRepoReader({ preference: "auto", gitPath: "git" }).loadCommitDetails({
         repoPath: dir,
-        git: simpleGit(dir),
+        git: createSimpleGit(dir),
         commitHash,
         dateType: "Commit Date"
       }),
-      commitDetails(simpleGit(dir), { commitHash, dateType: "Commit Date", repo: dir })
+      commitDetails(createSimpleGit(dir), { commitHash, dateType: "Commit Date", repo: dir })
     ]);
     expect(didEngineServeRead(), `${label} served`).toBe(expectedServed);
     expect(viaAuto, `${label} result`).toEqual(direct);
@@ -870,13 +870,13 @@ describe("engine/CLI parity: commit details, comparison and files", () => {
     const [viaAuto, direct] = await Promise.all([
       createRepoReader({ preference: "auto", gitPath: "git" }).loadCommitComparison({
         repoPath: dir,
-        git: simpleGit(dir),
+        git: createSimpleGit(dir),
         commitHash,
         baseRef,
         compareRef,
         dateType: "Commit Date"
       }),
-      commitComparison(simpleGit(dir), {
+      commitComparison(createSimpleGit(dir), {
         commitHash,
         baseRef,
         compareRef,
@@ -938,11 +938,11 @@ describe("engine/CLI parity: commit details, comparison and files", () => {
     const [viaAuto, direct] = await Promise.all([
       createRepoReader({ preference: "auto", gitPath: "git" }).loadCommitDetails({
         repoPath: current.unborn,
-        git: simpleGit(current.unborn),
+        git: createSimpleGit(current.unborn),
         commitHash: "HEAD",
         dateType: "Commit Date"
       }),
-      commitDetails(simpleGit(current.unborn), {
+      commitDetails(createSimpleGit(current.unborn), {
         commitHash: "HEAD",
         dateType: "Commit Date",
         repo: current.unborn
@@ -974,11 +974,11 @@ describe("engine/CLI parity: commit details, comparison and files", () => {
       const [viaAuto, direct] = await Promise.all([
         createRepoReader({ preference: "auto", gitPath: "git" }).loadCommitDetails({
           repoPath: dir,
-          git: simpleGit(dir),
+          git: createSimpleGit(dir),
           commitHash: stashHash,
           dateType: "Commit Date"
         }),
-        commitDetails(simpleGit(dir), {
+        commitDetails(createSimpleGit(dir), {
           commitHash: stashHash,
           dateType: "Commit Date",
           repo: dir
@@ -1285,10 +1285,10 @@ describe("engine/CLI parity: repoInfo config", () => {
     const [viaAuto, direct] = await Promise.all([
       createRepoReader({ preference: "auto", gitPath: "git" }).loadRepoInfo({
         repoPath: repo,
-        git: simpleGit(repo),
+        git: createSimpleGit(repo),
         showStashes: true
       }),
-      loadRepoInfo(simpleGit(repo), { repo })
+      loadRepoInfo(createSimpleGit(repo), { repo })
     ]);
     expect(didEngineServeRead(), `${label} served`).toBe(expectedServed);
     expect(viaAuto, `${label} result`).toEqual(direct);
@@ -1346,7 +1346,7 @@ describe("engine/CLI parity: repoInfo config", () => {
     git(["worktree", "add", "-b", "linked-config", linked], dir);
     const info = await createRepoReader({ preference: "auto", gitPath: "git" }).loadRepoInfo({
       repoPath: linked,
-      git: simpleGit(linked),
+      git: createSimpleGit(linked),
       showStashes: true
     });
     expect(info.repoInfo.config.userName.local).toBe("Ada");
@@ -1377,7 +1377,7 @@ describe("engine/CLI parity: repoInfo config", () => {
     git(["config", "user.email", "sub@x.com"], sub);
     const info = await createRepoReader({ preference: "auto", gitPath: "git" }).loadRepoInfo({
       repoPath: sub,
-      git: simpleGit(sub),
+      git: createSimpleGit(sub),
       showStashes: true
     });
     expect(info.repoInfo.config.userName.local).toBe("Sub Local");
@@ -1443,7 +1443,7 @@ describe("engine/CLI parity: searchCommits", () => {
   ): Promise<void> {
     const args = {
       repoPath: dir,
-      git: simpleGit(dir),
+      git: createSimpleGit(dir),
       query,
       maxResults: 50,
       showRemoteBranches: true,
@@ -1461,7 +1461,7 @@ describe("engine/CLI parity: searchCommits", () => {
     const viaCli = await createRepoReader({ preference: "git-cli", gitPath: "git" }).searchCommits(
       args
     );
-    const direct = await searchCommitsQuery(simpleGit(dir), {
+    const direct = await searchCommitsQuery(createSimpleGit(dir), {
       query,
       maxResults: 50,
       showRemoteBranches: true,
@@ -1519,7 +1519,7 @@ describe("engine/CLI parity: searchCommits", () => {
     requireAddon(context);
     const args = {
       repoPath: dir,
-      git: simpleGit(dir),
+      git: createSimpleGit(dir),
       query: "release",
       maxResults: 50,
       showRemoteBranches: true,
@@ -1534,7 +1534,7 @@ describe("engine/CLI parity: searchCommits", () => {
       args
     );
     expect(didEngineServeRead(), "glob served").toBe(false);
-    const direct = await searchCommitsQuery(simpleGit(dir), {
+    const direct = await searchCommitsQuery(createSimpleGit(dir), {
       query: "release",
       maxResults: 50,
       showRemoteBranches: true,

@@ -3,9 +3,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
-import { simpleGit } from "simple-git";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineAddon } from "@/backend/engine/addon";
+import { createSimpleGit } from "@/backend/gitClient";
 import {
   type AddonProvider,
   type CommitComparisonArgs,
@@ -413,7 +413,7 @@ describe("createRepoReader repoInfo", () => {
     return createRepoReader({ preference, gitPath: "git", addonProvider }).loadRepoInfo({
       repoPath: repoWithRemote,
       showStashes: true,
-      git: simpleGit(repoWithRemote)
+      git: createSimpleGit(repoWithRemote)
     });
   }
 
@@ -421,7 +421,7 @@ describe("createRepoReader repoInfo", () => {
     const provider = vi.fn<AddonProvider>(() => null);
     const [viaReader, direct] = await Promise.all([
       repoInfoReader("git-cli", provider),
-      loadRepoInfo(simpleGit(repoWithRemote), { repo: repoWithRemote })
+      loadRepoInfo(createSimpleGit(repoWithRemote), { repo: repoWithRemote })
     ]);
 
     expect(provider).not.toHaveBeenCalled();
@@ -491,7 +491,7 @@ describe("createRepoReader repoInfo", () => {
         closeAllRepositories: () => {},
         openRepositoryCount: () => 0
       }));
-      const direct = await loadRepoInfo(simpleGit(repoWithRemote), { repo: repoWithRemote });
+      const direct = await loadRepoInfo(createSimpleGit(repoWithRemote), { repo: repoWithRemote });
 
       expect(result).toEqual(direct);
       expect(fallbackReads.count).toBe(1);
@@ -554,7 +554,7 @@ describe("createRepoReader repoInfo", () => {
     });
     const [viaReader, direct] = await Promise.all([
       repoInfoReader("auto", provider),
-      loadRepoInfo(simpleGit(repoWithRemote), { repo: repoWithRemote })
+      loadRepoInfo(createSimpleGit(repoWithRemote), { repo: repoWithRemote })
     ]);
 
     expect(viaReader).toEqual(direct);
@@ -795,7 +795,7 @@ describe("createRepoReader loadCommits", () => {
       dateType: "Commit Date",
       showUncommittedChanges: true,
       repoPath: repoWithRemote,
-      git: simpleGit(repoWithRemote),
+      git: createSimpleGit(repoWithRemote),
       hard: false,
       ...overrides
     };
@@ -813,7 +813,7 @@ describe("createRepoReader loadCommits", () => {
 
   function directCli(overrides: Partial<LoadCommitsArgs> = {}) {
     const args = commitArgs(overrides);
-    return loadCommits(simpleGit(repoWithRemote), {
+    return loadCommits(createSimpleGit(repoWithRemote), {
       branchName: args.branchName,
       branches: args.branches,
       authors: args.authors,
@@ -1233,7 +1233,7 @@ describe("createRepoReader loadCommitDetails", () => {
   ) {
     return createRepoReader({ preference, gitPath: "git", addonProvider }).loadCommitDetails({
       repoPath: repoWithRemote,
-      git: simpleGit(repoWithRemote),
+      git: createSimpleGit(repoWithRemote),
       commitHash: initialHash,
       dateType: "Commit Date",
       ...overrides
@@ -1241,7 +1241,7 @@ describe("createRepoReader loadCommitDetails", () => {
   }
 
   function directDetails(overrides: { commitHash?: string } = {}) {
-    return commitDetails(simpleGit(repoWithRemote), {
+    return commitDetails(createSimpleGit(repoWithRemote), {
       commitHash: initialHash,
       dateType: "Commit Date",
       repo: repoWithRemote,
@@ -1674,7 +1674,7 @@ describe("createRepoReader loadCommitComparison", () => {
   ) {
     return createRepoReader({ preference, gitPath: "git", addonProvider }).loadCommitComparison({
       repoPath: repoWithRemote,
-      git: simpleGit(repoWithRemote),
+      git: createSimpleGit(repoWithRemote),
       commitHash: initialHash,
       baseRef: initialHash,
       compareRef: "HEAD",
@@ -1692,7 +1692,7 @@ describe("createRepoReader loadCommitComparison", () => {
       dateType: "Commit Date" as const,
       ...overrides
     };
-    return commitComparison(simpleGit(repoWithRemote), {
+    return commitComparison(createSimpleGit(repoWithRemote), {
       commitHash: args.commitHash,
       baseRef: args.baseRef,
       compareRef: args.compareRef,

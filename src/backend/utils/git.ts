@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 
-import { simpleGit } from "simple-git";
+import { createSimpleGit } from "../gitClient";
 import { runGitRaw } from "./gitRunner";
 
 /** A leading Windows drive letter, as in the `C:` of `C:/src/repo`. */
@@ -84,7 +84,7 @@ export async function canonicalizePath(value: string): Promise<string> {
  */
 export async function isGitRepository(repoPath: string, gitPath: string): Promise<boolean> {
   try {
-    const toplevel = await runGitRaw(simpleGit({ baseDir: repoPath, binary: gitPath }), {
+    const toplevel = await runGitRaw(createSimpleGit({ baseDir: repoPath, binary: gitPath }), {
       label: "isGitRepository.revParse",
       args: ["rev-parse", "--show-toplevel"],
       repo: repoPath
@@ -101,7 +101,7 @@ export async function isGitRepository(repoPath: string, gitPath: string): Promis
 
 export async function getRemoteUrl(repoPath: string, gitPath: string): Promise<string | null> {
   try {
-    const url = await runGitRaw(simpleGit({ baseDir: repoPath, binary: gitPath }), {
+    const url = await runGitRaw(createSimpleGit({ baseDir: repoPath, binary: gitPath }), {
       label: "getRemoteUrl",
       args: ["config", "--get", "remote.origin.url"],
       repo: repoPath

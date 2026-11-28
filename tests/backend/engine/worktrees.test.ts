@@ -2,9 +2,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
-import { simpleGit } from "simple-git";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadEngineAddon } from "@/backend/engine/addon";
+import { createSimpleGit } from "@/backend/gitClient";
 import {
   parseEngineWorktrees,
   readWorktrees,
@@ -38,7 +38,7 @@ function entry(overrides: Record<string, unknown> = {}) {
 }
 
 async function readLogged(
-  git_: ReturnType<typeof simpleGit>,
+  git_: ReturnType<typeof createSimpleGit>,
   dir: string,
   deps: WorktreesDeps
 ): Promise<{ result: Awaited<ReturnType<typeof readWorktrees>>; lines: string[] }> {
@@ -103,14 +103,14 @@ describe("readWorktrees routing", () => {
     for (const dir of dirs) fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  const viaCli = async () => (await loadWorktrees(simpleGit({ baseDir: repo }), repo)).value;
+  const viaCli = async () => (await loadWorktrees(createSimpleGit({ baseDir: repo }), repo)).value;
   const goodPayload = JSON.stringify([entry({ path: repo })]);
 
   it("serves the engine's list without the CLI, and marks the current worktree", async () => {
     const addon = listAddon(goodPayload);
 
     const { result, lines } = await readLogged(
-      simpleGit({ baseDir: repo }),
+      createSimpleGit({ baseDir: repo }),
       repo,
       engineDeps(addon.provider)
     );
@@ -154,7 +154,7 @@ describe("readWorktrees routing", () => {
     ["a malformed payload", engineDeps(() => listAddon("[]").provider()), "malformedPayload"]
   ];
   it.each(cliCases)("goes to the CLI for %s", async (_name, deps, reason) => {
-    const { result, lines } = await readLogged(simpleGit({ baseDir: repo }), repo, deps);
+    const { result, lines } = await readLogged(createSimpleGit({ baseDir: repo }), repo, deps);
 
     expect(result.value).toEqual(await viaCli());
     expect(result.value).toHaveLength(1);
@@ -214,7 +214,7 @@ describe("readWorktrees parity with git worktree list", () => {
   };
 
   async function expectParity(dir: string): Promise<number> {
-    const client = simpleGit({ baseDir: dir });
+    const client = createSimpleGit({ baseDir: dir });
     const { result, lines } = await readLogged(client, dir, engineOnly());
     const viaCli = await loadWorktrees(client, dir);
     expect(viaCli.error).toBeNull();
@@ -250,7 +250,7 @@ describe("readWorktrees parity with git worktree list", () => {
       git(["worktree", "add", "-b", "gone-b", gone], repo);
       git(["worktree", "add", "--detach", path.join(root, "kept wt")], repo);
       fs.rmSync(gone, { recursive: true, force: true });
-      const client = simpleGit({ baseDir: repo });
+      const client = createSimpleGit({ baseDir: repo });
 
       const { result, lines } = await readLogged(client, repo, engineOnly());
 
@@ -273,7 +273,7 @@ describe("readWorktrees parity with git worktree list", () => {
       // Git sanitizes the folder name into the admin id, so list the one entry.
       const [id] = fs.readdirSync(path.join(repo, ".git", "worktrees"));
       fs.rmSync(path.join(repo, ".git", "worktrees", id, "gitdir"));
-      const client = simpleGit({ baseDir: repo });
+      const client = createSimpleGit({ baseDir: repo });
 
       const { result, lines } = await readLogged(client, repo, engineOnly());
 

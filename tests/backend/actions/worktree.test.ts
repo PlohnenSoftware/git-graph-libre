@@ -3,7 +3,6 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import simpleGit from "simple-git";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -18,6 +17,7 @@ import {
   unlockWorktree,
   worktreeChanges
 } from "@/backend/actions/worktree";
+import { createSimpleGit } from "@/backend/gitClient";
 import { loadWorktrees } from "@/backend/queries/worktrees";
 import { canonicalizePath } from "@/backend/utils/git";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
@@ -68,10 +68,16 @@ function makeFixture() {
   const otherPath = path.join(parent, "wt other");
   git(["worktree", "add", featPath, "feat"], repo);
   git(["worktree", "add", otherPath, "other"], repo);
-  return { repo, parent, featPath, otherPath, client: simpleGit(repo) };
+  return {
+    repo,
+    parent,
+    featPath,
+    otherPath,
+    client: createSimpleGit({ baseDir: repo, allowWorktreeDirFlag: true })
+  };
 }
 
-async function list(client: ReturnType<typeof simpleGit>, repo: string) {
+async function list(client: ReturnType<typeof createSimpleGit>, repo: string) {
   return (await loadWorktrees(client, repo)).value;
 }
 
@@ -189,7 +195,7 @@ describe("removeWorktree", () => {
       removeWorktree(client, { repo, path: repo, force: false, unlock: false })
     ).rejects.toThrow("main worktree");
     await expect(
-      removeWorktree(simpleGit(featPath), {
+      removeWorktree(createSimpleGit(featPath), {
         repo: featPath,
         path: featPath,
         force: false,
@@ -272,9 +278,11 @@ describe("lockWorktree and unlockWorktree", () => {
   it("locks the worktree the graph shows, as Git allows", async () => {
     const { featPath } = makeFixture();
 
-    await lockWorktree(simpleGit(featPath), { repo: featPath, path: featPath, reason: null });
+    await lockWorktree(createSimpleGit(featPath), { repo: featPath, path: featPath, reason: null });
 
-    expect((await list(simpleGit(featPath), featPath)).find((w) => w.isCurrent)?.locked).toEqual({
+    expect(
+      (await list(createSimpleGit(featPath), featPath)).find((w) => w.isCurrent)?.locked
+    ).toEqual({
       reason: ""
     });
   });
@@ -362,7 +370,7 @@ describe("moveWorktree", () => {
       "main worktree"
     );
     await expect(
-      moveWorktree(simpleGit(featPath), { repo: featPath, path: featPath, newPath: target })
+      moveWorktree(createSimpleGit(featPath), { repo: featPath, path: featPath, newPath: target })
     ).rejects.toThrow("this graph shows");
     fs.rmSync(featPath, { recursive: true });
     await expect(moveWorktree(client, { repo, path: featPath, newPath: target })).rejects.toThrow(
@@ -456,7 +464,7 @@ function makeCreateFixture() {
   git(["branch", "other"], repo);
   git(["tag", "v1"], repo);
   const parent = tempDir("ngg-wt-add-");
-  return { repo, parent, client: simpleGit(repo) };
+  return { repo, parent, client: createSimpleGit(repo) };
 }
 
 function gitOut(args: string[], cwd: string): string {
@@ -498,7 +506,7 @@ describe("addWorktree", () => {
     const parent = tempDir("ngg-wt-clone-");
     const repo = path.join(parent, "clone");
     git(["clone", source, repo], parent);
-    const client = simpleGit(repo);
+    const client = createSimpleGit(repo);
     const target = path.join(parent, "wt remote é");
     const records: GitCommandRecord[] = [];
 

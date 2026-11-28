@@ -1,8 +1,8 @@
 import path from "node:path";
 
-import { simpleGit } from "simple-git";
 import * as vscode from "vscode";
 
+import { createSimpleGit } from "@/backend/gitClient";
 import { loadWorktrees } from "@/backend/queries/worktrees";
 import type { GitWorktree } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
@@ -217,7 +217,7 @@ async function resolveGitRoot(
 ): Promise<string | null> {
   try {
     const root = await runGitRaw(
-      simpleGit({
+      createSimpleGit({
         baseDir: directory,
         binary: gitPath,
         maxConcurrentProcesses: 1,
@@ -648,7 +648,7 @@ export function createCommandManager(deps: CommandManagerDeps) {
    * or Prune fits, not opening it.
    */
   async function listedWorktree(request: WorktreeRequest): Promise<GitWorktree> {
-    const git = simpleGit({
+    const git = createSimpleGit({
       baseDir: request.repo,
       binary: deps.config.gitPath(),
       maxConcurrentProcesses: 1,
@@ -727,7 +727,7 @@ export function createCommandManager(deps: CommandManagerDeps) {
       repo,
       createReflogSource({
         createGit: (root) =>
-          simpleGit({
+          createSimpleGit({
             baseDir: root,
             binary: deps.config.gitPath(),
             maxConcurrentProcesses: 6,
@@ -844,7 +844,7 @@ export function createCommandManager(deps: CommandManagerDeps) {
       target,
       createBlameSource({
         createGit: (root) =>
-          simpleGit({
+          createSimpleGit({
             baseDir: root,
             binary: deps.config.gitPath(),
             maxConcurrentProcesses: 6,

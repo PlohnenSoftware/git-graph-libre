@@ -2,8 +2,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
-import { type SimpleGit, simpleGit } from "simple-git";
+import type { SimpleGit } from "simple-git";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createSimpleGit } from "@/backend/gitClient";
 import { loadBranches } from "@/backend/queries/loadBranches";
 import type { GitWorktree } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
@@ -103,7 +104,7 @@ async function captureLog<T>(operation: () => Promise<T>): Promise<{ value: T; l
 
 describe("loadBranches worktrees", () => {
   it("lists every worktree and marks the main one when asked from the main worktree", async () => {
-    const result = await loadBranches(simpleGit(main), input(main));
+    const result = await loadBranches(createSimpleGit(main), input(main));
 
     expect(result.error).toBeNull();
     expect(result.worktrees).toHaveLength(3);
@@ -118,21 +119,21 @@ describe("loadBranches worktrees", () => {
   });
 
   it("reports a detached worktree with no branch", async () => {
-    const result = await loadBranches(simpleGit(main), input(main));
+    const result = await loadBranches(createSimpleGit(main), input(main));
 
     const entry = await findWorktree(result.worktrees, detached);
     expect(entry).toMatchObject({ branch: null, detached: true, isCurrent: false });
   });
 
   it("marks the linked worktree as current when asked from it", async () => {
-    const result = await loadBranches(simpleGit(feat), input(feat));
+    const result = await loadBranches(createSimpleGit(feat), input(feat));
 
     expect((await findWorktree(result.worktrees, feat))?.isCurrent).toBe(true);
     expect((await findWorktree(result.worktrees, main))?.isCurrent).toBe(false);
   });
 
   it("lists both worktrees of a branch that is checked out twice", async () => {
-    const result = await loadBranches(simpleGit(twinMain), input(twinMain));
+    const result = await loadBranches(createSimpleGit(twinMain), input(twinMain));
 
     const twinned = result.worktrees.filter((item) => item.branch === "twin");
     expect(twinned).toHaveLength(2);
@@ -141,7 +142,7 @@ describe("loadBranches worktrees", () => {
   });
 
   it("names each local branch's upstream, and null for one that tracks nothing", async () => {
-    const result = await loadBranches(simpleGit(tracking), input(tracking));
+    const result = await loadBranches(createSimpleGit(tracking), input(tracking));
 
     expect(result.error).toBeNull();
     expect(result.upstreams).toEqual({
@@ -216,7 +217,7 @@ describe("loadBranches worktrees", () => {
       return { value: [injected], error: null };
     };
 
-    const result = await loadBranches(simpleGit(main), { ...input(main), readWorktrees });
+    const result = await loadBranches(createSimpleGit(main), { ...input(main), readWorktrees });
 
     expect(result.worktrees).toEqual([injected]);
     expect(asked).toEqual([main]);
@@ -229,7 +230,7 @@ describe("loadBranches worktrees", () => {
     });
 
     const { value: result, lines } = await captureLog(() =>
-      loadBranches(simpleGit(main), { ...input(main), readWorktrees })
+      loadBranches(createSimpleGit(main), { ...input(main), readWorktrees })
     );
 
     expect(result.error).toBeNull();

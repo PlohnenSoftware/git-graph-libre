@@ -3,8 +3,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
-import { type SimpleGit, simpleGit } from "simple-git";
+import type { SimpleGit } from "simple-git";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createSimpleGit } from "@/backend/gitClient";
 import { loadRepoInfo } from "@/backend/queries/loadRepoInfo";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 
@@ -29,7 +30,7 @@ afterAll(() => {
 
 describe("loadRepoInfo", () => {
   it("returns repository validity, HEAD, local config, and empty collections", async () => {
-    const result = await loadRepoInfo(simpleGit(repo), { repo });
+    const result = await loadRepoInfo(createSimpleGit(repo), { repo });
 
     expect(result.error).toBeNull();
     expect(result.repoInfo).toEqual({
@@ -49,7 +50,7 @@ describe("loadRepoInfo", () => {
   });
 
   it("returns isRepo: false with empty repo info for a non-git directory", async () => {
-    const result = await loadRepoInfo(simpleGit(os.tmpdir()), { repo: os.tmpdir() });
+    const result = await loadRepoInfo(createSimpleGit(os.tmpdir()), { repo: os.tmpdir() });
 
     expect(result).toEqual({
       repoInfo: {
@@ -76,7 +77,7 @@ describe("loadRepoInfo", () => {
       repoWithRemote
     );
 
-    const result = await loadRepoInfo(simpleGit(repoWithRemote), { repo: repoWithRemote });
+    const result = await loadRepoInfo(createSimpleGit(repoWithRemote), { repo: repoWithRemote });
 
     expect(result.error).toBeNull();
     expect(result.repoInfo.remotes).toEqual([
@@ -94,7 +95,7 @@ describe("loadRepoInfo", () => {
       fs.writeFileSync(path.join(stashRepo, "f"), "changed");
       git(["stash", "push", "-m", "work in progress"], stashRepo);
 
-      const result = await loadRepoInfo(simpleGit(stashRepo), { repo: stashRepo });
+      const result = await loadRepoInfo(createSimpleGit(stashRepo), { repo: stashRepo });
 
       expect(result.error).toBeNull();
       expect(result.repoInfo.stashCount).toBe(1);
@@ -123,7 +124,7 @@ describe("loadRepoInfo", () => {
       git(["stash", "push", "-m", "work in progress"], stashRepo);
 
       const records: GitCommandRecord[] = [];
-      const result = await loadRepoInfo(simpleGit(stashRepo), {
+      const result = await loadRepoInfo(createSimpleGit(stashRepo), {
         repo: stashRepo,
         showStashes: false,
         recordGitCommand: (record) => {
@@ -147,7 +148,7 @@ describe("loadRepoInfo", () => {
     );
     const records: GitCommandRecord[] = [];
 
-    const result = await loadRepoInfo(simpleGit(repoWithRemote), {
+    const result = await loadRepoInfo(createSimpleGit(repoWithRemote), {
       repo: repoWithRemote,
       recordGitCommand: (record) => records.push(record)
     });
@@ -240,7 +241,7 @@ describe("loadRepoInfo", () => {
     it("keeps the remotes and reads empty global identity when the file is absent", async () => {
       process.env.GIT_CONFIG_GLOBAL = path.join(configDir, "does-not-exist");
 
-      const result = await loadRepoInfo(simpleGit(repoWithRemote), { repo: repoWithRemote });
+      const result = await loadRepoInfo(createSimpleGit(repoWithRemote), { repo: repoWithRemote });
 
       expect(result.error).toBeNull();
       expect(result.repoInfo.remotes.map((remote) => remote.name)).toEqual(["origin"]);
@@ -253,7 +254,7 @@ describe("loadRepoInfo", () => {
       fs.writeFileSync(corrupt, "[user\n\tname = broken\n");
       process.env.GIT_CONFIG_GLOBAL = corrupt;
 
-      const result = await loadRepoInfo(simpleGit(repoWithRemote), { repo: repoWithRemote });
+      const result = await loadRepoInfo(createSimpleGit(repoWithRemote), { repo: repoWithRemote });
 
       expect(result.error).not.toBeNull();
     });
@@ -261,7 +262,7 @@ describe("loadRepoInfo", () => {
     it("still errors when the global path is a directory", async () => {
       process.env.GIT_CONFIG_GLOBAL = configDir;
 
-      const result = await loadRepoInfo(simpleGit(repoWithRemote), { repo: repoWithRemote });
+      const result = await loadRepoInfo(createSimpleGit(repoWithRemote), { repo: repoWithRemote });
 
       expect(result.error).not.toBeNull();
     });

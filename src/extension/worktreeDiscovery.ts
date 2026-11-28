@@ -17,9 +17,8 @@
  * Decisions come from the worktree list, never from Git's message text.
  */
 
-import { simpleGit } from "simple-git";
-
 import { readWorktrees } from "@/backend/engine/worktrees";
+import { createSimpleGit } from "@/backend/gitClient";
 import type { GitWorktree } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
 import { inspectRepository } from "@/backend/utils/repositoryProbe";
@@ -94,7 +93,7 @@ export function createWorktreeDiscovery(deps: WorktreeDiscoveryDeps) {
     isVerified: (repo: string) => boolean
   ): Promise<GitWorktree[] | null> {
     try {
-      const git = simpleGit({
+      const git = createSimpleGit({
         baseDir: repo,
         binary: config.gitPath(),
         maxConcurrentProcesses: 1,

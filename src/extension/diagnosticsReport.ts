@@ -15,7 +15,7 @@
  */
 
 import * as os from "node:os";
-import { simpleGit } from "simple-git";
+import { createSimpleGit } from "@/backend/gitClient";
 import { isFile, resolveGlobalGitConfigPath } from "@/backend/utils/gitConfigPaths";
 import { redactText, runGitRaw } from "@/backend/utils/gitRunner";
 import { reducePlatformVersion } from "@/telemetry/commonProperties";
@@ -342,7 +342,12 @@ export function parseRemoteList(output: string): RemoteFact[] {
 export async function readRepoRemotes(repo: string, gitPath: string): Promise<RemoteFact[] | null> {
   try {
     const output = await runGitRaw(
-      simpleGit({ baseDir: repo, binary: gitPath, maxConcurrentProcesses: 1, trimmed: false }),
+      createSimpleGit({
+        baseDir: repo,
+        binary: gitPath,
+        maxConcurrentProcesses: 1,
+        trimmed: false
+      }),
       { label: "diagnostics-remotes", repo, args: ["remote", "-v"] }
     );
     return parseRemoteList(output);

@@ -2,9 +2,10 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import simpleGit, { type SimpleGit } from "simple-git";
+import type { SimpleGit } from "simple-git";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createSimpleGit } from "@/backend/gitClient";
 import { WORKTREE_STATUS_CONCURRENCY, worktreeStatus } from "@/backend/queries/worktreeStatus";
 import { canonicalizePath } from "@/backend/utils/git";
 
@@ -54,7 +55,12 @@ function makeFixture() {
     paths[name] = path.join(parent, name === "feat" ? "wt feat é" : `wt ${name}`);
     git(["worktree", "add", paths[name], name], repo);
   }
-  return { repo, parent, paths, client: simpleGit(repo) };
+  return {
+    repo,
+    parent,
+    paths,
+    client: createSimpleGit({ baseDir: repo, allowWorktreeDirFlag: true })
+  };
 }
 
 /** A client whose `raw` calls can be intercepted; every other call passes through. */

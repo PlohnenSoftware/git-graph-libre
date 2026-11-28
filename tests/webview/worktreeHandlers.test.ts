@@ -9,10 +9,9 @@ import {
   resetVscodeMock,
   shownOpenDialogs
 } from "@tests/webview/__mocks__/vscode";
-import { simpleGit } from "simple-git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AvatarManager } from "@/avatarManager";
-import type { GitClient } from "@/backend/gitClient";
+import { createSimpleGit, type GitClient } from "@/backend/gitClient";
 import type { Config } from "@/config";
 import { registerMessageHandlers } from "@/extension/messageHandler";
 import type { RepoManager } from "@/extension/repoManager";
@@ -61,7 +60,9 @@ function setup() {
   } as unknown as WebviewBridge;
   registerMessageHandlers(bridge, {
     config: { gitPath: () => "git", backend: () => "git-cli" } as unknown as Config,
-    gitClient: { getInstance: () => simpleGit(repo) } as unknown as GitClient,
+    gitClient: {
+      getInstance: () => createSimpleGit({ baseDir: repo, allowWorktreeDirFlag: true })
+    } as unknown as GitClient,
     repoManager: {
       getRepos: () => Object.fromEntries([...known].map((repoPath) => [repoPath, {}])),
       removeRepo,

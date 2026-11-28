@@ -1,9 +1,9 @@
 import * as path from "node:path";
 
-import { simpleGit } from "simple-git";
 import * as vscode from "vscode";
 
 import type { AvatarManager } from "@/avatarManager";
+import { createSimpleGit } from "@/backend/gitClient";
 import { archiveFormatFromPath, createArchive } from "@/backend/actions/archive";
 import {
   checkoutAndFastForward,
@@ -641,7 +641,7 @@ export function registerMessageHandlers(
         repo,
         createReflogSource({
           createGit: (root) =>
-            simpleGit({
+            createSimpleGit({
               baseDir: root,
               binary: config.gitPath(),
               maxConcurrentProcesses: 6,
@@ -667,7 +667,7 @@ export function registerMessageHandlers(
         target,
         createBlameSource({
           createGit: (root) =>
-            simpleGit({
+            createSimpleGit({
               baseDir: root,
               binary: config.gitPath(),
               maxConcurrentProcesses: 6,
@@ -1290,7 +1290,7 @@ export function registerMessageHandlers(
   bridge.onMessage("fileHistory", async (msg) => {
     const git =
       currentRepo !== null && currentRepo !== msg.repo
-        ? simpleGit({
+        ? createSimpleGit({
             baseDir: msg.repo,
             binary: config.gitPath(),
             maxConcurrentProcesses: 2,
