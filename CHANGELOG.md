@@ -5,7 +5,12 @@ All notable changes to this extension are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.12.0] - 2026-11-29
+
+Built-in visual interactive rebase with conflict prediction and an in-progress
+rebase banner, an engine-powered Statistics tab and File History, plain
+revision blame running on the Rust engine, 22 selectable Blame hotspot color
+schemes, and deep-history commit reveal.
 
 ### Added
 
@@ -1568,7 +1573,8 @@ system. Includes everything prepared for 1.5.1, which was never released.
 
 Initial release
 
-[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.8.1...v1.9.0

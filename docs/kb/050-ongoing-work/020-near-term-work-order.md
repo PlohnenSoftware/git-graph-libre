@@ -52,11 +52,20 @@ revisiting `F4-09`).
   Create Fixup, Squash and Reword entries, and its commit subjects name the
   commit by its hash by default (Interactive rebase register, `2026-11-29`).
 - Blame hotspot color schemes and `git-graph-libre.blame.heatScheme`
-  (uncommitted): 22 OKLCH color schemes plus the F4-04 default dark/light ramp
+  (`6512dd03`): 22 OKLCH color schemes plus the F4-04 default dark/light ramp
   consolidated into `media/blame-tab/blame-schemes.css` (removed from
   `media/tokens.css`), header color-scheme selector, and a
   `git-graph-libre.blame.heatScheme` setting carrying the default live while
   supporting temporary per-tab overrides ("Blame view", History, `2026-11-29`).
+- **Release 1.12.0 prepared and tagged (`v1.12.0`, `2026-11-29`)** on `main`,
+  unpushed: ships visual interactive rebase (F2-01..F2-08, F2-10, editor-only
+  entry, single Create Autosquash Commit… dialog), engine-only Statistics tab
+  (F3-01..F3-05, GGL tab icon), Show File History (F3-07), Rust engine `1.0.33`
+  with `ggl-blame` (F4-09) and bounded 16 MiB pack cache, Blame hotspot color
+  schemes, deep commit reveal (`e80550c9`), and stacked Components popup log
+  links (`abeaed7a`). Still open on the Git Graph+ line: F3-08 (Timeline),
+  `tab.statistics` telemetry, graph-layout loop guard for unordered commits,
+  and F2-09 (deferred, IQ8).
 
 The maintainer declined the upstream gitoxide pull requests: they need
 upstream discussions. Still open:

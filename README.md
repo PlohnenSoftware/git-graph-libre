@@ -10,14 +10,37 @@
 - **History recovery**: Keep detached HEAD visible and optionally discover unreachable commits
 - **Blame view**: **Show Blame for Current File** groups a file's lines by the
   commit that last changed them, like GitHub's blame view, with each commit's
-  summary, author, hash and date. Hotspot coloring marks older and newer
-  commits, by age, calendar, churn or off. **Show Blame** is also in the
-  editor, Explorer and Source Control menus, and **Show Blame at Commit** and
-  **Show Blame Before Deletion** are in a commit's file menu. Hovering a
-  commit highlights its lines. Rewind to the blame before a change, set the
-  `-w`, `-M` and `-C` options or the `.git-blame-ignore-revs` file, find within
-  the tab, and open a commit's details in a popover. The tab follows the working
-  tree and HEAD.
+  summary, author, hash and date. Plain revision blame runs through the built-in
+  Rust engine (`ggl-blame`) under `backend: "auto"`, with Git CLI fallback for
+  working-tree/unsaved buffers and special flags. Hotspot coloring marks older
+  and newer commits, by age, calendar, churn or off, with 22 selectable OKLCH
+  color schemes beside the default palette (switchable from the tab header or
+  configured via `blame.heatScheme`). **Show Blame** is also in the editor,
+  Explorer and Source Control menus, and **Show Blame at Commit** and **Show
+  Blame Before Deletion** are in a commit's file menu. Hovering a commit
+  highlights its lines. Rewind to the blame before a change, set the `-w`, `-M`
+  and `-C` options or the `.git-blame-ignore-revs` file, find within the tab,
+  and open a commit's details in a popover. The tab follows the working tree
+  and HEAD.
+- **Interactive rebase**: Check **Launch interactive rebase** in the Rebase
+  dialog to open the built-in visual **Interactive Rebase** editor: reorder
+  commits by drag-and-drop or keyboard, assign `pick`, `reword`, `edit`,
+  `squash`, `fixup` and `drop`, edit commit and squash messages inline, toggle
+  autosquash (`rebase.autoSquash`), preview predicted conflicts (Git 2.40+),
+  and protect against dirty trees (`--autostash`), published history, merges
+  and worktree conflicts. An in-progress rebase banner above the graph offers
+  **Continue**, **Skip** and **Abort** and lists conflicted files. Use **Create
+  Autosquash Commit…** from a commit's context menu to create `fixup`, `squash`
+  or `reword` commits referencing the target by hash or subject.
+- **Statistics tab**: **Show Statistics** (from the Command Palette or graph
+  toolbar, available when the Rust engine is active) shows a **Contributors**
+  ranking with `.mailmap` parity (`git shortlog -sne --all --no-merges`) and a
+  7 × 24 **Commits by weekday and hour** activity heatmap across all refs,
+  cached per repository and updated when the repository changes.
+- **File history**: **Show File History** (from the Command Palette and editor
+  or Explorer file context menus) lists commits touching a file across all refs,
+  following renames (`git log --follow`), in the search results dialog to reveal
+  any commit directly in the graph.
 - **Reflog tab**: **Show Reflog** lists the reflog page by page, with each
   entry's commit, date, action and message, and the actions colored by kind.
   Each entry says whether its commit is still on a branch or tag, is only in the
@@ -106,9 +129,9 @@
 Medians of 11 warm, alternating runs on `git.git` (82,443 commits, Git 2.56.1,
 one Linux machine; numbers vary by repository and hardware), measured through
 the extension's own backend seam comparing the Git CLI, the Rust engine shipped
-in v1.11.0 (`1.0.32`), and the current Rust engine (`1.0.33`):
+in v1.11.0 (`1.0.32`), and the v1.12.0 Rust engine (`1.0.33`):
 
-| Operation | Git CLI | Rust engine (1.11.0) | Rust engine (now) | Now vs CLI |
+| Operation | Git CLI | Rust engine (1.11.0) | Rust engine (1.12.0) | 1.12.0 vs CLI |
 | --- | ---: | ---: | ---: | ---: |
 | Open graph (repo info + first 250 commits) | 623.6 ms | 568.8 ms | 528.6 ms | 1.2× |
 | Load more commits (1,000) | 63.9 ms | 47.0 ms | 44.1 ms | 1.4× |

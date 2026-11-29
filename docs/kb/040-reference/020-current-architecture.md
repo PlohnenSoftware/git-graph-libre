@@ -3,7 +3,7 @@ summary: >-
   Layer map (`extension.ts`, `gitClient.ts`, queries, actions,
   `messageHandler.ts`, webview); Biome and SonarQube setup (`pnpm run
   sonar:scan`, no empty `SONAR_TOKEN=`); dated `sonar.projectVersion` advances
-  up to `1.11.0`; `ZAM` gate conditions; feature route.
+  up to `1.12.0`; `ZAM` gate conditions; feature route.
 ---
 
 # Current Architecture
@@ -271,6 +271,22 @@ The extension is already split into clean layers:
   fixes Q3 and Q4, the final tree `d88e20e3` is task
   `fa3be804-35b7-4e49-950b-a8c4a4a6e052`: gate **`OK`**, 0 new issues, new
   coverage 86.8 %.
+- On `2026-11-29` `package.json` and `sonar.projectVersion` advanced together
+  `1.11.0` → `1.12.0` in the 1.12.0 release commit, after the final analysis at
+  `1.11.0` on the completed 1.12.0 code tree (`6512dd03`, task
+  `1f13ea6c-fe81-4769-9b61-0652c8bb3ba4`, analysis
+  `efeb60a3-acef-4d7f-bc35-05d7459c4478`) came back quality gate **`OK`**
+  (`new_violations` 0, high-severity, blocker, reliability and security issues
+  0, 0 new hotspots, `new_coverage` 90.0 %, `new_duplicated_lines_density`
+  0.19 %). All 1.12.0 development code (interactive rebase, Statistics tab,
+  File History, engine blame `ggl-blame`, autosquash dialog, deep commit
+  reveal, and Blame hotspot color schemes) was judged as new code under the
+  `1.11.0` epoch; the advance opens the post-1.12.0 window. The first analysis
+  at `1.12.0`, on the release tree (`c07c3ac5` + release prep), is task
+  `e90adca7-b75b-41ec-91b1-13d099f7dc25` (analysis
+  `9f8e0aa4-52b5-46ce-b2a9-d7b358faae80`, window `PREVIOUS_VERSION 1.11.0`):
+  quality gate **`OK`**, `new_violations` 0, 0 new hotspots, `new_coverage`
+  96.6 %, `new_duplicated_lines_density` 0.0 %.
 - The project uses the maintainer's `ZAM` quality gate, and **not all of its
   conditions are scoped to new code**. As of `2026-07-29` it has six conditions:
   `new_duplicated_lines_density` at most `1` and `new_violations` at most `3` on

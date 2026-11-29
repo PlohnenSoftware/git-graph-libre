@@ -318,7 +318,7 @@ revision). Nothing is pushed without explicit instruction.
   committed, and VS Code itself: the cold start is proven against the panel
   harness, not an editor window.
 - `2026-11-29`: **Blame hotspot color schemes and `git-graph-libre.blame.heatScheme`
-  (uncommitted)** on `main`. Adds 22 selectable OKLCH color schemes beside the
+  (`6512dd03`)** on `main`. Adds 22 selectable OKLCH color schemes beside the
   F4-04 default slate-to-amber palette, consolidates all blame heat tokens in
   one stylesheet, and adds an extension setting to choose a default scheme other
   than `"default"` (extending `BQ7`, which previously declared no Blame settings
@@ -393,7 +393,7 @@ revision). Nothing is pushed without explicit instruction.
     (`QT_QPA_PLATFORM=offscreen`, `QT_SCALE_FACTOR=2`) verified dark and light
     themes for both `default` and `viridis` using the real stylesheets and built
     `out/blameTab.min.js`.
-  - **Gates (uncommitted working tree):** strict Biome clean on all 28 touched
+  - **Gates (verified pre-commit for `6512dd03`):** strict Biome clean on all 28 touched
     TS/JSON files; `pnpm run package` (typecheck, whole-tree lint, production
     esbuild) clean; `pnpm run l10n:check` 100% across nl, pl, zh-cn and zh-tw
     (1,103 bundle keys, 140 `package.nls` keys); `pnpm run kb:check` clean;
