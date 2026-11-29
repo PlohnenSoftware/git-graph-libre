@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import * as vscode from "vscode";
 
 import { buildExtensionUri } from "@/backend/utils/path";
+import { config } from "@/config";
+import { tabIconPaths } from "@/extension/tabIcon";
 import * as l10n from "@/l10n";
 import { RepoFileWatcher } from "@/repoFileWatcher";
 import type {
@@ -64,6 +67,7 @@ function createStatsTab(deps: StatsTabDeps) {
       ]
     }
   );
+  panel.iconPath = tabIconPaths(deps.extensionPath, config.tabIconColorTheme());
   panel.webview.html = buildStatsTabHtml(panel.webview, deps.extensionPath);
 
   let ready = false;
