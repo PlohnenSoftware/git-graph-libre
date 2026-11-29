@@ -273,3 +273,47 @@ revision). Nothing is pushed without explicit instruction.
   `cb11d07c`: strict Biome, typecheck, `l10n:check`, KB check, backend 1,594
   passed (60 skipped in the worktree) and webview 1,341 passed. Every Blame
   slice except the deferred F4-09 is integrated; S2b (Sonar) follows.
+- `2026-11-29`: **Show Commit in Graph reaches a commit the graph has not
+  loaded**, on `main`, as a direct request (Claude Code, Sonnet 5.5). The
+  maintainer reported that from the Blame tab's commit menu the action
+  sometimes does nothing, when the commit was not loaded in the graph before
+  the click, and asked for the graph to load it so it can be shown. Two
+  causes, one in each layer. **The host lost the request on a cold start.**
+  `showCommit` in `webviewPanel.ts` posted straight to the graph. The Blame
+  tab's route opens the graph first when none is open, and a document that has
+  just been built may not be listening yet, in which case a post that arrives
+  first is lost and the graph stays at HEAD with no reveal. That is the cold
+  start problem File History already solves by holding its request until the
+  webview said `graphReady`, and it was not observed in an editor window here,
+  only reasoned from that precedent; `showCommit` now does the same
+  (`pendingShowCommit`): the latest request is held until then and delivered
+  once, only for a graph document, since a startup screen has nothing to
+  receive it and a rebuild into one forgets the request. **The webview gave up
+  after one page.** `reloadToRevealCommit` reloaded the first page, and
+  `revealPendingFocusCommit` then reported "Unable to show selected commit"
+  for any commit deeper than it. Search results avoid that by passing a
+  `loadCount`, the commit's position in the graph's order; the Reflog and
+  Blame routes pass none. `loadCommits` in `main.ts` now keeps a pending
+  reveal going: when the page just loaded lacks the commit and the repository
+  has more, it asks for the same view with a page at least twice the size
+  (`max(2x, + loadMoreCommits)`) and draws nothing in between, because
+  reading is cheap and drawing rebuilds the whole table ("What the page-size
+  defaults are actually worth", Phase 16). At `REVEAL_MAX_COMMITS` (50,000) it stops and asks, in a dialog, whether to search further, so a commit the graph can never show, hidden by `onlyFollowFirstParent` or belonging to a repository the graph does not list, cannot make it read a whole huge history unasked. Nothing is drawn while the question is open. A yes doubles the size at which it asks again (100,000, then 200,000, and so on). Cancel, Escape, or another dialog taking over goes back to the page size the graph had before the reveal, through a one-shot dismiss hook on `hideDialog` (`dialogDismissCallback`), so the graph is never left on its loading screen. The loop keys off `pendingFocusCommitHash`, not off one request,
+  so it survives the graph's own first load racing the reveal. It serves every
+  reveal: the Reflog tab's Show in Graph, search results (whose `loadCount` is
+  computed in date order and can fall short under another ordering) and Jump
+  to HEAD. **Considered and left:** an exact position query, as search
+  computes, would avoid reading up to twice the commits needed and would fail
+  fast for a commit that is not in the view. It has to mirror every mode of
+  the loader (reflog, unreachable commits, ordering, glob patterns), while the
+  loop uses the real loader. A commit that is not found once everything has been read still gets the plain "Unable to show selected commit" dialog, which does not say why. One string was added, `dialog.revealSearchFurther`, in all five bundles (nl, pl, zh-cn and zh-tw agent-translated); the buttons are the existing Yes and Cancel. Tests: four new in `tests/webview/webviewPanel.test.ts`
+  (held until ready and delivered once, the latest of several wins, nothing
+  held for a startup screen, forgotten on a rebuild into one), with the F1-06
+  test now modelling a listening webview; and
+  `tests/webview/showCommitReveal.test.ts` (already loaded, bigger pages with nothing drawn in between, everything read, asking at the ceiling, a yes asking again at twice the size, a yes that reaches the commit, and Cancel and Escape going back to the earlier size), which drives the
+  real `main.ts` against a simulated backend. The cold-start and deep-commit
+  tests fail on the old code. Gates: typecheck, strict Biome on the four
+  changed files, whole-tree lint, webview 110 files (1,504 tests) and backend
+  139 files (2,003). Not run: coverage and SonarQube, since nothing was
+  committed, and VS Code itself: the cold start is proven against the panel
+  harness, not an editor window.

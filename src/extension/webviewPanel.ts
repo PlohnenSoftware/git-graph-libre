@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 import type * as vscode from "vscode";
 
 import type { AvatarManager } from "@/avatarManager";
@@ -91,6 +92,16 @@ export function createWebviewPanel(opts: {
   let disposed = false;
   let webviewReady = false;
   let pendingFileHistory: { repo: string; filePath: string } | null = null;
+  /**
+   * A reveal asked for before the webview was listening. A graph document that
+   * has just been built cannot receive messages yet, and one posted to it is
+   * lost, so the latest request waits here for `graphReady`.
+   */
+  let pendingShowCommit: {
+    repo: string;
+    commitHash: string;
+    enableIncludeReflog: boolean;
+  } | null = null;
   const recovery = opts.repoSearch
     ? registerRepositoryRecovery(bridge, {
         config,
@@ -128,6 +139,9 @@ export function createWebviewPanel(opts: {
     // on screen must not count as a new appearance.
     if (result.isGraphLoaded && !isGraphViewLoaded) recovery?.clearFailure();
     isGraphViewLoaded = result.isGraphLoaded;
+    // A reveal belongs to a graph document, and a startup screen has none to
+    // receive it, so one that is still waiting would only fire much later.
+    if (!result.isGraphLoaded) pendingShowCommit = null;
     hadRepositories = Object.keys(repoManager.getRepos()).length > 0;
   }
 
@@ -161,6 +175,7 @@ export function createWebviewPanel(opts: {
     if (disposed) return;
     disposed = true;
     pendingFileHistory = null;
+    pendingShowCommit = null;
     if (currentWebviewPanel === instance) currentWebviewPanel = undefined;
     onDispose();
     recovery?.dispose();
@@ -176,10 +191,16 @@ export function createWebviewPanel(opts: {
 
   bridge.onMessage("graphReady", () => {
     webviewReady = true;
-    if (pendingFileHistory === null) return;
-    const next = pendingFileHistory;
-    pendingFileHistory = null;
-    bridge.post({ command: "showFileHistory", ...next });
+    if (pendingFileHistory !== null) {
+      const next = pendingFileHistory;
+      pendingFileHistory = null;
+      bridge.post({ command: "showFileHistory", ...next });
+    }
+    if (pendingShowCommit !== null) {
+      const next = pendingShowCommit;
+      pendingShowCommit = null;
+      bridge.post({ command: "showCommit", ...next });
+    }
   });
 
   bridge.onMessage("setTemporaryLanguage", (msg) => {
@@ -253,7 +274,9 @@ export function createWebviewPanel(opts: {
     /**
      * Reveals a commit in the graph tab (F1-06 "Show in Graph"): brings the
      * panel to the front, turns on `includeReflog` for the repository when
-     * confirmed, and tells the graph to focus the commit.
+     * confirmed, and tells the graph to focus the commit. A graph that has
+     * just been built, such as one opened for this very request, is not
+     * listening yet, so the request is held until it says so.
      */
     showCommit(repo: string, commitHash: string, enableIncludeReflog = false) {
       if (enableIncludeReflog) {
@@ -264,6 +287,10 @@ export function createWebviewPanel(opts: {
       }
       panel.reveal();
       if (!isGraphViewLoaded) return;
+      if (!webviewReady) {
+        pendingShowCommit = { repo, commitHash, enableIncludeReflog };
+        return;
+      }
       bridge.post({ command: "showCommit", repo, commitHash, enableIncludeReflog });
     },
     /**

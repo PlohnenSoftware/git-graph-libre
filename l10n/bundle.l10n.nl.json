@@ -435,6 +435,7 @@
   "error.unableToLoadUncommittedDetails": "Kan niet-gecommitte wijzigingen niet laden",
   "error.unableToSearchCommits": "Kan niet in commits zoeken",
   "error.unableToShowSearchResult": "Kan de geselecteerde commit niet weergeven",
+  "dialog.revealSearchFurther": "Deze commit staat meer dan {0} commits terug in de geschiedenis. Verder zoeken laadt meer geschiedenis en kan traag zijn. Verder zoeken?",
   "type.commitHash": "Commit-hash",
   "type.commitSubject": "Commit-onderwerp",
   "type.tagName": "Tagnaam",

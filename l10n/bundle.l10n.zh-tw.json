@@ -435,6 +435,7 @@
   "error.unableToLoadUncommittedDetails": "無法載入未提交的變更",
   "error.unableToSearchCommits": "無法搜尋提交",
   "error.unableToShowSearchResult": "無法顯示選取的提交",
+  "dialog.revealSearchFurther": "此提交位於歷史記錄中 {0} 個提交之前。繼續尋找會載入更多歷史記錄，速度可能較慢。是否繼續尋找？",
   "type.commitHash": "提交雜湊",
   "type.commitSubject": "提交主旨",
   "type.tagName": "標籤名稱",

@@ -94,6 +94,14 @@ const HEAD_REF_VALUE = "HEAD";
 const REF_DROPDOWN_DISPLAY_CHARS = 40;
 const AUTHOR_DROPDOWN_DISPLAY_CHARS = 30;
 const DEFAULT_REVEAL_HIGHLIGHT_COLOR = "oklch(90% 0.25 150 / 0.42)";
+/**
+ * The most commits a reveal reads before it asks. A commit the graph can never
+ * show (hidden by `onlyFollowFirstParent`, say) would otherwise make it read a
+ * whole history, which for a very large repository means drawing a table the
+ * webview cannot comfortably hold. At this size the user is asked whether to
+ * search further, and each yes doubles the size at which it asks again.
+ */
+const REVEAL_MAX_COMMITS = 50_000;
 
 const HIDEABLE_COLUMNS = ["date", "author", "commit", "signature"] as const;
 type HideableColumn = (typeof HIDEABLE_COLUMNS)[number];
@@ -658,6 +666,13 @@ class GitGraphView {
   private activeFileHistoryRequestId: number | null = null;
   private activeFileHistoryTarget: { repo: string; filePath: string } | null = null;
   private pendingFocusCommitHash: string | null = null;
+  /**
+   * What the reveal of `pendingFocusCommitHash` has done so far: the size at
+   * which it asks before reading further, and the size to go back to if the
+   * user declines. Dropped when the reveal ends.
+   */
+  private revealProgress: { hash: string; ceiling: number; restoreMaxCommits: number } | null =
+    null;
 
   private loadBranchesCallback: ((changes: boolean, isRepo: boolean) => void) | null = null;
   private loadCommitsCallback: ((changes: boolean) => void) | null = null;
@@ -1264,10 +1279,15 @@ class GitGraphView {
     if (!this.acceptLoadCommitsResponse(requestId)) return;
     if (errorReason !== null) {
       this.pendingFocusCommitHash = null;
+      this.revealProgress = null;
       this.renderShowError(l10n.unableToLoadGitGraph, errorReason);
       this.triggerLoadCommitsCallback(false);
       return;
     }
+    // A reveal is waiting for a commit this page does not reach: ask for a
+    // bigger page and draw nothing yet, so the table is built once, with the
+    // commit in it.
+    if (this.continueRevealIfNeeded(commits, moreAvailable)) return;
     failureScreens.show(null);
     // Before the comparison below, so a refresh of an unchanged page stays
     // unchanged rather than dropping every signature back to pending.
@@ -2121,10 +2141,84 @@ class GitGraphView {
       this.requestLoadCommits(true, () => {});
     }
   }
+  /**
+   * Keeps a pending reveal (`pendingFocusCommitHash`) going when the page just
+   * loaded lacks its commit and the repository has more. Under the reveal's
+   * ceiling it asks for a bigger page and returns true, so the caller draws
+   * nothing; at the ceiling it asks the user before reading further, which
+   * also returns true. Returns false when there is nothing to continue.
+   */
+  private continueRevealIfNeeded(page: GitCommitNode[], moreAvailable: boolean) {
+    const hash = this.pendingFocusCommitHash;
+    if (hash === null || !moreAvailable || page.some((commit) => commit.hash === hash)) {
+      return false;
+    }
+    if (this.revealProgress?.hash !== hash) {
+      this.revealProgress = {
+        hash,
+        ceiling: REVEAL_MAX_COMMITS,
+        restoreMaxCommits: this.maxCommits
+      };
+    }
+    if (this.maxCommits < this.revealProgress.ceiling) {
+      this.requestBiggerPageToReveal(this.revealProgress.ceiling);
+    } else {
+      this.askToSearchFurther(hash);
+    }
+    return true;
+  }
+  /**
+   * Asks for the same view with a bigger page, never past `ceiling`. How far
+   * back the commit sits is unknown, so the page at least doubles each time: an
+   * old commit takes a few reads instead of one per `loadMoreCommits` step.
+   * Reading is cheap and drawing is not (`renderTable` rebuilds the whole
+   * table), which is why the pages in between are never drawn.
+   */
+  private requestBiggerPageToReveal(ceiling: number) {
+    const bigger = Math.max(this.maxCommits * 2, this.maxCommits + this.config.loadMoreCommits);
+    this.maxCommits = Math.min(bigger, ceiling);
+    this.requestLoadCommits(true, this.loadCommitsCallback ?? (() => {}));
+  }
+  /**
+   * The reveal has read as far as it will on its own. Says so, and asks whether
+   * to read further. Nothing is drawn meanwhile, so declining by any route (the
+   * button, Escape, another dialog taking over) goes back to the size the graph
+   * had before the reveal, instead of leaving it on its loading screen. A yes
+   * doubles the ceiling, so a commit deeper still asks again.
+   */
+  private askToSearchFurther(hash: string) {
+    const progress = this.revealProgress;
+    if (progress === null || dialogDismissCallback !== null) return;
+    showDialog(
+      dialogTitleHtml(
+        escapeHtml(l10n.dialogRevealSearchFurther.replace("{0}", this.maxCommits.toLocaleString()))
+      ),
+      l10n.dialogYes,
+      l10n.dialogCancel,
+      () => {
+        dialogDismissCallback = null;
+        hideDialog();
+        while (progress.ceiling <= this.maxCommits) progress.ceiling *= 2;
+        this.requestBiggerPageToReveal(progress.ceiling);
+      },
+      null
+    );
+    dialogDismissCallback = () => this.abandonReveal(hash);
+  }
+  /** The user declined to search further: drop the reveal and show the graph as it was. */
+  private abandonReveal(hash: string) {
+    // Another reveal may have started while the question was open.
+    if (this.pendingFocusCommitHash !== hash) return;
+    this.maxCommits = this.revealProgress?.restoreMaxCommits ?? this.config.initialLoadCommits;
+    this.pendingFocusCommitHash = null;
+    this.revealProgress = null;
+    this.requestLoadCommits(true, this.loadCommitsCallback ?? (() => {}));
+  }
   private revealPendingFocusCommit() {
     if (this.pendingFocusCommitHash === null) return;
     const hash = this.pendingFocusCommitHash;
     this.pendingFocusCommitHash = null;
+    this.revealProgress = null;
     if (!this.revealCommit(hash)) showErrorDialog(l10n.unableToShowSearchResult, null, null);
   }
   private revealCommit(hash: string) {
@@ -8932,6 +9026,13 @@ let contextMenuSource: HTMLElement | null = null;
 const dialog = requireElement("dialog");
 const dialogBacking = requireElement("dialogBacking");
 let dialogMenuSource: HTMLElement | null = null;
+/**
+ * Runs once when the dialog is dismissed without taking its action: the button,
+ * Escape, or another dialog replacing it. For a dialog that holds the page in a
+ * state only its answer can leave, such as a reveal waiting on its loading
+ * screen. The action clears it first.
+ */
+let dialogDismissCallback: (() => void) | null = null;
 const restoredState = vscode.getState();
 const gitGraph = new GitGraphView(
   viewState.repos,
@@ -10096,6 +10197,9 @@ function showDialog(
   sourceElem: HTMLElement | null
 ) {
   destroyActiveRebaseEditor();
+  const replaced = dialogDismissCallback;
+  dialogDismissCallback = null;
+  replaced?.();
   dialogBacking.className = "active";
   dialog.className = "active";
   const dismissClass = actionName === null ? "dialogBtn dialogBtnPrimary" : "dialogBtn";
@@ -10123,6 +10227,9 @@ function hideDialog() {
     dialogMenuSource.classList.remove("dialogActive");
     dialogMenuSource = null;
   }
+  const dismissed = dialogDismissCallback;
+  dialogDismissCallback = null;
+  dismissed?.();
 }
 
 function hideDialogAndContextMenu() {

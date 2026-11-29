@@ -173,6 +173,7 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     unableToLoadUncommittedDetails: translate("error.unableToLoadUncommittedDetails"),
     unableToSearchCommits: translate("error.unableToSearchCommits"),
     unableToShowSearchResult: translate("error.unableToShowSearchResult"),
+    dialogRevealSearchFurther: translate("dialog.revealSearchFurther"),
     unableToAddRemote: translate("error.unableToAddRemote"),
     unableToCopyToClipboard: translate("error.unableToCopyToClipboard"),
     unableToViewDiff: translate("error.unableToViewDiff"),

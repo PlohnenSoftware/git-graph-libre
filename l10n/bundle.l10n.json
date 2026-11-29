@@ -435,6 +435,7 @@
   "error.unableToLoadUncommittedDetails": "Unable to load uncommitted changes",
   "error.unableToSearchCommits": "Unable to search commits",
   "error.unableToShowSearchResult": "Unable to show selected commit",
+  "dialog.revealSearchFurther": "This commit is more than {0} commits back in the history. Searching further loads more of it and can be slow. Search further?",
   "type.commitHash": "Commit Hash",
   "type.commitSubject": "Commit Subject",
   "type.tagName": "Tag Name",

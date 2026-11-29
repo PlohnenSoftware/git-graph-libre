@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as vscode from "vscode";
 
@@ -571,7 +572,9 @@ describe("createWebviewPanel", () => {
   });
 
   it("reveals the panel and posts showCommit for Show in Graph (F1-06)", () => {
-    const { bridge, panel, repoManager, disposeHandler } = createHarness();
+    const { bridge, panel, repoManager, disposeHandler, send } = createHarness();
+    // The webview is listening, as it is once it has said graphReady.
+    send("graphReady", { command: "graphReady" });
 
     expect(showCommitInGraph("/repo", "a".repeat(40), false)).toBe(true);
     expect(panel.reveal).toHaveBeenCalledTimes(1);
@@ -597,5 +600,75 @@ describe("createWebviewPanel", () => {
 
     disposeHandler()?.();
     expect(showCommitInGraph("/repo", "c".repeat(40), false)).toBe(false);
+  });
+
+  it("holds a reveal until a freshly built graph says it is listening", () => {
+    const { bridge, panel, send } = createHarness();
+
+    // A graph that has just been built, such as one opened for this very
+    // request, is not listening yet, and a message posted to it is lost.
+    expect(showCommitInGraph("/repo", "a".repeat(40), false)).toBe(true);
+    expect(panel.reveal).toHaveBeenCalledTimes(1);
+    expect(bridge.post).not.toHaveBeenCalled();
+
+    send("graphReady", { command: "graphReady" });
+    expect(bridge.post).toHaveBeenCalledTimes(1);
+    expect(bridge.post).toHaveBeenLastCalledWith({
+      command: "showCommit",
+      repo: "/repo",
+      commitHash: "a".repeat(40),
+      enableIncludeReflog: false
+    });
+
+    // It is delivered once, and later requests go straight through.
+    send("graphReady", { command: "graphReady" });
+    expect(bridge.post).toHaveBeenCalledTimes(1);
+    showCommitInGraph("/repo", "b".repeat(40), false);
+    expect(bridge.post).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps only the latest of several reveals asked for before the graph is listening", () => {
+    const { bridge, send } = createHarness();
+
+    showCommitInGraph("/repo", "a".repeat(40), false);
+    showCommitInGraph("/repo", "b".repeat(40), true);
+    expect(bridge.post).not.toHaveBeenCalled();
+
+    send("graphReady", { command: "graphReady" });
+    expect(bridge.post).toHaveBeenCalledTimes(1);
+    expect(bridge.post).toHaveBeenLastCalledWith({
+      command: "showCommit",
+      repo: "/repo",
+      commitHash: "b".repeat(40),
+      enableIncludeReflog: true
+    });
+  });
+
+  it("holds no reveal for a startup screen, which has no graph to receive it", () => {
+    const { bridge, panel, send } = createHarness({ initialIsGraphLoaded: false });
+
+    expect(showCommitInGraph("/repo", "a".repeat(40), false)).toBe(true);
+    expect(panel.reveal).toHaveBeenCalledTimes(1);
+    send("graphReady", { command: "graphReady" });
+    expect(bridge.post).not.toHaveBeenCalled();
+  });
+
+  it("forgets a held reveal when the document is rebuilt into the startup screen", () => {
+    const { bridge, emitRepos, send } = createHarness();
+
+    showCommitInGraph("/repo", "a".repeat(40), false);
+    // Losing every repository swaps the graph for the startup screen.
+    mocks.buildWebviewHtml.mockImplementationOnce(() => ({
+      html: "<html>placeholder</html>",
+      isGraphLoaded: false,
+      engine: null
+    }));
+    emitRepos({});
+
+    // The graph that comes back later is not the one the request was for.
+    send("graphReady", { command: "graphReady" });
+    expect(bridge.post).not.toHaveBeenCalledWith(
+      expect.objectContaining({ command: "showCommit" })
+    );
   });
 });
