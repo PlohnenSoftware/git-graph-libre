@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later AND MIT */
 /* Toolbar controls, loading indicator, readiness strip, stash list, and narrow layouts. */
 
 /* Loader */
@@ -342,6 +343,17 @@
 .componentStatusNote {
   margin: 6px 0 0;
   color: var(--vscode-descriptionForeground);
+}
+/* The popup's two links, each on its own line. They are bare anchors in one
+   paragraph, so without this rule they ran together as one phrase ("Copy
+   diagnostics reportOpen log file"). Left-aligned and shrink-wrapped, so a
+   click lands only on the words a link names. */
+.componentStatusLinks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin: 6px 0 0;
 }
 @media (forced-colors: active) {
   .componentStatusDot,
