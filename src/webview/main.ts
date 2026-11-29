@@ -9,6 +9,7 @@ import type {
   GitCommitSignature,
   GitFileChange,
   GitFileHistoryEntry,
+  GitFixupReference,
   GitOperationStateResult,
   GitPushBranchMode,
   GitQueryError,
@@ -23,7 +24,7 @@ import type {
   GitWorktree,
   QueryResult
 } from "@/backend/types";
-import { COMMIT_ORDERINGS, GIT_PUSH_BRANCH_MODES } from "@/backend/types";
+import { COMMIT_ORDERINGS, GIT_FIXUP_REFERENCES, GIT_PUSH_BRANCH_MODES } from "@/backend/types";
 import { abbrevCommit } from "@/backend/utils/string";
 import { normalizeContextMenuActionsVisibility } from "@/contextMenuVisibility";
 import { octicon } from "@/octicons";
@@ -511,7 +512,32 @@ function existingBranchMessage(
     .replace("{1}", () => ref(remoteRef));
 }
 
-type FixupCommitKind = "fixup" | "squash" | "reword";
+/**
+ * The commit types the autosquash dialog offers. The backend also takes
+ * `amend`, which has no place in the dialog.
+ */
+const FIXUP_DIALOG_KINDS = ["fixup", "squash", "reword"] as const;
+type FixupCommitKind = (typeof FIXUP_DIALOG_KINDS)[number];
+
+/** What the autosquash dialog needs to know about the commit it targets. */
+type AutosquashTargetInfo = {
+  stagedCount: number;
+  targetShortHash: string;
+  targetSubject: string;
+  targetMessage: string;
+};
+/** The dialog's two selects lead its form, so their positions in its values are fixed. */
+const AUTOSQUASH_TYPE_AT = 0;
+const AUTOSQUASH_REFERENCE_AT = 1;
+function autosquashKindOf(values: string[]): FixupCommitKind {
+  return FIXUP_DIALOG_KINDS.find((kind) => kind === values[AUTOSQUASH_TYPE_AT]) ?? "fixup";
+}
+function autosquashReferenceOf(values: string[]): GitFixupReference {
+  return (
+    GIT_FIXUP_REFERENCES.find((reference) => reference === values[AUTOSQUASH_REFERENCE_AT]) ??
+    "hash"
+  );
+}
 
 class GitGraphView {
   private gitRepos: GGL.GitRepoSet;
@@ -662,12 +688,11 @@ class GitGraphView {
     seq: number;
     repo: string;
   } | null = null;
-  /** The Create Fixup / Squash / Reword dialog awaiting staged count and target message (F2-06). */
+  /** The Create Autosquash Commit dialog awaiting staged count and target message (F2-06). */
   private pendingFixupDialog: {
     requestId: number;
     repo: string;
     target: string;
-    kind: FixupCommitKind;
     sourceElem: HTMLElement | null;
   } | null = null;
   /** The folder of the worktree being created, for the finish step (Y8) once Git answers. */
@@ -4003,20 +4028,17 @@ class GitGraphView {
     }
     if (items.length > 0) menu.push(null, ...items);
   }
-  private buildCommitFixupMenuItems(hash: string, sourceElem: HTMLElement): ContextMenuElement[] {
+  private buildCommitAutosquashMenuItems(
+    hash: string,
+    sourceElem: HTMLElement
+  ): ContextMenuElement[] {
     if (!this.isHeadAncestor(hash)) return [];
+    // One entry for the three kinds of commit `rebase --autosquash` folds in.
+    // Which kind it is, and how it names this commit, are chosen in its dialog.
     return [
-      this.visibleContextMenuItem("commit", "createFixup", {
-        title: l10n.rebaseCreateFixup + ELLIPSIS,
-        onClick: () => this.requestFixupCommitDialog(hash, "fixup", sourceElem)
-      }),
-      this.visibleContextMenuItem("commit", "createSquash", {
-        title: l10n.rebaseCreateSquash + ELLIPSIS,
-        onClick: () => this.requestFixupCommitDialog(hash, "squash", sourceElem)
-      }),
-      this.visibleContextMenuItem("commit", "createReword", {
-        title: l10n.rebaseCreateReword + ELLIPSIS,
-        onClick: () => this.requestFixupCommitDialog(hash, "reword", sourceElem)
+      this.visibleContextMenuItem("commit", "createAutosquash", {
+        title: l10n.rebaseCreateAutosquash + ELLIPSIS,
+        onClick: () => this.requestAutosquashDialog(hash, sourceElem)
       })
     ];
   }
@@ -4034,7 +4056,7 @@ class GitGraphView {
         title: l10n.rebase + ELLIPSIS,
         onClick: () => this.showRebaseDialog(hash, this.displayHash(hash), "commit", sourceElem)
       }),
-      ...this.buildCommitFixupMenuItems(hash, sourceElem),
+      ...this.buildCommitAutosquashMenuItems(hash, sourceElem),
       this.visibleContextMenuItem("commit", "reset", {
         title: l10n.reset + ELLIPSIS,
         onClick: () => this.showResetCommitDialog(hash, sourceElem)
@@ -4476,20 +4498,10 @@ class GitGraphView {
     this.pendingRebasePrediction = null;
     activeRebaseEditor?.applyPrediction(pending.seq, msg);
   }
-  private requestFixupCommitDialog(
-    target: string,
-    kind: FixupCommitKind,
-    sourceElem: HTMLElement | null
-  ) {
+  private requestAutosquashDialog(target: string, sourceElem: HTMLElement | null) {
     if (this.currentRepo === "") return;
     const requestId = this.createRequestId();
-    this.pendingFixupDialog = {
-      requestId,
-      repo: this.currentRepo,
-      target,
-      kind,
-      sourceElem
-    };
+    this.pendingFixupDialog = { requestId, repo: this.currentRepo, target, sourceElem };
     sendMessage({
       command: "fixupDialogInfo",
       requestId,
@@ -4510,7 +4522,7 @@ class GitGraphView {
       return;
     }
     setStatusStrip("ready", l10n.statusReady);
-    this.showCreateFixupDialog(pending.target, pending.kind, msg, pending.sourceElem);
+    this.showCreateFixupDialog(pending.target, msg, pending.sourceElem);
   }
   private fixupStagedCountNote(kind: FixupCommitKind, stagedCount: number): string {
     if (kind === "reword") {
@@ -4522,75 +4534,114 @@ class GitGraphView {
     if (stagedCount === 1) return l10n.rebaseFixupStagedCountOne;
     return l10n.rebaseFixupStagedCountMany.replace("{0}", String(stagedCount));
   }
-  private fixupDialogStrings(kind: FixupCommitKind) {
-    if (kind === "squash") {
-      return {
-        titleTemplate: l10n.rebaseSquashDialogTitle,
-        submitLabel: l10n.rebaseCreateSquash,
-        runningLabel: l10n.statusCreatingSquashCommit,
-        prefix: "squash! "
-      };
-    }
-    if (kind === "reword") {
-      return {
-        titleTemplate: l10n.rebaseRewordDialogTitle,
-        submitLabel: l10n.rebaseCreateReword,
-        runningLabel: l10n.statusCreatingRewordCommit,
-        prefix: "amend! "
-      };
-    }
-    return {
-      titleTemplate: l10n.rebaseFixupDialogTitle,
-      submitLabel: l10n.rebaseCreateFixup,
-      runningLabel: l10n.statusCreatingFixupCommit,
-      prefix: "fixup! "
+  private fixupRunningLabel(kind: FixupCommitKind): string {
+    if (kind === "squash") return l10n.statusCreatingSquashCommit;
+    if (kind === "reword") return l10n.statusCreatingRewordCommit;
+    return l10n.statusCreatingFixupCommit;
+  }
+  /** What a commit of this kind starts its subject with, for Git's autosquash to find. */
+  private fixupMarker(kind: FixupCommitKind): string {
+    if (kind === "squash") return "squash! ";
+    if (kind === "reword") return "amend! ";
+    return "fixup! ";
+  }
+  /**
+   * The autosquash dialog's rows: two selects, two live notes and the two
+   * message boxes, each box shown only for its own type. Its two selects lead
+   * the form (`AUTOSQUASH_TYPE_AT`, `AUTOSQUASH_REFERENCE_AT`); the rows after
+   * them are found by identity rather than counted.
+   */
+  private autosquashDialogInputs(info: AutosquashTargetInfo) {
+    const typeInput: DialogInput = {
+      type: "select",
+      name: l10n.rebaseAutosquashType,
+      default: "fixup",
+      options: [
+        { name: l10n.rebaseActionFixup, value: "fixup" },
+        { name: l10n.rebaseActionSquash, value: "squash" },
+        { name: l10n.rebaseActionReword, value: "reword" }
+      ]
     };
+    const referenceInput: DialogInput = {
+      type: "select",
+      name: l10n.rebaseAutosquashReference,
+      // The hash is the default: it names the commit however its subject changes.
+      default: "hash",
+      options: [
+        { name: l10n.rebaseAutosquashReferenceHash, value: "hash" },
+        { name: l10n.rebaseAutosquashReferenceSubject, value: "subject" }
+      ]
+    };
+    const stagedNote: DialogInput = {
+      type: "note",
+      live: (values) => {
+        const kind = autosquashKindOf(values);
+        return {
+          text: this.fixupStagedCountNote(kind, info.stagedCount),
+          // A fixup or squash with nothing staged would be an empty commit.
+          blocking: kind !== "reword" && info.stagedCount === 0
+        };
+      }
+    };
+    const previewNote: DialogInput = {
+      type: "note",
+      live: (values) => {
+        const marker = this.fixupMarker(autosquashKindOf(values));
+        const named =
+          autosquashReferenceOf(values) === "hash" ? "targetShortHash" : "targetSubject";
+        return {
+          text: l10n.rebaseFixupMessagePreview.replace("{0}", () => `${marker}${info[named]}`)
+        };
+      }
+    };
+    const squashMessage: DialogInput = {
+      type: "textarea",
+      name: l10n.rebaseFixupExtraMessage,
+      default: "",
+      placeholder: null,
+      dependsOn: { input: AUTOSQUASH_TYPE_AT, value: "squash" }
+    };
+    const rewordMessage: DialogInput = {
+      type: "textarea",
+      name: l10n.rebaseRewordNewMessage,
+      default: info.targetMessage,
+      placeholder: null,
+      required: true,
+      dependsOn: { input: AUTOSQUASH_TYPE_AT, value: "reword" }
+    };
+    const inputs: DialogInput[] = [
+      typeInput,
+      referenceInput,
+      stagedNote,
+      previewNote,
+      squashMessage,
+      rewordMessage
+    ];
+    const messageInputs: Record<FixupCommitKind, DialogInput | null> = {
+      fixup: null,
+      squash: squashMessage,
+      reword: rewordMessage
+    };
+    return { inputs, messageInputs };
   }
   private showCreateFixupDialog(
     target: string,
-    kind: FixupCommitKind,
-    info: { stagedCount: number; targetSubject: string; targetMessage: string },
+    info: AutosquashTargetInfo,
     sourceElem: HTMLElement | null
   ) {
-    const copy = this.fixupDialogStrings(kind);
-    const title = copy.titleTemplate.replace(
-      "{0}",
-      () => `<b><i>${this.displayHash(target)}</i></b>`
-    );
-    const stagedNote = this.fixupStagedCountNote(kind, info.stagedCount);
-    const previewNote = l10n.rebaseFixupMessagePreview.replace(
-      "{0}",
-      () => `${copy.prefix}${info.targetSubject}`
-    );
-    const needsStaged = kind !== "reword";
-    const blockedByEmptyIndex = needsStaged && info.stagedCount === 0;
-    const inputs: DialogInput[] = [
-      { type: "note", text: stagedNote },
-      { type: "note", text: previewNote }
-    ];
-    if (kind === "squash" && !blockedByEmptyIndex) {
-      inputs.push({
-        type: "textarea",
-        name: l10n.rebaseFixupExtraMessage,
-        default: "",
-        placeholder: null
-      });
-    } else if (kind === "reword") {
-      inputs.push({
-        type: "textarea",
-        name: l10n.rebaseRewordNewMessage,
-        default: info.targetMessage,
-        placeholder: null,
-        required: true
-      });
-    }
-
+    const { inputs, messageInputs } = this.autosquashDialogInputs(info);
     showFormDialog(
-      title,
+      l10n.rebaseAutosquashDialogTitle.replace(
+        "{0}",
+        () => `<b><i>${this.displayHash(target)}</i></b>`
+      ),
       inputs,
-      copy.submitLabel,
+      l10n.rebaseAutosquashSubmit,
       (values) => {
-        const rawMessage = values[2] ?? "";
+        const kind = autosquashKindOf(values);
+        const messageInput = messageInputs[kind];
+        const rawMessage =
+          messageInput === null ? "" : (values[inputs.indexOf(messageInput)] ?? "");
         const message = this.normalizeCommitMessage(rawMessage);
         if (kind === "reword" && message.trim() === "") {
           showErrorDialog(l10n.rebaseRewordEmptyMessage, null, sourceElem);
@@ -4601,17 +4652,13 @@ class GitGraphView {
           repo: this.currentRepo,
           target,
           kind,
+          reference: autosquashReferenceOf(values),
           ...(message.trim() === "" ? {} : { message })
         });
-        showActionRunningDialog(copy.runningLabel);
+        showActionRunningDialog(this.fixupRunningLabel(kind));
       },
       sourceElem
     );
-
-    if (blockedByEmptyIndex) {
-      dialog.className = "active noInput";
-      document.getElementById("dialogAction")?.setAttribute("aria-disabled", "true");
-    }
   }
   private showRebaseEditorDialog(
     range: GitRebaseRangeResult,
@@ -8980,7 +9027,7 @@ const actionErrorLabels = {
   resetToCommit: l10n.unableToReset,
   rebaseCurrentBranch: l10n.unableToRebase,
   interactiveRebase: l10n.unableToStartInteractiveRebase,
-  commitFixup: l10n.unableToCreateFixup,
+  commitFixup: l10n.unableToCreateAutosquash,
   revertCommit: l10n.unableToRevert,
   squashCommitSelection: l10n.unableToSquashSelection,
   undoLastCommit: l10n.unableToUndoLastCommit,
@@ -9592,7 +9639,10 @@ function showFormDialog(
 
   if (
     textRefInput > -1 ||
-    inputs.some((input) => input.dependsOn !== undefined || isRequiredDialogInput(input))
+    inputs.some(
+      (input) =>
+        input.dependsOn !== undefined || isRequiredDialogInput(input) || isLiveDialogNote(input)
+    )
   ) {
     bindFormDialogInputs(inputs, textRefInput, actionName);
   }
@@ -9721,7 +9771,7 @@ function renderDialogInputRow(
 ) {
   const hidden = isDialogInputVisible(inputs, input) ? "" : " hidden";
   if (input.type === "note") {
-    const content = "html" in input ? input.html : escapeHtml(input.text);
+    const content = dialogNoteContent(input, inputs);
     return `<tr id="dialogInputRow${index}"${hidden}><td colspan="2" class="dialogFormNoteCell"><span class="dialogFormNote">${content}</span></td></tr>`;
   }
   if (input.type === "group") {
@@ -9875,8 +9925,28 @@ function isRequiredDialogInput(input: DialogInput) {
     input.required === true
   );
 }
+type LiveDialogNote = Extract<DialogInput, { type: "note"; live: unknown }>;
+function isLiveDialogNote(input: DialogInput): input is LiveDialogNote {
+  return input.type === "note" && "live" in input;
+}
+/** A note's markup: its own HTML, its text, or what a live note says for the form's defaults. */
+function dialogNoteContent(input: DialogNoteInput, inputs: DialogInput[]): string {
+  if ("html" in input) return input.html;
+  if ("live" in input) return escapeHtml(input.live(inputs.map(getDialogInputFallbackValue)).text);
+  return escapeHtml(input.text);
+}
+/** Whether a shown live note holds the action back, like an unfilled required field. */
+function hasBlockingLiveNote(inputs: DialogInput[]): boolean {
+  const values = getDialogFormValues(inputs);
+  return inputs.some(
+    (input) =>
+      isLiveDialogNote(input) &&
+      isDialogInputVisible(inputs, input) &&
+      input.live(values).blocking === true
+  );
+}
 function getFormDialogInputState(inputs: DialogInput[]) {
-  let noInput = false;
+  let noInput = hasBlockingLiveNote(inputs);
   let invalidInput = false;
   for (let i = 0; i < inputs.length; i++) {
     const input = inputs[i];
@@ -9921,6 +9991,7 @@ function bindFormDialogInputs(inputs: DialogInput[], textRefInput: number, actio
     }
   }
   bindDialogInputDependencies(inputs, refreshActionState);
+  bindLiveDialogNotes(inputs, refreshActionState);
   for (let i = 0; i < inputs.length; i++) {
     if (!isRequiredDialogInput(inputs[i])) continue;
     const elem = document.getElementById(`dialogInput${i}`);
@@ -9951,6 +10022,32 @@ function updateDependentDialogInputRows(inputs: DialogInput[]) {
     if (input.dependsOn === undefined) continue;
     const row = document.getElementById(`dialogInputRow${i}`);
     if (row !== null) row.hidden = !isDialogInputVisible(inputs, input);
+  }
+}
+/**
+ * Keeps each live note's words in step with its form. Any input changing asks
+ * every live note again, and the action's blocked state is derived afresh,
+ * since a live note can hold the action back.
+ */
+function bindLiveDialogNotes(inputs: DialogInput[], refreshActionState: () => void) {
+  if (!inputs.some(isLiveDialogNote)) return;
+  const refresh = () => {
+    updateLiveDialogNotes(inputs);
+    refreshActionState();
+  };
+  for (const [index, input] of inputs.entries()) {
+    if (input.type === "note" || input.type === "group" || input.type === "list") continue;
+    const elem = document.getElementById(`dialogInput${index}`);
+    elem?.addEventListener("change", refresh);
+    elem?.addEventListener("input", refresh);
+  }
+}
+function updateLiveDialogNotes(inputs: DialogInput[]) {
+  const values = getDialogFormValues(inputs);
+  for (const [index, input] of inputs.entries()) {
+    if (!isLiveDialogNote(input)) continue;
+    const note = document.querySelector(`#dialogInputRow${index} .dialogFormNote`);
+    if (note !== null) note.textContent = input.live(values).text;
   }
 }
 function getTextRefDialogClassName(noInput: boolean, invalidInput: boolean) {

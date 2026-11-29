@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type {
   DateType,
   GitCommitDetails,
@@ -607,9 +609,15 @@ export type GitFileHistoryResult = {
   error: GitQueryError | null;
 };
 
-/** Staged count and target message read before opening a fixup/squash/reword dialog (F2-06). */
+/** Staged count and target message read before opening the autosquash commit dialog (F2-06). */
 export type GitFixupDialogInfoResult = {
   stagedCount: number;
+  /**
+   * The target's hash as a `fixup!` subject will carry it: at least the
+   * user's `shortHashLength`, and as long as Git needs for it to be
+   * unambiguous. Read here so the dialog previews exactly what is written.
+   */
+  targetShortHash: string;
   targetSubject: string;
   targetMessage: string;
   error: GitQueryError | null;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 import type { GitCommitDetails, GitCommitNode, GitRemote, GitStash } from "@/backend/types";
 import * as GGL from "@/types";
 
@@ -134,6 +135,15 @@ declare global {
      */
     grouped?: boolean;
   }
+  /** What a live note says for the form's current values (see `DialogNoteInput`). */
+  interface DialogLiveNoteState {
+    text: string;
+    /**
+     * Holds the action back while the note shows, like a required field left
+     * empty: the confirm button is blocked and says why through this text.
+     */
+    blocking?: boolean;
+  }
   type DialogNoteInput =
     | {
         type: "note";
@@ -147,6 +157,17 @@ declare global {
          * every dynamic value before passing it here.
          */
         html: string;
+      }
+    | {
+        type: "note";
+        /**
+         * A note whose words depend on other inputs of the same form, such as
+         * a preview of what a choice will write. It is asked again whenever
+         * any input changes, with every input's current value (the same
+         * positions the confirm callback receives), so it never needs one
+         * hand-written note per combination of choices.
+         */
+        live: (values: string[]) => DialogLiveNoteState;
       };
   /**
    * A heading over the rows that follow, carrying no value. It exists so a

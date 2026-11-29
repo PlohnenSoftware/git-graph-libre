@@ -10,6 +10,16 @@ export const GIT_CONFIG_SCOPES = ["local", "global"] as const;
 export type GitConfigScope = (typeof GIT_CONFIG_SCOPES)[number];
 export const GIT_FIXUP_COMMIT_KINDS = ["fixup", "squash", "reword", "amend"] as const;
 export type GitFixupCommitKind = (typeof GIT_FIXUP_COMMIT_KINDS)[number];
+/**
+ * What a `fixup!`, `squash!` or `amend!` subject names its target by. `hash`
+ * writes the commit's abbreviated hash, which Git's autosquash matches by
+ * commit, so two commits that share a subject cannot be confused. It goes
+ * stale once the target's own hash changes, which an amend or a rebase before
+ * the autosquash runs does. `subject` writes the target's subject line, which
+ * is what `git commit --fixup` writes itself and which survives a rebase.
+ */
+export const GIT_FIXUP_REFERENCES = ["hash", "subject"] as const;
+export type GitFixupReference = (typeof GIT_FIXUP_REFERENCES)[number];
 
 type ActionPayloads = {
   addRemote: { name: string; fetchUrl: string; pushUrl: string | null; fetch: boolean };
@@ -30,7 +40,12 @@ type ActionPayloads = {
   checkoutCommit: { commitHash: string };
   cherrypickCommit: { commitHash: string; parentIndex: number; noCommit: boolean };
   /** Creates a `fixup!`, `squash!`, or `amend!` commit targeting an ancestor of HEAD (F2-06). */
-  commitFixup: { target: string; kind: GitFixupCommitKind; message?: string };
+  commitFixup: {
+    target: string;
+    kind: GitFixupCommitKind;
+    reference: GitFixupReference;
+    message?: string;
+  };
   cleanUntrackedFiles: { includeDirectories: boolean };
   createArchive: { ref: string };
   createBranch: { commitHash: string; branchName: string; checkout?: boolean };

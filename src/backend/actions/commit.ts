@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -8,12 +9,14 @@ import { runInteractiveRebase } from "@/backend/actions/rebaseInteractive";
 import { loadRebaseRange } from "@/backend/queries/rebaseRange";
 import { uncommittedDetails } from "@/backend/queries/uncommittedDetails";
 import type { TodoEntry } from "@/backend/rebase/todo";
-import type {
-  ActionPayload,
-  GitFixupCommitKind,
-  GitFixupDialogInfoResult,
-  GitRebaseRangeCommit,
-  GitResetMode
+import {
+  type ActionPayload,
+  GIT_FIXUP_REFERENCES,
+  type GitFixupCommitKind,
+  type GitFixupDialogInfoResult,
+  type GitFixupReference,
+  type GitRebaseRangeCommit,
+  type GitResetMode
 } from "@/backend/types";
 import { resolveGitDirs } from "@/backend/utils/gitDirs";
 import {
@@ -23,6 +26,7 @@ import {
   runGitWithEnv
 } from "@/backend/utils/gitRunner";
 import { toGitQueryError } from "@/backend/utils/queryError";
+import { clampShortHashLength, DEFAULT_SHORT_HASH_LENGTH } from "@/backend/utils/string";
 
 type CommitActionPayloads = {
   checkoutCommit: ActionPayload<"checkoutCommit">;
@@ -470,6 +474,8 @@ const FIXUP_KINDS: ReadonlySet<string> = new Set<GitFixupCommitKind>([
   "amend"
 ]);
 
+const FIXUP_REFERENCES: ReadonlySet<string> = new Set<string>(GIT_FIXUP_REFERENCES);
+
 /**
  * Editor command for `--fixup=reword:` and `--fixup=amend:`, which refuse `-m`
  * and `-F` in Git (verified on Git 2.56.1). Follows the same env-var copy
@@ -489,21 +495,51 @@ function requireFixupKind(kind: string): asserts kind is GitFixupCommitKind {
   }
 }
 
-async function readTargetSubject(
+function requireFixupReference(reference: string): asserts reference is GitFixupReference {
+  if (!FIXUP_REFERENCES.has(reference)) {
+    throw new Error("Fixup reference must be hash or subject.");
+  }
+}
+
+type TargetFacts = {
+  /** The hash, at least `shortHashLength` digits and unambiguous in this repository now. */
+  readonly shortHash: string;
+  readonly subject: string;
+  /** The full message, subject and body. */
+  readonly message: string;
+};
+
+/**
+ * Reads what a `fixup!`, `squash!` or `amend!` commit needs to know about its
+ * target: its abbreviated hash, subject and full message, in one Git call.
+ * `--abbrev=<n>` is a minimum, so Git lengthens `%h` until no other object
+ * shares it. A bare `abbrevCommit()` substring could name two objects in a
+ * large repository, and a marker that does is silently not matched by Git's
+ * autosquash.
+ */
+async function readTargetFacts(
   git: SimpleGit,
-  target: string,
-  repo: string,
-  record?: GitCommandRecorder
-): Promise<string> {
-  return (
-    await runGitRaw(git, {
-      label: "commit.fixup.subject",
-      kind: "action",
-      args: ["show", "-s", "--format=%s", target],
-      repo,
-      record
-    })
-  ).trim();
+  options: {
+    readonly repo: string;
+    readonly target: string;
+    readonly shortHashLength?: number;
+    readonly record?: GitCommandRecorder;
+  }
+): Promise<TargetFacts> {
+  const abbrev = clampShortHashLength(options.shortHashLength ?? DEFAULT_SHORT_HASH_LENGTH);
+  const raw = await runGitRaw(git, {
+    label: "commit.fixup.targetInfo",
+    kind: "query",
+    args: ["show", "-s", `--abbrev=${abbrev}`, "--format=%h%x1f%s%x1f%B", options.target],
+    repo: options.repo,
+    record: options.record
+  });
+  const [shortHash = "", subject = "", ...body] = raw.split("\u001f");
+  return {
+    shortHash: shortHash.trim(),
+    subject: subject.trim(),
+    message: normalizeCommitMessage(body.join("\u001f"))
+  };
 }
 
 async function commitWithAmendEditor(
@@ -518,7 +554,11 @@ async function commitWithAmendEditor(
   },
   record?: GitCommandRecorder
 ): Promise<void> {
-  const subject = await readTargetSubject(git, options.target, options.repo, record);
+  const { subject } = await readTargetFacts(git, {
+    repo: options.repo,
+    target: options.target,
+    record
+  });
   const { gitDir } = resolveGitDirs(path.resolve(options.repo));
   const msgFile = path.join(gitDir, `ggl-fixup-msg-${crypto.randomUUID()}`);
   const fullText = `amend! ${subject}\n\n${options.message}\n`;
@@ -559,69 +599,61 @@ async function requireStagedChanges(
   }
 }
 
+/** A validated request to create an autosquash commit. */
+type FixupRequest = {
+  readonly repo: string;
+  readonly binary: string;
+  readonly target: string;
+  readonly kind: GitFixupCommitKind;
+  /** Normalized; empty when the user wrote none. */
+  readonly message: string;
+};
+
 /**
- * Creates a `fixup!`, `squash!`, or `amend!` (`reword`/`amend`) commit
- * targeting `input.target` (F2-06).
+ * The `subject` reference: Git writes `fixup! <subject>` itself, through
+ * `git commit --fixup`, `--squash` and `--fixup=reword:`/`amend:`.
  *
- * - `fixup`, `squash`, and `amend` require staged changes.
- * - `reword` creates an empty `amend!` commit with `--allow-empty
- *   --fixup=reword:<target>` and leaves any staged changes untouched.
  * - Every `git commit` call runs through `runGitWithEnv` rather than
  *   `simple-git.raw`, because `git commit` writes "nothing to commit" to
  *   stdout with empty stderr and exit 1, which `simple-git` silently resolves.
  * - `reword` and `amend` pass their replacement message via `GIT_EDITOR`
  *   because Git refuses `-m` and `-F` with `--fixup=reword:` / `--fixup=amend:`.
  */
-export async function commitFixup(
+async function commitWithSubjectReference(
   git: SimpleGit,
-  input: TodoCommitActionInput<"commitFixup">,
+  request: FixupRequest,
   record?: GitCommandRecorder
 ): Promise<void> {
-  requireFullCommitHash(input.target);
-  requireFixupKind(input.kind);
-  const repo = input.repo ?? "";
-  requireValue(repo, "Repository");
-  requireValue(input.binary, "Git binary");
-  const message = normalizeCommitMessage(input.message ?? "");
+  const { repo, binary, target, kind, message } = request;
   const hasMessage = message.trim() !== "";
   const baseEnv = { LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" };
 
-  if (input.kind === "reword") {
-    requireValue(message, "Commit message");
+  if (kind === "reword") {
     await commitWithAmendEditor(
       git,
-      {
-        repo,
-        binary: input.binary,
-        target: input.target,
-        mode: "reword",
-        message,
-        allowEmpty: true
-      },
+      { repo, binary, target, mode: "reword", message, allowEmpty: true },
       record
     );
     return;
   }
 
-  await requireStagedChanges(git, repo, record);
-
-  if (input.kind === "fixup") {
-    const args = ["commit", "--fixup", input.target];
+  if (kind === "fixup") {
+    const args = ["commit", "--fixup", target];
     if (hasMessage) args.push("-m", message);
     await runGitWithEnv(git, {
       label: "commit.fixup",
       kind: "action",
       args,
       repo,
-      binary: input.binary,
+      binary,
       env: baseEnv,
       record
     });
     return;
   }
 
-  if (input.kind === "squash") {
-    const args = ["commit", "--squash", input.target];
+  if (kind === "squash") {
+    const args = ["commit", "--squash", target];
     if (hasMessage) args.push("-m", message);
     else args.push("--no-edit");
     await runGitWithEnv(git, {
@@ -629,7 +661,7 @@ export async function commitFixup(
       kind: "action",
       args,
       repo,
-      binary: input.binary,
+      binary,
       env: baseEnv,
       record
     });
@@ -640,9 +672,9 @@ export async function commitFixup(
     await runGitWithEnv(git, {
       label: "commit.fixup.amend",
       kind: "action",
-      args: ["commit", `--fixup=amend:${input.target}`, "--no-edit"],
+      args: ["commit", `--fixup=amend:${target}`, "--no-edit"],
       repo,
-      binary: input.binary,
+      binary,
       env: baseEnv,
       record
     });
@@ -651,21 +683,107 @@ export async function commitFixup(
 
   await commitWithAmendEditor(
     git,
-    {
-      repo,
-      binary: input.binary,
-      target: input.target,
-      mode: "amend",
-      message,
-      allowEmpty: false
-    },
+    { repo, binary, target, mode: "amend", message, allowEmpty: false },
     record
   );
 }
 
 /**
- * Reads the current staged file count and target commit's subject/body for
- * the Create Fixup / Squash / Reword dialog (F2-06). Read-only and avoids
+ * The `hash` reference: the subject names the target by its abbreviated hash,
+ * which Git's autosquash matches by commit rather than by text, so a repeated
+ * subject cannot be confused with another commit's. The match goes stale once
+ * the target's own hash changes (an amend, or a rebase before the autosquash
+ * runs), which the `subject` reference survives. Git has no flag for it, so
+ * the message is written here, exactly as `--fixup` would write it with the
+ * hash where it puts the subject. That also frees `-m`, which Git refuses with
+ * `--fixup=reword:` and `--fixup=amend:`, so no editor is needed.
+ */
+async function commitWithHashReference(
+  git: SimpleGit,
+  request: FixupRequest & { readonly shortHashLength?: number },
+  record?: GitCommandRecorder
+): Promise<void> {
+  const { repo, binary, target, kind, message } = request;
+  const facts = await readTargetFacts(git, {
+    repo,
+    target,
+    shortHashLength: request.shortHashLength,
+    record
+  });
+  const marker = kind === "fixup" || kind === "squash" ? kind : "amend";
+  // `--fixup=amend:` starts the body from the original message, so an amend
+  // with nothing new to say keeps it. The others carry only what was written.
+  const body = kind === "amend" && message.trim() === "" ? facts.message : message;
+  const args = ["commit"];
+  // `--only` with no paths and `--allow-empty` is an empty commit that leaves
+  // staged changes staged, which is what `--fixup=reword:` does.
+  if (kind === "reword") args.push("--allow-empty", "--only");
+  args.push("-m", `${marker}! ${facts.shortHash}`);
+  if (body.trim() !== "") args.push("-m", body);
+  await runGitWithEnv(git, {
+    label: `commit.fixup.hash.${kind}`,
+    kind: "action",
+    args,
+    repo,
+    binary,
+    env: { LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" },
+    record
+  });
+}
+
+/**
+ * Creates a `fixup!`, `squash!`, or `amend!` (`reword`/`amend`) commit
+ * targeting `input.target` (F2-06), naming it by `input.reference`: its
+ * abbreviated hash (`shortHashLength`, 8 by default) or its subject.
+ *
+ * - `fixup`, `squash`, and `amend` require staged changes.
+ * - `reword` creates an empty `amend!` commit and leaves any staged changes
+ *   untouched.
+ */
+export async function commitFixup(
+  git: SimpleGit,
+  input: TodoCommitActionInput<"commitFixup"> & { readonly shortHashLength?: number },
+  record?: GitCommandRecorder
+): Promise<void> {
+  requireFullCommitHash(input.target);
+  requireFixupKind(input.kind);
+  requireFixupReference(input.reference);
+  const repo = input.repo ?? "";
+  requireValue(repo, "Repository");
+  requireValue(input.binary, "Git binary");
+  const message = normalizeCommitMessage(input.message ?? "");
+  if (input.kind === "reword") requireValue(message, "Commit message");
+  else await requireStagedChanges(git, repo, record);
+
+  const request: FixupRequest = {
+    repo,
+    binary: input.binary,
+    target: input.target,
+    kind: input.kind,
+    message
+  };
+  if (input.reference === "hash") {
+    await commitWithHashReference(
+      git,
+      { ...request, shortHashLength: input.shortHashLength },
+      record
+    );
+  } else {
+    await commitWithSubjectReference(git, request, record);
+  }
+}
+
+/** What the dialog shows for a target it could not read. */
+const NO_FIXUP_TARGET = {
+  stagedCount: 0,
+  targetShortHash: "",
+  targetSubject: "",
+  targetMessage: ""
+} as const;
+
+/**
+ * Reads the current staged file count and the target commit's hash, subject
+ * and message for the autosquash commit dialog (F2-06). Read-only and avoids
  * firing the staging-panel telemetry hook.
  */
 export async function loadFixupDialogInfo(
@@ -673,14 +791,13 @@ export async function loadFixupDialogInfo(
   input: {
     readonly repo: string;
     readonly target: string;
+    readonly shortHashLength?: number;
     readonly recordGitCommand?: GitCommandRecorder;
   }
 ): Promise<GitFixupDialogInfoResult> {
   if (!FULL_HASH.test(input.target)) {
     return {
-      stagedCount: 0,
-      targetSubject: "",
-      targetMessage: "",
+      ...NO_FIXUP_TARGET,
       error: {
         message: `"${input.target}" is not a full commit hash.`,
         stderr: null,
@@ -697,9 +814,7 @@ export async function loadFixupDialogInfo(
     });
     if (status.error !== null || status.changes === null) {
       return {
-        stagedCount: 0,
-        targetSubject: "",
-        targetMessage: "",
+        ...NO_FIXUP_TARGET,
         error: status.error ?? {
           message: "Unable to read staged changes.",
           stderr: null,
@@ -709,28 +824,22 @@ export async function loadFixupDialogInfo(
       };
     }
 
-    const raw = await runGitRaw(git, {
-      label: "commit.fixup.targetInfo",
-      kind: "query",
-      args: ["show", "-s", "--format=%s%x1f%B", input.target],
+    const facts = await readTargetFacts(git, {
       repo: input.repo,
+      target: input.target,
+      shortHashLength: input.shortHashLength,
       record: input.recordGitCommand
     });
-    const sep = raw.indexOf("\u001f");
-    const targetSubject = (sep < 0 ? raw : raw.slice(0, sep)).trim();
-    const targetMessage = normalizeCommitMessage(sep < 0 ? targetSubject : raw.slice(sep + 1));
-
     return {
       stagedCount: status.changes.staged.length,
-      targetSubject,
-      targetMessage,
+      targetShortHash: facts.shortHash,
+      targetSubject: facts.subject,
+      targetMessage: facts.message,
       error: null
     };
   } catch (error: unknown) {
     return {
-      stagedCount: 0,
-      targetSubject: "",
-      targetMessage: "",
+      ...NO_FIXUP_TARGET,
       error: toGitQueryError(error, "Unable to load fixup target details")
     };
   }

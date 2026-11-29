@@ -152,9 +152,7 @@ export type ContextMenuActionsVisibility = {
     drop: boolean;
     merge: boolean;
     rebase: boolean;
-    createFixup: boolean;
-    createSquash: boolean;
-    createReword: boolean;
+    createAutosquash: boolean;
     reset: boolean;
     copyHash: boolean;
     copySubject: boolean;

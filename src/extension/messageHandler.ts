@@ -913,7 +913,11 @@ export function registerMessageHandlers(
     cherrypickCommit(gitClient.getInstance(), msg, recordGitCommand)
   );
   registerAction("commitFixup", (msg) =>
-    commitFixup(gitClient.getInstance(), { ...msg, binary: config.gitPath() }, recordGitCommand)
+    commitFixup(
+      gitClient.getInstance(),
+      { ...msg, binary: config.gitPath(), shortHashLength: config.shortHashLength() },
+      recordGitCommand
+    )
   );
   registerAction("dropCommit", (msg) =>
     dropCommit(gitClient.getInstance(), { ...msg, binary: config.gitPath() }, recordGitCommand)
@@ -1446,6 +1450,7 @@ export function registerMessageHandlers(
       ...(await loadFixupDialogInfo(gitClient.getInstance(), {
         repo: msg.repo,
         target: msg.target,
+        shortHashLength: config.shortHashLength(),
         recordGitCommand
       }))
     });
