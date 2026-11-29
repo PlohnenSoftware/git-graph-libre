@@ -44,6 +44,13 @@ revisiting `F4-09`).
 - No SonarQube cognitive-complexity finding is left in the engine.
 - The crates are renamed to `ggl-*` and the addon to `git-graph-libre.node`
   ("Renames and relicensing since these notes were written").
+- The Components popup's two log links each sit on their own line (Phase 10).
+- The Statistics tab carries the Git Graph Libre logo like every other tab, and
+  a test now lists every tab; the standing rule is "Every Git Graph Libre tab
+  carries the logo" (Reference).
+- One "Create Autosquash Commit…" entry replaces the commit menu's three
+  Create Fixup, Squash and Reword entries, and its commit subjects name the
+  commit by its hash by default (Interactive rebase register, `2026-11-29`).
 
 The maintainer declined the upstream gitoxide pull requests: they need
 upstream discussions. Still open:
@@ -62,9 +69,9 @@ History F3-07) and merged `v1.11.0` into it; the integrator resolved the
 seventeen conflicts keeping both sides (`486600af`, not pushed) and
 fast-forwarded `gg-plus/next` to it. Open on that line: F3-08 (Timeline),
 the Statistics tab's open telemetry (`tab.statistics`), a guard for the graph
-layout's endless loop on unordered commits (found by F3-07), F2-09
-(deferred, IQ8), and a line break between the Components popup's two log
-links, which run together (Phase 10, added `2026-11-23`).
+layout's endless loop on unordered commits (found by F3-07), and F2-09
+(deferred, IQ8). The line break between the Components popup's two log
+links, which ran together (Phase 10, added `2026-11-23`), is done (below).
 
 **Done (`2026-11-23`): release 1.11.0 "Looking Back", tagged `v1.11.0`.** "Release 1.11.0 — Looking Back" (History) holds
 the scope (everything on `main` since v1.10.0, the finished Reflog tab and the

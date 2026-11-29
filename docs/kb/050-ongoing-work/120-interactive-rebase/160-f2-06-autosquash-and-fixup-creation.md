@@ -13,6 +13,11 @@ Needs: F2-04, F2-05; decision IQ11 settled by its spike
 
 Model: Muse Code (`muse exec --yolo`)
 
+**Update (`2026-11-29`).** The three creation entries described below became
+one "Create Autosquash Commit…" entry with one dialog, and the commit subjects
+name the commit by its hash by default; see the interactive rebase register's
+integration log (`2026-11-29`). This file is kept as written.
+
 Read first: `AGENTS.md`; `docs/kb/README.md` in full and every *always read*
 section; Multi-agent releases (Rules); the register
 (`050-ongoing-work/120-interactive-rebase.md`) for decisions and clean-room

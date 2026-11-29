@@ -109,6 +109,12 @@ Workflow rules:
   or touched in a slice (line 1, or line 2 after `#!`), choosing the expression
   from [SPDX license identifiers](../../../030-licensing/010-licensing/050-spdx-license-identifiers.md);
   do not run a dedicated whole-tree header sweep.
+- **Every editor tab carries the Git Graph Libre logo (maintainer,
+  `2026-11-29`).** A new tab, meaning any `vscode.window.createWebviewPanel`,
+  sets `panel.iconPath = tabIconPaths(...)` right after creating its panel and
+  gets a row in `TAB_ICON_OWNERS` in `tests/backend/extension/tabIcon.test.ts`,
+  which fails for a tab it does not list. See "Every Git Graph Libre tab
+  carries the logo" (Reference).
 - Use OKLCH for repo-owned visual colors in CSS and webview rendering code.
   Prefer semantic CSS custom properties for repeated colors, preserve VS Code
   theme tokens as the primary source where available, and use OKLCH fallbacks

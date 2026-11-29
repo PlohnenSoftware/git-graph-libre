@@ -2,16 +2,17 @@
 summary: >-
   Partial. Done: issue linking, config sharing, archives, commit/tag
   signatures, staging panel (`1.5.0`), working-tree comparison and external
-  directory diff (`1.9.0`), copyable diagnostics/logs (issue #31, `1.9.0`).
-  Open: markdown/emoji, inline body, `.mailmap`, code review, encoding, and
-  a line break between the Components popup's two log links (`2026-11-23`).
+  directory diff (`1.9.0`), copyable diagnostics/logs (issue #31, `1.9.0`),
+  and the Components popup's two log links, each on its own line
+  (`2026-11-29`). Open: markdown/emoji, inline body, `.mailmap`, code review,
+  and encoding.
 ---
 
 # Phase 10: Advanced History, Text, and Integrations
 
-**Status: partially complete** — issue linking, repo config export/import sharing (`7a18099`), ref archives (`b4d97fe`), commit signature status, tag signature status (Phase 15, `2026-07-29`), the staged/unstaged drag-drop staging panel (`1.5.0`, `2026-09-07`), working-tree comparison and external directory diff (`1.9.0`, D14–D15), and copyable diagnostics/logs ([issue #31](https://github.com/PlohnenSoftware/git-graph-libre/issues/31), `1.9.0`, D01 and D61–D63) are done. Remaining: markdown/emoji message rendering, inline commit body, `.mailmap` support, code-review state, file encoding setting, and the log-link spacing defect below.
+**Status: partially complete** — issue linking, repo config export/import sharing (`7a18099`), ref archives (`b4d97fe`), commit signature status, tag signature status (Phase 15, `2026-07-29`), the staged/unstaged drag-drop staging panel (`1.5.0`, `2026-09-07`), working-tree comparison and external directory diff (`1.9.0`, D14–D15), and copyable diagnostics/logs ([issue #31](https://github.com/PlohnenSoftware/git-graph-libre/issues/31), `1.9.0`, D01 and D61–D63) are done, and so is the log-link spacing fix below (`2026-11-29`). Remaining: markdown/emoji message rendering, inline commit body, `.mailmap` support, code-review state, and the file encoding setting.
 
-**Open defect (`2026-11-23`, reported by the maintainer): the Components popup's log links run together.** The hover popup on the toolbar's component status shows "Copy diagnostics report" and "Open log file" with no gap, so they read as one link ("Copy diagnostics reportOpen log file") and are easy to mis-click. Cause: `renderLinks()` in `src/webview/componentStatus.ts` appends both anchors, inline, into one `<p class="componentStatusLinks">` with no separator, and `media/toolbar.css` has no rule for that class. Fix: put each link on its own line (the maintainer asked for a line break between them), for example a `.componentStatusLinks` rule in `media/toolbar.css` that stacks the anchors with a small gap; keep both links keyboard-reachable and pin the layout in `tests/webview/componentStatus.test.ts`. The startup screen's own log buttons are separate and not affected.
+**Fixed (`2026-11-29`; reported by the maintainer on `2026-11-23`, and again with a screenshot on `2026-11-29`): the Components popup's log links ran together.** The hover popup on the toolbar's component status showed "Copy diagnostics report" and "Open log file" with no gap, so they read as one link ("Copy diagnostics reportOpen log file") and were easy to mis-click. Cause: `renderLinks()` in `src/webview/componentStatus.ts` appends both anchors, inline, into one `<p class="componentStatusLinks">` with no separator, and `media/toolbar.css` had no rule for that class. Fix, as the maintainer asked (a line break between them): a `.componentStatusLinks` rule in `media/toolbar.css` stacks the anchors in a column, left-aligned so a click lands only on the words a link names, with a 2px gap, and swaps the paragraph's default margins for the 6px top margin the popup's note already uses. The links stay plain anchors, so they remain keyboard-reachable, and `renderLinks()`, its messages and its tests are unchanged. The layout is pinned by `puts each link on its own line` in `tests/webview/componentStatus.test.ts`, which reads the real stylesheet. A headless render (QtWebEngine, the real `media/toolbar.css` against a copy without the rule) reproduced the screenshot with the old stylesheet and showed one link per line with the new one. The startup screen's own log buttons are separate and not affected.
 
 Goal: close feature gaps after the core UX is strong.
 

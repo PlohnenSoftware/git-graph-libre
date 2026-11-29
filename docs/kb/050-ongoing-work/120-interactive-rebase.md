@@ -94,7 +94,11 @@ The UI slices (F2-03 onward) may proceed.
 - **IQ12. Visibility settings.** **Answered by the maintainer on `2026-11-23`:
   every recommended default accepted.** New menu items join the existing per-item
   visibility settings as `interactiveRebase`, `createFixup` and so on, default
-  on.
+  on. **Superseded for the creation entries by the maintainer on
+  `2026-11-29`:** the Create Fixup, Squash and Reword entries became one, so
+  the commit menu has a single `createAutosquash` key in place of
+  `createFixup`, `createSquash` and `createReword` (integration log,
+  `2026-11-29`).
 
 ## Clean-room rules
 
@@ -280,3 +284,72 @@ pushed, and nothing is tagged without the maintainer.
   published setting changes); and four unused l10n keys. The editor's
   worktree and in-progress protections (F2-07) still apply inside the
   editor. Gate results are in the commit.
+- `2026-11-29`: one "Create Autosquash Commit…" entry, on `main`, as a direct
+  request (Claude Code, Sonnet 5.5). The maintainer asked to "combine these
+  into one context menu item ie autosquash" and to "make it by default use
+  hash identifiers". The commit menu's Create Fixup, Create Squash and Create
+  Reword entries became one, with one dialog: a Type select (fixup, squash,
+  reword, the editor's own labels), a "Refer to the commit by" select (Hash,
+  the default, or Subject), a staged-changes note, a live preview of the
+  message to be written, and the message box the chosen type needs. A fixup
+  or squash with nothing staged is still held back, with the reason shown; a
+  reword is not. **The hash identifier:** the subject reads `fixup! 3f2a9c1d`,
+  `squash! 3f2a9c1d` or `amend! 3f2a9c1d`. Git's own autosquash matches a
+  marker "if the ... refers to the commit's hash" (`git-rebase`), so two
+  commits that share a subject cannot be confused. **The trade-off, checked
+  against real Git 2.56.1:** a hash goes stale once the target's own hash
+  changes. After a plain rebase onto a changed base, `rebase -i --autosquash`
+  leaves a `fixup! <hash>` commit where it is, while `fixup! <subject>` still
+  folds in (`commitFixup.test.ts` pins both). So the hash default suits
+  creating a fixup and autosquashing soon after, and Subject is one choice
+  away for a branch that will be rebased first. The hash follows the
+  graph's `shortHashLength` (default 8) and is read with `git show -s
+  --abbrev=<n> --format=%h`, which Git lengthens until no other object shares
+  it; a bare `abbrevCommit()` substring could name two objects in a large
+  repository, and Git's autosquash would then silently not match it. Git has
+  no flag for this, so the hash path writes the message itself with `-m` (a
+  reword is `--allow-empty --only`, an empty commit that leaves staged changes
+  staged), which also needs no `GIT_EDITOR` copy. The Subject option keeps the
+  existing `git commit --fixup`, `--squash` and `--fixup=reword:` path
+  unchanged, moved into `commitWithSubjectReference`. `commitFixup` takes an
+  explicit `reference`, `loadFixupDialogInfo` returns `targetShortHash` so the
+  preview shows exactly what is written, and `messageHandler.ts` passes
+  `config.shortHashLength()` to both. **The dialog framework** gained a live
+  note, `{ type: "note", live: (values) => { text, blocking? } }`, that
+  follows several inputs at once: one note replaces a hand-written note per
+  combination of choices, and a blocking one holds the action back like an
+  unfilled required field. It replaced the `noInput` class the old dialog set
+  by hand after opening, which the next change event would have overwritten.
+  `contextMenuActionsVisibility.commit` has one `createAutosquash` key in
+  place of `createFixup`, `createSquash` and `createReword`. Those were never
+  declared in `package.json`, so no published setting changes, but a user who
+  had set an old key sees the entry until they set the new one. Strings: seven
+  new `rebase.*` keys; `rebase.unableToCreateFixup` renamed
+  `rebase.unableToCreateAutosquash` ("Unable to Create Autosquash Commit",
+  since a failed squash or reword used to say "Fixup"); six keys retired; all
+  five bundles, with nl, pl, zh-cn and zh-tw agent-translated, so native
+  review is welcome. Tests: ten new real-Git cases in `commitFixup.test.ts`
+  (each kind by hash, `shortHashLength`, a forced ambiguous four-digit prefix
+  that Git lengthens, validation, the hash subjects accepted by Git's own
+  `rebase -i --autosquash` and by the editor's arrangement, and the
+  stale-after-rebase trade-off above) and eight dialog tests in
+  `autosquash.test.ts`. Gates, on the uncommitted tree before committing:
+  strict Biome on the 15 touched TypeScript files, typecheck, whole-tree lint,
+  the production build, `l10n:check`, KB check, and the full suites with fresh
+  coverage (248 files, 3,499 tests), plus headless renders of the dialog (dark
+  in four states, light in two). **SonarQube `ZAM` gate `OK`** (task
+  `2369cb5e-f933-4271-b9ce-4d06dbb94324`, analysis
+  `48075a75-6f61-4f7a-ad02-0c7f186e0582`): new-code coverage 89.5 %, no new
+  violations, no new hotspots, and no reliability, security or blocker issues.
+  The first scan (analysis `e197e8ec-e605-4fb1-b5ec-a2cbfd4a64bf`) was also
+  `OK` and listed three older issues in the touched files: S6582 and S7778 in
+  `main.ts`, and S1135 in `actions.types.ts` (a comment line that began with
+  "todo", Git's name for the rebase list). They were cleared in their own
+  commit before the second scan, which left every touched file at zero
+  unresolved issues of any age. Committed as five signed commits (the Sonar
+  cleanup, the Statistics tab icon, the popup links, this change, and this
+  record), after the maintainer's own l10n, tests and docs commits of the same
+  session. The post-1.11.0 CHANGELOG has no `[Unreleased]` section yet, so the
+  release-notes slice should carry this entry. Open: a setting that makes
+  Subject the permanent default, if the maintainer wants one; the dialog does
+  not offer `amend`, which the backend still accepts.

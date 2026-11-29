@@ -176,3 +176,13 @@ both themes. Nothing is pushed.
   Gates on `7ab4df18`: strict Biome on 75 files, typecheck, `l10n:check`,
   KB check, backend 1,821 passed (60 skipped) and webview 1,237 passed.
   F3-08 (Timeline) is ready.
+- `2026-11-29`: the Statistics tab takes the Git Graph Libre tab icon, on
+  `main`, as a direct request (Claude Code, Sonnet 5.5). The maintainer saw it
+  as the only tab in the strip with VS Code's generic file icon: Q1 had
+  branded the Diff, Reflog and Blame tabs by name, and this tab, built on this
+  line in parallel, met `main` afterwards. `statsTabPanel.ts` now sets
+  `iconPath` through `tabIconPaths()` right after creating its panel, with its
+  panel test (`shows the GGL tab icon, following tabIconColorTheme`). A scan
+  in `tests/backend/extension/tabIcon.test.ts` now lists every tab and fails
+  for one it does not know; the standing rule is "Every Git Graph Libre tab
+  carries the logo" (Reference).

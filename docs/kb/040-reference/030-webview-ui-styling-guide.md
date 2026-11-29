@@ -111,6 +111,17 @@ may not define the token):
   `dialogBtnPrimary`, and a dismiss-only dialog promotes dismiss to primary.
   Keep ids `dialogAction`/`dialogDismiss` stable; tests and disabled-state CSS
   key off them.
+- **A note that follows several inputs is a live note** (`2026-11-29`).
+  `{ type: "note", live: (values) => ({ text, blocking? }) }` is asked again
+  whenever any input of the form changes, with every input's value (the same
+  positions the confirm callback receives). `blocking: true` holds the action
+  back like an unfilled required field and draws the same blocked button. Use
+  it when what a note says depends on two or more controls, such as the
+  autosquash dialog's preview of the message to be written, instead of one
+  hand-written note per combination: `dependsOn` can watch only one input, and
+  it stays the way to show or hide a row for one input's value. Never set
+  `dialog.className` by hand to block a form dialog; the form re-derives it on
+  its next change, so a hand-set class lasts only until then.
 - **A short list of mutually exclusive actions uses one-click buttons, never a
   `<select>` plus a generic submit** (`2026-11-06`, replacing W24's first
   form). After the maintainer's visual review on the same date,
