@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getWebviewLocalizedStrings } from "@/extension/webviewL10n";
@@ -10,6 +11,7 @@ import {
   initComponentStatus,
   resetComponentStatus
 } from "@/webview/componentStatus";
+import { readWebviewCss } from "./utils/webviewCss";
 
 // The popup's links post through the shared webview API, which is acquired
 // when its module loads; hoisting puts the stand-in ahead of the import above.
@@ -116,6 +118,18 @@ describe("status indicator popup", () => {
     applyComponentStatus(ACTIVE);
 
     expect(popup()?.querySelectorAll(".componentStatusLinks a")).toHaveLength(2);
+  });
+
+  it("puts each link on its own line, so they never read as one phrase", () => {
+    // jsdom has no layout, so the stylesheet itself is what is pinned: the two
+    // bare anchors share one paragraph, and without this rule they ran
+    // together as "Copy diagnostics reportOpen log file".
+    const rule = readWebviewCss().match(/^\.componentStatusLinks \{[^}]+\}/m)?.[0] ?? "";
+    expect(rule).toContain("display: flex;");
+    expect(rule).toContain("flex-direction: column;");
+    // Shrink-wrapped and left-aligned, so a click lands only on the words it names.
+    expect(rule).toContain("align-items: flex-start;");
+    expect(rule).toMatch(/gap: [1-9]\d*px;/);
   });
 
   it("shows nothing when the pointer only passes over the indicator", () => {

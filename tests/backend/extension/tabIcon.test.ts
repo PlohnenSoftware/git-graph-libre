@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
@@ -25,4 +27,73 @@ describe("tabIconPaths", () => {
       dark: resource("webview-icon-grey-dark.svg")
     });
   });
+});
+
+/**
+ * Every editor tab Git Graph Libre opens, keyed by the view type it passes
+ * to `window.createWebviewPanel`, with the file that gives it the logo.
+ *
+ * This table backs the rule "Every Git Graph Libre tab carries the logo"
+ * (Reference, under the Webview UI Styling Guide). The Statistics tab shipped
+ * with VS Code's generic file icon because the slice that branded the other
+ * tabs named them one by one, so nothing failed when a new tab appeared. A tab
+ * missing from this table now fails the scan below, and a listed tab must set
+ * its icon through `tabIconPaths`, the one helper every tab shares.
+ */
+const TAB_ICON_OWNERS: Readonly<Record<string, string>> = {
+  "git-graph-libre": "src/extension/webviewPanel.ts",
+  "git-graph-libre.blameTab": "src/extension/blameTab/blameTabPanel.ts",
+  "git-graph-libre.diffTab": "src/extension/diffTab/diffTabPanel.ts",
+  "git-graph-libre.reflogTab": "src/extension/reflogTab/reflogTabPanel.ts",
+  "git-graph-libre.statsTab": "src/extension/statsTab/statsTabPanel.ts"
+};
+
+const CREATE_CALL = /window\.createWebviewPanel\(/g;
+const CREATE_CALL_WITH_VIEW_TYPE = /window\.createWebviewPanel\(\s*"([^"]+)"/g;
+const ICON_FROM_HELPER = /\.iconPath\s*=\s*tabIconPaths\(/;
+
+const repoFile = (relative: string) => path.join(process.cwd(), relative);
+
+function listTypeScriptFiles(directory: string): string[] {
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) return listTypeScriptFiles(full);
+    return entry.name.endsWith(".ts") ? [full] : [];
+  });
+}
+
+const sources = listTypeScriptFiles(repoFile("src")).map((file) => ({
+  file: path.relative(process.cwd(), file),
+  text: fs.readFileSync(file, "utf8")
+}));
+
+describe("every Git Graph Libre tab carries the logo", () => {
+  it("names the view type of every panel it creates with a string literal", () => {
+    // A view type held in a constant would slip past the scan below.
+    const unnamed = sources
+      .filter(
+        ({ text }) =>
+          [...text.matchAll(CREATE_CALL)].length !==
+          [...text.matchAll(CREATE_CALL_WITH_VIEW_TYPE)].length
+      )
+      .map(({ file }) => file);
+    expect(unnamed).toEqual([]);
+  });
+
+  it("lists every tab the extension opens, so none can skip the logo", () => {
+    const opened = sources
+      .flatMap(({ text }) => [...text.matchAll(CREATE_CALL_WITH_VIEW_TYPE)].map((m) => m[1]))
+      .sort();
+    expect(
+      opened,
+      "A new tab must set its icon with tabIconPaths() and be added to TAB_ICON_OWNERS."
+    ).toEqual(Object.keys(TAB_ICON_OWNERS).sort());
+  });
+
+  it.each(Object.entries(TAB_ICON_OWNERS))(
+    "%s sets its icon through tabIconPaths in %s",
+    (_viewType, file) => {
+      expect(fs.readFileSync(repoFile(file), "utf8")).toMatch(ICON_FROM_HELPER);
+    }
+  );
 });

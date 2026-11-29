@@ -1,9 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { openStatsTab, type StatsWatcher } from "@/extension/statsTab/statsTabPanel";
 import type { StatsHostMessage, StatsLoadResult, StatsSource } from "@/statsTabTypes";
 
-import { resetVscodeMock } from "./__mocks__/vscode";
+import { resetVscodeMock, setConfigurationValue } from "./__mocks__/vscode";
 import { okResult } from "./statsTab/fixtures";
 
 type FakePanel = ReturnType<typeof createFakePanel>;
@@ -114,6 +115,16 @@ afterEach(() => {
 });
 
 describe("openStatsTab", () => {
+  it("shows the GGL tab icon, following tabIconColorTheme", () => {
+    setConfigurationValue("git-graph-libre", "tabIconColorTheme", "grey");
+    open();
+    const panel = onlyPanel() as unknown as { iconPath?: unknown };
+    expect(panel.iconPath).toEqual({
+      light: { fsPath: `${EXTENSION}/resources/webview-icon-grey-light.svg` },
+      dark: { fsPath: `${EXTENSION}/resources/webview-icon-grey-dark.svg` }
+    });
+  });
+
   it("creates one retained panel, titled for the repository, watching it", () => {
     const watcher = open();
     const panel = onlyPanel();

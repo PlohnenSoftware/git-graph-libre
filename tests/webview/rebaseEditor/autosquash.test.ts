@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -394,139 +395,240 @@ describe("fixup/squash/reword context menu visibility and dialogs (F2-06)", () =
     );
   }
 
-  it("defaults createFixup, createSquash, and createReword to visible and honors overrides", () => {
-    const normalized = normalizeContextMenuActionsVisibility({
-      commit: { createFixup: false, createSquash: true, createReword: false }
-    });
-    expect(normalized.commit.createFixup).toBe(false);
-    expect(normalized.commit.createSquash).toBe(true);
-    expect(normalized.commit.createReword).toBe(false);
-    expect(normalizeContextMenuActionsVisibility({}).commit.createFixup).toBe(true);
-    expect(normalizeContextMenuActionsVisibility({}).commit.createSquash).toBe(true);
-    expect(normalizeContextMenuActionsVisibility({}).commit.createReword).toBe(true);
+  // The dialog's inputs, by index: the two selects, then two live notes, then
+  // the squash and reword message boxes, each shown only for its own type.
+  const TYPE = 0;
+  const REFERENCE = 1;
+  const SQUASH_MESSAGE = 4;
+  const REWORD_MESSAGE = 5;
+
+  type Latest = Awaited<ReturnType<typeof bootGraph>>["latest"];
+  type DialogInfo = Partial<
+    Omit<
+      Extract<GGL.ResponseMessage, { command: "fixupDialogInfo" }>,
+      "command" | "requestId" | "repo"
+    >
+  >;
+  const itemTitle = `${strings.rebaseCreateAutosquash}…`;
+
+  function clickAutosquashItem(hash: string) {
+    openMenuOn(hash);
+    const item = Array.from(
+      document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem")
+    ).find((element) => element.textContent === itemTitle);
+    if (item === undefined) throw new Error("Missing the Create Autosquash Commit item");
+    item.click();
+  }
+
+  /** Opens the dialog on `hash` and answers its info request. */
+  function openDialog(latest: Latest, hash: string, info: DialogInfo = {}) {
+    clickAutosquashItem(hash);
+    const request = latest("fixupDialogInfo");
+    expect(request.target).toBe(hash);
+    receive({
+      command: "fixupDialogInfo",
+      requestId: request.requestId,
+      repo: REPO,
+      stagedCount: 2,
+      targetShortHash: hash.slice(0, 8),
+      targetSubject: "Alpha feature",
+      targetMessage: "Alpha feature",
+      error: null,
+      ...info
+    } as GGL.ResponseMessage);
+  }
+
+  const dialogText = () => document.getElementById("dialog")?.textContent ?? "";
+  const dialogClass = () => document.getElementById("dialog")?.className;
+  const control = <T extends HTMLElement>(index: number) =>
+    document.getElementById(`dialogInput${index}`) as T;
+  const rowHidden = (index: number) => document.getElementById(`dialogInputRow${index}`)?.hidden;
+  const sentCommits = (mock: { sentMessages: Array<{ command: string }> }) =>
+    mock.sentMessages.filter((message) => message.command === "commitFixup");
+
+  function choose(index: number, value: string) {
+    const select = control<HTMLSelectElement>(index);
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function type(index: number, text: string) {
+    const box = control<HTMLTextAreaElement>(index);
+    box.value = text;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  it("defaults createAutosquash to visible and honors an override", () => {
+    expect(normalizeContextMenuActionsVisibility({}).commit.createAutosquash).toBe(true);
+    expect(
+      normalizeContextMenuActionsVisibility({ commit: { createAutosquash: false } }).commit
+        .createAutosquash
+    ).toBe(false);
   });
 
-  it("offers fixup/squash/reword only on HEAD and its ancestors, and respects visibility settings", async () => {
+  it("offers one Create Autosquash Commit item, only on HEAD and its ancestors, and respects its visibility setting", async () => {
     await bootGraph();
 
     const onAncestor = openMenuOn(HASH_A);
-    expect(onAncestor).toContain(`${strings.rebaseCreateFixup}…`);
-    expect(onAncestor).toContain(`${strings.rebaseCreateSquash}…`);
-    expect(onAncestor).toContain(`${strings.rebaseCreateReword}…`);
-
-    const onHead = openMenuOn(HASH_B);
-    expect(onHead).toContain(`${strings.rebaseCreateFixup}…`);
-
-    const onSideBranch = openMenuOn(HASH_SIDE);
-    expect(onSideBranch).not.toContain(`${strings.rebaseCreateFixup}…`);
-    expect(onSideBranch).not.toContain(`${strings.rebaseCreateSquash}…`);
-    expect(onSideBranch).not.toContain(`${strings.rebaseCreateReword}…`);
+    expect(onAncestor).toContain(itemTitle);
+    // The three separate items it replaces are gone.
+    for (const retired of ["Create Fixup", "Create Squash", "Create Reword"]) {
+      expect(onAncestor.some((title) => title.startsWith(retired))).toBe(false);
+    }
+    expect(openMenuOn(HASH_B)).toContain(itemTitle);
+    expect(openMenuOn(HASH_SIDE)).not.toContain(itemTitle);
 
     await bootGraph({
       ...DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,
-      commit: {
-        ...DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY.commit,
-        createFixup: false,
-        createReword: false
-      }
+      commit: { ...DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY.commit, createAutosquash: false }
     });
-    const hidden = openMenuOn(HASH_A);
-    expect(hidden).not.toContain(`${strings.rebaseCreateFixup}…`);
-    expect(hidden).toContain(`${strings.rebaseCreateSquash}…`);
-    expect(hidden).not.toContain(`${strings.rebaseCreateReword}…`);
+    expect(openMenuOn(HASH_A)).not.toContain(itemTitle);
   });
 
-  it("blocks fixup submission when 0 files are staged, allows it with staged files, and allows reword with 0 staged files", async () => {
+  it("opens on a fixup that names the commit by its hash, and sends exactly that", async () => {
     const { vscodeMock, latest } = await bootGraph();
+    openDialog(latest, HASH_A);
 
-    // 1. Create Fixup Commit with 0 staged files -> submit disabled.
-    openMenuOn(HASH_A);
-    const fixupItem = Array.from(
-      document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem")
-    ).find((item) => item.textContent === `${strings.rebaseCreateFixup}…`);
-    fixupItem?.click();
+    expect(dialogText()).toContain("Create Autosquash Commit for");
+    const typeSelect = control<HTMLSelectElement>(TYPE);
+    const referenceSelect = control<HTMLSelectElement>(REFERENCE);
+    expect(Array.from(typeSelect.options).map((option) => option.value)).toEqual([
+      "fixup",
+      "squash",
+      "reword"
+    ]);
+    expect(Array.from(typeSelect.options).map((option) => option.textContent)).toEqual([
+      strings.rebaseActionFixup,
+      strings.rebaseActionSquash,
+      strings.rebaseActionReword
+    ]);
+    expect(typeSelect.value).toBe("fixup");
+    // The hash is the default way to name the commit, and the subject the alternative.
+    expect(Array.from(referenceSelect.options).map((option) => option.value)).toEqual([
+      "hash",
+      "subject"
+    ]);
+    expect(referenceSelect.value).toBe("hash");
+    expect(dialogText()).toContain("fixup! aaaa1111");
+    expect(dialogText()).not.toContain("fixup! Alpha feature");
+    expect(dialogClass()).toBe("active");
 
-    const infoReq1 = latest("fixupDialogInfo");
-    expect(infoReq1.target).toBe(HASH_A);
-    receive({
-      command: "fixupDialogInfo",
-      requestId: infoReq1.requestId,
-      repo: REPO,
-      stagedCount: 0,
-      targetSubject: "Alpha feature",
-      targetMessage: "Alpha feature",
-      error: null
-    });
-    expect(document.getElementById("dialog")?.className).toBe("active noInput");
-    expect(document.getElementById("dialog")?.textContent).toContain("fixup! Alpha feature");
-    expect(document.getElementById("dialog")?.textContent).toContain(
-      strings.rebaseFixupNoStagedChanges
-    );
     document.getElementById("dialogAction")?.click();
-    expect(vscodeMock.sentMessages.some((m) => m.command === "commitFixup")).toBe(false);
-    document.getElementById("dialogDismiss")?.click();
-
-    // 2. Create Squash Commit with 2 staged files -> submits commitFixup(squash) with extra message.
-    openMenuOn(HASH_A);
-    const squashItem = Array.from(
-      document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem")
-    ).find((item) => item.textContent === `${strings.rebaseCreateSquash}…`);
-    squashItem?.click();
-
-    const infoReq2 = latest("fixupDialogInfo");
-    receive({
-      command: "fixupDialogInfo",
-      requestId: infoReq2.requestId,
-      repo: REPO,
-      stagedCount: 2,
-      targetSubject: "Alpha feature",
-      targetMessage: "Alpha feature",
-      error: null
-    });
-    expect(document.getElementById("dialog")?.textContent).toContain("2 files");
-    expect(document.getElementById("dialog")?.textContent).toContain("squash! Alpha feature");
-    const extraBox = document.querySelector<HTMLTextAreaElement>("#dialog textarea");
-    if (extraBox === null) throw new Error("Missing squash message textarea");
-    extraBox.value = "Extra squash note";
-    document.getElementById("dialogAction")?.click();
+    expect(sentCommits(vscodeMock)).toHaveLength(1);
     expect(latest("commitFixup")).toEqual({
       command: "commitFixup",
       repo: REPO,
       target: HASH_A,
-      kind: "squash",
-      message: "Extra squash note"
+      kind: "fixup",
+      reference: "hash"
     });
+  });
 
-    // 3. Create Reword Commit with 0 staged files -> pre-fills message and submits commitFixup(reword).
-    openMenuOn(HASH_A);
-    const rewordItem = Array.from(
-      document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem")
-    ).find((item) => item.textContent === `${strings.rebaseCreateReword}…`);
-    rewordItem?.click();
+  it("previews the message as the type and the reference change", async () => {
+    const { latest } = await bootGraph();
+    openDialog(latest, HASH_A);
 
-    const infoReq3 = latest("fixupDialogInfo");
-    receive({
-      command: "fixupDialogInfo",
-      requestId: infoReq3.requestId,
-      repo: REPO,
-      stagedCount: 0,
-      targetSubject: "Alpha feature",
-      targetMessage: "Alpha feature\n\nBody text",
-      error: null
-    });
-    expect(document.getElementById("dialog")?.className).toBe("active");
-    expect(document.getElementById("dialog")?.textContent).toContain("amend! Alpha feature");
-    const rewordBox = document.querySelector<HTMLTextAreaElement>("#dialog textarea");
-    expect(rewordBox?.value).toBe("Alpha feature\n\nBody text");
-    if (rewordBox === null) throw new Error("Missing reword textarea");
-    rewordBox.value = "Alpha feature (reworded)";
-    rewordBox.dispatchEvent(new Event("input", { bubbles: true }));
+    choose(TYPE, "squash");
+    expect(dialogText()).toContain("squash! aaaa1111");
+    expect(dialogText()).not.toContain("fixup! aaaa1111");
+
+    choose(REFERENCE, "subject");
+    expect(dialogText()).toContain("squash! Alpha feature");
+    expect(dialogText()).not.toContain("squash! aaaa1111");
+
+    choose(TYPE, "reword");
+    expect(dialogText()).toContain("amend! Alpha feature");
+
+    choose(REFERENCE, "hash");
+    expect(dialogText()).toContain("amend! aaaa1111");
+    expect(dialogText()).not.toContain("amend! Alpha feature");
+  });
+
+  it("shows the message box of the chosen type only", async () => {
+    const { latest } = await bootGraph();
+    openDialog(latest, HASH_A, { targetMessage: "Alpha feature\n\nBody text" });
+
+    expect(rowHidden(SQUASH_MESSAGE)).toBe(true);
+    expect(rowHidden(REWORD_MESSAGE)).toBe(true);
+
+    choose(TYPE, "squash");
+    expect(rowHidden(SQUASH_MESSAGE)).toBe(false);
+    expect(rowHidden(REWORD_MESSAGE)).toBe(true);
+    expect(control<HTMLTextAreaElement>(SQUASH_MESSAGE).value).toBe("");
+
+    choose(TYPE, "reword");
+    expect(rowHidden(SQUASH_MESSAGE)).toBe(true);
+    expect(rowHidden(REWORD_MESSAGE)).toBe(false);
+    // A reword starts from the commit's own message.
+    expect(control<HTMLTextAreaElement>(REWORD_MESSAGE).value).toBe("Alpha feature\n\nBody text");
+  });
+
+  it("blocks fixup and squash when nothing is staged, but not reword", async () => {
+    const { vscodeMock, latest } = await bootGraph();
+    openDialog(latest, HASH_A, { stagedCount: 0, targetMessage: "Alpha feature\n\nBody text" });
+
+    // Fixup: held back, and says why.
+    expect(dialogClass()).toBe("active noInput");
+    expect(dialogText()).toContain(strings.rebaseFixupNoStagedChanges);
+    document.getElementById("dialogAction")?.click();
+    expect(sentCommits(vscodeMock)).toHaveLength(0);
+
+    // Squash needs staged changes too.
+    choose(TYPE, "squash");
+    expect(dialogClass()).toBe("active noInput");
+
+    // Reword needs none: it makes an empty commit.
+    choose(TYPE, "reword");
+    expect(dialogClass()).toBe("active");
+    expect(dialogText()).toContain(strings.rebaseRewordEmptyNote);
+    expect(dialogText()).not.toContain(strings.rebaseFixupNoStagedChanges);
     document.getElementById("dialogAction")?.click();
     expect(latest("commitFixup")).toEqual({
       command: "commitFixup",
       repo: REPO,
       target: HASH_A,
       kind: "reword",
+      reference: "hash",
+      message: "Alpha feature\n\nBody text"
+    });
+  });
+
+  it("sends the squash note, and the subject reference when it is chosen", async () => {
+    const { latest } = await bootGraph();
+    openDialog(latest, HASH_A);
+    expect(dialogText()).toContain("2 files");
+
+    choose(TYPE, "squash");
+    choose(REFERENCE, "subject");
+    type(SQUASH_MESSAGE, "Extra squash note");
+    document.getElementById("dialogAction")?.click();
+
+    expect(latest("commitFixup")).toEqual({
+      command: "commitFixup",
+      repo: REPO,
+      target: HASH_A,
+      kind: "squash",
+      reference: "subject",
+      message: "Extra squash note"
+    });
+  });
+
+  it("holds a reword back until it has a message", async () => {
+    const { vscodeMock, latest } = await bootGraph();
+    openDialog(latest, HASH_A, { stagedCount: 0 });
+
+    choose(TYPE, "reword");
+    type(REWORD_MESSAGE, "");
+    expect(dialogClass()).toBe("active noInput");
+    document.getElementById("dialogAction")?.click();
+    expect(sentCommits(vscodeMock)).toHaveLength(0);
+
+    type(REWORD_MESSAGE, "Alpha feature (reworded)");
+    expect(dialogClass()).toBe("active");
+    document.getElementById("dialogAction")?.click();
+    expect(latest("commitFixup")).toMatchObject({
+      kind: "reword",
+      reference: "hash",
       message: "Alpha feature (reworded)"
     });
   });
