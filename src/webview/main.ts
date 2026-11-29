@@ -4452,7 +4452,7 @@ class GitGraphView {
   }
   public loadRebaseRange(msg: Extract<GGL.ResponseMessage, { command: "rebaseRange" }>) {
     const pending = this.pendingRebaseRange;
-    if (pending === null || pending.requestId !== msg.requestId || pending.repo !== msg.repo) {
+    if (pending?.requestId !== msg.requestId || pending.repo !== msg.repo) {
       return;
     }
     this.pendingRebaseRange = null;
@@ -6017,16 +6017,18 @@ class GitGraphView {
   ): DialogInput[] {
     const inputs: DialogInput[] = [];
     if (holder !== null) {
-      inputs.push({ type: "note", html: this.worktreeHoldsBranchMessage(refName, holder) });
-      inputs.push({
-        type: "checkbox",
-        name: l10n.dialogDeleteBranchRemoveWorktree.replace("{0}", escapeHtml(holder.path)),
-        value: false,
-        // Until this is ticked there is nothing the action can do, so it
-        // stays blocked like a required field left empty instead of closing
-        // the dialog and sending nothing.
-        required: true
-      });
+      inputs.push(
+        { type: "note", html: this.worktreeHoldsBranchMessage(refName, holder) },
+        {
+          type: "checkbox",
+          name: l10n.dialogDeleteBranchRemoveWorktree.replace("{0}", escapeHtml(holder.path)),
+          value: false,
+          // Until this is ticked there is nothing the action can do, so it
+          // stays blocked like a required field left empty instead of closing
+          // the dialog and sending nothing.
+          required: true
+        }
+      );
     }
     inputs.push({ type: "checkbox", name: l10n.dialogDeleteForceDelete, value: false });
     if (deleteOnRemotes.length > 0) {

@@ -126,10 +126,10 @@ type ActionPayloads = {
   };
   /**
    * Starts `git rebase -i` with a prepared todo (F2-01b). `entries` are the
-   * todo lines oldest first, each with a full hash; `rangeHashes` are the
-   * full hashes of the commits the rebase covers, which the entries must
-   * cover exactly. `base` is the revision the range starts after, or null
-   * for the root case (`--root`, the range then starts at the first
+   * lines of that todo, oldest first, each with a full hash; `rangeHashes`
+   * are the full hashes of the commits the rebase covers, which the entries
+   * must cover exactly. `base` is the revision the range starts after, or
+   * null for the root case (`--root`, the range then starts at the first
    * commit).
    */
   interactiveRebase: {
