@@ -5,6 +5,131 @@ All notable changes to this extension are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Built-in visual interactive rebase.** Checking **Launch interactive
+  rebase** in the Rebase dialog (from a commit or branch context menu) opens
+  the **Interactive Rebase** editor inside the graph instead of a terminal.
+  Commits in the range are listed oldest first with `pick`, `reword`, `edit`,
+  `squash`, `fixup` and `drop` actions, drag-and-drop and keyboard reordering
+  (`Shift+Up`/`Shift+Down`, single-key `p`/`r`/`e`/`s`/`f`/`d` actions,
+  `Ctrl+Enter` or `Cmd+Enter` to start, and **Reset** to restore), and inline
+  message editors for `reword` commits and `squash` groups. An **Autosquash
+  fixup!, squash!, and amend! commits** toggle defaults from Git's
+  `rebase.autoSquash` setting and arranges `fixup!`, `squash!` and `amend!`
+  (`fixup -C`) commits in the editor, matching both hash prefixes and subjects.
+  Before starting, the editor offers **Stash and reapply local changes
+  (--autostash)** when the working tree has uncommitted tracked changes (and
+  reports autostash conflicts if reapplying fails), warns and requires an
+  acknowledgment before rewriting published commits, notes merge commits that
+  will be flattened, prompts before starting a range of more than 500 commits,
+  and blocks starting when the branch is checked out in another worktree or
+  another operation is in progress. A debounced conflict check previews the
+  planned todo (up to the first 20 commits by default, requiring Git 2.40 or
+  newer) and names the first predicted conflicting commit and its files in a
+  popover, labeled as a prediction.
+
+- **An in-progress rebase banner.** While a rebase is in progress in the
+  repository (whether started from Git Graph Libre or from the command line,
+  including in linked worktrees), a banner above the graph shows the current
+  step and stopped commit, lists any conflicted files, explains what to do next
+  at an `edit` or conflict stop, and offers **Continue** (blocked while
+  unmerged paths remain, without staging files silently), **Skip** and
+  **Abort** (with confirmation).
+
+- **Create Autosquash Commit…** A commit's context menu gains **Create
+  Autosquash Commit…** (hideable through
+  `contextMenuActionsVisibility.commit.createAutosquash`), opening one dialog
+  to create a `fixup`, `squash` or `reword` commit referencing the target by
+  **Hash** (the default, following `shortHashLength` and lengthened by Git as
+  needed to stay unambiguous) or **Subject** (`git commit --fixup`, `--squash`
+  and `--fixup=reword:`). The dialog shows the staged-change count and a live
+  preview of the commit message to be written; `fixup` and `squash` require
+  staged changes, while `reword` creates an empty commit (`--allow-empty
+  --only`) that leaves staged changes staged.
+
+- **A Statistics tab.** **Show Statistics**, from the Command Palette or the
+  graph toolbar, opens a tab (carrying the Git Graph Libre icon) with a
+  **Contributors** list — ranked by non-merge commit count with relative bars
+  and percentage shares, applying `.mailmap`, `mailmap.blob` and `mailmap.file`
+  to match `git shortlog -sne --all --no-merges` — and a 7 × 24 **Commits by
+  weekday and hour** heatmap across all refs (in each author's local time,
+  excluding merges). Results are cached per repository, refresh when the
+  repository changes, and can be reloaded with **Refresh**. The tab reads only
+  from the Rust engine (never falling back to the Git CLI) and is hidden from
+  the toolbar and Command Palette when the engine is unavailable or disabled.
+
+- **Show File History.** **Show File History**, from the Command Palette and
+  the editor and Explorer file context menus, lists commits touching a file
+  across all refs (up to 50 by default, following renames with `git log
+  --follow`, including in linked worktrees) in the search results dialog.
+  Picking a commit reveals it in the graph, clearing active filters if needed.
+
+- **Color schemes for Blame hotspot coloring.** Adds 22 selectable OKLCH color
+  schemes beside the default slate-to-amber palette (`Blue Orange (ICB)`,
+  `Cool`, `Cyan Hot`, `Gem`, `Glow`, `Green Fire Blue`, `HiLo`, `Inferno`,
+  `Magenta Hot`, `Magma`, `Orange Hot`, `Physics`, `Plasma`, `Red Hot`,
+  `Royal`, `Sepia`, `Smart`, `Thal`, `Thallium`, `Thermal`, `Viridis` and
+  `Yellow Hot`), each tuned for both dark and light themes. A **Color scheme**
+  menu in the Blame tab's header (hidden when hotspot mode is **Off**) switches
+  the active palette and remembers per-tab overrides across reloads. The new
+  `git-graph-libre.blame.heatScheme` setting chooses the default scheme
+  (default `"default"`) and updates open Blame tabs live when changed.
+
+### Changed
+
+- **Plain revision blame runs on the Rust engine.** Under `backend: "auto"` on
+  a Git-verified repository, plain revision blame in the Blame view now runs
+  through the Rust engine (`ggl-blame`, an in-tree fork of `gix-blame`) with
+  line-for-line parity against `git blame` and faster execution. Working-tree
+  and unsaved-buffer blame, `-w`/`-M`/`-C` options, ignore-revs, shallow
+  clones, replace refs, textconv filters and non-UTF-8 files continue through
+  the Git CLI.
+
+- **Drop Commit, Drop Selection and Squash Selection run through interactive
+  rebase.** Dropping multiple commits now runs a single interactive rebase
+  instead of one per commit and works for non-contiguous selections anywhere in
+  `HEAD`'s history. Squashing a selection now works for any contiguous
+  single-parent chain in `HEAD`'s history (not only chains ending at `HEAD`),
+  preserves the oldest selected commit's author, runs Git hooks as a real
+  rebase (removing the **Bypass Git hooks** checkbox from the squash selection
+  dialog), and hands conflicts or hook pauses off to the in-progress rebase
+  banner.
+
+- **Interactive rebase uses the built-in editor instead of a terminal.** The
+  Rebase dialog's **Launch interactive rebase** checkbox now opens the visual
+  interactive rebase editor rather than spawning `git rebase -i` in an
+  integrated terminal.
+
+- **The Rust engine, notices and dependencies.** The Rust engine is now
+  `1.0.33` (addon renamed from `git-graph.node` to `git-graph-libre.node`,
+  crates `ggl-*`), built on an updated `gix` snapshot with hot crates compiled
+  at `opt-level = 3`, a per-handle pack delta-base cache bounded at 16 MiB that
+  honors Git's `core.deltaBaseCacheLimit`, and `.mailmap` resolution in
+  `author_stats`. `LICENSE.mit` (shipped in the VSIX) now includes the gitoxide
+  MIT notice covering `ggl-blame` and the linked `gix` crates, and `README.md`
+  adds a performance table comparing the Git CLI, the v1.11.0 engine and the
+  current engine. Upgraded `simple-git` from `3.36.0` to `4.1.0`.
+
+### Fixed
+
+- **Show Commit in Graph reaches older commits and cold-started tabs.**
+  Revealing a commit from the Blame view (**Show Commit in Graph**), the Reflog
+  tab (**Show in Graph**), search results or Jump to HEAD no longer drops the
+  request when the graph tab had to open first, and no longer stops with
+  "Unable to show selected commit" when the commit is older than the currently
+  loaded page. The graph holds the reveal request until ready and loads
+  progressively larger pages without intermediate redraws until the commit is
+  found; past 50,000 commits it asks before searching further (doubling the
+  prompt limit on **Yes**, and restoring the previous page size on **Cancel**,
+  Escape or dismissal).
+
+- **The Components popup's log links sit on separate lines.** **Copy
+  diagnostics report** and **Open log file** in the status strip's Components
+  popup previously ran together on one line; each now sits on its own line.
+
 ## [1.11.0] - 2026-11-23
 
 "Looking Back": a Blame view that shows who last changed each line of a file
