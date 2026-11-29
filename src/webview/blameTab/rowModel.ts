@@ -1,4 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { GitBlameCommit } from "@/backend/types";
+import { type BlameHeatScheme, DEFAULT_HEAT_SCHEME } from "@/blameHeatSchemes";
 import { type BlameHotspotMode, scoreBlameHunks } from "@/blameHotspot";
 import type {
   BlameDataMessage,
@@ -70,6 +73,14 @@ export type BlameViewState = {
    * recomputed from it here, never by a new `git blame`.
    */
   hotspotMode: BlameHotspotMode;
+  /**
+   * The user's per-tab color scheme override, or null to follow the
+   * `git-graph-libre.blame.heatScheme` setting (`display.heatScheme`).
+   * Purely a display choice: it only swaps the `--ngg-blame-heat-N`
+   * tokens, so no hunk is re-scored. Saved in the webview state beside
+   * the mode.
+   */
+  heatScheme: BlameHeatScheme | null;
   /** True when the blamed text came from an unsaved dirty editor buffer (BQ6). */
   unsavedBuffer: boolean;
   /** Repository layout metadata for linked worktree and bare repository display. */
@@ -101,6 +112,11 @@ export type BlameViewState = {
 /** The saved hotspot mode, or `age` (the default) for anything unknown. */
 export function normalizeHotspotMode(value: unknown): BlameHotspotMode {
   return HOTSPOT_MODES.find((mode) => mode === value) ?? "age";
+}
+
+/** The heat color scheme currently drawn: per-tab override, else the configured default. */
+export function effectiveHeatScheme(state: BlameViewState): BlameHeatScheme {
+  return state.heatScheme ?? state.display.heatScheme;
 }
 
 /** Whole seconds since the epoch, the clock the calendar mode ages against. */
@@ -136,6 +152,12 @@ export function applyHotspotMode(
   };
 }
 
+/** The user chose a color scheme: same hunks, same scores, other colors. */
+export function applyHeatScheme(state: BlameViewState, scheme: BlameHeatScheme): BlameViewState {
+  const override = scheme === state.display.heatScheme ? null : scheme;
+  return { ...state, heatScheme: override, preserveScroll: true };
+}
+
 /**
  * The display settings before the first message lands: the manifest
  * defaults. Nothing renders until the labels arrive, so these never
@@ -145,6 +167,7 @@ export function defaultBlameDisplay(): BlameDisplay {
   return {
     shortHashLength: 8,
     dateFormat: "Date & Time",
+    heatScheme: DEFAULT_HEAT_SCHEME,
     datePattern: "DD MM YYYY",
     needMonthName: false,
     months: []
@@ -179,7 +202,10 @@ export function defaultBlameOptions(): BlameOptions {
   };
 }
 
-export function initialBlameState(hotspotMode: BlameHotspotMode = "age"): BlameViewState {
+export function initialBlameState(
+  hotspotMode: BlameHotspotMode = "age",
+  heatScheme: BlameHeatScheme | null = null
+): BlameViewState {
   return {
     loading: true,
     requestId: 0,
@@ -199,6 +225,7 @@ export function initialBlameState(hotspotMode: BlameHotspotMode = "age"): BlameV
     error: null,
     gutterWidth: null,
     hotspotMode,
+    heatScheme,
     unsavedBuffer: false,
     repoMeta: DEFAULT_REPO_META,
     repoChanged: false,
@@ -336,6 +363,21 @@ function repoScopedFields(state: BlameViewState, message: BlameLoadingMessage | 
   };
 }
 
+/**
+ * Keeps any explicit per-tab scheme override across reloads and file switches,
+ * but clears it when the user changes `git-graph-libre.blame.heatScheme` live
+ * while the tab is already open so the updated setting takes effect immediately.
+ */
+function nextHeatScheme(
+  state: BlameViewState,
+  message: BlameLoadingMessage | BlameDataMessage
+): BlameHeatScheme | null {
+  if (state.labels !== null && message.display.heatScheme !== state.display.heatScheme) {
+    return null;
+  }
+  return state.heatScheme;
+}
+
 /** A load has started: take its text and language, keep a same-target blame on screen. */
 export function applyLoading(state: BlameViewState, message: BlameLoadingMessage): BlameViewState {
   if (message.requestId < state.requestId) return state;
@@ -367,6 +409,7 @@ export function applyLoading(state: BlameViewState, message: BlameLoadingMessage
     labels: message.labels,
     display: message.display,
     typography: message.typography,
+    heatScheme: nextHeatScheme(state, message),
     unsavedBuffer: message.unsavedBuffer === true,
     repoMeta:
       message.repoMeta ?? (message.repo === state.repo ? state.repoMeta : DEFAULT_REPO_META),
@@ -413,6 +456,7 @@ export function applyData(
     error: payload.error,
     ...scoped,
     hotspotMode: state.hotspotMode,
+    heatScheme: nextHeatScheme(state, message),
     unsavedBuffer: message.unsavedBuffer === true,
     repoMeta: message.repoMeta ?? DEFAULT_REPO_META,
     repoChanged: message.repoChanged === true,

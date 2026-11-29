@@ -1,16 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { GitBlameCommit } from "@/backend/types";
+import {
+  type BlameHeatScheme,
+  HEAT_SCHEMES,
+  normalizeHeatScheme,
+  parseHeatScheme
+} from "@/blameHeatSchemes";
 import type { BlameHostMessage, BlameHunkView } from "@/blameTabTypes";
 import {
   applyData,
+  applyHeatScheme,
   applyHotspotMode,
+  effectiveHeatScheme,
   initialBlameState,
   normalizeHotspotMode
 } from "@/webview/blameTab/rowModel";
 import { createBlameView } from "@/webview/blameTab/view";
 
-import { commit, dataMessage, hunk, payload } from "./fixtures";
+import { commit, DISPLAY, dataMessage, hunk, payload } from "./fixtures";
 
 const NOW = new Date(1_800_000_000_000);
 /** Three days after the fixture's newer commit (1_800_000_000). */
@@ -49,11 +59,11 @@ function fileWith(hunks: BlameHunkView[], commits: Record<string, GitBlameCommit
   });
 }
 
-function start(onHotspotModeChange = vi.fn()) {
+function start(onHotspotModeChange = vi.fn(), onHeatSchemeChange = vi.fn()) {
   document.body.innerHTML = '<div id="blameTab"></div>';
   const root = document.getElementById("blameTab") as HTMLElement;
-  const view = createBlameView(root, { onHotspotModeChange });
-  return { root, view, onHotspotModeChange };
+  const view = createBlameView(root, { onHotspotModeChange, onHeatSchemeChange });
+  return { root, view, onHotspotModeChange, onHeatSchemeChange };
 }
 
 function heats(root: HTMLElement): string[] {
@@ -103,7 +113,43 @@ describe("hotspot heat in the webview", () => {
       Array.from({ length: 10 }, (_, step) => `blame-heat-swatch blame-heat-swatch-${step}`)
     );
     expect(root.querySelector(".blame-heat-scale")?.getAttribute("aria-hidden")).toBe("true");
-    expect(legend?.lastElementChild?.previousElementSibling?.textContent).toBe("Newer");
+    expect(root.querySelector(".blame-heat-scale")?.nextElementSibling?.textContent).toBe("Newer");
+  });
+
+  it("offers Default plus all named heat schemes, applies the configured default, and reports changes", () => {
+    const { root, view, onHeatSchemeChange } = start();
+    const configured = applyData(
+      initialBlameState(),
+      dataMessage({ display: { ...DISPLAY, heatScheme: "viridis" } })
+    );
+    view.render(configured, NOW);
+
+    const schemeSelect = root.querySelector<HTMLSelectElement>(".blame-heat-scheme-select");
+    expect(schemeSelect?.getAttribute("aria-label")).toBe("Color scheme");
+    expect([...(schemeSelect?.options ?? [])].map((option) => option.value)).toEqual([
+      "default",
+      ...HEAT_SCHEMES.map((scheme) => scheme.id)
+    ]);
+    expect(schemeSelect?.value).toBe("viridis");
+    expect(root.dataset.heatScheme).toBe("viridis");
+
+    if (schemeSelect === null) throw new Error("no scheme selector");
+    schemeSelect.value = "inferno";
+    schemeSelect.dispatchEvent(new Event("change"));
+    expect(onHeatSchemeChange).toHaveBeenLastCalledWith("inferno");
+
+    view.render(applyHeatScheme(configured, "default"), NOW);
+    expect(root.dataset.heatScheme).toBeUndefined();
+    expect(root.querySelector<HTMLSelectElement>(".blame-heat-scheme-select")?.value).toBe(
+      "default"
+    );
+  });
+
+  it("hides the scheme selector when hotspot mode is Off", () => {
+    const off = applyHotspotMode(applyData(initialBlameState(), dataMessage()), "off");
+    const { root, view } = start();
+    view.render(off, NOW);
+    expect(root.querySelector(".blame-heat-scheme-select")).toBeNull();
   });
 
   it("offers the modes in order with the saved one selected", () => {
@@ -250,8 +296,48 @@ async function startWebview(saved: unknown) {
   return { root, savedState: () => box.value };
 }
 
-function sendData(): void {
-  const message: BlameHostMessage = dataMessage();
+describe("parseHeatScheme and normalizeHeatScheme", () => {
+  it("recognizes default and every named scheme, and rejects unknown values", () => {
+    expect(parseHeatScheme("default")).toBe("default");
+    expect(parseHeatScheme("viridis")).toBe("viridis");
+    expect(parseHeatScheme("blue-orange-icb")).toBe("blue-orange-icb");
+    expect(parseHeatScheme("rainbow")).toBeNull();
+    expect(parseHeatScheme(undefined)).toBeNull();
+    expect(parseHeatScheme(null)).toBeNull();
+    expect(normalizeHeatScheme("plasma")).toBe("plasma");
+    expect(normalizeHeatScheme("rainbow")).toBe("default");
+  });
+
+  it("clears the per-tab override when picking the configured default or when the setting changes live", () => {
+    const initial = applyData(
+      initialBlameState(),
+      dataMessage({ requestId: 1, display: { ...DISPLAY, heatScheme: "viridis" } })
+    );
+    expect(effectiveHeatScheme(initial)).toBe("viridis");
+    expect(initial.heatScheme).toBeNull();
+
+    const overridden = applyHeatScheme(initial, "default");
+    expect(overridden.heatScheme).toBe("default");
+    expect(effectiveHeatScheme(overridden)).toBe("default");
+
+    const backToSetting = applyHeatScheme(overridden, "viridis");
+    expect(backToSetting.heatScheme).toBeNull();
+    expect(effectiveHeatScheme(backToSetting)).toBe("viridis");
+
+    const liveSettingChange = applyData(
+      overridden,
+      dataMessage({ requestId: 2, display: { ...DISPLAY, heatScheme: "plasma" } })
+    );
+    expect(liveSettingChange.heatScheme).toBeNull();
+    expect(effectiveHeatScheme(liveSettingChange)).toBe("plasma");
+  });
+});
+
+function sendData(heatScheme: BlameHeatScheme = "default", requestId = 1): void {
+  const message: BlameHostMessage = dataMessage({
+    requestId,
+    display: { ...DISPLAY, heatScheme }
+  });
   window.dispatchEvent(
     new MessageEvent("message", { data: message, origin: window.location.origin })
   );
@@ -286,5 +372,47 @@ describe("hotspot mode in the webview script", () => {
     sendData();
     expect(heats(webview.root)).toEqual(["0", "9"]);
     expect(webview.root.querySelector<HTMLSelectElement>(".blame-heat-select")?.value).toBe("age");
+  });
+
+  it("starts from the configured default scheme, persists per-tab overrides, and follows live setting updates", async () => {
+    const first = await startWebview(null);
+    sendData("viridis", 1);
+    expect(first.root.dataset.heatScheme).toBe("viridis");
+    expect(first.root.querySelector<HTMLSelectElement>(".blame-heat-scheme-select")?.value).toBe(
+      "viridis"
+    );
+
+    // Override the configured Viridis default back to Default in this tab.
+    const schemeSelect = first.root.querySelector<HTMLSelectElement>(".blame-heat-scheme-select");
+    if (schemeSelect === null) throw new Error("no scheme selector");
+    schemeSelect.value = "default";
+    schemeSelect.dispatchEvent(new Event("change"));
+    expect(first.root.dataset.heatScheme).toBeUndefined();
+    expect(first.savedState()).toMatchObject({ heatScheme: "default" });
+
+    // Reloading keeps the explicit per-tab override against the same setting.
+    const second = await startWebview(first.savedState());
+    sendData("viridis", 1);
+    expect(second.root.dataset.heatScheme).toBeUndefined();
+    expect(second.root.querySelector<HTMLSelectElement>(".blame-heat-scheme-select")?.value).toBe(
+      "default"
+    );
+
+    // Changing the extension setting live replaces the stale override and persists null.
+    sendData("magma", 2);
+    expect(second.root.dataset.heatScheme).toBe("magma");
+    expect(second.root.querySelector<HTMLSelectElement>(".blame-heat-scheme-select")?.value).toBe(
+      "magma"
+    );
+    expect(second.savedState()).toMatchObject({ heatScheme: null });
+  });
+
+  it("falls back to the configured default scheme when the saved scheme is unknown", async () => {
+    const webview = await startWebview({ heatScheme: "removed-scheme" });
+    sendData("plasma", 1);
+    expect(webview.root.dataset.heatScheme).toBe("plasma");
+    expect(webview.root.querySelector<HTMLSelectElement>(".blame-heat-scheme-select")?.value).toBe(
+      "plasma"
+    );
   });
 });

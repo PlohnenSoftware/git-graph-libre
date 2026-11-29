@@ -179,6 +179,7 @@ All settings use the `git-graph-libre` prefix.
 | Setting                                        | Default         | Description                                      |
 | ---------------------------------------------- | --------------- | ------------------------------------------------ |
 | `autoCenterCommitDetailsView`                  | `true`          | Center commit details when opened                |
+| `blame.heatScheme`                             | `"default"`     | Default color scheme for Blame hotspot coloring  |
 | `dateFormat`                                   | `"Date & Time"` | `"Date & Time"`, `"Date Only"`, or `"Relative"`  |
 | `dateType`                                     | `"Author Date"` | `"Author Date"` or `"Commit Date"`               |
 | `dialog.createBranch.checkout`                 | `true`          | Pre-check "Check out" in the create-branch dialog |

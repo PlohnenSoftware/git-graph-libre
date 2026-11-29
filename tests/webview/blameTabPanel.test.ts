@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -253,6 +255,7 @@ describe("openBlameTab", () => {
     );
     expect(html).toContain(`href="webview:${EXTENSION}/media/tokens.css"`);
     expect(html).toContain(`href="webview:${EXTENSION}/media/blame-tab/blame-tab.css"`);
+    expect(html).toContain(`href="webview:${EXTENSION}/media/blame-tab/blame-schemes.css"`);
   });
 
   it("posts the loading notice, then the blame with its labels, once ready", async () => {
@@ -278,6 +281,7 @@ describe("openBlameTab", () => {
     // The graph's display settings and the editor typography ride along.
     expect(data.display.shortHashLength).toBe(8);
     expect(data.display.dateFormat).toBe("Date & Time");
+    expect(data.display.heatScheme).toBe("default");
     expect(data.display.datePattern).toBe("DD MM YYYY");
     expect(data.display.needMonthName).toBe(true);
     expect(data.display.months).toHaveLength(12);
@@ -315,6 +319,18 @@ describe("openBlameTab", () => {
     mocks.onConfig?.({ affectsConfiguration: () => false });
     await flush();
     expect(panel.posted.filter((m) => m.command === "blameData")).toHaveLength(2);
+
+    // Changing the default blame heat scheme reloads live with the new scheme.
+    setConfigurationValue("git-graph-libre", "blame.heatScheme", "viridis");
+    mocks.onConfig?.({
+      affectsConfiguration: (key: string) => key === "git-graph-libre.blame.heatScheme"
+    });
+    await flush();
+    const afterScheme = panel.posted.filter(
+      (m): m is Extract<BlameHostMessage, { command: "blameData" }> => m.command === "blameData"
+    );
+    expect(afterScheme).toHaveLength(3);
+    expect(afterScheme[2].display.heatScheme).toBe("viridis");
   });
 
   it("reloads live when the editor typography changes", async () => {

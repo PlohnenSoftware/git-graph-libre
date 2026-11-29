@@ -51,6 +51,12 @@ revisiting `F4-09`).
 - One "Create Autosquash Commit…" entry replaces the commit menu's three
   Create Fixup, Squash and Reword entries, and its commit subjects name the
   commit by its hash by default (Interactive rebase register, `2026-11-29`).
+- Blame hotspot color schemes and `git-graph-libre.blame.heatScheme`
+  (uncommitted): 22 OKLCH color schemes plus the F4-04 default dark/light ramp
+  consolidated into `media/blame-tab/blame-schemes.css` (removed from
+  `media/tokens.css`), header color-scheme selector, and a
+  `git-graph-libre.blame.heatScheme` setting carrying the default live while
+  supporting temporary per-tab overrides ("Blame view", History, `2026-11-29`).
 
 The maintainer declined the upstream gitoxide pull requests: they need
 upstream discussions. Still open:

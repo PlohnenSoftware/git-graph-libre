@@ -1059,6 +1059,8 @@
   "blame.heatCalendar": "日曆",
   "blame.heatChurn": "變動頻率",
   "blame.heatOff": "關閉",
+  "blame.heatScheme": "配色方案",
+  "blame.heatSchemeDefault": "預設",
   "command.showBlame.fileNoRepo": "此檔案不在 Git 存放庫中。",
   "action.showBlameAtCommit": "在此提交中顯示 blame",
   "action.showBlameBeforeDeletion": "顯示刪除前的 blame",

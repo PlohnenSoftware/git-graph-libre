@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type * as vscode from "vscode";
 
 import { getNonce } from "@/backend/utils/nonce";
@@ -25,6 +27,7 @@ export function buildBlameTabHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" type="text/css" href="${uri("media", "tokens.css")}">
 <link rel="stylesheet" type="text/css" href="${uri("media", "blame-tab", "blame-tab.css")}">
+<link rel="stylesheet" type="text/css" href="${uri("media", "blame-tab", "blame-schemes.css")}">
 <style>html, body, #blameTab { height: 100%; margin: 0; padding: 0; }</style>
 </head>
 <body><div id="blameTab"></div><script nonce="${nonce}" src="${uri("out", "blameTab.min.js")}"></script></body>

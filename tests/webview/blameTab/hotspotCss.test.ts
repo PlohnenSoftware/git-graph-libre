@@ -1,13 +1,19 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { HEAT_SCHEMES } from "@/blameHeatSchemes";
+
 const css = readFileSync(join(process.cwd(), "media/blame-tab/blame-tab.css"), "utf8");
+const schemesCss = readFileSync(join(process.cwd(), "media/blame-tab/blame-schemes.css"), "utf8");
 const tokens = readFileSync(join(process.cwd(), "media/tokens.css"), "utf8");
 const body = css.replace(/\/\*[\s\S]*?\*\//g, "");
+const schemesBody = schemesCss.replace(/\/\*[\s\S]*?\*\//g, "");
 const STEPS = Array.from({ length: 10 }, (_, step) => step);
 
-/** The `--ngg-blame-heat-N` declarations inside one block of tokens.css. */
+/** The `--ngg-blame-heat-N` declarations inside one CSS block. */
 function heatDeclarations(block: string): Map<number, string> {
   const found = new Map<number, string>();
   for (const match of block.matchAll(/--ngg-blame-heat-(\d):\s*([^;]+);/g)) {
@@ -31,24 +37,39 @@ function blockAfter(source: string, head: string): string {
 }
 
 describe("blame heat tokens", () => {
-  const rootBlock = blockAfter(tokens, ":root {");
-  const lightBlock = blockAfter(tokens, "body.vscode-light {");
+  const defaultDarkBlock = blockAfter(schemesBody, ".ggl-blame {");
+  const defaultLightBlock = blockAfter(schemesBody, "body.vscode-light .ggl-blame {");
 
-  it("defines all ten steps in the dark defaults and in the light overrides", () => {
-    expect([...heatDeclarations(rootBlock).keys()].sort()).toEqual(STEPS);
-    expect([...heatDeclarations(lightBlock).keys()].sort()).toEqual(STEPS);
+  it("keeps all blame heat tokens in blame-schemes.css rather than tokens.css", () => {
+    expect(tokens).not.toContain("--ngg-blame-heat-");
+    expect([...heatDeclarations(defaultDarkBlock).keys()].sort()).toEqual(STEPS);
+    expect([...heatDeclarations(defaultLightBlock).keys()].sort()).toEqual(STEPS);
   });
 
-  it("writes every step in OKLCH, never hex, RGB, HSL or a named color", () => {
-    for (const block of [rootBlock, lightBlock]) {
+  it("defines all ten OKLCH steps for the default scheme and every named scheme in dark and light", () => {
+    const blocks = [defaultDarkBlock, defaultLightBlock];
+    for (const { id } of HEAT_SCHEMES) {
+      const dark = blockAfter(schemesBody, `.ggl-blame[data-heat-scheme="${id}"] {`);
+      const light = blockAfter(
+        schemesBody,
+        `body.vscode-light .ggl-blame[data-heat-scheme="${id}"] {`
+      );
+      expect([...heatDeclarations(dark).keys()].sort(), `${id} dark`).toEqual(STEPS);
+      expect([...heatDeclarations(light).keys()].sort(), `${id} light`).toEqual(STEPS);
+      blocks.push(dark, light);
+    }
+    for (const block of blocks) {
       for (const value of heatDeclarations(block).values()) {
         expect(value).toMatch(/^oklch\(\d+(\.\d+)?% [\d.]+ \d+(\.\d+)?\)$/);
       }
     }
+    expect(schemesBody).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(schemesBody).not.toMatch(/\b(?:rgba?|hsla?)\(/);
+    expect(schemesBody).not.toMatch(/:\s*(red|blue|green|white|black|gray|grey|orange|yellow)\b/i);
   });
 
   it("walks the ramp from cool and dim to warm and bright in the dark defaults", () => {
-    const dark = heatDeclarations(rootBlock);
+    const dark = heatDeclarations(defaultDarkBlock);
     const lightness = STEPS.map((step) => Number(/oklch\((\d+)%/.exec(dark.get(step) ?? "")?.[1]));
     // Lightness only rises from the coldest step to the hottest.
     for (let step = 1; step < 10; step += 1) {

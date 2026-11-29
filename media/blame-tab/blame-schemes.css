@@ -1,0 +1,604 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Default (F4-04): ten steps from coldest (0, oldest) to hottest (9, newest).
+   Lightness rises and chroma grows along the ramp, and the hue slides from a
+   cool slate through near-neutral to amber. The hottest steps stay clear of
+   error red (hue 25). Dark-theme defaults live on `.ggl-blame`, light-theme on
+   `body.vscode-light .ggl-blame`; any named scheme overrides both through
+   `[data-heat-scheme="..."]`. */
+.ggl-blame {
+  --ngg-blame-heat-0: oklch(46% 0.02 255);
+  --ngg-blame-heat-1: oklch(53% 0.025 240);
+  --ngg-blame-heat-2: oklch(60% 0.03 215);
+  --ngg-blame-heat-3: oklch(66% 0.04 180);
+  --ngg-blame-heat-4: oklch(72% 0.06 110);
+  --ngg-blame-heat-5: oklch(76% 0.09 95);
+  --ngg-blame-heat-6: oklch(79% 0.12 80);
+  --ngg-blame-heat-7: oklch(82% 0.14 70);
+  --ngg-blame-heat-8: oklch(85% 0.155 62);
+  --ngg-blame-heat-9: oklch(88% 0.17 55);
+}
+body.vscode-light .ggl-blame {
+  --ngg-blame-heat-0: oklch(56% 0.02 255);
+  --ngg-blame-heat-1: oklch(58% 0.03 240);
+  --ngg-blame-heat-2: oklch(60% 0.035 215);
+  --ngg-blame-heat-3: oklch(63% 0.045 180);
+  --ngg-blame-heat-4: oklch(62% 0.06 130);
+  --ngg-blame-heat-5: oklch(61% 0.09 95);
+  --ngg-blame-heat-6: oklch(61% 0.12 80);
+  --ngg-blame-heat-7: oklch(62% 0.14 70);
+  --ngg-blame-heat-8: oklch(63% 0.155 62);
+  --ngg-blame-heat-9: oklch(62% 0.17 55);
+}
+
+/* Blue Orange  */
+.ggl-blame[data-heat-scheme="blue-orange-icb"] {
+  --ngg-blame-heat-0: oklch(46.1% 0.174 350);
+  --ngg-blame-heat-1: oklch(51.0% 0.164 11);
+  --ngg-blame-heat-2: oklch(55.9% 0.165 27);
+  --ngg-blame-heat-3: oklch(61.9% 0.172 40);
+  --ngg-blame-heat-4: oklch(67.6% 0.180 48);
+  --ngg-blame-heat-5: oklch(73.4% 0.183 54);
+  --ngg-blame-heat-6: oklch(76.7% 0.164 59);
+  --ngg-blame-heat-7: oklch(80.9% 0.136 63);
+  --ngg-blame-heat-8: oklch(84.9% 0.105 64);
+  --ngg-blame-heat-9: oklch(89.9% 0.068 65);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="blue-orange-icb"] {
+  --ngg-blame-heat-0: oklch(30.1% 0.062 327);
+  --ngg-blame-heat-1: oklch(33.2% 0.123 328);
+  --ngg-blame-heat-2: oklch(38.4% 0.169 328);
+  --ngg-blame-heat-3: oklch(43.0% 0.187 335);
+  --ngg-blame-heat-4: oklch(47.8% 0.170 358);
+  --ngg-blame-heat-5: oklch(53.5% 0.164 19);
+  --ngg-blame-heat-6: oklch(60.2% 0.170 37);
+  --ngg-blame-heat-7: oklch(67.0% 0.179 47);
+  --ngg-blame-heat-8: oklch(73.7% 0.181 54);
+  --ngg-blame-heat-9: oklch(77.8% 0.157 61);
+}
+
+/* Cool  */
+.ggl-blame[data-heat-scheme="cool"] {
+  --ngg-blame-heat-0: oklch(46.1% 0.224 282);
+  --ngg-blame-heat-1: oklch(49.6% 0.271 290);
+  --ngg-blame-heat-2: oklch(52.3% 0.274 301);
+  --ngg-blame-heat-3: oklch(53.3% 0.218 325);
+  --ngg-blame-heat-4: oklch(57.4% 0.168 359);
+  --ngg-blame-heat-5: oklch(64.6% 0.167 37);
+  --ngg-blame-heat-6: oklch(72.3% 0.185 52);
+  --ngg-blame-heat-7: oklch(77.6% 0.159 61);
+  --ngg-blame-heat-8: oklch(83.1% 0.121 65);
+  --ngg-blame-heat-9: oklch(89.6% 0.071 66);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="cool"] {
+  --ngg-blame-heat-0: oklch(30.5% 0.052 193);
+  --ngg-blame-heat-1: oklch(43.6% 0.074 194);
+  --ngg-blame-heat-2: oklch(53.0% 0.089 206);
+  --ngg-blame-heat-3: oklch(46.5% 0.152 265);
+  --ngg-blame-heat-4: oklch(46.5% 0.235 284);
+  --ngg-blame-heat-5: oklch(52.5% 0.290 293);
+  --ngg-blame-heat-6: oklch(53.1% 0.222 324);
+  --ngg-blame-heat-7: oklch(59.6% 0.161 13);
+  --ngg-blame-heat-8: oklch(70.1% 0.181 50);
+  --ngg-blame-heat-9: oklch(78.0% 0.157 61);
+}
+
+/* Cyan Hot  */
+.ggl-blame[data-heat-scheme="cyan-hot"] {
+  --ngg-blame-heat-0: oklch(46.3% 0.161 257);
+  --ngg-blame-heat-1: oklch(52.8% 0.187 257);
+  --ngg-blame-heat-2: oklch(59.1% 0.213 257);
+  --ngg-blame-heat-3: oklch(63.6% 0.200 254);
+  --ngg-blame-heat-4: oklch(67.8% 0.180 247);
+  --ngg-blame-heat-5: oklch(72.3% 0.162 239);
+  --ngg-blame-heat-6: oklch(76.5% 0.151 229);
+  --ngg-blame-heat-7: oklch(80.9% 0.146 218);
+  --ngg-blame-heat-8: oklch(85.1% 0.146 208);
+  --ngg-blame-heat-9: oklch(89.6% 0.153 197);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="cyan-hot"] {
+  --ngg-blame-heat-0: oklch(30.5% 0.099 255);
+  --ngg-blame-heat-1: oklch(37.6% 0.128 256);
+  --ngg-blame-heat-2: oklch(44.0% 0.153 256);
+  --ngg-blame-heat-3: oklch(50.6% 0.179 257);
+  --ngg-blame-heat-4: oklch(56.5% 0.202 257);
+  --ngg-blame-heat-5: oklch(61.9% 0.209 256);
+  --ngg-blame-heat-6: oklch(65.6% 0.190 251);
+  --ngg-blame-heat-7: oklch(69.8% 0.171 244);
+  --ngg-blame-heat-8: oklch(73.7% 0.158 236);
+  --ngg-blame-heat-9: oklch(77.9% 0.149 226);
+}
+
+/* Gem  */
+.ggl-blame[data-heat-scheme="gem"] {
+  --ngg-blame-heat-0: oklch(46.3% 0.176 352);
+  --ngg-blame-heat-1: oklch(50.7% 0.173 11);
+  --ngg-blame-heat-2: oklch(55.0% 0.178 24);
+  --ngg-blame-heat-3: oklch(60.2% 0.189 34);
+  --ngg-blame-heat-4: oklch(65.4% 0.201 40);
+  --ngg-blame-heat-5: oklch(69.8% 0.200 44);
+  --ngg-blame-heat-6: oklch(74.1% 0.169 49);
+  --ngg-blame-heat-7: oklch(79.0% 0.134 51);
+  --ngg-blame-heat-8: oklch(84.0% 0.098 52);
+  --ngg-blame-heat-9: oklch(89.9% 0.058 52);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="gem"] {
+  --ngg-blame-heat-0: oklch(30.3% 0.131 307);
+  --ngg-blame-heat-1: oklch(34.7% 0.158 318);
+  --ngg-blame-heat-2: oklch(39.6% 0.182 325);
+  --ngg-blame-heat-3: oklch(43.9% 0.183 340);
+  --ngg-blame-heat-4: oklch(48.7% 0.173 2);
+  --ngg-blame-heat-5: oklch(54.6% 0.176 23);
+  --ngg-blame-heat-6: oklch(60.6% 0.191 35);
+  --ngg-blame-heat-7: oklch(67.0% 0.203 41);
+  --ngg-blame-heat-8: oklch(72.0% 0.184 47);
+  --ngg-blame-heat-9: oklch(77.6% 0.144 51);
+}
+
+/* Glow  */
+.ggl-blame[data-heat-scheme="glow"] {
+  --ngg-blame-heat-0: oklch(46.3% 0.169 32);
+  --ngg-blame-heat-1: oklch(51.1% 0.181 33);
+  --ngg-blame-heat-2: oklch(56.6% 0.185 37);
+  --ngg-blame-heat-3: oklch(61.4% 0.180 43);
+  --ngg-blame-heat-4: oklch(66.6% 0.167 53);
+  --ngg-blame-heat-5: oklch(71.8% 0.159 64);
+  --ngg-blame-heat-6: oklch(76.8% 0.155 74);
+  --ngg-blame-heat-7: oklch(81.3% 0.152 82);
+  --ngg-blame-heat-8: oklch(85.7% 0.143 90);
+  --ngg-blame-heat-9: oklch(90.0% 0.131 95);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="glow"] {
+  --ngg-blame-heat-0: oklch(30.3% 0.115 29);
+  --ngg-blame-heat-1: oklch(36.5% 0.139 30);
+  --ngg-blame-heat-2: oklch(43.1% 0.160 31);
+  --ngg-blame-heat-3: oklch(48.3% 0.174 32);
+  --ngg-blame-heat-4: oklch(53.6% 0.185 35);
+  --ngg-blame-heat-5: oklch(58.2% 0.182 39);
+  --ngg-blame-heat-6: oklch(63.3% 0.174 47);
+  --ngg-blame-heat-7: oklch(68.3% 0.164 56);
+  --ngg-blame-heat-8: oklch(73.1% 0.157 66);
+  --ngg-blame-heat-9: oklch(77.9% 0.154 77);
+}
+
+/* Green Fire Blue  */
+.ggl-blame[data-heat-scheme="green-fire-blue"] {
+  --ngg-blame-heat-0: oklch(46.1% 0.147 254);
+  --ngg-blame-heat-1: oklch(51.5% 0.092 217);
+  --ngg-blame-heat-2: oklch(58.5% 0.121 167);
+  --ngg-blame-heat-3: oklch(65.9% 0.183 150);
+  --ngg-blame-heat-4: oklch(73.4% 0.235 144);
+  --ngg-blame-heat-5: oklch(81.7% 0.276 143);
+  --ngg-blame-heat-6: oklch(86.7% 0.294 142);
+  --ngg-blame-heat-7: oklch(87.1% 0.288 141);
+  --ngg-blame-heat-8: oklch(88.2% 0.275 138);
+  --ngg-blame-heat-9: oklch(89.9% 0.256 133);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="green-fire-blue"] {
+  --ngg-blame-heat-0: oklch(30.2% 0.095 253);
+  --ngg-blame-heat-1: oklch(35.2% 0.113 254);
+  --ngg-blame-heat-2: oklch(40.0% 0.132 255);
+  --ngg-blame-heat-3: oklch(44.7% 0.149 255);
+  --ngg-blame-heat-4: oklch(48.9% 0.110 239);
+  --ngg-blame-heat-5: oklch(53.3% 0.091 201);
+  --ngg-blame-heat-6: oklch(59.0% 0.125 165);
+  --ngg-blame-heat-7: oklch(65.1% 0.176 151);
+  --ngg-blame-heat-8: oklch(71.3% 0.222 145);
+  --ngg-blame-heat-9: oklch(77.6% 0.257 143);
+}
+
+/* HiLo  */
+.ggl-blame[data-heat-scheme="hilo"] {
+  --ngg-blame-heat-0: oklch(46.0% 0.000 0);
+  --ngg-blame-heat-1: oklch(51.4% 0.000 0);
+  --ngg-blame-heat-2: oklch(56.6% 0.000 0);
+  --ngg-blame-heat-3: oklch(61.3% 0.000 0);
+  --ngg-blame-heat-4: oklch(66.3% 0.000 0);
+  --ngg-blame-heat-5: oklch(71.2% 0.000 0);
+  --ngg-blame-heat-6: oklch(76.0% 0.000 0);
+  --ngg-blame-heat-7: oklch(80.5% 0.000 0);
+  --ngg-blame-heat-8: oklch(85.1% 0.000 0);
+  --ngg-blame-heat-9: oklch(89.8% 0.000 0);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="hilo"] {
+  --ngg-blame-heat-0: oklch(30.1% 0.000 0);
+  --ngg-blame-heat-1: oklch(36.0% 0.000 0);
+  --ngg-blame-heat-2: oklch(41.7% 0.000 0);
+  --ngg-blame-heat-3: oklch(47.5% 0.000 0);
+  --ngg-blame-heat-4: oklch(52.8% 0.000 0);
+  --ngg-blame-heat-5: oklch(58.0% 0.000 0);
+  --ngg-blame-heat-6: oklch(63.0% 0.000 0);
+  --ngg-blame-heat-7: oklch(68.3% 0.000 0);
+  --ngg-blame-heat-8: oklch(73.2% 0.000 0);
+  --ngg-blame-heat-9: oklch(77.9% 0.000 0);
+}
+
+/* Inferno  */
+.ggl-blame[data-heat-scheme="inferno"] {
+  --ngg-blame-heat-0: oklch(46.1% 0.159 348);
+  --ngg-blame-heat-1: oklch(50.6% 0.165 2);
+  --ngg-blame-heat-2: oklch(55.2% 0.171 15);
+  --ngg-blame-heat-3: oklch(59.6% 0.177 27);
+  --ngg-blame-heat-4: oklch(64.4% 0.181 37);
+  --ngg-blame-heat-5: oklch(69.2% 0.179 48);
+  --ngg-blame-heat-6: oklch(74.3% 0.173 60);
+  --ngg-blame-heat-7: oklch(79.0% 0.167 72);
+  --ngg-blame-heat-8: oklch(84.3% 0.163 87);
+  --ngg-blame-heat-9: oklch(89.7% 0.156 101);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="inferno"] {
+  --ngg-blame-heat-0: oklch(30.1% 0.145 305);
+  --ngg-blame-heat-1: oklch(35.5% 0.154 318);
+  --ngg-blame-heat-2: oklch(40.6% 0.156 332);
+  --ngg-blame-heat-3: oklch(45.7% 0.158 348);
+  --ngg-blame-heat-4: oklch(50.9% 0.164 3);
+  --ngg-blame-heat-5: oklch(55.9% 0.172 17);
+  --ngg-blame-heat-6: oklch(61.2% 0.179 31);
+  --ngg-blame-heat-7: oklch(66.6% 0.181 42);
+  --ngg-blame-heat-8: oklch(72.1% 0.176 55);
+  --ngg-blame-heat-9: oklch(77.9% 0.169 69);
+}
+
+/* Magenta Hot  */
+.ggl-blame[data-heat-scheme="magenta-hot"] {
+  --ngg-blame-heat-0: oklch(46.1% 0.212 328);
+  --ngg-blame-heat-1: oklch(55.1% 0.253 328);
+  --ngg-blame-heat-2: oklch(64.0% 0.294 328);
+  --ngg-blame-heat-3: oklch(70.2% 0.321 328);
+  --ngg-blame-heat-4: oklch(70.8% 0.313 328);
+  --ngg-blame-heat-5: oklch(72.1% 0.296 328);
+  --ngg-blame-heat-6: oklch(74.2% 0.270 328);
+  --ngg-blame-heat-7: oklch(77.5% 0.229 328);
+  --ngg-blame-heat-8: oklch(83.1% 0.165 327);
+  --ngg-blame-heat-9: oklch(89.8% 0.094 326);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="magenta-hot"] {
+  --ngg-blame-heat-0: oklch(30.0% 0.138 328);
+  --ngg-blame-heat-1: oklch(37.5% 0.172 328);
+  --ngg-blame-heat-2: oklch(46.5% 0.214 328);
+  --ngg-blame-heat-3: oklch(55.8% 0.256 328);
+  --ngg-blame-heat-4: oklch(64.5% 0.296 328);
+  --ngg-blame-heat-5: oklch(70.3% 0.321 328);
+  --ngg-blame-heat-6: oklch(70.9% 0.312 328);
+  --ngg-blame-heat-7: oklch(72.3% 0.294 328);
+  --ngg-blame-heat-8: oklch(74.2% 0.270 328);
+  --ngg-blame-heat-9: oklch(77.8% 0.225 327);
+}
+
+/* Magma  */
+.ggl-blame[data-heat-scheme="magma"] {
+  --ngg-blame-heat-0: oklch(46.0% 0.167 331);
+  --ngg-blame-heat-1: oklch(50.3% 0.171 343);
+  --ngg-blame-heat-2: oklch(54.7% 0.176 354);
+  --ngg-blame-heat-3: oklch(59.4% 0.181 6);
+  --ngg-blame-heat-4: oklch(64.1% 0.184 17);
+  --ngg-blame-heat-5: oklch(68.9% 0.175 28);
+  --ngg-blame-heat-6: oklch(73.9% 0.154 38);
+  --ngg-blame-heat-7: oklch(79.1% 0.128 49);
+  --ngg-blame-heat-8: oklch(84.3% 0.106 62);
+  --ngg-blame-heat-9: oklch(89.9% 0.089 80);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="magma"] {
+  --ngg-blame-heat-0: oklch(30.4% 0.147 296);
+  --ngg-blame-heat-1: oklch(36.0% 0.164 308);
+  --ngg-blame-heat-2: oklch(41.1% 0.166 320);
+  --ngg-blame-heat-3: oklch(46.0% 0.167 331);
+  --ngg-blame-heat-4: oklch(50.9% 0.171 344);
+  --ngg-blame-heat-5: oklch(56.1% 0.177 358);
+  --ngg-blame-heat-6: oklch(61.2% 0.183 11);
+  --ngg-blame-heat-7: oklch(66.4% 0.182 22);
+  --ngg-blame-heat-8: oklch(72.0% 0.163 34);
+  --ngg-blame-heat-9: oklch(77.7% 0.136 46);
+}
+
+/* Orange Hot  */
+.ggl-blame[data-heat-scheme="orange-hot"] {
+  --ngg-blame-heat-0: oklch(46.7% 0.115 56);
+  --ngg-blame-heat-1: oklch(54.3% 0.136 54);
+  --ngg-blame-heat-2: oklch(62.5% 0.158 53);
+  --ngg-blame-heat-3: oklch(69.8% 0.177 53);
+  --ngg-blame-heat-4: oklch(74.4% 0.181 56);
+  --ngg-blame-heat-5: oklch(77.4% 0.174 65);
+  --ngg-blame-heat-6: oklch(80.3% 0.170 74);
+  --ngg-blame-heat-7: oklch(83.3% 0.172 82);
+  --ngg-blame-heat-8: oklch(86.7% 0.177 91);
+  --ngg-blame-heat-9: oklch(89.9% 0.186 98);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="orange-hot"] {
+  --ngg-blame-heat-0: oklch(30.1% 0.070 60);
+  --ngg-blame-heat-1: oklch(37.0% 0.090 57);
+  --ngg-blame-heat-2: oklch(43.8% 0.107 56);
+  --ngg-blame-heat-3: oklch(50.1% 0.125 55);
+  --ngg-blame-heat-4: oklch(56.5% 0.141 54);
+  --ngg-blame-heat-5: oklch(62.5% 0.158 53);
+  --ngg-blame-heat-6: oklch(68.5% 0.173 53);
+  --ngg-blame-heat-7: oklch(73.5% 0.185 54);
+  --ngg-blame-heat-8: oklch(75.7% 0.177 60);
+  --ngg-blame-heat-9: oklch(77.9% 0.173 67);
+}
+
+/* Physics  */
+.ggl-blame[data-heat-scheme="physics"] {
+  --ngg-blame-heat-0: oklch(46.2% 0.177 261);
+  --ngg-blame-heat-1: oklch(60.6% 0.124 236);
+  --ngg-blame-heat-2: oklch(74.7% 0.126 190);
+  --ngg-blame-heat-3: oklch(74.1% 0.179 155);
+  --ngg-blame-heat-4: oklch(75.4% 0.248 142);
+  --ngg-blame-heat-5: oklch(80.9% 0.211 129);
+  --ngg-blame-heat-6: oklch(85.7% 0.191 115);
+  --ngg-blame-heat-7: oklch(77.2% 0.155 86);
+  --ngg-blame-heat-8: oklch(65.8% 0.177 47);
+  --ngg-blame-heat-9: oklch(59.7% 0.230 30);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="physics"] {
+  --ngg-blame-heat-0: oklch(30.1% 0.199 269);
+  --ngg-blame-heat-1: oklch(32.6% 0.216 264);
+  --ngg-blame-heat-2: oklch(39.8% 0.198 264);
+  --ngg-blame-heat-3: oklch(49.7% 0.165 258);
+  --ngg-blame-heat-4: oklch(59.9% 0.126 238);
+  --ngg-blame-heat-5: oklch(71.8% 0.119 203);
+  --ngg-blame-heat-6: oklch(74.5% 0.137 175);
+  --ngg-blame-heat-7: oklch(74.2% 0.189 152);
+  --ngg-blame-heat-8: oklch(74.8% 0.247 143);
+  --ngg-blame-heat-9: oklch(77.7% 0.233 138);
+}
+
+/* Plasma  */
+.ggl-blame[data-heat-scheme="plasma"] {
+  --ngg-blame-heat-0: oklch(46.0% 0.220 317);
+  --ngg-blame-heat-1: oklch(50.2% 0.211 330);
+  --ngg-blame-heat-2: oklch(54.5% 0.192 345);
+  --ngg-blame-heat-3: oklch(59.0% 0.172 1);
+  --ngg-blame-heat-4: oklch(63.7% 0.161 17);
+  --ngg-blame-heat-5: oklch(68.6% 0.154 34);
+  --ngg-blame-heat-6: oklch(73.7% 0.152 51);
+  --ngg-blame-heat-7: oklch(78.8% 0.156 67);
+  --ngg-blame-heat-8: oklch(84.3% 0.164 84);
+  --ngg-blame-heat-9: oklch(89.8% 0.181 102);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="plasma"] {
+  --ngg-blame-heat-0: oklch(30.2% 0.190 271);
+  --ngg-blame-heat-1: oklch(35.9% 0.203 288);
+  --ngg-blame-heat-2: oklch(41.0% 0.216 303);
+  --ngg-blame-heat-3: oklch(45.9% 0.220 317);
+  --ngg-blame-heat-4: oklch(50.7% 0.209 332);
+  --ngg-blame-heat-5: oklch(55.4% 0.187 348);
+  --ngg-blame-heat-6: oklch(60.8% 0.167 7);
+  --ngg-blame-heat-7: oklch(66.3% 0.156 26);
+  --ngg-blame-heat-8: oklch(71.8% 0.152 45);
+  --ngg-blame-heat-9: oklch(77.8% 0.154 64);
+}
+
+/* Red Hot  */
+.ggl-blame[data-heat-scheme="red-hot"] {
+  --ngg-blame-heat-0: oklch(46.5% 0.191 29);
+  --ngg-blame-heat-1: oklch(52.9% 0.217 29);
+  --ngg-blame-heat-2: oklch(59.8% 0.245 29);
+  --ngg-blame-heat-3: oklch(63.1% 0.255 30);
+  --ngg-blame-heat-4: oklch(64.6% 0.241 33);
+  --ngg-blame-heat-5: oklch(67.5% 0.218 39);
+  --ngg-blame-heat-6: oklch(71.9% 0.192 49);
+  --ngg-blame-heat-7: oklch(76.9% 0.174 64);
+  --ngg-blame-heat-8: oklch(83.3% 0.172 82);
+  --ngg-blame-heat-9: oklch(89.5% 0.184 97);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="red-hot"] {
+  --ngg-blame-heat-0: oklch(30.0% 0.123 29);
+  --ngg-blame-heat-1: oklch(38.1% 0.156 29);
+  --ngg-blame-heat-2: oklch(45.1% 0.185 29);
+  --ngg-blame-heat-3: oklch(52.3% 0.215 29);
+  --ngg-blame-heat-4: oklch(59.2% 0.243 29);
+  --ngg-blame-heat-5: oklch(63.0% 0.256 30);
+  --ngg-blame-heat-6: oklch(64.4% 0.243 32);
+  --ngg-blame-heat-7: oklch(67.5% 0.218 39);
+  --ngg-blame-heat-8: oklch(71.9% 0.192 49);
+  --ngg-blame-heat-9: oklch(77.4% 0.174 65);
+}
+
+/* Royal  */
+.ggl-blame[data-heat-scheme="royal"] {
+  --ngg-blame-heat-0: oklch(89.8% 0.157 187);
+  --ngg-blame-heat-1: oklch(88.6% 0.264 137);
+  --ngg-blame-heat-2: oklch(89.0% 0.194 109);
+  --ngg-blame-heat-3: oklch(84.7% 0.173 86);
+  --ngg-blame-heat-4: oklch(77.4% 0.172 66);
+  --ngg-blame-heat-5: oklch(69.8% 0.201 45);
+  --ngg-blame-heat-6: oklch(64.4% 0.241 32);
+  --ngg-blame-heat-7: oklch(62.5% 0.247 28);
+  --ngg-blame-heat-8: oklch(82.5% 0.039 18);
+  --ngg-blame-heat-9: oklch(89.6% 0.002 0);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="royal"] {
+  --ngg-blame-heat-0: oklch(77.4% 0.172 66);
+  --ngg-blame-heat-1: oklch(74.0% 0.181 56);
+  --ngg-blame-heat-2: oklch(71.0% 0.194 48);
+  --ngg-blame-heat-3: oklch(68.3% 0.210 41);
+  --ngg-blame-heat-4: oklch(65.6% 0.230 35);
+  --ngg-blame-heat-5: oklch(64.1% 0.243 32);
+  --ngg-blame-heat-6: oklch(63.0% 0.253 30);
+  --ngg-blame-heat-7: oklch(62.6% 0.257 29);
+  --ngg-blame-heat-8: oklch(64.9% 0.202 25);
+  --ngg-blame-heat-9: oklch(75.7% 0.090 19);
+}
+
+/* Sepia  */
+.ggl-blame[data-heat-scheme="sepia"] {
+  --ngg-blame-heat-0: oklch(46.3% 0.059 65);
+  --ngg-blame-heat-1: oklch(51.2% 0.058 65);
+  --ngg-blame-heat-2: oklch(56.4% 0.057 65);
+  --ngg-blame-heat-3: oklch(61.4% 0.056 66);
+  --ngg-blame-heat-4: oklch(66.4% 0.055 66);
+  --ngg-blame-heat-5: oklch(71.6% 0.054 66);
+  --ngg-blame-heat-6: oklch(76.0% 0.053 66);
+  --ngg-blame-heat-7: oklch(80.7% 0.052 66);
+  --ngg-blame-heat-8: oklch(85.4% 0.052 66);
+  --ngg-blame-heat-9: oklch(90.0% 0.051 66);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="sepia"] {
+  --ngg-blame-heat-0: oklch(30.2% 0.061 60);
+  --ngg-blame-heat-1: oklch(35.8% 0.061 63);
+  --ngg-blame-heat-2: oklch(41.7% 0.060 64);
+  --ngg-blame-heat-3: oklch(47.0% 0.059 65);
+  --ngg-blame-heat-4: oklch(52.3% 0.057 65);
+  --ngg-blame-heat-5: oklch(57.4% 0.056 65);
+  --ngg-blame-heat-6: oklch(62.7% 0.055 66);
+  --ngg-blame-heat-7: oklch(68.0% 0.054 66);
+  --ngg-blame-heat-8: oklch(72.8% 0.054 66);
+  --ngg-blame-heat-9: oklch(77.9% 0.053 66);
+}
+
+/* Smart  */
+.ggl-blame[data-heat-scheme="smart"] {
+  --ngg-blame-heat-0: oklch(46.6% 0.177 32);
+  --ngg-blame-heat-1: oklch(51.5% 0.193 32);
+  --ngg-blame-heat-2: oklch(54.8% 0.200 33);
+  --ngg-blame-heat-3: oklch(58.6% 0.198 37);
+  --ngg-blame-heat-4: oklch(62.7% 0.183 43);
+  --ngg-blame-heat-5: oklch(67.0% 0.174 51);
+  --ngg-blame-heat-6: oklch(77.0% 0.162 74);
+  --ngg-blame-heat-7: oklch(83.3% 0.169 88);
+  --ngg-blame-heat-8: oklch(87.2% 0.177 95);
+  --ngg-blame-heat-9: oklch(89.6% 0.181 97);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="smart"] {
+  --ngg-blame-heat-0: oklch(30.1% 0.000 0);
+  --ngg-blame-heat-1: oklch(34.8% 0.000 0);
+  --ngg-blame-heat-2: oklch(38.7% 0.000 0);
+  --ngg-blame-heat-3: oklch(34.6% 0.052 32);
+  --ngg-blame-heat-4: oklch(32.3% 0.102 29);
+  --ngg-blame-heat-5: oklch(34.1% 0.124 30);
+  --ngg-blame-heat-6: oklch(40.7% 0.157 31);
+  --ngg-blame-heat-7: oklch(52.6% 0.196 32);
+  --ngg-blame-heat-8: oklch(61.5% 0.192 40);
+  --ngg-blame-heat-9: oklch(77.9% 0.162 77);
+}
+
+/* Thal  */
+.ggl-blame[data-heat-scheme="thal"] {
+  --ngg-blame-heat-0: oklch(46.8% 0.191 29);
+  --ngg-blame-heat-1: oklch(52.9% 0.217 29);
+  --ngg-blame-heat-2: oklch(59.8% 0.245 29);
+  --ngg-blame-heat-3: oklch(60.1% 0.242 30);
+  --ngg-blame-heat-4: oklch(56.5% 0.202 34);
+  --ngg-blame-heat-5: oklch(58.6% 0.164 46);
+  --ngg-blame-heat-6: oklch(63.7% 0.145 63);
+  --ngg-blame-heat-7: oklch(71.4% 0.149 77);
+  --ngg-blame-heat-8: oklch(81.9% 0.168 84);
+  --ngg-blame-heat-9: oklch(89.0% 0.143 91);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="thal"] {
+  --ngg-blame-heat-0: oklch(30.8% 0.125 29);
+  --ngg-blame-heat-1: oklch(38.6% 0.158 29);
+  --ngg-blame-heat-2: oklch(46.0% 0.188 29);
+  --ngg-blame-heat-3: oklch(52.9% 0.217 29);
+  --ngg-blame-heat-4: oklch(59.8% 0.245 29);
+  --ngg-blame-heat-5: oklch(59.1% 0.234 30);
+  --ngg-blame-heat-6: oklch(56.1% 0.185 38);
+  --ngg-blame-heat-7: oklch(60.3% 0.156 52);
+  --ngg-blame-heat-8: oklch(66.8% 0.142 73);
+  --ngg-blame-heat-9: oklch(77.2% 0.159 81);
+}
+
+/* Thallium  */
+.ggl-blame[data-heat-scheme="thallium"] {
+  --ngg-blame-heat-0: oklch(46.5% 0.113 143);
+  --ngg-blame-heat-1: oklch(49.9% 0.114 144);
+  --ngg-blame-heat-2: oklch(53.2% 0.115 144);
+  --ngg-blame-heat-3: oklch(56.8% 0.116 144);
+  --ngg-blame-heat-4: oklch(62.8% 0.112 144);
+  --ngg-blame-heat-5: oklch(67.2% 0.107 144);
+  --ngg-blame-heat-6: oklch(72.4% 0.102 144);
+  --ngg-blame-heat-7: oklch(77.3% 0.086 145);
+  --ngg-blame-heat-8: oklch(84.6% 0.057 145);
+  --ngg-blame-heat-9: oklch(90.0% 0.038 145);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="thallium"] {
+  --ngg-blame-heat-0: oklch(30.3% 0.088 143);
+  --ngg-blame-heat-1: oklch(32.8% 0.092 143);
+  --ngg-blame-heat-2: oklch(36.1% 0.100 143);
+  --ngg-blame-heat-3: oklch(39.1% 0.106 143);
+  --ngg-blame-heat-4: oklch(44.5% 0.111 143);
+  --ngg-blame-heat-5: oklch(48.9% 0.114 144);
+  --ngg-blame-heat-6: oklch(54.1% 0.117 144);
+  --ngg-blame-heat-7: oklch(61.4% 0.113 144);
+  --ngg-blame-heat-8: oklch(69.5% 0.105 144);
+  --ngg-blame-heat-9: oklch(77.3% 0.086 145);
+}
+
+/* Thermal  */
+.ggl-blame[data-heat-scheme="thermal"] {
+  --ngg-blame-heat-0: oklch(46.4% 0.288 277);
+  --ngg-blame-heat-1: oklch(47.7% 0.299 274);
+  --ngg-blame-heat-2: oklch(48.2% 0.293 271);
+  --ngg-blame-heat-3: oklch(50.8% 0.275 268);
+  --ngg-blame-heat-4: oklch(57.4% 0.234 262);
+  --ngg-blame-heat-5: oklch(64.7% 0.186 251);
+  --ngg-blame-heat-6: oklch(74.9% 0.143 226);
+  --ngg-blame-heat-7: oklch(82.6% 0.140 202);
+  --ngg-blame-heat-8: oklch(89.4% 0.157 185);
+  --ngg-blame-heat-9: oklch(90.0% 0.157 185);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="thermal"] {
+  --ngg-blame-heat-0: oklch(31.7% 0.165 304);
+  --ngg-blame-heat-1: oklch(33.0% 0.177 299);
+  --ngg-blame-heat-2: oklch(35.5% 0.198 292);
+  --ngg-blame-heat-3: oklch(38.5% 0.223 286);
+  --ngg-blame-heat-4: oklch(43.2% 0.262 280);
+  --ngg-blame-heat-5: oklch(47.2% 0.295 276);
+  --ngg-blame-heat-6: oklch(48.0% 0.295 272);
+  --ngg-blame-heat-7: oklch(52.6% 0.263 266);
+  --ngg-blame-heat-8: oklch(63.0% 0.196 254);
+  --ngg-blame-heat-9: oklch(76.5% 0.140 221);
+}
+
+/* Viridis  */
+.ggl-blame[data-heat-scheme="viridis"] {
+  --ngg-blame-heat-0: oklch(46.1% 0.094 259);
+  --ngg-blame-heat-1: oklch(50.6% 0.083 236);
+  --ngg-blame-heat-2: oklch(55.2% 0.084 211);
+  --ngg-blame-heat-3: oklch(59.6% 0.095 190);
+  --ngg-blame-heat-4: oklch(64.4% 0.118 172);
+  --ngg-blame-heat-5: oklch(69.1% 0.144 158);
+  --ngg-blame-heat-6: oklch(73.9% 0.169 146);
+  --ngg-blame-heat-7: oklch(78.8% 0.187 135);
+  --ngg-blame-heat-8: oklch(84.1% 0.193 122);
+  --ngg-blame-heat-9: oklch(89.7% 0.188 107);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="viridis"] {
+  --ngg-blame-heat-0: oklch(30.1% 0.137 314);
+  --ngg-blame-heat-1: oklch(36.0% 0.130 298);
+  --ngg-blame-heat-2: oklch(41.5% 0.111 280);
+  --ngg-blame-heat-3: oklch(46.5% 0.092 257);
+  --ngg-blame-heat-4: oklch(51.5% 0.082 230);
+  --ngg-blame-heat-5: oklch(56.6% 0.086 203);
+  --ngg-blame-heat-6: oklch(61.6% 0.104 182);
+  --ngg-blame-heat-7: oklch(67.0% 0.132 164);
+  --ngg-blame-heat-8: oklch(72.3% 0.161 150);
+  --ngg-blame-heat-9: oklch(77.9% 0.185 137);
+}
+
+/* Yellow Hot  */
+.ggl-blame[data-heat-scheme="yellow-hot"] {
+  --ngg-blame-heat-0: oklch(46.2% 0.095 86);
+  --ngg-blame-heat-1: oklch(53.5% 0.110 85);
+  --ngg-blame-heat-2: oklch(60.7% 0.124 85);
+  --ngg-blame-heat-3: oklch(67.8% 0.139 85);
+  --ngg-blame-heat-4: oklch(72.9% 0.149 87);
+  --ngg-blame-heat-5: oklch(76.5% 0.156 92);
+  --ngg-blame-heat-6: oklch(79.8% 0.164 96);
+  --ngg-blame-heat-7: oklch(83.0% 0.172 99);
+  --ngg-blame-heat-8: oklch(86.3% 0.181 102);
+  --ngg-blame-heat-9: oklch(89.8% 0.191 105);
+}
+body.vscode-light .ggl-blame[data-heat-scheme="yellow-hot"] {
+  --ngg-blame-heat-0: oklch(30.2% 0.062 88);
+  --ngg-blame-heat-1: oklch(36.9% 0.076 86);
+  --ngg-blame-heat-2: oklch(43.5% 0.089 87);
+  --ngg-blame-heat-3: oklch(50.3% 0.103 86);
+  --ngg-blame-heat-4: oklch(56.3% 0.115 85);
+  --ngg-blame-heat-5: oklch(62.1% 0.127 85);
+  --ngg-blame-heat-6: oklch(67.8% 0.139 85);
+  --ngg-blame-heat-7: oklch(72.4% 0.148 87);
+  --ngg-blame-heat-8: oklch(75.2% 0.154 90);
+  --ngg-blame-heat-9: oklch(78.0% 0.160 94);
+}

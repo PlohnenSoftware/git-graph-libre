@@ -1,8 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { parseHeatScheme } from "@/blameHeatSchemes";
 import type { BlameHostMessage, BlameWebviewMessage } from "@/blameTabTypes";
 
 import { normalizeGutterWidth } from "./columnResize";
 import {
   applyData,
+  applyHeatScheme,
   applyHotspotMode,
   applyLoading,
   applyRepoChanged,
@@ -22,13 +26,18 @@ const root = document.getElementById("blameTab") ?? document.body;
 
 /**
  * The webview's saved state: the gutter width per repository, and the
- * hotspot mode the user last chose. Both survive a reload or restore.
+ * hotspot mode and heat color scheme the user last chose. All survive a
+ * reload or restore.
  */
 const saved = host.getState() as {
   gutterWidthByRepo?: Record<string, unknown>;
   hotspotMode?: unknown;
+  heatScheme?: unknown;
 } | null;
-let state = initialBlameState(normalizeHotspotMode(saved?.hotspotMode));
+let state = initialBlameState(
+  normalizeHotspotMode(saved?.hotspotMode),
+  parseHeatScheme(saved?.heatScheme)
+);
 
 /**
  * The gutter width the user dragged, per repository like the graph's
@@ -43,11 +52,12 @@ for (const [repo, raw] of Object.entries(saved?.gutterWidthByRepo ?? {})) {
   if (width !== null) widthByRepo.set(repo, width);
 }
 
-/** Writes both saved values; each save keeps the other as it is. */
+/** Writes all saved values; each save keeps the others as they are. */
 function persist(): void {
   host.setState({
     gutterWidthByRepo: Object.fromEntries(widthByRepo),
-    hotspotMode: state.hotspotMode
+    hotspotMode: state.hotspotMode,
+    heatScheme: state.heatScheme
   });
 }
 
@@ -66,6 +76,11 @@ const view = createBlameView(root, {
   },
   onHotspotModeChange: (mode) => {
     state = applyHotspotMode(state, mode);
+    persist();
+    view.render(state);
+  },
+  onHeatSchemeChange: (scheme) => {
+    state = applyHeatScheme(state, scheme);
     persist();
     view.render(state);
   },
@@ -116,14 +131,18 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
   if (event.origin !== globalThis.location.origin) return;
   const message = event.data as Partial<BlameHostMessage> | null;
   if (message?.command === "blameLoading") {
+    const prevScheme = state.heatScheme;
     state = seedGutterWidth(
       applyLoading(state, message as Extract<BlameHostMessage, { command: "blameLoading" }>)
     );
+    if (state.heatScheme !== prevScheme) persist();
     view.render(state);
   } else if (message?.command === "blameData") {
+    const prevScheme = state.heatScheme;
     state = seedGutterWidth(
       applyData(state, message as Extract<BlameHostMessage, { command: "blameData" }>)
     );
+    if (state.heatScheme !== prevScheme) persist();
     view.render(state);
   } else if (message?.command === "blameRepoChanged") {
     state = applyRepoChanged(

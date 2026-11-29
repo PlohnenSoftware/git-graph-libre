@@ -1,7 +1,10 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
 /* The Blame tab (F4-03, heat in F4-04, rewind/options/find in F4-05):
    theme tokens first, `--ngg-*` OKLCH fallbacks second, per the Webview
    UI Styling Guide. The heat levels are the `--ngg-blame-heat-0`..`9`
-   tokens (media/tokens.css), chosen per hunk by its `data-heat` hook. */
+   tokens (media/blame-tab/blame-schemes.css), chosen per hunk by its
+   `data-heat` hook. */
 
 .ggl-blame {
   display: flex;

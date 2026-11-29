@@ -317,3 +317,104 @@ revision). Nothing is pushed without explicit instruction.
   139 files (2,003). Not run: coverage and SonarQube, since nothing was
   committed, and VS Code itself: the cold start is proven against the panel
   harness, not an editor window.
+- `2026-11-29`: **Blame hotspot color schemes and `git-graph-libre.blame.heatScheme`
+  (uncommitted)** on `main`. Adds 22 selectable OKLCH color schemes beside the
+  F4-04 default slate-to-amber palette, consolidates all blame heat tokens in
+  one stylesheet, and adds an extension setting to choose a default scheme other
+  than `"default"` (extending `BQ7`, which previously declared no Blame settings
+  beyond `showBlame`).
+  - **Catalog and stylesheet (`src/blameHeatSchemes.ts`,
+    `media/blame-tab/blame-schemes.css`, `media/tokens.css`,
+    `media/blame-tab/blame-tab.css`, `src/extension/blameTab/blameTabHtml.ts`):**
+    `HEAT_SCHEMES` lists the 22 named palettes in selector order
+    (`blue-orange-icb`, `cool`, `cyan-hot`, `gem`, `glow`, `green-fire-blue`,
+    `hilo`, `inferno`, `magenta-hot`, `magma`, `orange-hot`, `physics`,
+    `plasma`, `red-hot`, `royal`, `sepia`, `smart`, `thal`, `thallium`,
+    `thermal`, `viridis`, `yellow-hot`) alongside `DEFAULT_HEAT_SCHEME`,
+    `BLAME_HEAT_SCHEME_IDS`, `parseHeatScheme`, and `normalizeHeatScheme`. The
+    default F4-04 `--ngg-blame-heat-0`..`9` dark and `body.vscode-light` values
+    moved out of `media/tokens.css` into `.ggl-blame` and
+    `body.vscode-light .ggl-blame` at the top of
+    `media/blame-tab/blame-schemes.css`; each named scheme overrides them via
+    `.ggl-blame[data-heat-scheme="<id>"]` and
+    `body.vscode-light .ggl-blame[data-heat-scheme="<id>"]` (higher specificity
+    in both themes). `buildBlameTabHtml()` links `blame-schemes.css` after
+    `blame-tab.css`, and `blame-tab.css`'s header comment now points to
+    `blame-schemes.css`.
+  - **Header selector and localization (`src/webview/blameTab/view.ts`,
+    `src/blameTabTypes.ts`, `src/extension/blameTab/blameTabPanel.ts`,
+    `l10n/bundle.l10n{,.nl,.pl,.zh-cn,.zh-tw}.json`):** `.blame-heat` now
+    renders `.blame-heat-scheme-select` after the hotspot mode selector (hidden
+    when hotspot mode is `off`) with `Default` first and the 22 named schemes
+    after it. Two bundle keys were added across all five bundles
+    (`blame.heatScheme` / `blame.heatSchemeDefault`, agent-translated for nl,
+    pl, zh-cn and zh-tw); the 22 palette names stay unlocalized. `render()` sets
+    `root.dataset.heatScheme` for named schemes and deletes it for `default`.
+  - **Extension setting `git-graph-libre.blame.heatScheme` (`package.json`,
+    `package.nls{,.nl,.pl,.zh-cn,.zh-tw}.json`, `src/config.ts`, `README.md`,
+    `src/blameTabTypes.ts`, `src/extension/blameTab/blameTabPanel.ts`):**
+    contributed as a string enum matching `BLAME_HEAT_SCHEME_IDS`, default
+    `"default"`, with `enumDescriptions` (localized
+    `%config.blame.heatScheme.default%` followed by each scheme's label) and
+    `config.blame.heatScheme` / `.title` / `.default` in all five
+    `package.nls*.json` files. `config.blameHeatScheme()` validates against
+    `BLAME_HEAT_SCHEME_IDS` via `getStringUnionConfig()` and falls back to
+    `"default"`. `BlameDisplay.heatScheme` carries the setting live to the tab,
+    and `blameTabPanel.ts` reloads with `preserveScroll = true` when
+    `git-graph-libre.blame.heatScheme` changes in `onDidChangeConfiguration`.
+  - **Setting default vs per-tab override (`src/webview/blameTab/rowModel.ts`,
+    `src/webview/blameTab/main.ts`, `src/webview/blameTab/view.ts`):**
+    `BlameViewState.heatScheme` stores `BlameHeatScheme | null` (`null` means
+    follow `display.heatScheme`, resolved by `effectiveHeatScheme(state)`).
+    Fresh tabs inherit the configured default and keep `heatScheme: null` in
+    saved state when unrelated preferences (such as gutter width) save; choosing
+    a scheme in the header saves a per-tab override (picking the configured
+    default clears it back to `null`); changing `git-graph-libre.blame.heatScheme`
+    live while the tab is open (`state.labels !== null &&
+    message.display.heatScheme !== state.display.heatScheme`) clears any stale
+    override and persists `null` so the new setting applies immediately without
+    rebuilding the hunk DOM; unknown saved values fall back to
+    `display.heatScheme`.
+  - **Tests and visual verification:** `tests/webview/blameTab/hotspotCss.test.ts`
+    verifies `media/tokens.css` defines no `--ngg-blame-heat-*`, verifies the
+    default dark/light blocks and all 22 named dark/light blocks in
+    `media/blame-tab/blame-schemes.css` define all ten OKLCH steps with zero raw
+    color literals; `tests/webview/blameTab/hotspot.test.ts` updates the `Newer`
+    legend assertion and covers `parseHeatScheme`, `normalizeHeatScheme`,
+    `effectiveHeatScheme`, scheme selector rendering/hiding, `data-heat-scheme`
+    toggling, configured default inheritance, per-tab override persistence across
+    reloads, live setting updates clearing overrides, and unknown saved scheme
+    fallback; `tests/backend/config.test.ts`, `tests/backend/manifest.test.ts`,
+    `tests/webview/blameTab/main.test.ts`, `tests/webview/blameTab/fixtures.ts`,
+    `tests/webview/blameTabPanel.test.ts`, `tests/webview/extensionSettings.test.ts`,
+    and `tests/webview/webviewHtml.test.ts` cover accessor validation, manifest
+    enum/label parity with `HEAT_SCHEMES`, `blame-schemes.css` HTML inclusion,
+    live config reload, and Settings Hub loading. Headless QtWebEngine renders
+    (`QT_QPA_PLATFORM=offscreen`, `QT_SCALE_FACTOR=2`) verified dark and light
+    themes for both `default` and `viridis` using the real stylesheets and built
+    `out/blameTab.min.js`.
+  - **Gates (uncommitted working tree):** strict Biome clean on all 28 touched
+    TS/JSON files; `pnpm run package` (typecheck, whole-tree lint, production
+    esbuild) clean; `pnpm run l10n:check` 100% across nl, pl, zh-cn and zh-tw
+    (1,103 bundle keys, 140 `package.nls` keys); `pnpm run kb:check` clean;
+    `pnpm run test` green (backend 139 files / 2,006 tests, webview 110 files /
+    1,514 tests); fresh coverage run (`vitest run --coverage --maxWorkers=4`)
+    green (249 files / 3,520 tests, 93.4% total lines; `blameHeatSchemes.ts`
+    100%, `rowModel.ts` 100%, `blameTabHtml.ts` 100%, `main.ts` 98.2%,
+    `config.ts` 97.6%, `view.ts` 95.7%, `blameTabPanel.ts` 89.1%; note an
+    unconstrained parallel coverage run flaked on the pre-existing 50 ms timeout
+    in `tests/backend/queries/worktreeStatus.test.ts` and once on a 1 s clock
+    boundary in `tests/backend/engine/blameParity.test.ts`); `pnpm run
+    sonar:scan` gate **`OK`** (final CE task
+    `1f13ea6c-fe81-4769-9b61-0652c8bb3ba4`, analysis
+    `efeb60a3-acef-4d7f-bc35-05d7459c4478`: `new_coverage` 90.0%,
+    `new_duplicated_lines_density` 0.19%, `new_violations` 0,
+    `new_software_quality_high_issues` 0, 0 reliability/security/blocker issues,
+    0 new security hotspots; an earlier scan, CE task
+    `92db7cc3-5f32-455b-94eb-cca2d86ca157` / analysis
+    `48a9b513-7dcc-4bc4-942f-ca44c0004699`, flagged `typescript:S3776` on
+    `view.ts` `render()` complexity 18 > 16 and two `typescript:S7763`
+    re-exports in `rowModel.ts`, all cleared by extracting `hasVisibleLines`,
+    `applyRootStyle`, and `replaceHeaderOnly` in `view.ts` and importing
+    `parseHeatScheme`/`normalizeHeatScheme` directly from `@/blameHeatSchemes`).
+    Remaining gap: native review of the four agent-translated locales.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Types shared by the extension host and the Blame tab webview (F4-03,
  * F4-04, F4-05, F4-08), mirroring the GGL Diff tab's split in `diffTabTypes.ts`
@@ -9,6 +11,7 @@
  */
 
 import type { GitBlameCommit, GitBlameHunk, GitBlameState } from "./backend/types";
+import type { BlameHeatScheme } from "./blameHeatSchemes";
 import type { BlameHunkHeat } from "./blameHotspot";
 import type { DateFormat, IssueLinkingConfig } from "./types";
 
@@ -178,6 +181,8 @@ export type BlameDisplay = {
   shortHashLength: number;
   /** The `dateFormat` setting: which shape the hunk dates take. */
   dateFormat: DateFormat;
+  /** The `blame.heatScheme` setting: default heat color scheme for the tab. */
+  heatScheme: BlameHeatScheme;
   /** The bundle's `time.dateformat` pattern (`DD MM YYYY` in English). */
   datePattern: string;
   /** The bundle's `time.needFormatMonth`: true when `MM` is a month name. */
@@ -234,6 +239,10 @@ export type BlameLabels = {
   heatChurn: string;
   /** Hotspot mode: no heat fills. */
   heatOff: string;
+  /** The accessible name of the color scheme selector. */
+  heatScheme: string;
+  /** The color scheme selector's entry for the editor-matched palette. */
+  heatSchemeDefault: string;
   /** Pill text when blaming unsaved editor edits via `--contents -` (BQ6). */
   unsavedBuffer: string;
   /** One-click switch from an unsaved buffer blame to `HEAD` (BQ6). */

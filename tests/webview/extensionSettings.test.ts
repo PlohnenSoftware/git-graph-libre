@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -52,6 +54,15 @@ describe("extension settings helpers", () => {
     expect(settings.find((setting) => setting.key === "git-graph-libre.dateType")).toMatchObject({
       enum: ["Author Date", "Commit Date"],
       enumDescriptions: ["Use the author date of a commit", "Use the committer date of a commit"]
+    });
+    expect(
+      settings.find((setting) => setting.key === "git-graph-libre.blame.heatScheme")
+    ).toMatchObject({
+      title: "Blame Color Scheme",
+      value: "default",
+      defaultValue: "default",
+      enum: expect.arrayContaining(["default", "viridis", "blue-orange-icb"]),
+      enumDescriptions: expect.arrayContaining(["Default", "Viridis", "Blue Orange (ICB)"])
     });
   });
 

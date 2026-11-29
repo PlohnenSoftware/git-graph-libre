@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it } from "vitest";
 import type * as vscode from "vscode";
 import type { Config } from "@/config";
@@ -11,6 +13,7 @@ import type { GitGraphViewState } from "@/types";
 function makeConfig(): Config {
   return {
     autoCenterCommitDetailsView: () => true,
+    blameHeatScheme: () => "default",
     commitDetailsCompactFolders: () => true,
     commitDetailsFileViewMode: () => "list" as const,
     uncommittedFileViewMode: () => "list" as const,

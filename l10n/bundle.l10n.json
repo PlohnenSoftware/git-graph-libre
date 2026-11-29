@@ -1059,6 +1059,8 @@
   "blame.heatCalendar": "Calendar",
   "blame.heatChurn": "Churn",
   "blame.heatOff": "Off",
+  "blame.heatScheme": "Color scheme",
+  "blame.heatSchemeDefault": "Default",
   "command.showBlame.fileNoRepo": "This file is not inside a Git repository.",
   "action.showBlameAtCommit": "Show Blame at Commit",
   "action.showBlameBeforeDeletion": "Show Blame Before Deletion",

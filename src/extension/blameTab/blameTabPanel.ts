@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import path from "node:path";
 
 import * as vscode from "vscode";
@@ -612,6 +614,7 @@ function createBlameTab(deps: BlameTabDeps) {
     if (
       event.affectsConfiguration("git-graph-libre.shortHashLength") ||
       event.affectsConfiguration("git-graph-libre.dateFormat") ||
+      event.affectsConfiguration("git-graph-libre.blame.heatScheme") ||
       event.affectsConfiguration("editor.fontSize") ||
       event.affectsConfiguration("editor.lineHeight") ||
       event.affectsConfiguration("editor.tabSize")
@@ -639,6 +642,7 @@ function readDisplay(): BlameDisplay {
   return {
     shortHashLength: config.shortHashLength(),
     dateFormat: config.dateFormat(),
+    heatScheme: config.blameHeatScheme(),
     datePattern: l10n.t("time.dateformat"),
     needMonthName: l10n.t("time.needFormatMonth") === "true",
     months: [
@@ -715,6 +719,8 @@ function readLabels(): BlameLabels {
     heatCalendar: l10n.t("blame.heatCalendar"),
     heatChurn: l10n.t("blame.heatChurn"),
     heatOff: l10n.t("blame.heatOff"),
+    heatScheme: l10n.t("blame.heatScheme"),
+    heatSchemeDefault: l10n.t("blame.heatSchemeDefault"),
     unsavedBuffer: l10n.t("blame.unsavedBuffer"),
     blameHead: l10n.t("blame.blameHead"),
     worktree: l10n.t("blame.worktree"),

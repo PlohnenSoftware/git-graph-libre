@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BlameHostMessage, BlameWebviewMessage } from "@/blameTabTypes";
@@ -69,7 +71,8 @@ describe("blame tab webview", () => {
     // The default 280 plus the 60px drag.
     expect(first.savedState()).toEqual({
       gutterWidthByRepo: { "/repos/one": 340 },
-      hotspotMode: "age"
+      hotspotMode: "age",
+      heatScheme: null
     });
     expect(first.root.querySelectorAll(".blame-line")).toHaveLength(4);
 

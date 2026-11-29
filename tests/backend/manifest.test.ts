@@ -1,7 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { describe, expect, it } from "vitest";
+
+import { BLAME_HEAT_SCHEME_IDS, HEAT_SCHEMES } from "@/blameHeatSchemes";
 
 type PackageManifest = {
   activationEvents: string[];
@@ -253,6 +257,23 @@ describe("extension manifest", () => {
       enum: ["auto", "git-cli"],
       enumDescriptions: ["%config.backend.auto%", "%config.backend.git-cli%"],
       description: "%config.backend%"
+    });
+  });
+
+  it("contributes blame.heatScheme matching the built-in heat schemes in order", () => {
+    const manifest = readManifest();
+    const setting =
+      manifest.contributes.configuration.properties["git-graph-libre.blame.heatScheme"];
+
+    expect(setting).toMatchObject({
+      type: "string",
+      default: "default",
+      enum: [...BLAME_HEAT_SCHEME_IDS],
+      enumDescriptions: [
+        "%config.blame.heatScheme.default%",
+        ...HEAT_SCHEMES.map((scheme) => scheme.label)
+      ],
+      description: "%config.blame.heatScheme%"
     });
   });
 

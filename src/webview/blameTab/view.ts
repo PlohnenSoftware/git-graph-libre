@@ -1,5 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { GitBlameCommit } from "@/backend/types";
 import { abbrevCommit } from "@/backend/utils/string";
+import {
+  type BlameHeatScheme,
+  DEFAULT_HEAT_SCHEME,
+  HEAT_SCHEMES,
+  normalizeHeatScheme
+} from "@/blameHeatSchemes";
 import type { BlameHotspotMode } from "@/blameHotspot";
 import type {
   BlameCommitPopoverMessage,
@@ -21,6 +29,7 @@ import {
   type BlameViewState,
   closeFind,
   commitDate,
+  effectiveHeatScheme,
   heatAttribute,
   normalizeHotspotMode,
   openFind,
@@ -38,6 +47,8 @@ export type BlameViewCallbacks = {
   onGutterWidthChange?: (width: number) => void;
   /** The user picked a hotspot mode in the header; the caller keeps it and re-renders. */
   onHotspotModeChange?: (mode: BlameHotspotMode) => void;
+  /** The user picked a heat color scheme in the header; the caller keeps it and re-renders. */
+  onHeatSchemeChange?: (scheme: BlameHeatScheme) => void;
   /** The user clicked "Blame HEAD" from an unsaved dirty editor buffer (BQ6). */
   onBlameHead?: () => void;
   /** The user clicked "View latest" after the repository changed on a pinned commit. */
@@ -149,6 +160,27 @@ function heatControls(
     callbacks.onHotspotModeChange?.(normalizeHotspotMode(select.value));
   });
   group.append(select);
+  // The color scheme only matters while there is a scale to color.
+  if (state.hotspotMode !== "off") {
+    const schemeSelect = element("select", "blame-heat-select blame-heat-scheme-select");
+    schemeSelect.setAttribute("aria-label", labels.heatScheme);
+    schemeSelect.title = labels.heatScheme;
+    const entries: ReadonlyArray<{ id: BlameHeatScheme; label: string }> = [
+      { id: DEFAULT_HEAT_SCHEME, label: labels.heatSchemeDefault },
+      ...HEAT_SCHEMES
+    ];
+    const activeScheme = effectiveHeatScheme(state);
+    for (const entry of entries) {
+      const option = element("option", "", entry.label);
+      option.value = entry.id;
+      option.selected = entry.id === activeScheme;
+      schemeSelect.append(option);
+    }
+    schemeSelect.addEventListener("change", () => {
+      callbacks.onHeatSchemeChange?.(normalizeHeatScheme(schemeSelect.value));
+    });
+    group.append(schemeSelect);
+  }
   return group;
 }
 
@@ -995,6 +1027,27 @@ function syncScrollPosition(
   }
 }
 
+function hasVisibleLines(state: BlameViewState): boolean {
+  return state.blameState === "lines" && !state.loading && state.error === null;
+}
+
+function applyRootStyle(root: HTMLElement, state: BlameViewState): void {
+  root.style.setProperty("--blame-font-size", `${state.typography.fontSize}px`);
+  root.style.setProperty("--blame-line-height", `${state.typography.lineHeight}px`);
+  root.style.setProperty("tab-size", `${state.typography.tabSize}`);
+  // The default palette is the base `.ggl-blame` block in blame-schemes.css;
+  // any other scheme overrides the heat tokens through this attribute.
+  const activeScheme = effectiveHeatScheme(state);
+  if (activeScheme === DEFAULT_HEAT_SCHEME) delete root.dataset.heatScheme;
+  else root.dataset.heatScheme = activeScheme;
+}
+
+function replaceHeaderOnly(root: HTMLElement, nextHeader: HTMLElement): void {
+  const currentHeader = root.querySelector("header.blame-header");
+  if (currentHeader !== null) currentHeader.replaceWith(nextHeader);
+  else root.prepend(nextHeader);
+}
+
 /**
  * Draws the tab from its state: a sticky header naming the repository,
  * the file, its revision, its line count, navigation stack controls, and
@@ -1141,9 +1194,7 @@ export function createBlameView(root: HTMLElement, callbacks: BlameViewCallbacks
     const prevScrollLeft = state.preserveScroll ? (prevScrollEl?.scrollLeft ?? 0) : 0;
     lastTargetKey = targetKey;
 
-    root.style.setProperty("--blame-font-size", `${state.typography.fontSize}px`);
-    root.style.setProperty("--blame-line-height", `${state.typography.lineHeight}px`);
-    root.style.setProperty("tab-size", `${state.typography.tabSize}`);
+    applyRootStyle(root, state);
 
     const nextHeader = header(root, state, labels, callbacks, toggleFind);
 
@@ -1155,15 +1206,14 @@ export function createBlameView(root: HTMLElement, callbacks: BlameViewCallbacks
       renderedScroll.parentElement === root &&
       sameRenderedBody(renderedState, state)
     ) {
-      const currentHeader = root.querySelector("header.blame-header");
-      if (currentHeader !== null) currentHeader.replaceWith(nextHeader);
-      else root.prepend(nextHeader);
+      replaceHeaderOnly(root, nextHeader);
       renderedState = state;
       return;
     }
 
+    const showingLines = hasVisibleLines(state);
     const children: HTMLElement[] = [nextHeader];
-    if (state.blameState === "lines" && !state.loading && state.error === null) {
+    if (showingLines) {
       children.push(
         findBarElement(
           state,
@@ -1177,10 +1227,7 @@ export function createBlameView(root: HTMLElement, callbacks: BlameViewCallbacks
 
     const content = contentElement(state, labels, now, callbacks);
     if (content !== null) children.push(content);
-    renderedScroll =
-      content !== null && state.blameState === "lines" && !state.loading && state.error === null
-        ? content
-        : null;
+    renderedScroll = content !== null && showingLines ? content : null;
 
     root.replaceChildren(...children);
     renderedState = state;

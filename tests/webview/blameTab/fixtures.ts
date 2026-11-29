@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { GitBlameCommit } from "@/backend/types";
 import type {
   BlameDataMessage,
@@ -33,6 +35,8 @@ export const LABELS: BlameLabels = {
   heatCalendar: "Calendar",
   heatChurn: "Churn",
   heatOff: "Off",
+  heatScheme: "Color scheme",
+  heatSchemeDefault: "Default",
   unsavedBuffer: "Unsaved buffer",
   blameHead: "Blame HEAD",
   worktree: "Worktree",
@@ -88,6 +92,7 @@ export const LABELS: BlameLabels = {
 export const DISPLAY: BlameDisplay = {
   shortHashLength: 8,
   dateFormat: "Date & Time",
+  heatScheme: "default",
   datePattern: "DD MM YYYY",
   needMonthName: true,
   months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]

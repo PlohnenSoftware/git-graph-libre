@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as vscode from "vscode";
 import type { DateType } from "./backend/types";
 import {
@@ -6,6 +8,11 @@ import {
   MAX_SHORT_HASH_LENGTH,
   MIN_SHORT_HASH_LENGTH
 } from "./backend/utils/string";
+import {
+  BLAME_HEAT_SCHEME_IDS,
+  type BlameHeatScheme,
+  DEFAULT_HEAT_SCHEME
+} from "./blameHeatSchemes";
 import { normalizeContextMenuActionsVisibility } from "./contextMenuVisibility";
 import type {
   CommitDetailsFileViewMode,
@@ -137,6 +144,8 @@ function customBranchGlobPatterns(): CustomBranchGlobPattern[] {
 
 export const config = {
   autoCenterCommitDetailsView: (): boolean => getConfig("autoCenterCommitDetailsView", true),
+  blameHeatScheme: (): BlameHeatScheme =>
+    getStringUnionConfig("blame.heatScheme", DEFAULT_HEAT_SCHEME, BLAME_HEAT_SCHEME_IDS),
   commitDetailsCompactFolders: (): boolean => getConfig("commitDetails.compactFolders", false),
   commitDetailsFileViewMode: (): CommitDetailsFileViewMode =>
     getStringUnionConfig("commitDetails.fileViewMode", "tree", commitDetailsFileViewModes),

@@ -1059,6 +1059,8 @@
   "blame.heatCalendar": "Kalender",
   "blame.heatChurn": "Frequentie",
   "blame.heatOff": "Uit",
+  "blame.heatScheme": "Kleurenschema",
+  "blame.heatSchemeDefault": "Standaard",
   "command.showBlame.fileNoRepo": "Dit bestand bevindt zich niet in een Git-repository.",
   "action.showBlameAtCommit": "Blame bij commit weergeven",
   "action.showBlameBeforeDeletion": "Blame vóór verwijdering weergeven",

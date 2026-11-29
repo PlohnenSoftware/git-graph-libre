@@ -1059,6 +1059,8 @@
   "blame.heatCalendar": "Kalendarz",
   "blame.heatChurn": "Częstotliwość",
   "blame.heatOff": "Wyłączone",
+  "blame.heatScheme": "Schemat kolorów",
+  "blame.heatSchemeDefault": "Domyślny",
   "command.showBlame.fileNoRepo": "Ten plik nie znajduje się w repozytorium Git.",
   "action.showBlameAtCommit": "Pokaż blame w tym commicie",
   "action.showBlameBeforeDeletion": "Pokaż blame przed usunięciem",

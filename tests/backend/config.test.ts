@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const settings = vi.hoisted(() => new Map<string, unknown>());
@@ -203,6 +205,21 @@ describe("configuration", () => {
     expect(config.backend()).toBe("auto");
   });
 
+  it("reads the configured blame heat scheme and rejects unknown values back to default", async () => {
+    const { config } = await import("@/config");
+    expect(config.blameHeatScheme()).toBe("default");
+
+    settings.set("git-graph-libre.blame.heatScheme", "viridis");
+    expect(config.blameHeatScheme()).toBe("viridis");
+    settings.set("git-graph-libre.blame.heatScheme", "blue-orange-icb");
+    expect(config.blameHeatScheme()).toBe("blue-orange-icb");
+
+    for (const stale of ["rainbow", "", 42, true, null]) {
+      settings.set("git-graph-libre.blame.heatScheme", stale);
+      expect(config.blameHeatScheme()).toBe("default");
+    }
+  });
+
   it("accepts OKLCH, HEX, and RGB graph colors and filters invalid values", async () => {
     settings.set("git-graph-libre.graphColors", [
       "oklch(65% 0.17 245)",
@@ -297,6 +314,7 @@ describe("configuration", () => {
 
   it.each([
     { accessor: "autoCenterCommitDetailsView", expected: true },
+    { accessor: "blameHeatScheme", expected: "default" },
     { accessor: "dateFormat", expected: "Date & Time" },
     { accessor: "dateType", expected: "Author Date" },
     { accessor: "fetchAvatars", expected: false },
