@@ -231,7 +231,10 @@ V8's license, BSD-3-Clause:
 `55b8042cb50039bb78609ed8c3ab4952b6336980`, dual-licensed `MIT OR Apache-2.0`,
 authored by Christoph Rüßler and Sebastian Thiel. Its MIT and Apache-2.0 license
 texts are preserved verbatim in `native/blame/LICENSE-MIT` and
-`native/blame/LICENSE-APACHE`.
+`native/blame/LICENSE-APACHE`. Because this notice is not packaged, the
+gitoxide MIT notice also ships in the root `LICENSE.mit` (since
+`2026-11-29`), covering `ggl-blame` and the gitoxide crates linked into the
+addon.
 
 Git Graph Libre's modifications and additions to `ggl-blame` — persistent arena
 line interning (`src/file/arena.rs`), Myers/Histogram common-tail trimming,

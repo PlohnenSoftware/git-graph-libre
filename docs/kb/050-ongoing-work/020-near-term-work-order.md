@@ -48,8 +48,10 @@ revisiting `F4-09`).
 The maintainer declined the upstream gitoxide pull requests: they need
 upstream discussions. Still open:
 
-- The gitoxide MIT notice for `ggl-blame` is only in `engine/NOTICE.md`,
-  which the VSIX does not ship.
+- ~~The gitoxide MIT notice for `ggl-blame` is only in `engine/NOTICE.md`,
+  which the VSIX does not ship.~~ Done `2026-11-29`: `LICENSE.mit`
+  (shipped) has a gitoxide section covering `ggl-blame` and the linked
+  `gix` crates.
 - gix-pack does not cache delta bases (about 50 ms on `diff.c`), which only
   gitoxide can fix.
 

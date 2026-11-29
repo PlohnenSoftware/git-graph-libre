@@ -242,8 +242,10 @@ from `gix-blame` `0.21.0` in [GitoxideLabs/gitoxide](https://github.com/Gitoxide
 at commit `55b8042cb50039bb78609ed8c3ab4952b6336980`, dual-licensed
 `MIT OR Apache-2.0` (authored by Christoph Rüßler and Sebastian Thiel). Its
 original license texts are preserved in `engine/native/blame/LICENSE-MIT` and
-`engine/native/blame/LICENSE-APACHE`, and the MIT notice is reproduced in
-[engine/NOTICE.md](engine/NOTICE.md). Modifications and clean-room additions
+`engine/native/blame/LICENSE-APACHE`. The MIT notice ships in
+[LICENSE.mit](LICENSE.mit), which also covers the gitoxide crates linked into
+the engine binary, and is reproduced in [engine/NOTICE.md](engine/NOTICE.md).
+Modifications and clean-room additions
 made here (persistent line interning, Myers tail-trim parity, linear hunk
 progression, directory caching, `previous`/`boundary` tracking, and the
 pure-Rust `BIDX`/`BDAT` changed-path Bloom filter reader) are

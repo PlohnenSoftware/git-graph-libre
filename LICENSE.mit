@@ -87,6 +87,37 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+gitoxide — https://github.com/GitoxideLabs/gitoxide
+The blame library `ggl-blame` (`engine/native/blame/`) is derived from
+`gix-blame` 0.21.0 at commit 55b8042cb50039bb78609ed8c3ab4952b6336980, and the
+compiled engine also links gitoxide's other crates (`gix` and its `gix-*`
+sub-crates). gitoxide is dual-licensed MIT OR Apache-2.0; this project takes it
+under MIT. Git Graph Libre's changes to `ggl-blame` are AGPL-3.0-or-later (see
+NOTICE.md and engine/NOTICE.md). gitoxide's license files carry no copyright
+line of their own, so the notice below names the authors `gix-blame` declares
+in its Cargo.toml, followed by gitoxide's permission notice, preserved
+verbatim:
+
+Copyright (c) Christoph Rüßler, Sebastian Thiel and the gitoxide contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
