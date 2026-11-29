@@ -101,6 +101,31 @@
 - **Devcontainer ready**: Works in remote and container environments
 - **Internationalization**: English, Dutch, Polish, zh-CN, and zh-TW
 
+## Performance
+
+Medians of 11 warm, alternating runs on `git.git` (82,443 commits, Git 2.56.1,
+one Linux machine; numbers vary by repository and hardware), measured through
+the extension's own backend seam comparing the Git CLI, the Rust engine shipped
+in v1.11.0 (`1.0.32`), and the current Rust engine (`1.0.33`):
+
+| Operation | Git CLI | Rust engine (1.11.0) | Rust engine (now) | Now vs CLI |
+| --- | ---: | ---: | ---: | ---: |
+| Open graph (repo info + first 250 commits) | 623.6 ms | 568.8 ms | 528.6 ms | 1.2× |
+| Load more commits (1,000) | 63.9 ms | 47.0 ms | 44.1 ms | 1.4× |
+| Commit details (HEAD) | 7.25 ms | 1.41 ms | 1.23 ms | 5.9× |
+| Commit details (large, 338 files) | 34.9 ms | 29.4 ms | 25.0 ms | 1.4× |
+| Search all history (`"fix"`) | 520.2 ms | 522.5 ms | 465.7 ms | 1.1× |
+| Blame (`diff.c`, 7,860 lines) | 651.7 ms | n/a (Git CLI) | 432.6 ms | 1.5× |
+| Statistics (authors + activity) | — | not in 1.11.0 | 444.7 ms | — |
+
+The Rust engine handles supported reads in process and falls back to the Git
+CLI whenever a repository layout or option requires Git's own behavior (for
+example working-tree blame, `-w`/`-M`/`-C`, or shallow clones). Statistics is
+engine-only and has no CLI equivalent. Reproduce this table with
+`GGL_BENCH_REPO=/path/to/repo GGL_BENCH_BASELINE_ADDON=/path/to/git-graph.node pnpm run bench:backends`
+(omit `GGL_BENCH_BASELINE_ADDON` to compare only the current engine against the
+Git CLI).
+
 ## Why this fork
 
 The original [Git Graph](https://github.com/mhutchie/vscode-git-graph) by

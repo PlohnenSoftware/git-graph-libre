@@ -1,9 +1,16 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Engine against `git` CLI, on the same reads, through the same seam.
  *
  *   pnpm run bench:backends
  *   GGL_BENCH_REPO=/path/to/repo pnpm run bench:backends
+ *   GGL_BENCH_REPO=/path/to/repo GGL_BENCH_BASELINE_ADDON=/path/to/old.node pnpm run bench:backends
  *   GGL_BENCH_COMMITS=20000 GGL_BENCH_RUNS=21 pnpm run bench:backends
+ *
+ * Optional env overrides: `GGL_BENCH_BASELINE_ADDON` (second engine `.node` to compare
+ * beside the current build), `GGL_BENCH_BLAME_FILE`, `GGL_BENCH_COMMIT`, `GGL_BENCH_SEARCH`,
+ * `GGL_BENCH_LARGE_WINDOW`.
  *
  * The benchmark itself is TypeScript, in `tests/backend/engine/backends.bench.ts`,
  * because it drives `createRepoReader` — the extension's own seam — rather than

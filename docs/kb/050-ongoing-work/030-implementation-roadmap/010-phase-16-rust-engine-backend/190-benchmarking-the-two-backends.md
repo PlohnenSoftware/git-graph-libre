@@ -1,8 +1,10 @@
 ---
 summary: >-
   How `pnpm run bench:backends` works (`backends.bench.ts`, `GGL_BENCH_REPO`,
-  `didEngineServeRead()`); `vitest bench` is gone in Vitest 5; the first
-  results (`loadCommits` `0.7x`) were fixed in the sections above.
+  `GGL_BENCH_BASELINE_ADDON`, `didEngineServeRead()`); `vitest bench` is gone
+  in Vitest 5; first synthetic results (`2026-09-23`) and three-arm README
+  measurements (`2026-11-29`, Git CLI vs v1.11.0 `1.0.32` vs current `1.0.33`
+  on `git.git` and this repository).
 ---
 
 # Benchmarking the two backends (`2026-09-23`)
@@ -64,3 +66,58 @@ uniform in a way real history is not. But `loadCommits` is *the* hot path this
 phase exists for, so the `0.7x` is the first thing to chase before `1.7.0`
 ships — measure against a real repository with `GGL_BENCH_REPO` first, since a
 fixture with 40 branches and no remotes may be flattering the CLI.
+
+## Three-arm comparison and README numbers (`2026-11-29`)
+
+`tests/backend/engine/backends.bench.ts` now takes an optional third arm via
+`GGL_BENCH_BASELINE_ADDON=<path-to-old.node>` (bypassing the production version
+check inside the benchmark only), alternates arms each round after an untimed
+classification pass, and adds large-commit details, `readBlame` (on the largest
+source file at `HEAD` under 1 MiB, or `GGL_BENCH_BLAME_FILE`), and Statistics
+(`readAuthorStats` + `readActivityHeatmap`). A baseline lacking an export is
+reported as `n/a`; a declined read is reported as `CLI fallback` rather than
+timing the CLI under an engine label.
+
+Reproduce (extract `extension/engine/native/<platform>/git-graph.node` from the
+`v1.11.0` VSIX first):
+
+```bash
+GGL_BENCH_REPO=/path/to/git \
+GGL_BENCH_BASELINE_ADDON=/path/to/v1.11.0/git-graph.node \
+GGL_BENCH_RUNS=11 pnpm run bench:backends
+```
+
+**`git.git` (82,443 commits, `HEAD` `6de20f6092`, Git 2.56.1, 11 warm alternating runs, Linux x64) — quoted in `README.md`:**
+
+| Operation | Git CLI | v1.11.0 (`1.0.32`) | Current (`1.0.33`) | Now vs 1.11.0 | Now vs CLI |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| view load (repo info + first 250) | 623.6 ms | 568.8 ms | 528.6 ms | 1.1× | 1.2× |
+| loadRepoInfo | 537.6 ms | 479.2 ms | 438.3 ms | 1.1× | 1.2× |
+| load more (1,000 commits) | 63.9 ms | 47.0 ms | 44.1 ms | 1.1× | 1.4× |
+| commit details (HEAD) | 7.25 ms | 1.41 ms | 1.23 ms | 1.1× | 5.9× |
+| commit details (large, 338 files) | 34.9 ms | 29.4 ms | 25.0 ms | 1.2× | 1.4× |
+| commit comparison (40 apart) | 32.9 ms | 26.2 ms | 23.5 ms | 1.1× | 1.4× |
+| search all history (`"fix"`) | 520.2 ms | 522.5 ms | 465.7 ms | 1.1× | 1.1× |
+| remote url | 1.84 ms | 0.05 ms | 0.06 ms | 0.9× | 30.0× |
+| blame (`diff.c`, 7,860 lines) | 651.7 ms | n/a | 432.6 ms | — | 1.5× |
+| statistics (authors + activity) | n/a | 460.1 ms\* | 444.7 ms | 1.0× | — |
+
+**This repository (`git-graph-libre`, 1,902 commits, `HEAD` `789c2b760f`, Git 2.56.1, 11 warm alternating runs):**
+
+| Operation | Git CLI | v1.11.0 (`1.0.32`) | Current (`1.0.33`) | Now vs 1.11.0 | Now vs CLI |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| view load (repo info + first 250) | 45.3 ms | 30.2 ms | 28.7 ms | 1.1× | 1.6× |
+| loadRepoInfo | 28.9 ms | 18.0 ms | 17.2 ms | 1.0× | 1.7× |
+| load more (1,000 commits) | 23.5 ms | 25.2 ms | 23.3 ms | 1.1× | 1.0× |
+| commit details (HEAD) | 7.41 ms | 2.69 ms | 2.59 ms | 1.0× | 2.9× |
+| commit details (large, 64 files) | 11.4 ms | 5.09 ms | 5.06 ms | 1.0× | 2.2× |
+| commit comparison (40 apart) | 793.4 ms | 879.4 ms | 882.0 ms | 1.0× | 0.9× |
+| search all history (`"fix"`) | 68.9 ms | 18.3 ms | 16.7 ms | 1.1× | 4.1× |
+| remote url | 1.78 ms | 0.05 ms | 0.05 ms | 1.0× | 36.9× |
+| blame (`src/webview/main.ts`) | 131.9 ms | n/a | 76.2 ms | — | 1.7× |
+| statistics (authors + activity) | n/a | 19.5 ms\* | 18.3 ms | 1.1× | — |
+
+\* Engine `1.0.32` already exported `authorStats` (without `.mailmap`) and
+`activityHeatmap`, so the harness timed them directly; the Statistics tab itself
+did not ship in v1.11.0, so `README.md` marks that v1.11.0 cell `not in 1.11.0`.
+v1.11.0 had no `loadBlame` export and served blame via the Git CLI.
