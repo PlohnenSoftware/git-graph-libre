@@ -125,7 +125,7 @@ jobs:
       # Node 22 is the line VS Code's Electron runs the extension on.
       - name: Setup Node.js
         if: ${{ !matrix.image }}
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
 
