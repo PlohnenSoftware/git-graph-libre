@@ -3,7 +3,7 @@ summary: >-
   Layer map (`extension.ts`, `gitClient.ts`, queries, actions,
   `messageHandler.ts`, webview); Biome and SonarQube setup (`pnpm run
   sonar:scan`, no empty `SONAR_TOKEN=`); dated `sonar.projectVersion` advances
-  up to `1.12.0`; `ZAM` gate conditions; feature route.
+  up to `1.12.1`; `ZAM` gate conditions; feature route.
 ---
 
 # Current Architecture
@@ -287,6 +287,17 @@ The extension is already split into clean layers:
   `9f8e0aa4-52b5-46ce-b2a9-d7b358faae80`, window `PREVIOUS_VERSION 1.11.0`):
   quality gate **`OK`**, `new_violations` 0, 0 new hotspots, `new_coverage`
   96.6 %, `new_duplicated_lines_density` 0.0 %.
+- On `2026-12-05` `package.json` and `sonar.projectVersion` advanced together
+  `1.12.0` → `1.12.1` for the `1.12.1` patch release (`git-graph-libre.showPullButton`,
+  issue #40), after the final `1.12.0` analysis on the feature tree (`fbef8d8c`,
+  task `be9b728a-f0a1-4381-a296-261e40d7dfa2`, analysis
+  `d1e0a112-bdc6-4086-a9e8-431ccfc92425`) returned quality gate **`OK`**
+  (`new_violations` 0, 0 new hotspots, `new_coverage` 97.6 %,
+  `new_duplicated_lines_density` 0.0 %). The first baseline analysis at
+  `1.12.1` (task `f923519c-bef9-4617-9e03-f50a1645d83d`, analysis
+  `662bb941-59d4-4cbc-862e-fb72afea1fdd`, window `PREVIOUS_VERSION 1.12.0`)
+  returned quality gate **`OK`** (`new_violations` 0, 0 new hotspots,
+  `new_coverage` 98.8 %, `new_duplicated_lines_density` 0.0 %).
 - The project uses the maintainer's `ZAM` quality gate, and **not all of its
   conditions are scoped to new code**. As of `2026-07-29` it has six conditions:
   `new_duplicated_lines_density` at most `1` and `new_violations` at most `3` on
