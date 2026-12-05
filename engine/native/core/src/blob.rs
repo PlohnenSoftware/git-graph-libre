@@ -84,7 +84,9 @@ pub fn index_file_limited(repo: &Repo, file_path: &str, limit: u64) -> Result<Co
 /// Look a path up in a tree and return its blob data, or `None` when the tree has no such file.
 ///
 /// A path that resolves to a subtree (a directory) is not a file and reads as absent, which is
-/// also how `git show <rev>:<dir>` fails. A gitlink reads as its diff-display text.
+/// also how `git show <rev>:<dir>` fails. A symlink (`120000`) is a blob holding its target
+/// path, so it reads as that text, as `git show <rev>:<link>` prints it. A gitlink reads as
+/// its diff-display text.
 fn blob_at(
     git: &gix::Repository,
     tree: &gix::Tree<'_>,
@@ -95,7 +97,7 @@ fn blob_at(
         .lookup_entry(path.split('/'))
         .git_ctx("Could not look up the path in the tree")?;
     match entry {
-        Some(entry) if entry.mode().is_blob() => {
+        Some(entry) if entry.mode().is_blob_or_symlink() => {
             check_blob_size(git, entry.id().detach(), limit)?;
             let data = git
                 .find_blob(entry.id())

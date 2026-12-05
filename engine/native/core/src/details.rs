@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The Commit Details view: one commit in full, with the files it changed.
 
 use std::collections::BTreeMap;
@@ -246,12 +248,12 @@ pub fn tag_details(repo: &Repo, tag_name: &str) -> Result<GitTagDetails> {
         }
         gix::object::Kind::Commit => {
             // A lightweight tag has no tag object: the fields `for-each-ref` fills in for a ref
-            // that points straight at a commit are the commit's own.
+            // that points straight at a commit are the commit's own — decoded the way every
+            // other engine read decodes a commit (as `git log` re-encodes a non-UTF-8
+            // `encoding` header; `for-each-ref %(contents)` prints the raw bytes instead).
+            text::ensure_utf8_output(&git)?;
             let commit = object.try_into_commit().map_err(|_| not_a_tag())?;
-            let message = commit
-                .message_raw()
-                .git_ctx("Could not decode the commit message")?
-                .to_string();
+            let message = CommitText::of(&commit)?.message(&commit)?.into_owned();
             Ok(GitTagDetails {
                 hash: id.to_string(),
                 tagger_name: String::new(),

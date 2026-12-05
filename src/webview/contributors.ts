@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Who the Settings popup's Contributors tab credits.
  *
@@ -48,7 +50,7 @@ export const CONTRIBUTOR_ERAS: readonly ContributorEra[] = [
   },
   {
     id: "engine",
-    people: ["penghongxia", "neophack", "unusuallman"]
+    people: ["penghongxia", "neophack", "unusuallman", "neo gg", "Kai Richardson"]
   }
 ];
 

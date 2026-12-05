@@ -60,6 +60,8 @@ pub struct GraphOptions {
     pub ordering: CommitOrdering,
     /// Remotes whose tracking branches are hidden from the graph.
     pub hide_remotes: Vec<String>,
+    /// Branch name/glob patterns hidden from the graph, locally and on every remote.
+    pub hide_branches: Vec<String>,
     /// Only commits touching one of these repository-relative paths.
     pub paths: Vec<String>,
 }
@@ -75,6 +77,7 @@ impl Default for GraphOptions {
             first_parent_only: false,
             ordering: CommitOrdering::Date,
             hide_remotes: Vec::new(),
+            hide_branches: Vec::new(),
             paths: Vec::new(),
         }
     }
@@ -95,12 +98,14 @@ impl GraphOptions {
             commit_ordering: self.ordering,
             remotes,
             hide_remotes: self.hide_remotes.clone(),
+            hide_branches: self.hide_branches.clone(),
             filter_paths: self.paths.clone(),
             defer_uncommitted_changes: false,
             show_uncommitted_changes: true,
             show_untracked_files: true,
             show_commits_only_referenced_by_tags: true,
             use_mailmap: false,
+            show_stashes: true,
             use_author_date: false,
         }
     }
@@ -110,6 +115,7 @@ impl GraphOptions {
             show_remote_branches: self.show_remote_branches,
             show_remote_heads: self.show_remote_branches,
             hide_remotes: self.hide_remotes.clone(),
+            hide_branches: self.hide_branches.clone(),
         }
     }
 }

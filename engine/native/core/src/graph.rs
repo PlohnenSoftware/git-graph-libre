@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Assembling the graph the view renders.
 //!
 //! This is where the pieces come together: the refs, the commit walk, the stashes and the working
@@ -80,10 +82,18 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
         show_remote_branches: options.show_remote_branches && !options.defer_remote_refs,
         show_remote_heads: options.show_remote_heads,
         hide_remotes: options.hide_remotes.clone(),
+        hide_branches: options.hide_branches.clone(),
     };
     // A failed ref scan is an error, not an empty graph (see `repo_info`).
     let snapshot = read_refs(repo, &ref_options)?;
-    let stashes = read_stashes(repo).unwrap_or_default();
+    // Hidden stashes are not read at all: an empty list keeps their bases out of the walk
+    // tips in `resolve_tips` and their rows out of `insert_stashes`, the two places the CLI
+    // load never lets a hidden stash reach.
+    let stashes = if options.show_stashes {
+        read_stashes(repo).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
 
     let tips = resolve_tips(repo, options, &snapshot.ref_data, &stashes)?;
     if tips.is_empty() {
@@ -163,7 +173,18 @@ fn resolve_tips(
 
     match &options.branches {
         // A specific set of branches is shown.
-        Some(branches) => revisions.extend(branches.iter().cloned()),
+        Some(branches) => {
+            // A `--glob=` pattern is the caller's spelling of "match these branch names",
+            // which the engine cannot expand: resolved literally it would name nothing, and
+            // the branches it was meant to show would silently vanish from the graph (the
+            // same refusal `count_commits_before` makes).
+            if branches.iter().any(|branch| branch.starts_with("--glob=")) {
+                return Err(crate::error::Error::unsupported(
+                    "Custom branch glob patterns are not resolved by the engine",
+                ));
+            }
+            revisions.extend(branches.iter().cloned());
+        }
         None => {
             // Show all: the local branches always, the tags and remote-tracking branches only when
             // the view is showing them.

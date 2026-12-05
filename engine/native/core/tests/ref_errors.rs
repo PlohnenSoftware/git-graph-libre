@@ -25,6 +25,7 @@ fn view_options() -> LogOptions {
         max_commits: 100,
         show_tags: true,
         show_remote_branches: true,
+        show_stashes: true,
         ..Default::default()
     }
 }

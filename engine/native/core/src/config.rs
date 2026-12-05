@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Repository configuration, as `git config` resolves it.
 //!
 //! The view needs a handful of settings (the identity, the remotes, the diff tools) and the
@@ -117,9 +119,19 @@ fn submodule_root(root: &Path, path: &str) -> Option<String> {
         return None;
     }
     let canonical = std::fs::canonicalize(&dir).ok()?;
-    // Windows prefixes canonical paths with `\\?\`, which nothing comparing these strings expects.
-    let text = canonical.display().to_string();
-    Some(text.strip_prefix(r"\\?\").unwrap_or(&text).to_string())
+    Some(strip_verbatim_prefix(canonical.display().to_string()))
+}
+
+/// A canonical path spelled the way the strings it is compared against are spelled.
+///
+/// Windows prefixes canonical paths with `\\?\`, which nothing comparing these strings
+/// expects. A UNC path (a submodule on a network share) keeps the drive-less `\\server\share`
+/// spelling rather than the invalid `UNC\server\share` the plain prefix strip would leave.
+fn strip_verbatim_prefix(text: String) -> String {
+    text.strip_prefix(r"\\?\UNC\")
+        .map(|rest| format!(r"\\{rest}"))
+        .or_else(|| text.strip_prefix(r"\\?\").map(str::to_string))
+        .unwrap_or(text)
 }
 
 /* ---------- The remaining reads the settings panel and dialogs make ---------- */
@@ -197,9 +209,14 @@ fn global_config_path() -> Result<std::path::PathBuf> {
             return Ok(PathBuf::from(explicit));
         }
     }
+    // `HOME` can be set to the empty string (a common Windows arrangement), which is no home at
+    // all: git skips it and so must the fallback to `USERPROFILE`.
     let home = std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .map_err(|_| Error::new(ErrorKind::Io, "Neither HOME nor USERPROFILE is set"))?;
+        .ok()
+        .filter(|value| !value.is_empty())
+        .or_else(|| std::env::var("USERPROFILE").ok())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| Error::new(ErrorKind::Io, "Neither HOME nor USERPROFILE is set"))?;
     let home_config = PathBuf::from(&home).join(".gitconfig");
     if home_config.is_file() {
         return Ok(home_config);
@@ -210,4 +227,37 @@ fn global_config_path() -> Result<std::path::PathBuf> {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(home).join(".config"));
     Ok(xdg.join("git").join("config"))
+}
+
+#[cfg(test)]
+mod verbatim_prefix_tests {
+    use super::strip_verbatim_prefix;
+
+    #[test]
+    fn strips_the_verbatim_prefix_from_a_drive_path() {
+        assert_eq!(
+            strip_verbatim_prefix(r"\\?\C:\repos\sub".to_string()),
+            r"C:\repos\sub"
+        );
+    }
+
+    #[test]
+    fn keeps_the_unc_spelling_of_a_network_share() {
+        assert_eq!(
+            strip_verbatim_prefix(r"\\?\UNC\server\share\sub".to_string()),
+            r"\\server\share\sub"
+        );
+    }
+
+    #[test]
+    fn leaves_an_unprefixed_path_alone() {
+        assert_eq!(
+            strip_verbatim_prefix("/home/user/repos/sub".to_string()),
+            "/home/user/repos/sub"
+        );
+        assert_eq!(
+            strip_verbatim_prefix(r"\\server\share\sub".to_string()),
+            r"\\server\share\sub"
+        );
+    }
 }

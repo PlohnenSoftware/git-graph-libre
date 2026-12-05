@@ -2,6 +2,7 @@
 
 import * as vscode from "vscode";
 import type { DateType } from "./backend/types";
+import { normalizeHiddenBranches } from "./backend/utils/hiddenBranches";
 import {
   clampShortHashLength,
   DEFAULT_SHORT_HASH_LENGTH,
@@ -126,6 +127,14 @@ function getColorConfig(key: string, defaultValue: string): string {
   return typeof value === "string" && isGraphColor(value) ? value : defaultValue;
 }
 
+function hideBranches(): string[] {
+  const patterns = getConfig<unknown[]>("repository.hideBranches", []);
+  if (!Array.isArray(patterns)) return [];
+  return normalizeHiddenBranches(
+    patterns.filter((pattern): pattern is string => typeof pattern === "string")
+  );
+}
+
 function customBranchGlobPatterns(): CustomBranchGlobPattern[] {
   const patterns = getConfig<unknown[]>("customBranchGlobPatterns", []);
   if (!Array.isArray(patterns)) return [];
@@ -161,6 +170,7 @@ export const config = {
   graphColors: (): string[] =>
     getConfigWithLegacy("graphColors", "graphColours", DEFAULT_GRAPH_COLORS).filter(isGraphColor),
   customBranchGlobPatterns,
+  hideBranches,
   graphStyle: (): GraphStyle => getConfig("graphStyle", "rounded"),
   graphFontSize: (): number => getNumberConfig("graph.fontSize", 13, 8, 24),
   graphRowHeight: (): number => getNumberConfig("graph.rowHeight", 24, 18, 48),

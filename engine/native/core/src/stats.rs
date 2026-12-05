@@ -5,7 +5,7 @@
 //! Both walk every commit reachable from `--all`'s real ref coverage (branches, tags,
 //! remote-tracking, HEAD, the stash - `refs/stash` is a plain ref under `refs/`, so real
 //! `git --all` walks it too, even though `log::all_tips` alone does not enumerate it - and the
-//! HEADs of the other worktrees, see `log::every_tip`), excluding
+//! HEADs of the other worktrees, see `log::every_tip_or_empty`), excluding
 //! merge commits, mirroring `git shortlog -sne --all --no-merges` and
 //! `git log --all --format=%aI --no-merges` respectively - the CLI backend this engine path is
 //! ported from, and which cross-backend tests assert stays in agreement with it.
@@ -23,18 +23,21 @@ use gix::bstr::ByteSlice;
 
 use crate::error::{Error, ErrorKind, Result, ResultExt};
 use crate::file_read::{read_bounded, too_large, MAX_READ_BYTES};
-use crate::log::every_tip;
-use crate::repository::Repo;
+use crate::log::every_tip_or_empty;
+use crate::repository::{Repo, Shallow};
 use crate::text::{self, CommitText};
 use crate::types::{GitActivityCell, GitAuthorStat};
 
 /// Commit counts per author, across all refs, merge commits excluded, authors canonicalized
 /// through the mailmap - what `git shortlog -sne --all --no-merges` aggregates into.
 pub fn author_stats(repo: &Repo) -> Result<Vec<GitAuthorStat>> {
-    let tips = every_tip(repo)?;
+    // A repository with no commits counts nothing, as `git shortlog --all` prints nothing:
+    // an empty ranking for the Statistics view's empty state, not a failed read.
+    let tips = every_tip_or_empty(repo)?;
     let git = repo.borrow();
     text::ensure_utf8_output(&git)?;
     let mailmap = Mailmap::load(&git)?;
+    let shallow = Shallow::of(&git);
 
     let mut raw_counts: HashMap<(String, String), usize> = HashMap::new();
     for info in git
@@ -49,8 +52,9 @@ pub fn author_stats(repo: &Repo) -> Result<Vec<GitAuthorStat>> {
         let Ok(commit) = git.find_commit(info.id) else {
             continue;
         };
-        // --no-merges: a commit with more than one parent is excluded.
-        if commit.parent_ids().count() > 1 {
+        // --no-merges: a commit with more than one parent is excluded, judged by the parents
+        // git reports — a merge grafted onto the shallow boundary has none and counts.
+        if shallow.parents(&commit).len() > 1 {
             continue;
         }
         let Ok(author) = commit.author() else {
@@ -308,8 +312,10 @@ fn mailmap_file_base(git: &gix::Repository) -> PathBuf {
 /// commit made at 11pm in the author's timezone bins as "night" regardless of what time it was
 /// for whoever happens to be viewing the graph.
 pub fn activity_heatmap(repo: &Repo) -> Result<Vec<GitActivityCell>> {
-    let tips = every_tip(repo)?;
+    // The same empty-repository answer as `author_stats`: no commits, no cells.
+    let tips = every_tip_or_empty(repo)?;
     let git = repo.borrow();
+    let shallow = Shallow::of(&git);
 
     let mut counts: HashMap<(u8, u8), usize> = HashMap::new();
     for info in git
@@ -324,7 +330,7 @@ pub fn activity_heatmap(repo: &Repo) -> Result<Vec<GitActivityCell>> {
         let Ok(commit) = git.find_commit(info.id) else {
             continue;
         };
-        if commit.parent_ids().count() > 1 {
+        if shallow.parents(&commit).len() > 1 {
             continue;
         }
         let Ok(author) = commit.author() else {
@@ -334,7 +340,8 @@ pub fn activity_heatmap(repo: &Repo) -> Result<Vec<GitActivityCell>> {
             continue;
         };
 
-        let local_seconds = time.seconds + i64::from(time.offset);
+        // Saturating: a corrupt timestamp at the i64 edge must not overflow on its offset.
+        let local_seconds = time.seconds.saturating_add(i64::from(time.offset));
         let days_since_epoch = local_seconds.div_euclid(86400);
         let hour = (local_seconds.rem_euclid(86400) / 3600) as u8;
         // 1970-01-01 (epoch day 0) was a Thursday (weekday 4 in the 0=Sunday scheme); +4 aligns

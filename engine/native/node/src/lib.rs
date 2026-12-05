@@ -519,6 +519,7 @@ struct RefOptionsPayload {
     show_remote_branches: bool,
     show_remote_heads: bool,
     hide_remotes: Vec<String>,
+    hide_branches: Vec<String>,
     show_stashes: bool,
 }
 
@@ -528,6 +529,7 @@ impl Default for RefOptionsPayload {
             show_remote_branches: true,
             show_remote_heads: false,
             hide_remotes: Vec::new(),
+            hide_branches: Vec::new(),
             show_stashes: true,
         }
     }
@@ -539,6 +541,7 @@ impl RefOptionsPayload {
             show_remote_branches: self.show_remote_branches,
             show_remote_heads: self.show_remote_heads,
             hide_remotes: self.hide_remotes.clone(),
+            hide_branches: self.hide_branches.clone(),
         }
     }
 }

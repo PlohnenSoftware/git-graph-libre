@@ -22,6 +22,7 @@ fn view_options(max_commits: u32) -> LogOptions {
         show_remote_branches: true,
         show_uncommitted_changes: true,
         show_untracked_files: true,
+        show_stashes: true,
         ..Default::default()
     }
 }
@@ -833,6 +834,104 @@ fn a_stash_off_the_filtered_history_stays_out_of_a_filtered_graph() {
         shown_hashes,
         expected.iter().map(String::as_str).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn skips_the_stash_rows_when_the_view_hides_stashes() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    repo.commit_file("a.txt", "1", "first");
+    // The stash hangs off a commit that no branch will point at afterwards, so the disabled load
+    // differs in both of the places stashes reach: the row spliced into the page, and the base
+    // the walk starts from.
+    repo.git(&["checkout", "--quiet", "-b", "temp"]);
+    let base = repo.commit_file("b.txt", "2", "only on temp");
+    repo.write("a.txt", "stashed");
+    repo.git(&["stash", "push", "--quiet", "-m", "the stashed work"]);
+    repo.git(&["checkout", "--quiet", "main"]);
+    repo.git(&["branch", "--quiet", "-D", "temp"]);
+
+    let engine = open(&repo);
+
+    let shown = graph::load_commits(&engine, &view_options(100)).unwrap();
+    assert!(shown.commits.iter().any(|commit| commit.stash.is_some()));
+    assert!(shown.commits.iter().any(|commit| commit.hash == base));
+
+    let mut options = view_options(100);
+    options.show_stashes = false;
+    let hidden = graph::load_commits(&engine, &options).unwrap();
+    assert!(
+        hidden.commits.iter().all(|commit| commit.stash.is_none()),
+        "no stash row may be spliced in with showStashes disabled"
+    );
+    assert!(
+        !hidden.commits.iter().any(|commit| commit.hash == base),
+        "the stash's base is not a walk tip with showStashes disabled"
+    );
+}
+
+#[test]
+fn declines_a_branch_filter_given_as_a_glob_pattern() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    repo.commit_file("a.txt", "1", "first");
+
+    let engine = open(&repo);
+    let mut options = view_options(100);
+    options.branches = Some(vec!["--glob=refs/heads/*".to_string()]);
+    // Resolved literally the pattern would name nothing and show an empty graph, which reads
+    // as "this repository has no history"; the CLI backend expands it, so the engine declines.
+    let error = graph::load_commits(&engine, &options).unwrap_err();
+    assert_eq!(error.kind, ggl_core::ErrorKind::Unsupported);
+}
+
+#[test]
+fn hidden_branches_leave_the_graph_but_the_checked_out_one_stays() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    repo.commit_file("a.txt", "1", "first");
+    repo.git(&["checkout", "--quiet", "-b", "gh-pages"]);
+    let pages = repo.commit_file("b.txt", "2", "pages only");
+    repo.git(&["checkout", "--quiet", "main"]);
+    repo.add_fake_remote("origin", "gh-pages", &pages);
+    repo.update_ref("refs/remotes/origin/main", &repo.head());
+
+    let engine = open(&repo);
+    let options = LogOptions {
+        hide_branches: vec!["gh-pages".to_string()],
+        ..view_options(100)
+    };
+    let data = graph::load_commits(&engine, &options).unwrap();
+
+    // Neither the history only the hidden branch reaches, nor its labels (local or remote).
+    assert!(
+        !data.commits.iter().any(|commit| commit.hash == pages),
+        "the hidden branch's own commit must not be walked"
+    );
+    assert!(data
+        .commits
+        .iter()
+        .all(|commit| commit.heads.iter().all(|head| head != "gh-pages")));
+    assert!(data.commits.iter().all(|commit| commit
+        .remotes
+        .iter()
+        .all(|remote| remote.name != "origin/gh-pages")));
+    let branches = data.branches.expect("the branch list is part of the page");
+    assert!(!branches.contains(&"gh-pages".to_string()));
+    assert!(!branches.contains(&"remotes/origin/gh-pages".to_string()));
+    assert!(branches.contains(&"main".to_string()));
+
+    // Sitting on the hidden branch keeps it: HEAD walks its history anyway, and its label is
+    // the one the view names the checkout with.
+    repo.git(&["checkout", "--quiet", "gh-pages"]);
+    let engine = open(&repo);
+    let data = graph::load_commits(&engine, &options).unwrap();
+    let tip = data
+        .commits
+        .iter()
+        .find(|commit| commit.hash == pages)
+        .expect("the checked-out hidden branch's tip is walked through HEAD");
+    assert_eq!(tip.heads, vec!["gh-pages"]);
 }
 
 #[test]

@@ -117,6 +117,33 @@ adapted by hand into `native/core/tests/graph_and_diff.rs` to pin that
 behavior here, with their comments reworded in this project's terms. The
 adaptation names `1a3d623` as its source, as the earlier takes did.
 
+The same review then took the remaining engine corrections of upstream's
+`b66a718` (neophack, 2026-11-24), `364db90` (neo gg, 2026-11-24) and
+`3cab4b4` (penghongxia, 2026-11-26), and the `hideBranches` feature of
+`cbd7c04` (Kai Richardson, 2026-12-02), each adapted by hand to this
+project's engine and CLI shapes rather than merged — the commits also
+change layers that were not read. Taken: a committed symlink reads as its
+target text (`blob_at`); the statistics count nothing on a commitless
+repository, judge merges by their grafted shallow parents, and saturate a
+corrupt author timestamp (`stats.rs`, `log::every_tip_or_empty`); staged
+rename pairing follows every `status.renames` spelling git accepts, pairs
+empty files, and reports a staged rename deleted from the working tree as
+the deletion of its source (`status.rs`, with the pairing spelled once in
+`diff::rewrites`); the line-count resource cache drains per file
+(`diff.rs`); the handle-map lock recovers from a panicked holder
+(`repository.rs`); an empty `HOME` falls through to `USERPROFILE` and a
+canonical UNC path keeps its `\\server\share` spelling (`config.rs`, with
+the same `HOME` rule in the TypeScript mirror); a lightweight tag on an
+encoded commit is decoded like every other commit read (`details.rs`);
+path filters accept the `./` and Windows-separator spellings and an empty
+author list filters nothing (`log.rs`); a graph load with stashes hidden
+reads none, and a branch filter spelled `--glob=` declines (`graph.rs`);
+and branches named by the new `repository.hideBranches` setting are hidden
+in the ref scan on both backends, the checked-out branch excepted
+(`refs.rs`, `types.rs`, and their TypeScript counterparts). Left out, as
+before: the replacement-object refusals, which this project's pinned gix
+applies natively, and every change outside `native/`.
+
 ## License
 
 The upstream engine is MIT licensed; this project's changes to it are

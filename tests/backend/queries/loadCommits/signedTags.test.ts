@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 
@@ -95,7 +97,8 @@ describe("toGitRef", () => {
     refName: "refs/tags/v1",
     peeledHash: "bbb",
     objectType: "tag",
-    hasSignature: true
+    hasSignature: true,
+    isHead: false
   };
 
   it("maps a signed annotated tag to the peeled commit with signed set", () => {

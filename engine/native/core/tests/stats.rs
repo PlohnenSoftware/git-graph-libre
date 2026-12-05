@@ -460,3 +460,100 @@ fn non_utf8_canonical_name_declines_instead_of_guessing() {
     let error = stats::author_stats(&engine).expect_err("the read must decline");
     assert_eq!(error.kind, ggl_core::error::ErrorKind::Unsupported);
 }
+
+#[test]
+fn an_empty_repository_counts_nothing() {
+    require_git!();
+    // `git shortlog --all` and `git log --all --format=%aI` print nothing for a repository with
+    // no commits, and the Statistics view opens on one: an empty answer, not a failure.
+    let repo = TestRepo::new();
+
+    let engine = open(&repo);
+    assert!(stats::author_stats(&engine).unwrap().is_empty());
+    assert!(stats::activity_heatmap(&engine).unwrap().is_empty());
+}
+
+#[test]
+fn a_merge_on_the_shallow_boundary_counts_as_a_non_merge() {
+    require_git!();
+    // At `--depth 1` the merge tip sits on the shallow boundary, where git grafts away its
+    // parents: `--no-merges` no longer sees a merge, so shortlog counts the commit. The engine
+    // must judge merges by the same grafted parent list, not the raw commit header.
+    let mut source = TestRepo::new();
+    source.commit_file("a.txt", "1\n", "base");
+    source.git(&["checkout", "--quiet", "-b", "side"]);
+    source.commit_file("b.txt", "2\n", "side work");
+    source.git(&["checkout", "--quiet", "main"]);
+    source.commit_file("c.txt", "3\n", "main work");
+    source.git(&["merge", "--quiet", "--no-edit", "side"]);
+
+    let clone_dir = tempfile::tempdir().unwrap();
+    let url = format!("file://{}", source.path().display()).replace('\\', "/");
+    let clone_path = clone_dir.path().join("clone");
+    let output = std::process::Command::new("git")
+        .args(["clone", "--quiet", "--depth", "1", &url])
+        .arg(&clone_path)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    // git's answer in the clone: exactly the one boundary commit.
+    assert_eq!(
+        shortlog_counts(&source, &clone_path)
+            .values()
+            .sum::<usize>(),
+        1
+    );
+    assert_eq!(
+        engine_counts(&clone_path),
+        shortlog_counts(&source, &clone_path)
+    );
+
+    let engine = Repo::discover(&clone_path).expect("could not open the shallow clone");
+    let cells = stats::activity_heatmap(&engine).unwrap();
+    assert_eq!(cells.iter().map(|cell| cell.count).sum::<usize>(), 1);
+}
+
+#[test]
+fn a_corrupt_author_timestamp_cannot_overflow_the_heatmap() {
+    require_git!();
+    // A hand-crafted commit whose author seconds sit at the i64 edge: adding its timezone
+    // offset must saturate instead of overflowing (a panic in debug builds, a wrap in
+    // release), the way any corrupt object a repository can hold must be survivable.
+    let repo = TestRepo::new();
+    repo.write("a.txt", "1\n");
+    repo.git(&["add", "a.txt"]);
+    let tree = repo.git(&["write-tree"]).trim().to_string();
+    let raw = format!(
+        "tree {tree}\n\
+         author Test User <test@example.com> 9223372036854775800 +1400\n\
+         committer Test User <test@example.com> 9223372036854775800 +1400\n\
+         \n\
+         corrupt timestamp\n"
+    );
+    let commit = repo
+        .git_stdin(
+            &[
+                "hash-object",
+                "-t",
+                "commit",
+                "-w",
+                "--literally",
+                "--stdin",
+            ],
+            &raw,
+        )
+        .trim()
+        .to_string();
+    repo.update_ref("refs/heads/main", &commit);
+
+    let engine = open(&repo);
+    // The exact bin of a saturated instant is not the point; surviving the read is.
+    let cells = stats::activity_heatmap(&engine).unwrap();
+    assert_eq!(cells.iter().map(|cell| cell.count).sum::<usize>(), 1);
+}

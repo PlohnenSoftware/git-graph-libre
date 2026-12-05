@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Repository reads with engine-first, CLI-fallback routing (Phase 16,
  * slice 16.3).
@@ -460,6 +462,7 @@ async function readCommits(
       maxCommits: args.maxCommits,
       showRemoteBranches: args.showRemoteBranches,
       hiddenRemotes: args.hiddenRemotes,
+      hiddenBranches: args.hiddenBranches,
       showTags: args.showTags,
       includeReflog: args.includeReflog,
       includeUnreachableCommits: args.includeUnreachableCommits,

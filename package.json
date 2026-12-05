@@ -603,6 +603,14 @@
           "default": true,
           "description": "%config.repository.showRemoteBranches%"
         },
+        "git-graph-libre.repository.hideBranches": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "%config.repository.hideBranches%"
+        },
         "git-graph-libre.remotesControl": {
           "type": "string",
           "enum": [

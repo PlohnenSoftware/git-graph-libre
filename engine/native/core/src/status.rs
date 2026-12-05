@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The state of the working tree: what `git status --porcelain` reports, without the process.
 //!
 //! Three questions are answered here, and they have very different costs:
@@ -15,7 +17,7 @@ use std::collections::BTreeMap;
 use gix::bstr::ByteSlice;
 use serde::Serialize;
 
-use crate::error::{Result, ResultExt};
+use crate::error::{Error, Result, ResultExt};
 use crate::repository::Repo;
 use crate::types::{GitFileChange, GitFileStatus, GitStatusFiles};
 
@@ -59,19 +61,42 @@ fn scan(
     // `git status` pairs staged deletions and additions into renames unless `status.renames` (or,
     // when that is unset, `diff.renames`) turns it off — and then prints both halves, which the
     // count must see as two lines. Resolved here rather than left to gix's own reading of the
-    // keys, which kept pairing renames with `status.renames=false` set.
+    // keys, in two places gix gets wrong: `boolean` misses the non-boolean `copy`/`copies`
+    // spellings and falls through to the key beneath them, and gix's unset default skips the
+    // empty-file pairings git's own default makes.
     let renames_off = {
         let config = git.config_snapshot();
-        config
-            .boolean("status.renames")
-            .or_else(|| config.boolean("diff.renames"))
-            == Some(false)
+        // One rename key's value. Both keys accept `copy` / `copies` (any letter case) beside
+        // plain booleans; any boolean false spelling (`false`, `no`, `off`, `0`, …) disables
+        // pairing. Anything else is a value `git status` itself refuses with "bad boolean
+        // config value", so this read declines instead of guessing at a pairing.
+        let rename_setting = |key: &str| -> Result<Option<bool>> {
+            if let Some(value) = config.boolean(key) {
+                return Ok(Some(value));
+            }
+            match config.string(key) {
+                None => Ok(None),
+                Some(value)
+                    if value.eq_ignore_ascii_case(b"copy".as_bstr())
+                        || value.eq_ignore_ascii_case(b"copies".as_bstr()) =>
+                {
+                    Ok(Some(true))
+                }
+                Some(value) => Err(Error::unsupported(format!(
+                    "The {key} value {} is not resolved by the engine",
+                    String::from_utf8_lossy(&value)
+                ))),
+            }
+        };
+        rename_setting("status.renames")?.or(rename_setting("diff.renames")?) == Some(false)
     };
     let track_renames = match renames {
+        // As `git status` does: the configuration (or git's default pairing) may be turned off.
         Renames::AsStatus if renames_off => gix::status::tree_index::TrackRenames::Disabled,
-        Renames::AsStatus => gix::status::tree_index::TrackRenames::AsConfigured,
-        Renames::Always => {
-            gix::status::tree_index::TrackRenames::Given(gix::diff::Rewrites::default())
+        // Everything else pairs the way `git diff --find-renames` does, empty files included —
+        // [`crate::diff::rewrites`] spells that pairing once for every diff in the engine.
+        Renames::AsStatus | Renames::Always => {
+            gix::status::tree_index::TrackRenames::Given(crate::diff::rewrites())
         }
     };
     let platform = git
@@ -268,10 +293,19 @@ pub fn uncommitted_changes(repo: &Repo) -> Result<Vec<GitFileChange>> {
         };
 
         let old_file_path = state.old_path.unwrap_or_else(|| path.clone());
+        // A staged rename whose destination the working tree deleted (git's `RD`) is a deletion
+        // overall — HEAD held the source and the working tree holds nothing — which is what
+        // `git diff HEAD` reports: the deletion of the file the rename started from. The record
+        // keeps that one path on both sides rather than naming the vanished destination.
+        let new_file_path = if kind == GitFileStatus::Deleted {
+            old_file_path.clone()
+        } else {
+            path
+        };
 
         changes.push(GitFileChange {
             old_file_path,
-            new_file_path: path,
+            new_file_path,
             kind,
             additions: None,
             deletions: None,

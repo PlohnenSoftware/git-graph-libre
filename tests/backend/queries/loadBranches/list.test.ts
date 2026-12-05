@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -140,6 +142,29 @@ describe("loadBranches", () => {
     expect(result.error).toBeNull();
     expect(result.branches.some((b) => b.startsWith("remotes/origin/"))).toBe(false);
     expect(result.branches).toContain("main");
+  });
+
+  it("hides branches by name and glob, but never the checked-out one", async () => {
+    git(["branch", "gh-pages"], simpleRepo);
+    git(["branch", "dependabot/npm/foo"], simpleRepo);
+    try {
+      const result = await loadBranches(simpleGit(simpleRepo), {
+        showRemoteBranches: false,
+        hiddenBranches: ["gh-pages", "dependabot/*", "main"],
+        hard: false,
+        currentRepo: simpleRepo,
+        gitPath: "git"
+      });
+
+      expect(result.error).toBeNull();
+      expect(result.branches).not.toContain("gh-pages");
+      expect(result.branches.some((b) => b.startsWith("dependabot/"))).toBe(false);
+      // `main` matches a pattern too, but it is checked out: it stays, first as ever.
+      expect(result.branches[0]).toBe("main");
+      expect(result.branches).toContain("feature/foo");
+    } finally {
+      git(["branch", "-D", "gh-pages", "dependabot/npm/foo"], simpleRepo);
+    }
   });
 
   it("returns isRepo: false with the Git error for a non-git directory", async () => {

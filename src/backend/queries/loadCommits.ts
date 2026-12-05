@@ -17,6 +17,12 @@ import {
   runGitRaw,
   runGitWithInput
 } from "@/backend/utils/gitRunner";
+import {
+  branchExcludeArgs,
+  type HiddenBranchMatcher,
+  hiddenBranchMatcher,
+  remoteBranchExcludeArgs
+} from "@/backend/utils/hiddenBranches";
 import { authorArgs, selectedLogRefs } from "@/backend/utils/logFilters";
 import { toGitQueryError } from "@/backend/utils/queryError";
 import { isHiddenRemoteRef, remoteExcludeArgs } from "@/backend/utils/remoteRefs";
@@ -33,7 +39,7 @@ const gitLogOutputFieldSeparator = "\0";
 const gitLogBaseFieldCount = 6;
 const gitRefFormatFieldSeparator = "%00";
 const gitRefOutputFieldSeparator = "\0";
-const gitRefFieldCount = 5;
+const gitRefFieldCount = 6;
 export const gitRefSignedMarker = "1";
 /**
  * Collapses the multi-line `%(contents:signature)` block into a single token so
@@ -49,6 +55,8 @@ type LoadCommitsInput = {
   maxCommits: number;
   showRemoteBranches: boolean;
   hiddenRemotes?: string[];
+  /** Branch names/globs the graph hides (`repository.hideBranches`); the checked-out one stays. */
+  hiddenBranches?: string[];
   showTags?: boolean;
   includeReflog?: boolean;
   includeUnreachableCommits?: boolean;
@@ -87,6 +95,7 @@ type GitLogOptions = {
   maxCommits: number;
   showRemoteBranches: boolean;
   hiddenRemotes?: string[];
+  hiddenBranches?: string[];
   showTags: boolean;
   includeReflog: boolean;
   additionalRefs: string[];
@@ -109,7 +118,9 @@ function parseRefRecord(line: string) {
     refName: fields[1],
     peeledHash: fields[2] ?? "",
     objectType: fields[3] ?? "",
-    hasSignature: fields[4] === gitRefSignedMarker
+    hasSignature: fields[4] === gitRefSignedMarker,
+    // `%(HEAD)` is `*` on the checked-out branch's record and a space elsewhere.
+    isHead: fields[5] === "*"
   };
 }
 
@@ -119,7 +130,8 @@ function buildRefFormat() {
     "%(refname)",
     "%(*objectname)",
     "%(objecttype)",
-    gitRefSignatureAtom
+    gitRefSignatureAtom,
+    "%(HEAD)"
   ].join(gitRefFormatFieldSeparator);
 }
 
@@ -162,16 +174,23 @@ function toGitTagRef(record: ParsedRefRecord, name: string): GitRef {
 export function toGitRef(
   record: ParsedRefRecord,
   hiddenRemotes: string[] | undefined,
-  localTagObjects?: ReadonlyMap<string, string>
+  localTagObjects?: ReadonlyMap<string, string>,
+  hiddenBranches?: HiddenBranchMatcher
 ): GitRef | null {
   const { objectHash, refName } = record;
   if (refName.startsWith("refs/heads/")) {
-    return { hash: objectHash, name: refName.substring(11), type: "head" };
+    const name = refName.substring(11);
+    // A hidden branch loses its label, never the checked-out branch's.
+    if (!record.isHead && hiddenBranches?.local(name)) return null;
+    return { hash: objectHash, name, type: "head" };
   }
   if (refName.startsWith("refs/tags/")) {
     return toGitTagRef(record, refName.substring(10));
   }
   if (!refName.startsWith(remoteRefPrefix) || isHiddenRemoteRef(refName, hiddenRemotes)) {
+    return null;
+  }
+  if (hiddenBranches?.remote(refName.substring(remoteRefPrefix.length))) {
     return null;
   }
   const remoteTag = remoteTagNames(refName);
@@ -185,6 +204,7 @@ export function toGitRef(
 function parseRefLines(
   stdout: string,
   hiddenRemotes: string[] | undefined,
+  hiddenBranches: HiddenBranchMatcher,
   tagsScanned: boolean
 ): GitRef[] {
   const records: ParsedRefRecord[] = [];
@@ -203,7 +223,7 @@ function parseRefLines(
     // Without the tag scan the local tags are unknown, and the engine shows no
     // tags at all then, so neither backend shows a remote-tracking one.
     if (!tagsScanned && remoteTagNames(record.refName) !== null) continue;
-    const ref = toGitRef(record, hiddenRemotes, localTagObjects);
+    const ref = toGitRef(record, hiddenRemotes, localTagObjects, hiddenBranches);
     if (ref !== null) refs.push(ref);
   }
   return refs;
@@ -213,6 +233,7 @@ async function getRefs(
   git: SimpleGit,
   showRemoteBranches: boolean,
   hiddenRemotes: string[] | undefined,
+  hiddenBranches: string[] | undefined,
   showTags: boolean,
   context: GitQueryContext
 ): Promise<QueryValue<GitRefData>> {
@@ -237,7 +258,12 @@ async function getRefs(
     return {
       value: {
         head: headStdout.trim() || null,
-        refs: parseRefLines(refsStdout, hiddenRemotes, showTags)
+        refs: parseRefLines(
+          refsStdout,
+          hiddenRemotes,
+          hiddenBranchMatcher(hiddenBranches),
+          showTags
+        )
       },
       error: null
     };
@@ -267,6 +293,7 @@ function buildLogArgs(
     maxCommits,
     showRemoteBranches,
     hiddenRemotes,
+    hiddenBranches,
     showTags,
     includeReflog,
     additionalRefs,
@@ -290,10 +317,17 @@ function buildLogArgs(
     return args;
   }
   if (feedAdditionalRefsViaStdin) args.push("--stdin");
-  args.push("--ignore-missing", "HEAD", "--branches");
+  // Hidden branches are excluded from the pseudo-ref walks they would otherwise tip; the
+  // explicit HEAD above still walks the checked-out branch's history, hidden or not.
+  args.push("--ignore-missing", "HEAD", ...branchExcludeArgs(hiddenBranches), "--branches");
   if (showTags) args.push("--tags");
   if (includeReflog) args.push("--reflog");
-  if (showRemoteBranches) args.push(...remoteExcludeArgs(hiddenRemotes), "--remotes");
+  if (showRemoteBranches)
+    args.push(
+      ...remoteExcludeArgs(hiddenRemotes),
+      ...remoteBranchExcludeArgs(hiddenBranches),
+      "--remotes"
+    );
   if (!feedAdditionalRefsViaStdin) args.push(...additionalRefs);
   return args;
 }
@@ -486,6 +520,7 @@ export async function loadCommits(
 ): Promise<QueryResult<"loadCommits">> {
   const { maxCommits, showRemoteBranches, hard, dateType, showUncommittedChanges } = input;
   const hiddenRemotes = input.hiddenRemotes;
+  const hiddenBranches = input.hiddenBranches;
   const showTags = input.showTags !== false;
   const selectedTags = input.tags ?? null;
   const refs = selectedLogRefs({
@@ -507,6 +542,7 @@ export async function loadCommits(
     git,
     showRemoteBranches,
     hiddenRemotes,
+    hiddenBranches,
     showTags || selectedTags !== null,
     context
   );
@@ -518,6 +554,7 @@ export async function loadCommits(
     authors: input.authors ?? null,
     showRemoteBranches,
     hiddenRemotes,
+    hiddenBranches,
     showTags,
     includeReflog,
     onlyFollowFirstParent,

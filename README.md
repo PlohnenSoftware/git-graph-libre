@@ -61,6 +61,10 @@
   lines and characters as VS Code's diff editor does. Open it from a file in
   the Source Control view or in commit details (**Open in GGL Diff**)
 - **Branch actions**: Create, checkout, rename, delete, and merge
+- **Hidden branches**: Set `repository.hideBranches` to branch names or glob
+  patterns (for example `gh-pages` or `dependabot/*`) and the graph leaves
+  those branches out — no labels, no history walked from them, no entry in
+  the Branches dropdown. The checked-out branch is always shown
 - **Multi-merge**: Merge several branches (**Multi-Merge into This Branch…**
   on a branch) or the commits you Ctrl/Cmd-selected (**Multi-Merge Selected
   Commits…**) into one branch as a chain of two-parent merges, oldest tip
@@ -228,6 +232,7 @@ All settings use the `git-graph-libre` prefix.
 | `repository.includeUnreachableCommits`         | `false`         | Scan for unreachable commits in Show All         |
 | `repository.muteMergeCommits`                  | `false`         | Mute merge commit messages (opt-in)              |
 | `repository.showTagRemotes`                    | `"origin"`      | Remotes checked for tag badges: `"off"`, `"origin"` or `"all"` |
+| `repository.hideBranches`                      | `[]`            | Branch names/globs the graph never shows (the checked-out branch stays) |
 | `repository.stashDisplay`                      | `"both"`        | Show stashes in the `"table"`, the `"graph"`, or `"both"` |
 | `repository.worktreePathTemplate`              | `""`            | Folder for a new worktree: `${repo}` and `${branch}`; empty means `<repo>.worktrees/<branch>` |
 | `repository.worktreesOutsideWorkspace`         | `true`          | List linked worktrees outside the workspace in the dropdown |

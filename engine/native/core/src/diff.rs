@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Tree diffing: the file lists behind the Commit Details and Commit Comparison views.
 //!
 //! The original extension ran two `git diff` processes per commit — one for `--name-status` and
@@ -18,6 +20,18 @@ use crate::types::{GitFileChange, GitFileStatus, GitLineCounts, GitStatusFiles, 
 /// The similarity below which two files are no longer considered a rename. Matches git's default
 /// (`-M50%`), so the rename detection the view shows agrees with the command line.
 const RENAME_SIMILARITY: f32 = 0.5;
+
+/// The rename pairing every diff here spells: git's `--find-renames` default at 50% similarity,
+/// empty files included. gix's `Rewrites::default` leaves `track_empty` off, which would miss
+/// the empty-file renames git pairs, so the spelling is written out once and shared.
+pub(crate) fn rewrites() -> gix::diff::Rewrites {
+    gix::diff::Rewrites {
+        copies: None,
+        percentage: Some(RENAME_SIMILARITY),
+        track_empty: true,
+        ..Default::default()
+    }
+}
 
 /// Diff two revisions.
 ///
@@ -176,12 +190,7 @@ fn collect_changes(
 ) -> Result<Vec<GitFileChange>> {
     let mut changes = from_tree.changes().git_ctx("Could not diff the trees")?;
     changes.options(|options| {
-        options.track_rewrites(Some(gix::diff::Rewrites {
-            copies: None,
-            percentage: Some(RENAME_SIMILARITY),
-            track_empty: true,
-            ..Default::default()
-        }));
+        options.track_rewrites(Some(rewrites()));
     });
 
     let mut collected: Vec<GitFileChange> = Vec::new();
@@ -253,12 +262,7 @@ pub fn line_counts(
 
     let mut changes = from_tree.changes().git_ctx("Could not diff the trees")?;
     changes.options(|options| {
-        options.track_rewrites(Some(gix::diff::Rewrites {
-            copies: None,
-            percentage: Some(RENAME_SIMILARITY),
-            track_empty: true,
-            ..Default::default()
-        }));
+        options.track_rewrites(Some(rewrites()));
     });
 
     // The resource cache holds the blob data the line counting reads, and is reused across every
@@ -290,6 +294,11 @@ pub fn line_counts(
             deletions: lines.map(|(_, deletions)| deletions),
         };
         counted.insert(change.location().to_string(), counts);
+        // The two blob buffers the counting just read stay in the cache otherwise, and a commit
+        // touching hundreds of files would hold every one of them inflated until the diff ends —
+        // which is exactly what gix's own diff statistics drop after each file. Keeping the
+        // allocation avoids regrowing the buffers for the next file.
+        cache.clear_resource_cache_keep_allocation();
         Ok(std::ops::ControlFlow::Continue(()))
     });
     outcome.map_err(|e| Error::git(format!("Could not diff the trees: {e}")))?;

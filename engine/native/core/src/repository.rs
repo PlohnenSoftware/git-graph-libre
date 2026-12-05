@@ -400,7 +400,7 @@ impl RepoManager {
         // Opening happens outside the lock: it touches the disk, and a slow open of one repository
         // must not block requests for the others.
         let repo = Arc::new(Repo::discover(&key)?);
-        let mut repos = self.repos.lock().unwrap();
+        let mut repos = self.lock_repos();
         match repos.get(&key) {
             // Another thread opened a current handle while we were; keep the one that landed
             // first so that callers never hold two current handles to the same repository.
@@ -417,7 +417,7 @@ impl RepoManager {
     /// The cached handle for `key` when it is current. A vanished linked worktree is evicted and
     /// declined; any other stale handle is left for the caller to replace.
     fn cached(&self, key: &Path) -> Result<Option<Arc<Repo>>> {
-        let mut repos = self.repos.lock().unwrap();
+        let mut repos = self.lock_repos();
         let Some(repo) = repos.get(key) else {
             return Ok(None);
         };
@@ -433,16 +433,26 @@ impl RepoManager {
 
     /// Drop the handle for `path` (e.g. because the folder was removed from the workspace).
     pub fn close(&self, path: impl AsRef<Path>) {
-        self.repos.lock().unwrap().remove(path.as_ref());
+        self.lock_repos().remove(path.as_ref());
     }
 
     /// Drop every handle.
     pub fn close_all(&self) {
-        self.repos.lock().unwrap().clear();
+        self.lock_repos().clear();
     }
 
     pub fn open_count(&self) -> usize {
-        self.repos.lock().unwrap().len()
+        self.lock_repos().len()
+    }
+
+    /// The handle map, recovered rather than refused when a holder panicked: the manager is
+    /// process-wide and outlives every request, so one panicking request must not poison the
+    /// whole extension host. The map is only ever inserted into or removed from under this
+    /// lock, so recovering it can at worst observe one of those finished whole.
+    fn lock_repos(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, Arc<Repo>>> {
+        self.repos
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -464,5 +474,35 @@ mod pack_cache_tests {
         assert_eq!(effective_pack_cache_bytes(Some(-5)), 0);
         assert_eq!(effective_pack_cache_bytes(Some(1024)), 1024);
         assert_eq!(effective_pack_cache_bytes(Some(i64::MAX)), PACK_CACHE_BYTES);
+    }
+}
+
+#[cfg(test)]
+mod repo_manager_tests {
+    use super::RepoManager;
+    use std::sync::Arc;
+
+    #[test]
+    fn a_panicked_holder_does_not_poison_the_manager() {
+        let manager = Arc::new(RepoManager::new());
+        // Poison the handle map the way a panicking request would: hold the lock and unwind.
+        let poisoning = {
+            let manager = Arc::clone(&manager);
+            std::thread::spawn(move || {
+                let _guard = manager.repos.lock().unwrap();
+                panic!("a request panicking while holding the handle map");
+            })
+        };
+        assert!(poisoning.join().is_err(), "the poisoning thread must panic");
+        assert!(manager.repos.is_poisoned());
+
+        // Every entry point still answers instead of panicking on the poisoned lock. `get` on
+        // a path that is not a repository exercises the cached-handle lock and fails as a
+        // repository error, which is the answer the caller can act on.
+        assert_eq!(manager.open_count(), 0);
+        assert!(manager.get("/nonexistent/ggl-poison-test").is_err());
+        manager.close("/nonexistent/ggl-poison-test");
+        manager.close_all();
+        assert_eq!(manager.open_count(), 0);
     }
 }

@@ -47,7 +47,13 @@ pub fn read_refs(repo: &Repo, options: &RefReadOptions) -> Result<RefSnapshot> {
             .map(bstr_to_string)
     });
 
-    read_local_branches(&git, &mut ref_data, &mut branches)?;
+    read_local_branches(
+        &git,
+        options,
+        branch_head.as_deref(),
+        &mut ref_data,
+        &mut branches,
+    )?;
     read_local_tags(&git, &mut ref_data, &mut tag_names, &mut local_tag_ids)?;
 
     /* Remote-tracking refs */
@@ -80,6 +86,8 @@ fn name_below(reference: &gix::Reference<'_>, prefix: &[u8]) -> Option<String> {
 /// Collect the local branches into `ref_data.heads` and `branches`.
 fn read_local_branches(
     git: &gix::Repository,
+    options: &RefReadOptions,
+    branch_head: Option<&str>,
     ref_data: &mut GitRefData,
     branches: &mut Vec<String>,
 ) -> Result<()> {
@@ -92,6 +100,11 @@ fn read_local_branches(
         let Some(name) = name_below(&reference, b"refs/heads/") else {
             continue;
         };
+        // A hidden branch is skipped by name alone — except the checked-out one, whose
+        // history the walk starts from through HEAD and whose label the view sits on.
+        if branch_head != Some(name.as_str()) && is_hidden(&options.hide_branches, &name) {
+            continue;
+        }
         // Branches point straight at a commit, so the target is the hash: no object read needed.
         if let Some(hash) = direct_target(&reference) {
             ref_data.heads.push(GitRef {
@@ -194,6 +207,13 @@ fn read_remote_refs(
     // Refs that need peeling are collected and peeled at the end, so the common case — a
     // repository with no remote tag refs at all — pays nothing for them.
     let mut remote_tags_to_peel: Vec<(usize, String)> = Vec::new();
+    // The hidden-branch patterns as they apply on a remote: through the remote's name, the
+    // same spelling `git log --exclude` takes for `--remotes`. Built once, not per ref.
+    let remote_hide_patterns: Vec<String> = options
+        .hide_branches
+        .iter()
+        .map(|pattern| format!("*/{pattern}"))
+        .collect();
 
     let platform = git.references().git_ctx("Could not read references")?;
     for mut reference in platform
@@ -205,7 +225,7 @@ fn read_remote_refs(
         let Some(remote_ref) = full_name.strip_prefix("refs/remotes/") else {
             continue;
         };
-        if !remote_ref_shown(options, remote_ref) {
+        if !remote_ref_shown(options, &remote_hide_patterns, remote_ref) {
             continue;
         }
         let Some(hash) = remote_ref_hash(&mut reference) else {
@@ -241,7 +261,11 @@ fn read_remote_refs(
 }
 
 /// Does the view show this `<remote>/…` ref? Decided on the name alone, before any object is read.
-fn remote_ref_shown(options: &RefReadOptions, remote_ref: &str) -> bool {
+fn remote_ref_shown(
+    options: &RefReadOptions,
+    remote_hide_patterns: &[String],
+    remote_ref: &str,
+) -> bool {
     // A hidden remote is one whose name is followed by `/` in the ref. Comparing without
     // formatting `<remote>/` per ref keeps this check allocation-free.
     let hidden = options.hide_remotes.iter().any(|remote| {
@@ -249,7 +273,20 @@ fn remote_ref_shown(options: &RefReadOptions, remote_ref: &str) -> bool {
             .strip_prefix(remote.as_str())
             .is_some_and(|rest| rest.starts_with('/'))
     });
-    !hidden && (options.show_remote_heads || !remote_ref.ends_with("/HEAD"))
+    !hidden
+        && !is_hidden(remote_hide_patterns, remote_ref)
+        && (options.show_remote_heads || !remote_ref.ends_with("/HEAD"))
+}
+
+/// Matches `name` against `patterns` using git's `--exclude` wildmatch rules (`*` matches `/`).
+fn is_hidden(patterns: &[String], name: &str) -> bool {
+    patterns.iter().any(|pattern| {
+        gix::glob::wildmatch(
+            pattern.as_str().into(),
+            name.into(),
+            gix::glob::wildmatch::Mode::empty(),
+        )
+    })
 }
 
 /// The hash a remote ref points at, or `None` for a symbolic ref that resolves to nothing.

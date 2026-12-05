@@ -219,6 +219,117 @@ fn a_staged_rename_counts_as_git_status_lists_it() {
     assert_eq!(changes[0].old_file_path, "a.txt");
 }
 
+#[test]
+fn status_renames_copies_still_pairs_a_staged_rename() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    repo.commit_file("a.txt", &"x\n".repeat(20), "one");
+    // `copies` is not a boolean: reading the key as one finds it unset, and a bare
+    // `diff.renames=false` underneath would then turn the pairing off against git.
+    repo.git(&["config", "status.renames", "copies"]);
+    repo.git(&["config", "diff.renames", "false"]);
+    repo.git(&["mv", "a.txt", "b.txt"]);
+
+    let engine = open(&repo);
+    assert_eq!(porcelain_lines(&repo), 1);
+    assert_eq!(status::count_changes(&engine, true).unwrap(), 1);
+}
+
+#[test]
+fn status_renames_boolean_false_spellings_disable_pairing() {
+    require_git!();
+    for spelling in ["no", "off", "0", "FALSE"] {
+        let mut repo = TestRepo::new();
+        repo.commit_file("a.txt", &"x\n".repeat(20), "one");
+        repo.git(&["config", "status.renames", spelling]);
+        repo.git(&["mv", "a.txt", "b.txt"]);
+
+        let engine = open(&repo);
+        assert_eq!(porcelain_lines(&repo), 2, "git porcelain for {spelling}");
+        assert_eq!(
+            status::count_changes(&engine, true).unwrap(),
+            2,
+            "count_changes for status.renames={spelling}"
+        );
+    }
+}
+
+#[test]
+fn an_unresolvable_status_renames_value_declines_instead_of_guessing() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    repo.commit_file("a.txt", &"x\n".repeat(20), "one");
+    repo.git(&["config", "status.renames", "banana"]);
+    repo.git(&["mv", "a.txt", "b.txt"]);
+
+    // git's answer is a refusal, not a pairing either way: the engine declines so the CLI
+    // runs and refuses alike. (Run directly: the `git` helper asserts success, and
+    // `git_allow_failure` drops the stderr the refusal is printed on.)
+    let output = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(repo.path())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("HOME", repo.path())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let git_answer = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        git_answer.contains("bad boolean config value 'banana'"),
+        "{git_answer}"
+    );
+
+    let engine = open(&repo);
+    let error = status::count_changes(&engine, true).unwrap_err();
+    assert_eq!(error.kind, ggl_core::ErrorKind::Unsupported);
+}
+
+#[test]
+fn a_staged_rename_of_an_empty_file_counts_as_one_change() {
+    require_git!();
+    // git's own rename default pairs empty files; gix's `Rewrites::default` does not
+    // (`track_empty: false`), so the pairing must be spelled the way the tree diffs spell it.
+    let mut repo = TestRepo::new();
+    repo.commit_file("empty.txt", "", "an empty file");
+    repo.git(&["mv", "empty.txt", "moved.txt"]);
+
+    let engine = open(&repo);
+    assert_eq!(porcelain_lines(&repo), 1);
+    assert_eq!(status::count_changes(&engine, true).unwrap(), 1);
+    let changes = status::uncommitted_changes(&engine).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].kind, GitFileStatus::Renamed);
+    assert_eq!(changes[0].old_file_path, "empty.txt");
+    assert_eq!(changes[0].new_file_path, "moved.txt");
+}
+
+#[test]
+fn a_staged_rename_deleted_from_the_worktree_is_one_deletion() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    repo.commit_file("a.txt", "content\n", "one");
+    repo.git(&["mv", "a.txt", "b.txt"]);
+    repo.remove("b.txt");
+
+    let engine = open(&repo);
+    // git: `RD b` on the porcelain, but the whole difference against HEAD is one deletion,
+    // and of the file HEAD actually holds: `git diff HEAD --name-status` prints `D a.txt`.
+    assert_eq!(
+        repo.git(&["diff", "HEAD", "--name-status"]).trim(),
+        "D\ta.txt"
+    );
+    assert_eq!(
+        status::count_changes(&engine, true).unwrap(),
+        porcelain_lines(&repo)
+    );
+    assert_eq!(status::count_changes(&engine, true).unwrap(), 1);
+    let changes = status::uncommitted_changes(&engine).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].kind, GitFileStatus::Deleted);
+    assert_eq!(changes[0].old_file_path, "a.txt");
+    assert_eq!(changes[0].new_file_path, "a.txt");
+}
+
 /* ---------- Replacement objects ---------- */
 
 /// `git`'s one-letter status for a change, as `--name-status` prints it.

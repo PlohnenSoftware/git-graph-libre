@@ -1,14 +1,13 @@
 ---
 summary: >-
   Upstream engine audits through `4950e5b` (`origin/main`, `2026-12-05`) and
-  `20598b2` (`origin/dev`, unchanged since `2026-11-28`), compared with GGL
-  engine 1.0.33: prioritized candidates for committed symlinks, empty/shallow
-  statistics, status rename config and RD paths, per-file diff cache
-  clearing, poison-safe RepoManager locks, Windows HOME/UNC config paths, and
-  longer-term dev-branch work. The `2026-12-05` delta adds only a
-  stash/branch-filter test (taken the same day; GGL's code was already
-  correct) and the `hideBranches` feature, which is a maintainer product
-  decision.
+  `20598b2` (`origin/dev`, unchanged since `2026-11-28`). All recommended
+  candidates — committed symlinks, empty/shallow statistics, status rename
+  config and RD paths, per-file diff cache clearing, poison-safe RepoManager
+  locks, Windows HOME/UNC config paths, the low-priority consistency fixes,
+  the stash/branch-filter test, and the `hideBranches` feature — were taken
+  as engine `1.0.34` on `2026-12-05`; only the longer-term dev-branch work
+  remains open, by design.
 ---
 
 # Upstream engine review, first pass (`2026-10-16`)
@@ -325,5 +324,86 @@ ggl-core --test graph_and_diff a_stash_`, 5 of 5), and the full Rust arm
 passes (`pnpm run engine:fmt`, `engine:check`, `engine:test` — every suite
 green, `graph_and_diff` 33 of 33 — and `engine:lint`). Everything else in
 this review — `hideBranches` and the `2026-11-28` candidate queue — was
-left undecided at the maintainer's request. The change is uncommitted,
-with this review, for the maintainer to commit.
+left undecided at the maintainer's request. (Committed by the maintainer
+as `d545a711`.)
+
+**The rest, implemented the same day (`2026-12-05`, maintainer's request)
+as engine `1.0.34`.** Every recommended candidate from the `2026-11-28`
+tables above and the `hideBranches` feature, each adapted by hand with its
+own failing-first test where the behavior is observable, and recorded in
+`engine/NOTICE.md`, `NOTICE.md` and the `LICENSE.mit` roster (Kai
+Richardson added for `cbd7c04`; `neo gg` for `364db90`; the `penghongxia`
+range extended for `3cab4b4`):
+
+- Committed symlinks read as their target text (`blob::blob_at` on
+  `is_blob_or_symlink()`); plumbing-`120000` test in `config_and_blob.rs`.
+- Statistics: `log::every_tip_or_empty` (the `all_tips` refusal kept for
+  its other callers) makes both reads answer empty on a commitless
+  repository; merges are judged by `Shallow::parents`; the heatmap's
+  local-time sum saturates. Fixtures: unborn repository, `--depth 1`
+  shallow clone with a merge tip against `git shortlog`, and a crafted
+  commit whose author seconds sit at the i64 edge (overflow-panicked the
+  old code in debug builds).
+- Status renames: every boolean spelling git accepts plus `copy`/`copies`
+  in any letter case enable pairing (verified against git 2.56.1, which
+  fatals on any other non-boolean value — the engine declines those as
+  `Unsupported` instead of guessing); the pairing is spelled once in
+  `diff::rewrites()` (`track_empty: true`, replacing two literals and
+  `Rewrites::default()`); the `RD` record keeps the source path on both
+  sides. `diff_against_worktree` needed no change: it layers on
+  `uncommitted_changes`.
+- `diff::line_counts` drains its resource cache per counted file
+  (`clear_resource_cache_keep_allocation()`).
+- `RepoManager` locks recover from a panicked holder through one
+  `lock_repos()` helper, pinned by a unit test that poisons the map.
+- An empty `HOME` falls through to `USERPROFILE` in `config.rs` and in the
+  TypeScript mirror `gitConfigPaths.ts`; a canonical UNC path keeps its
+  `\\server\share` spelling (`strip_verbatim_prefix`, unit-tested, since
+  this platform cannot produce one).
+- A lightweight tag on an encoded commit decodes through `CommitText`.
+  Note the oracle: `git log` re-encodes, while `for-each-ref %(contents)`
+  prints the raw bytes (verified byte for byte), so the CLI tag-details
+  view still shows the lossy form for such a commit today. The engine
+  export is unwired in TypeScript; wiring it would want the CLI side
+  aligned in the same slice.
+- Path filters normalize `./` and Windows separators once in `log::walk`,
+  and an empty author list filters nothing.
+- `LogOptions.show_stashes` (serde default `true`, threaded from the
+  route's opt-in): git's own default keeps stash rows, and a hidden-stash
+  load now reads no stashes at all, so neither rows nor bases leak. A
+  branch filter spelled `--glob=` declines in `graph::resolve_tips`.
+- `repository.hideBranches` (new setting, names/globs, all five locales):
+  hidden branches lose their labels and walk tips on show-all loads and
+  their entry in the Branches dropdown, on both backends, with the
+  checked-out branch always kept. Engine: `hide_branches` on
+  `RefReadOptions`/`LogOptions`, matched with `gix::glob::wildmatch`,
+  remotes through `*/<pattern>` built once per scan. CLI: `--exclude=`
+  (and the star-slash remote form) on the show-all walk, label filtering
+  in `toGitRef` (the ref format gained `%(HEAD)` so the checked-out
+  exemption is exact), list filtering in `loadBranches`, and one shared
+  matcher in `src/backend/utils/hiddenBranches.ts` whose semantics were
+  checked against real `git log --exclude` (including that a pattern
+  naming the remote itself does not hide that remote's branch).
+  Cross-backend parity cases (`hiddenBranches=feature`, and the
+  checked-out `main` named by a pattern) agree byte for byte.
+
+Not taken, unchanged from the review: the replacement-object refusals
+(GGL's pinned gix applies replacements natively), everything outside
+`native/`, and the longer-term `origin/dev` table (full-history
+date-order collection, canonical handle keying with idle eviction,
+cooperative cancellation, the traversal cache, fat LTO), which still
+wants its own design and measurements. The engine version moved to
+`1.0.34` (`engine/Cargo.toml`, `engine/package.json`,
+`EXPECTED_ENGINE_VERSION`) because the TypeScript side now relies on the
+new options; the local addon was rebuilt (`engine:build`, smoke `OK` at
+`1.0.34`) so the parity suites run the new binary. Checks run: the full
+Rust arm (`engine:fmt`, `engine:check`, `engine:lint`, `engine:test` —
+every workspace suite green), `pnpm run typecheck`, strict Biome on the
+touched TypeScript files, `pnpm run test` (2,072 backend + 1,554 webview
+tests, all passing, after the two handler-test config fakes gained the
+`hideBranches` accessor), `pnpm run package`, `pnpm run l10n:check`
+(100% in all five locales), and `kb:index`/`kb:check`. Not run: coverage
+and SonarQube, which belong to the maintainer's pre-commit gate. The
+change is uncommitted for the maintainer, who commits it under the usual
+source-naming convention with `Co-authored-by` trailers for the upstream
+authors.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -93,6 +95,7 @@ function register(
       backend: () => backendSetting.value,
       gitPath: () => "git",
       dateType: () => "Author Date",
+      hideBranches: () => [],
       showUncommittedChanges: () => false
     } as unknown as Config,
     gitClient: { getInstance: () => ({}), setRepo: vi.fn() } as unknown as GitClient,

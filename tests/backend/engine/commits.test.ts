@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -104,14 +106,25 @@ describe("buildLoadCommitsOptions", () => {
       commitOrdering: "date",
       remotes: [],
       hideRemotes: [],
+      hideBranches: [],
       filterPaths: [],
       deferUncommittedChanges: false,
       showUncommittedChanges: true,
       showUntrackedFiles: true,
       showCommitsOnlyReferencedByTags: true,
       useMailmap: false,
+      showStashes: false,
       useAuthorDate: false
     });
+  });
+
+  it("threads the stash opt-in to the engine", () => {
+    expect(JSON.parse(buildLoadCommitsOptions({ ...BASE, showStashes: true })).showStashes).toBe(
+      true
+    );
+    expect(
+      JSON.parse(buildLoadCommitsOptions({ ...BASE, showStashes: undefined })).showStashes
+    ).toBe(false);
   });
 
   it("asks for the author date exactly when the view shows Author Date", () => {

@@ -24,7 +24,7 @@ mod ranked;
 
 use authors::AuthorPatterns;
 
-use crate::error::{Error, Result, ResultExt};
+use crate::error::{Error, ErrorKind, Result, ResultExt};
 use crate::repository::{Repo, Shallow};
 use crate::text::{self, CommitText};
 use crate::types::{CommitOrdering, CommitRecord, GitAuthor};
@@ -54,11 +54,36 @@ pub struct WalkOptions {
     pub filter_paths: Vec<String>,
 }
 
+/// The repository-relative spelling of a filter path: a Windows separator and a leading `./`
+/// name the same path git knows (`sub/file`), and taken literally would match nothing. The
+/// CLI backend's paths are normalized the same way before they reach `-- <paths>`.
+fn normalize_filter_path(path: &str) -> String {
+    path.replace('\\', "/").trim_start_matches("./").to_string()
+}
+
 /// Walk from `tips` and return the page of commits the view should render.
 pub fn walk(repo: &Repo, tips: &[ObjectId], options: &WalkOptions) -> Result<Vec<CommitRecord>> {
     if options.limit == 0 || tips.is_empty() {
         return Ok(Vec::new());
     }
+    // Normalized once, here at the boundary every walk shares: filter paths in the spellings
+    // above (an empty one is no path at all), and an empty author list as no author filter —
+    // the CLI passes no `--author` for one, where matching against it literally would keep
+    // nobody.
+    let normalized = WalkOptions {
+        filter_paths: options
+            .filter_paths
+            .iter()
+            .map(|path| normalize_filter_path(path))
+            .filter(|path| !path.is_empty())
+            .collect(),
+        authors: match &options.authors {
+            Some(authors) if authors.is_empty() => None,
+            authors => authors.clone(),
+        },
+        ..options.clone()
+    };
+    let options = &normalized;
     let git = repo.borrow();
     text::ensure_utf8_output(&git)?;
     let filtering = !options.filter_paths.is_empty();
@@ -599,7 +624,24 @@ fn other_worktree_heads(repo: &Repo) -> Vec<ObjectId> {
 /// stash (`refs/stash` is a plain ref under `refs/`, which [`all_tips`] does not enumerate), and
 /// the HEADs of the other worktrees. Deduplicated, and never empty.
 pub(crate) fn every_tip(repo: &Repo) -> Result<Vec<ObjectId>> {
-    let mut tips = all_tips(repo, true, true)?;
+    every_tip_from(repo, all_tips(repo, true, true)?)
+}
+
+/// [`every_tip`] for a reader whose empty answer is a valid one: a repository with no commits
+/// at all yields no tips instead of failing. The stash and the other worktrees' HEADs still
+/// count, so a repository whose only commit is stashed or checked out elsewhere is not empty.
+/// [`all_tips`] keeps its refusal for its other callers, whose empty answer would be a lie
+/// (the author list behind `loadRepoInfo` among them).
+pub(crate) fn every_tip_or_empty(repo: &Repo) -> Result<Vec<ObjectId>> {
+    let base = match all_tips(repo, true, true) {
+        Ok(tips) => tips,
+        Err(error) if error.kind == ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(error),
+    };
+    every_tip_from(repo, base)
+}
+
+fn every_tip_from(repo: &Repo, mut tips: Vec<ObjectId>) -> Result<Vec<ObjectId>> {
     let extra = stash_tip(repo)
         .into_iter()
         .chain(other_worktree_heads(repo));

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Where Git keeps the local and global config files, resolved the way the
  * engine's `config_list` resolves them. Shared by the engine seam and the CLI
@@ -24,7 +26,12 @@ export function isFile(candidate: string): boolean {
 export function resolveGlobalGitConfigPath(): string | null {
   const explicit = process.env.GIT_CONFIG_GLOBAL;
   if (explicit !== undefined && explicit !== "") return explicit;
-  const home = process.env.HOME ?? process.env.USERPROFILE;
+  // An empty HOME is no home at all (a common Windows arrangement): fall
+  // through to USERPROFILE, as git and the engine both do.
+  const home =
+    process.env.HOME !== undefined && process.env.HOME !== ""
+      ? process.env.HOME
+      : process.env.USERPROFILE;
   if (home === undefined || home === "") return null;
   const dotted = path.join(home, ".gitconfig");
   if (isFile(dotted)) return dotted;

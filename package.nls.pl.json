@@ -51,6 +51,8 @@
   "config.contextMenuActionsVisibility.title": "Akcje menu kontekstowego",
   "config.repository.showRemoteBranches": "Domyślnie pokazuj gałęzie zdalne. Ustawienia repozytorium mogą nadpisać to dla konkretnego repozytorium.",
   "config.repository.showRemoteBranches.title": "Pokazywanie gałęzi zdalnych",
+  "config.repository.hideBranches": "Nazwy gałęzi i wzorce glob (na przykład `gh-pages` lub `dependabot/*`), których graf nigdy nie pokazuje: ani jako etykiet commitów, ani na liście gałęzi, ani jako punktów startowych historii przy widoku wszystkich gałęzi. Bieżąca gałąź jest zawsze pokazywana.",
+  "config.repository.hideBranches.title": "Ukryj gałęzie",
   "config.remotesControl": "Wybierz kontrolkę na pasku narzędzi grafu dla gałęzi zdalnych: szybkie pole wyboru Pokaż gałęzie zdalne lub listę wielokrotnego wyboru Zdalne.",
   "config.remotesControl.title": "Kontrolka zdalnych na pasku narzędzi",
   "config.remotesControl.checkbox": "Pokaż szybkie pole wyboru Pokaż gałęzie zdalne (domyślnie)",

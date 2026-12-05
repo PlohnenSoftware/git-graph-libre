@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -190,6 +192,34 @@ describe("config path resolution", () => {
     } finally {
       if (saved === undefined) delete process.env.GIT_CONFIG_GLOBAL;
       else process.env.GIT_CONFIG_GLOBAL = saved;
+    }
+  });
+
+  it("falls through an empty HOME to USERPROFILE for the global config", () => {
+    const saved = {
+      home: process.env.HOME,
+      profile: process.env.USERPROFILE,
+      global: process.env.GIT_CONFIG_GLOBAL,
+      xdg: process.env.XDG_CONFIG_HOME
+    };
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-test-profile-"));
+    try {
+      fs.writeFileSync(path.join(profile, ".gitconfig"), "[user]\n\tname = Profile User\n");
+      process.env.HOME = "";
+      process.env.USERPROFILE = profile;
+      delete process.env.GIT_CONFIG_GLOBAL;
+      delete process.env.XDG_CONFIG_HOME;
+      expect(resolveGlobalGitConfigPath()).toBe(path.join(profile, ".gitconfig"));
+    } finally {
+      if (saved.home === undefined) delete process.env.HOME;
+      else process.env.HOME = saved.home;
+      if (saved.profile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = saved.profile;
+      if (saved.global === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = saved.global;
+      if (saved.xdg === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = saved.xdg;
+      fs.rmSync(profile, { recursive: true, force: true });
     }
   });
 

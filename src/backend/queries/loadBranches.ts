@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type { SimpleGit } from "simple-git";
 import { loadWorktrees, type WorktreeListResult } from "@/backend/queries/worktrees";
 import type { GitQueryError, GitWorktree, QueryResult } from "@/backend/types";
@@ -5,6 +7,7 @@ import { isGitRepository } from "@/backend/utils/git";
 import { type GitCommandRecorder, runGitCommand, runGitRaw } from "@/backend/utils/gitRunner";
 import { logBackendRoute } from "@/backend/utils/operationLog";
 import { toGitQueryError } from "@/backend/utils/queryError";
+import { hiddenBranchMatcher } from "@/backend/utils/hiddenBranches";
 import { isHiddenRemoteRef } from "@/backend/utils/remoteRefs";
 
 /** Lists a repository's worktrees; the caller decides whether the engine may answer. */
@@ -17,6 +20,8 @@ export type WorktreeReader = (
 type LoadBranchesInput = {
   showRemoteBranches: boolean;
   hiddenRemotes?: string[];
+  /** Branch names/globs the graph hides (`repository.hideBranches`); the checked-out one stays. */
+  hiddenBranches?: string[];
   hard: boolean;
   currentRepo: string;
   gitPath: string;
@@ -87,7 +92,7 @@ export async function loadBranches(
   git: SimpleGit,
   input: LoadBranchesInput
 ): Promise<QueryResult<"loadBranches">> {
-  const { showRemoteBranches, hiddenRemotes, hard, currentRepo, gitPath } = input;
+  const { showRemoteBranches, hiddenRemotes, hiddenBranches, hard, currentRepo, gitPath } = input;
 
   let branches: string[];
   let head: string | null;
@@ -104,8 +109,14 @@ export async function loadBranches(
       }
     );
     head = summary.detached ? null : summary.current || null;
+    const matcher = hiddenBranchMatcher(hiddenBranches);
+    const isHiddenBranch = (branch: string): boolean =>
+      branch.startsWith("remotes/")
+        ? matcher.remote(branch.slice("remotes/".length))
+        : matcher.local(branch);
     const visibleBranches = summary.all.filter(
-      (branch) => !isHiddenRemoteRef(branch, hiddenRemotes)
+      (branch) =>
+        !isHiddenRemoteRef(branch, hiddenRemotes) && (branch === head || !isHiddenBranch(branch))
     );
     branches = head
       ? [head, ...visibleBranches.filter((branch) => branch !== head)]

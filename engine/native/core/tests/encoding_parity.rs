@@ -16,7 +16,7 @@ use std::io::Write;
 use std::ops::RangeInclusive;
 use std::process::{Command, Stdio};
 
-use ggl_core::details::{commit_bodies, commit_details_base, commit_summaries};
+use ggl_core::details::{commit_bodies, commit_details_base, commit_summaries, tag_details};
 use ggl_core::error::{ErrorKind, Result};
 use ggl_core::log::{self, WalkOptions};
 use ggl_core::repository::Repo;
@@ -960,4 +960,27 @@ fn real_text_in_verified_labels_matches_git() {
             "{label} body"
         );
     }
+}
+
+#[test]
+fn a_lightweight_tag_on_an_encoded_commit_reads_as_git_prints_it() {
+    require_git!();
+    // A lightweight tag has no tag object, so its details are the commit's own fields — and
+    // they run through the same decoding as every other engine read. The oracle is `git log`,
+    // which re-encodes the ISO-8859-1 message as UTF-8; `for-each-ref %(contents)` prints the
+    // raw bytes instead (checked byte for byte when this test was written), so it cannot be
+    // the oracle here.
+    let mut raw = Raw::new();
+    let hash = raw.commit(&Spec::new(
+        Some("ISO-8859-1"),
+        &latin1("José"),
+        &latin1("café tag\n"),
+    ));
+    raw.repo.update_ref("refs/tags/light", &hash);
+
+    let git_message = raw.repo.git(&["log", "-1", "--format=%B", &hash]);
+    assert_eq!(git_message.trim(), "café tag");
+
+    let details = tag_details(&raw.open(), "light").unwrap();
+    assert_eq!(details.message, "café tag");
 }

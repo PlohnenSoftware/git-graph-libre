@@ -49,14 +49,18 @@ Git engine — https://github.com/neophack/vscode-git-graph-rs
 The `native/` crates of that repository, incorporated under `engine/` from its
 history spanning commits 611a8fa (2026-08-22) to f93e8b2 (2026-09-21), with
 selected fixes adapted by hand from its later commits ff4aafe (2026-09-23),
-f007528 (2026-10-20) and 634ca6c (2026-10-30), and two regression tests
-adapted by hand from its commit 1a3d623 (2026-12-04). Its webview and
+f007528 (2026-10-20), 634ca6c (2026-10-30), b66a718 (2026-11-24), 364db90
+(2026-11-24) and 3cab4b4 (2026-11-26), the `hideBranches` feature adapted by
+hand from its commit cbd7c04 (2026-12-02), and two regression tests adapted
+by hand from its commit 1a3d623 (2026-12-04). Its webview and
 extension-host layers are NOT incorporated, are not MIT, and may not be;
 NOTICE.md records why:
 
-  penghongxia                      2026-08-22 to 2026-09-15
+  penghongxia                      2026-08-22 to 2026-11-26
   neophack                         2026-09-04 to 2026-12-04
   unusuallman                      2026-09-04 to 2026-09-12
+  neo gg                           2026-11-24 to 2026-11-24
+  Kai Richardson                   2026-12-02 to 2026-12-02
 
 Microsoft Corporation — https://github.com/microsoft/vscode
 VS Code's diff editor styles: `src/vs/editor/browser/widget/diffEditor/style.css`

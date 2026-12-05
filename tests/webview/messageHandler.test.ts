@@ -138,6 +138,7 @@ describe("registerMessageHandlers", () => {
         // telemetry signal. This mock is untyped, so a missing accessor is
         // invisible to tsc and fails at runtime instead.
         uncommittedFileViewMode: () => "tree",
+        hideBranches: () => [],
         showUncommittedChanges: () => false,
         shortHashLength: () => 4,
         gitPath: () => "git",

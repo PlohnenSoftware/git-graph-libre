@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * `loadCommits` through the engine (Phase 16, slice 16.5).
  *
@@ -34,6 +36,7 @@
 
 import type { CommitOrdering, DateType, GitCommitNode, GitRef } from "@/backend/types";
 import { selectedLogRefs, uniqueNonEmpty } from "@/backend/utils/logFilters";
+import { normalizeHiddenBranches } from "@/backend/utils/hiddenBranches";
 import { normalizeHiddenRemotes } from "@/backend/utils/remoteRefs";
 import type { GraphLoadDecline } from "@/types";
 
@@ -46,15 +49,18 @@ export type EngineLoadCommitsInput = {
   maxCommits: number;
   showRemoteBranches: boolean;
   hiddenRemotes?: string[];
+  /** Branch names/globs the graph hides (`repository.hideBranches`); the checked-out one stays. */
+  hiddenBranches?: string[];
   showTags?: boolean;
   includeReflog?: boolean;
   includeUnreachableCommits?: boolean;
   onlyFollowFirstParent?: boolean;
   commitOrdering?: CommitOrdering;
   /**
-   * Consumed by the 16.5b mapper, not by the predicate or options: the engine
-   * always reads stashes (it walks from their bases), so when the caller did
-   * not opt into stash rows the mapper strips them back out to match the CLI.
+   * Threaded to the engine as `showStashes` and kept by the 16.5b mapper:
+   * the engine reads no stashes at all when it is off (neither rows nor walk
+   * tips), and the mapper strips any stash row regardless, so the two agree
+   * with the CLI either way.
    */
   showStashes?: boolean;
   dateType: DateType;
@@ -361,7 +367,10 @@ export function mapEngineCommitData(data: EngineCommitData, showStashes: boolean
  *   are all false/empty: this fork's `loadCommits` route sends none of them
  *   and the CLI honors none of them;
  * - `useAuthorDate` follows `dateType`: the CLI formats `%at` for
- *   `Author Date` and `%ct` otherwise.
+ *   `Author Date` and `%ct` otherwise;
+ * - `showStashes` follows the route's opt-in: with it off the engine reads
+ *   no stashes, so a stash base no branch reaches stays out of the page,
+ *   exactly as the CLI load leaves it out.
  */
 export function buildLoadCommitsOptions(input: EngineLoadCommitsInput): string {
   // The CLI scans `refs/tags` when tags are shown OR selected as filters,
@@ -380,12 +389,14 @@ export function buildLoadCommitsOptions(input: EngineLoadCommitsInput): string {
     commitOrdering: input.commitOrdering ?? "date",
     remotes: [],
     hideRemotes: normalizeHiddenRemotes(input.hiddenRemotes),
+    hideBranches: normalizeHiddenBranches(input.hiddenBranches),
     filterPaths: [],
     deferUncommittedChanges: false,
     showUncommittedChanges: input.showUncommittedChanges,
     showUntrackedFiles: true,
     showCommitsOnlyReferencedByTags: input.showTags !== false,
     useMailmap: false,
+    showStashes: input.showStashes === true,
     useAuthorDate: input.dateType === "Author Date"
   });
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The data contract shared with the TypeScript extension.
 //!
 //! Every struct here serialises to exactly the shape the existing webview already consumes (see
@@ -123,6 +125,9 @@ pub struct RefReadOptions {
     pub show_remote_branches: bool,
     pub show_remote_heads: bool,
     pub hide_remotes: Vec<String>,
+    /// Branch name/glob patterns the view hides, locally and on every remote. The checked-out
+    /// branch is exempt: the view is sitting on it.
+    pub hide_branches: Vec<String>,
 }
 
 /* ---------- Commit search ---------- */
@@ -431,6 +436,8 @@ pub struct LogOptions {
     pub commit_ordering: CommitOrdering,
     pub remotes: Vec<String>,
     pub hide_remotes: Vec<String>,
+    /// Branch name/glob patterns the view hides (see [`RefReadOptions::hide_branches`]).
+    pub hide_branches: Vec<String>,
     /// Only show commits touching these repository-relative paths.
     pub filter_paths: Vec<String>,
     /// Skip the working-tree scan that produces the "Uncommitted Changes" row.
@@ -443,6 +450,12 @@ pub struct LogOptions {
     /// is set and the work tree carries a `.mailmap`, the load is declined (`Unsupported`) so the
     /// CLI backend serves the mapped names.
     pub use_mailmap: bool,
+    /// Splice a row for each stash above the commit it was taken from, and walk from the
+    /// stash bases on a show-all load. Defaults to true, which is `git log`'s own behavior
+    /// for the stash rows this project draws; a caller that hides stashes gets neither the
+    /// rows nor the bases as walk tips, exactly as the CLI load answers there.
+    #[serde(default = "default_true")]
+    pub show_stashes: bool,
     /// Report the author date rather than the committer date, for `dateType: "Author Date"` —
     /// the CLI backend formats `%at` there and `%ct` otherwise. Only the date each commit row
     /// carries changes: the walk still ranks by `commit_ordering`, as `git log --date-order` does
@@ -451,7 +464,7 @@ pub struct LogOptions {
     pub use_author_date: bool,
 }
 
-/// The serde default of `LogOptions::show_tags`.
+/// The serde default of `LogOptions::show_tags` and `LogOptions::show_stashes`.
 fn default_true() -> bool {
     true
 }

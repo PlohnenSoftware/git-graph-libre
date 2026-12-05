@@ -27,6 +27,7 @@ function makeConfig(): Config {
     showSignatureColumn: () => false,
     graphColors: () => ["oklch(65% 0.16 250)"],
     customBranchGlobPatterns: () => [{ name: "Features", glob: "--glob=heads/feature/*" }],
+    hideBranches: () => [],
     graphFontSize: () => 15,
     graphRowHeight: () => 30,
     graphStyle: () => "rounded",

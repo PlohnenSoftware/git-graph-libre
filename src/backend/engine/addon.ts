@@ -44,8 +44,14 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * `1.0.33` canonicalizes `author_stats` authors through the repository's
  * mailmap, as `git shortlog` does; a `1.0.32` binary counts the identities
  * commits record, so one person under two addresses shows twice.
+ * `1.0.34` hides the branches `repository.hideBranches` names, reads a
+ * committed symlink as its target text, honors `showStashes` in the walk,
+ * counts an empty repository's statistics as empty, and pairs staged
+ * renames the way `git status` does for every `status.renames` spelling; a
+ * `1.0.33` binary ignores the new options, reports symlinks missing, fails
+ * the statistics of a commitless repository and miscounts such renames.
  */
-export const EXPECTED_ENGINE_VERSION = "1.0.33";
+export const EXPECTED_ENGINE_VERSION = "1.0.34";
 
 /**
  * The napi surface slice 16.3 uses. Extended read by read in later slices —

@@ -1147,6 +1147,7 @@ export function registerMessageHandlers(
       maxCommits: msg.maxCommits,
       showRemoteBranches: msg.showRemoteBranches,
       hiddenRemotes: msg.hiddenRemotes,
+      hiddenBranches: config.hideBranches(),
       showTags: msg.showTags,
       includeReflog: msg.includeReflog,
       includeUnreachableCommits: msg.includeUnreachableCommits,
@@ -1225,6 +1226,7 @@ export function registerMessageHandlers(
     const result = await loadBranches(gitClient.getInstance(), {
       showRemoteBranches: msg.showRemoteBranches,
       hiddenRemotes: msg.hiddenRemotes,
+      hiddenBranches: config.hideBranches(),
       hard: msg.hard,
       currentRepo: currentRepo ?? "",
       gitPath: config.gitPath(),

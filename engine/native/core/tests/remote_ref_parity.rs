@@ -25,6 +25,7 @@ fn scan(show_remote_heads: bool, hide: &[&str]) -> RefReadOptions {
         show_remote_branches: true,
         show_remote_heads,
         hide_remotes: hide.iter().map(|remote| remote.to_string()).collect(),
+        hide_branches: Vec::new(),
     }
 }
 

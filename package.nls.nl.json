@@ -51,6 +51,8 @@
   "config.contextMenuActionsVisibility.title": "Contextmenu-acties",
   "config.repository.showRemoteBranches": "Remote branches standaard weergeven. Repository-instellingen kunnen dit per repository overschrijven.",
   "config.repository.showRemoteBranches.title": "Remote branches weergeven",
+  "config.repository.hideBranches": "Branchnamen en glob-patronen (bijvoorbeeld `gh-pages` of `dependabot/*`) die de grafiek nooit weergeeft: niet als commitlabels, niet in de vervolgkeuzelijst Branches en niet als beginpunten van de geschiedenis bij Alles weergeven. De uitgecheckte branch wordt altijd weergegeven.",
+  "config.repository.hideBranches.title": "Branches verbergen",
   "config.remotesControl": "Kies welk bedieningselement de werkbalk van de grafiek toont voor remote branches: het snelle selectievakje Remote branches weergeven of de keuzelijst Remotes.",
   "config.remotesControl.title": "Werkbalk-bedieningselement voor remotes",
   "config.remotesControl.checkbox": "Het snelle selectievakje Remote branches weergeven tonen (standaard)",

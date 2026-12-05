@@ -128,6 +128,51 @@ fn resolves_remote_fields_independently_across_config_files() {
 }
 
 #[test]
+fn an_empty_home_falls_through_to_userprofile_for_the_global_config() {
+    require_git!();
+    let repo = TestRepo::new();
+    // The profile directory holds the only global config; `HOME` is set but empty, the common
+    // Windows arrangement git skips over on its way to `USERPROFILE`.
+    let profile = repo.path().join("fake-profile");
+    std::fs::create_dir(&profile).unwrap();
+    std::fs::write(
+        profile.join(".gitconfig"),
+        "[user]\n\tname = Profile User\n",
+    )
+    .unwrap();
+
+    let _guard = ENV_LOCK.lock().unwrap();
+    let saved: Vec<(&str, Option<std::ffi::OsString>)> = [
+        "HOME",
+        "USERPROFILE",
+        "GIT_CONFIG_GLOBAL",
+        "XDG_CONFIG_HOME",
+    ]
+    .iter()
+    .map(|key| (*key, std::env::var_os(key)))
+    .collect();
+    std::env::set_var("HOME", "");
+    std::env::set_var("USERPROFILE", &profile);
+    std::env::remove_var("GIT_CONFIG_GLOBAL");
+    std::env::remove_var("XDG_CONFIG_HOME");
+
+    let engine = open(&repo);
+    let entries = config::config_list(&engine, config::ConfigLocation::Global).unwrap();
+
+    for (key, value) in saved {
+        match value {
+            Some(value) => std::env::set_var(key, value),
+            None => std::env::remove_var(key),
+        }
+    }
+
+    assert_eq!(
+        entries.get("user.name").map(String::as_str),
+        Some("Profile User")
+    );
+}
+
+#[test]
 fn reads_a_text_file_at_a_revision() {
     require_git!();
     let mut repo = TestRepo::new();
@@ -139,6 +184,41 @@ fn reads_a_text_file_at_a_revision() {
 
     assert!(!file.binary);
     assert_eq!(file.contents.as_deref(), Some("one\ntwo\nthree\n"));
+}
+
+#[test]
+fn reads_a_committed_symlink_at_a_revision() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    repo.commit_file("a.txt", "target\n", "first");
+    // A symlink is a `120000` tree entry whose blob holds the target path. Plumbing creates it
+    // on every platform, without the privilege a working-tree symlink needs on Windows.
+    let blob = repo.git_stdin(&["hash-object", "-w", "--stdin"], "a.txt");
+    let blob = blob.trim();
+    repo.git(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        &format!("120000,{blob},link.txt"),
+    ]);
+    // Not `repo.commit`: its `git add -A` would delete the index-only entry again.
+    repo.git(&["commit", "--quiet", "-m", "add a symlink"]);
+    let hash = repo.head();
+
+    // git's answer for the same read: the link target, as text.
+    let expected = repo.git(&["show", "HEAD:link.txt"]);
+    assert_eq!(expected, "a.txt");
+
+    let engine = open(&repo);
+    let file = blob::commit_file(&engine, &hash, "link.txt").unwrap();
+
+    assert!(!file.binary);
+    assert_eq!(file.contents.as_deref(), Some("a.txt"));
+
+    // The staged copy reads the same way (the working tree itself is untouched here, since the
+    // entry was written to the index alone).
+    let staged = blob::index_file(&engine, "link.txt").unwrap();
+    assert_eq!(staged.contents.as_deref(), Some("a.txt"));
 }
 
 #[test]

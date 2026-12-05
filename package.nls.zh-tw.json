@@ -51,6 +51,8 @@
   "config.contextMenuActionsVisibility.title": "內容選單操作",
   "config.repository.showRemoteBranches": "預設顯示遠端分支。存放庫設定可依存放庫覆寫此值。",
   "config.repository.showRemoteBranches.title": "顯示遠端分支",
+  "config.repository.hideBranches": "圖譜從不顯示的分支名稱和 glob 模式（例如 `gh-pages` 或 `dependabot/*`）：不作為提交標籤、不出現在分支下拉式清單中，也不作為「顯示全部」載入時的歷史起點。目前簽出的分支一律顯示。",
+  "config.repository.hideBranches.title": "隱藏分支",
   "config.remotesControl": "選擇圖形工具列中用於遠端分支的控制項：快捷的「顯示遠端分支」核取方塊，或「遠端」多選下拉式清單。",
   "config.remotesControl.title": "工具列遠端控制項",
   "config.remotesControl.checkbox": "顯示快捷的「顯示遠端分支」核取方塊（預設）",

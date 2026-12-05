@@ -204,6 +204,42 @@ fn filters_commits_by_path() {
 }
 
 #[test]
+fn path_filter_spellings_and_an_empty_author_list_filter_nothing_extra() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    repo.commit_file("sub/a.txt", "1", "touches sub");
+    repo.commit_file("other/b.txt", "2", "touches other");
+    repo.commit_file("sub/c.txt", "3", "touches sub again");
+
+    let engine = open(&repo);
+    let tips = log::all_tips(&engine, true, true).unwrap();
+    let expected = repo.log_hashes(&["--all", "--", "sub/a.txt"]);
+
+    // The spellings a caller can hand over for the same repository-relative path — a leading
+    // `./`, a Windows separator — name the path git knows, not a path that matches nothing.
+    for spelling in ["./sub/a.txt", "sub\\a.txt"] {
+        let options = WalkOptions {
+            limit: 100,
+            filter_paths: vec![spelling.to_string()],
+            ..Default::default()
+        };
+        let records = log::walk(&engine, &tips, &options).unwrap();
+        let hashes: Vec<String> = records.iter().map(|record| record.hash.clone()).collect();
+        assert_eq!(hashes, expected, "filter path spelling {spelling:?}");
+    }
+
+    // An empty author list is no author filter (the CLI passes no `--author` for one), not a
+    // filter that matches nobody.
+    let options = WalkOptions {
+        limit: 100,
+        authors: Some(Vec::new()),
+        ..Default::default()
+    };
+    let records = log::walk(&engine, &tips, &options).unwrap();
+    assert_eq!(records.len(), 3);
+}
+
+#[test]
 fn filters_commits_by_a_single_file_path() {
     require_git!();
     let mut repo = TestRepo::new();

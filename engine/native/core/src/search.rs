@@ -54,6 +54,9 @@ fn search_tips(repo: &Repo, options: &SearchOptions) -> Result<Vec<gix::ObjectId
         // that is already a tip in its own right, so including it would only duplicate work.
         show_remote_heads: false,
         hide_remotes: options.hide_remotes.clone(),
+        // Search answers for the refs the caller selected, hidden branches included: hiding
+        // is a graph-display choice, and the CLI search applies no such filter either.
+        hide_branches: Vec::new(),
     };
     let snapshot = read_refs(repo, &ref_options)?;
 

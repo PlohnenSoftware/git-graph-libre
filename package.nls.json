@@ -51,6 +51,8 @@
   "config.contextMenuActionsVisibility.title": "Context Menu Actions",
   "config.repository.showRemoteBranches": "Show remote branches by default. Repository settings can override this per repository.",
   "config.repository.showRemoteBranches.title": "Show Remote Branches",
+  "config.repository.hideBranches": "Branch names and glob patterns (for example `gh-pages` or `dependabot/*`) the graph never shows: not as commit labels, not in the Branches dropdown, and not as history tips on a Show All load. The checked-out branch is always shown.",
+  "config.repository.hideBranches.title": "Hide Branches",
   "config.remotesControl": "Choose which control the graph toolbar shows for remote branches: the quick Show Remote Branches checkbox or the Remotes multi-select dropdown.",
   "config.remotesControl.title": "Toolbar Remotes Control",
   "config.remotesControl.checkbox": "Show the quick Show Remote Branches checkbox (default)",

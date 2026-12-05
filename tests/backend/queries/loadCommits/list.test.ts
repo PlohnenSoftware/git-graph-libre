@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -592,6 +594,72 @@ describe("loadCommits", () => {
     expect(logRecord?.args).toEqual(
       expect.arrayContaining(["--exclude=refs/remotes/origin/*", "--remotes"])
     );
+  });
+
+  it("hides branches by name and glob, but never the checked-out one", async () => {
+    const hiddenRepo = makeRepo();
+    try {
+      git(["checkout", "-b", "gh-pages"], hiddenRepo);
+      fs.writeFileSync(path.join(hiddenRepo, "pages"), "p");
+      git(["add", "."], hiddenRepo);
+      git(["commit", "-m", "pages only"], hiddenRepo);
+      const pagesHash = cp
+        .execFileSync("git", ["rev-parse", "HEAD"], { cwd: hiddenRepo })
+        .toString()
+        .trim();
+      git(["checkout", "main"], hiddenRepo);
+      git(["update-ref", "refs/remotes/origin/gh-pages", pagesHash], hiddenRepo);
+      git(["branch", "dependabot/npm/foo"], hiddenRepo);
+
+      const records: GitCommandRecord[] = [];
+      const result = await loadCommits(simpleGit(hiddenRepo), {
+        branchName: "",
+        maxCommits: 300,
+        showRemoteBranches: true,
+        hiddenBranches: ["gh-pages", "dependabot/*"],
+        hard: false,
+        dateType: "Author Date",
+        showUncommittedChanges: false,
+        repo: hiddenRepo,
+        recordGitCommand: (record) => records.push(record)
+      });
+
+      expect(result.error).toBeNull();
+      // The hidden branch's own commit is not walked, and no label names it.
+      expect(result.commits.some((commit) => commit.hash === pagesHash)).toBe(false);
+      const allRefs = result.commits.flatMap((commit) => commit.refs);
+      expect(allRefs.some((ref) => ref.name.includes("gh-pages"))).toBe(false);
+      expect(allRefs.some((ref) => ref.name.startsWith("dependabot/"))).toBe(false);
+      const logRecord = records.find((record) => record.label === "loadCommits.log");
+      expect(logRecord?.args).toEqual(
+        expect.arrayContaining([
+          "--exclude=gh-pages",
+          "--exclude=dependabot/*",
+          "--branches",
+          "--exclude=*/gh-pages",
+          "--exclude=*/dependabot/*",
+          "--remotes"
+        ])
+      );
+
+      // Sitting on the hidden branch keeps its label and its tip (through HEAD).
+      git(["checkout", "gh-pages"], hiddenRepo);
+      const checkedOut = await loadCommits(simpleGit(hiddenRepo), {
+        branchName: "",
+        maxCommits: 300,
+        showRemoteBranches: true,
+        hiddenBranches: ["gh-pages"],
+        hard: false,
+        dateType: "Author Date",
+        showUncommittedChanges: false,
+        repo: hiddenRepo
+      });
+      const tip = checkedOut.commits.find((commit) => commit.hash === pagesHash);
+      expect(tip).toBeDefined();
+      expect(tip?.refs.some((ref) => ref.type === "head" && ref.name === "gh-pages")).toBe(true);
+    } finally {
+      fs.rmSync(hiddenRepo, { recursive: true, force: true });
+    }
   });
 
   it("attaches annotated tags to their peeled commit", async () => {

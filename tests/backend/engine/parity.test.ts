@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -537,6 +539,20 @@ describe("engine/CLI parity: loadCommits", () => {
     }
     // Topo is served by the engine and identical to `git log --topo-order`.
     await expectCommitsParity(branchy, "ordering=topo", { commitOrdering: "topo" }, true);
+    // Hidden branches lose their labels and their walk tips on both backends; the
+    // checked-out branch keeps both even when a pattern names it.
+    await expectCommitsParity(
+      branchy,
+      "hiddenBranches=feature",
+      { hiddenBranches: ["feature"] },
+      true
+    );
+    await expectCommitsParity(
+      branchy,
+      "hiddenBranches=main (checked out)",
+      { hiddenBranches: ["main", "feat*"] },
+      true
+    );
     await expectCommitsParity(
       branchy,
       "ordering=topo branches",
