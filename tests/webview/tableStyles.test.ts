@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -224,10 +226,12 @@ describe("commit table styles", () => {
     expect(check).toContain("margin-right: 4px;");
   });
 
-  it("covers settings and toolbar checkboxes in the shared rule set", () => {
-    // Both sites join the same shared selectors; only their metrics differ.
+  it("covers dialog, settings, rebase, and toolbar checkboxes in the shared rule set", () => {
+    // Every checkbox site joins the same shared selectors; only metrics differ.
     for (const site of [
+      '#dialog table.dialogForm input[type="checkbox"],',
       '.settingsExtensionInput[type="checkbox"],',
+      '.rebaseEditorCheckbox[type="checkbox"],',
       "#showRemoteBranchesCheckbox"
     ]) {
       expect(css).toContain(site);
@@ -244,6 +248,12 @@ describe("commit table styles", () => {
     // position/size block, or the two sites can drift apart again.
     const tickOverride = /#showRemoteBranchesCheckbox:checked::after \{[^}]*(?:left|width):/;
     expect(tickOverride.test(css)).toBe(false);
+    // The opt-in Remotes dropdown (remotesControl: dropdown) sizes like its
+    // sibling filter groups, and whichever remotes control is not selected
+    // by the setting is removed from layout, not merely made invisible.
+    expect(css).toContain("#remoteControl .dropdown {");
+    expect(css).toContain(".toolbarGroup[hidden],");
+    expect(css).toContain("#showRemoteBranchesControl[hidden] {");
     expect(css).toContain("outline: 1px solid var(--vscode-focusBorder);");
     expect(css).not.toContain("accent-color");
   });

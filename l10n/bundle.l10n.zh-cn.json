@@ -40,6 +40,8 @@
   "ui.branches": "分支",
   "ui.authors": "作者",
   "ui.tags": "标签",
+  "ui.remotes": "远程",
+  "ui.remotesNone": "无（仅本地）",
   "ui.head": "HEAD",
   "ui.globPattern": "Glob：{0}",
   "ui.showRemoteBranches": "显示远程分支",

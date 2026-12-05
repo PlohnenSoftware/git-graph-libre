@@ -55,6 +55,12 @@ import {
   type RebaseEditorController
 } from "./rebaseEditor";
 import { groupCommitRefs, parseRemoteBranchName } from "./refLabels";
+import {
+  buildRemoteDropdownOptions,
+  parseRemotesControlMode,
+  resolveRemoteSelectionChange,
+  selectedRemoteDropdownValues
+} from "./remoteFilter";
 import { buildRepoOptions } from "./repoOptions";
 import {
   getRepoBasename,
@@ -633,6 +639,7 @@ class GitGraphView {
   private readonly branchDropdown: Dropdown;
   private readonly authorDropdown: Dropdown;
   private readonly tagDropdown: Dropdown;
+  private readonly remoteDropdown: Dropdown;
   private readonly showRemoteBranchesElem: HTMLInputElement;
   private readonly topBarElem: HTMLElement;
   private readonly statusVersionElem: HTMLElement;
@@ -653,6 +660,7 @@ class GitGraphView {
   private readonly authorControlElem: HTMLElement;
   private readonly tagControlElem: HTMLElement;
   private readonly showRemoteBranchesControlElem: HTMLElement;
+  private readonly remoteControlElem: HTMLElement;
   private readonly settingsBtn: HTMLButtonElement;
   private readonly settingsWidgetBackingElem: HTMLElement;
   private readonly settingsWidgetElem: HTMLElement;
@@ -820,6 +828,16 @@ class GitGraphView {
       true,
       { maxDisplayChars: REF_DROPDOWN_DISPLAY_CHARS, truncation: "ref" }
     );
+    this.remoteDropdown = new Dropdown(
+      "remoteSelect",
+      false,
+      l10n.remotes,
+      (values) => {
+        this.handleRemoteFilterChange(values);
+      },
+      true,
+      { maxDisplayChars: REF_DROPDOWN_DISPLAY_CHARS, truncation: "middle" }
+    );
     this.showRemoteBranchesElem = requireElement<HTMLInputElement>("showRemoteBranchesCheckbox");
     this.showRemoteBranchesElem.addEventListener("change", () => {
       this.setRepoBooleanSetting(
@@ -857,6 +875,8 @@ class GitGraphView {
     this.authorControlElem = requireElement("authorControl");
     this.tagControlElem = requireElement("tagControl");
     this.showRemoteBranchesControlElem = requireElement("showRemoteBranchesControl");
+    this.remoteControlElem = requireElement("remoteControl");
+    this.updateRemotesControlVisibility(false);
     this.settingsBtn = requireElement<HTMLButtonElement>("settingsBtn");
     this.settingsWidgetBackingElem = requireElement("settingsWidgetBacking");
     this.settingsWidgetElem = requireElement("settingsWidget");
@@ -956,6 +976,7 @@ class GitGraphView {
     this.restorePreviousFilters(prevState);
     this.showRemoteBranches = prevState.showRemoteBranches;
     this.showRemoteBranchesElem.checked = this.showRemoteBranches;
+    this.updateRemoteDropdown();
     this.settingsWidgetOpen = prevState.settingsWidgetOpen === true;
     this.settingsWidgetTab = this.normalizeSettingsWidgetTab(prevState.settingsWidgetTab);
     this.lastWorktreeFinish = normalizeWorktreeFinish(prevState.worktreeFinish);
@@ -1165,7 +1186,14 @@ class GitGraphView {
     this.branchControlElem.hidden = hide;
     this.authorControlElem.hidden = hide;
     this.tagControlElem.hidden = hide;
-    this.showRemoteBranchesControlElem.hidden = hide;
+    this.updateRemotesControlVisibility(hide);
+  }
+
+  private updateRemotesControlVisibility(hide = this.branchControlElem.hidden) {
+    const useDropdown = this.config.remotesControl === "dropdown";
+    this.showRemoteBranchesControlElem.hidden = hide || useDropdown;
+    this.remoteControlElem.hidden = hide || !useDropdown;
+    if (hide || !useDropdown) this.remoteDropdown.close();
   }
 
   private acceptLoadRepoInfoResponse(requestId: number) {
@@ -1261,6 +1289,56 @@ class GitGraphView {
     this.branchDropdown.setOptions(this.getBranchDropdownOptions(), this.currentBranches);
     this.authorDropdown.setOptions(this.getAuthorDropdownOptions(), this.currentAuthors);
     this.tagDropdown.setOptions(this.getTagDropdownOptions(), this.currentTags);
+    this.updateRemoteDropdown();
+  }
+
+  private updateRemoteDropdown() {
+    const remoteNames = this.getRemoteNames();
+    const options = buildRemoteDropdownOptions(remoteNames, {
+      showAll: l10n.showAll,
+      none: l10n.remotesNone
+    });
+    const selected = selectedRemoteDropdownValues({
+      showRemoteBranches: this.getShowRemoteBranches(),
+      hiddenRemotes: this.getHiddenRemotes(),
+      remoteNames
+    });
+    this.remoteDropdown.setOptions(options, selected);
+  }
+
+  private handleRemoteFilterChange(values: string[]) {
+    const repoState = this.getCurrentRepoState();
+    if (repoState === null) return;
+
+    const beforeShow = this.getShowRemoteBranches();
+    const beforeHidden = this.getHiddenRemotes();
+    const next = resolveRemoteSelectionChange({
+      selectedValues: values,
+      remoteNames: this.getRemoteNames(),
+      currentHiddenRemotes: beforeHidden
+    });
+
+    repoState.showRemoteBranches = next.showRemoteBranches;
+    if (next.hiddenRemotes.length === 0) {
+      delete repoState.hiddenRemotes;
+    } else {
+      repoState.hiddenRemotes = next.hiddenRemotes;
+    }
+
+    const afterShow = this.getShowRemoteBranches();
+    const afterHidden = this.getHiddenRemotes();
+    this.syncRepoSettingsControls();
+    this.saveCurrentRepoState(repoState);
+    this.renderSettingsWidget();
+
+    const changed =
+      beforeShow !== afterShow || !arraysEqual(beforeHidden, afterHidden, (a, b) => a === b);
+    if (!changed) return;
+
+    this.maxCommits = this.config.initialLoadCommits;
+    this.expandedCommit = null;
+    this.renderShowLoading();
+    this.requestLoadBranchesAndCommits(true);
   }
 
   private getBranchDropdownOptions(): DropdownOption[] {
@@ -2518,6 +2596,7 @@ class GitGraphView {
   private syncRepoSettingsControls() {
     this.showRemoteBranches = this.getShowRemoteBranches();
     this.showRemoteBranchesElem.checked = this.showRemoteBranches;
+    this.updateRemoteDropdown();
   }
 
   private applyExtensionSettings(settings: GGL.ExtensionSetting[], changedKeys: readonly string[]) {
@@ -2550,6 +2629,7 @@ class GitGraphView {
     this.syncGraphColorStyles();
     this.syncRepoSettingsControls();
     this.updateFilterDropdowns();
+    this.updateRemotesControlVisibility();
     this.updatePullButtonState();
 
     const repoFilterDefaultsChanged =
@@ -2590,6 +2670,11 @@ class GitGraphView {
     if (setting.configKey === "repository.showTagRemotes") {
       // Raw echo: anything but a known mode, a stale boolean included, is the default.
       this.config.showTagRemotes = parseTagRemotesMode(value);
+      return false;
+    }
+    if (setting.configKey === "remotesControl") {
+      // Raw echo: anything but a known mode falls back to the checkbox default.
+      this.config.remotesControl = parseRemotesControlMode(value);
       return false;
     }
     if (this.applyBooleanExtensionSetting(setting.configKey, value)) return false;
@@ -3346,6 +3431,7 @@ class GitGraphView {
     this.maxCommits = this.config.initialLoadCommits;
     this.expandedCommit = null;
     this.saveCurrentRepoState(repoState);
+    this.updateRemoteDropdown();
     this.renderSettingsWidget();
     this.renderShowLoading();
     this.requestLoadBranchesAndCommits(true);
@@ -9119,6 +9205,7 @@ const gitGraph = new GitGraphView(
     onlyFollowFirstParent: viewState.onlyFollowFirstParent,
     showCurrentBranchByDefault: viewState.showCurrentBranchByDefault,
     showRemoteBranches: viewState.showRemoteBranches,
+    remotesControl: parseRemotesControlMode(viewState.remotesControl),
     showStashes: viewState.showStashes,
     stashDisplay: viewState.stashDisplay ?? "both",
     showTags: viewState.showTags,

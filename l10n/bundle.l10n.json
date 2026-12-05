@@ -40,6 +40,8 @@
   "ui.branches": "Branches",
   "ui.authors": "Authors",
   "ui.tags": "Tags",
+  "ui.remotes": "Remotes",
+  "ui.remotesNone": "None (local only)",
   "ui.head": "HEAD",
   "ui.globPattern": "Glob: {0}",
   "ui.showRemoteBranches": "Show Remote Branches",

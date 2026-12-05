@@ -50,6 +50,7 @@ function makeConfig(): Config {
     onlyFollowFirstParent: () => false,
     showCurrentBranchByDefault: () => false,
     showRemoteBranches: () => true,
+    remotesControl: () => "checkbox" as const,
     showStashes: () => true,
     stashDisplay: () => "graph",
     showTags: () => true,
@@ -120,6 +121,7 @@ describe("webview HTML", () => {
     expect(viewState.mergeNoFastForward).toBe(false);
     expect(viewState.pullBranchNoFastForward).toBe(true);
     expect(viewState.showPullButton).toBe(true);
+    expect(viewState.remotesControl).toBe("checkbox");
     expect(viewState.shortHashLength).toBe(12);
     expect(result.html).toContain('id="pullBtn"');
     expect(result.html).toContain("octicon-repo-pull");

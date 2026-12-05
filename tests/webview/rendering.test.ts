@@ -1618,9 +1618,14 @@ describe("webview rendering", () => {
       state: { showRemoteBranches: "disabled" }
     });
     expect(latestLoadBranchesRequest().showRemoteBranches).toBe(false);
+    // The quick checkbox (the default remotes control) tracks the setting,
+    // and the hidden dropdown stays in sync for a later live mode swap.
     expect(
       (document.getElementById("showRemoteBranchesCheckbox") as HTMLInputElement).checked
     ).toBe(false);
+    expect(document.querySelector("#remoteSelect .dropdownCurrentValue")?.textContent).toBe(
+      "None (local only)"
+    );
 
     const restoredSelect = document.querySelector<HTMLSelectElement>(
       '#settingsWidget [data-setting="showRemoteBranches"]'
@@ -1633,6 +1638,12 @@ describe("webview rendering", () => {
     expect(latestSaveRepoStateRequest().repo).toBe(REPO);
     expect(latestSaveRepoStateRequest().state.showRemoteBranches).toBeUndefined();
     expect(latestLoadBranchesRequest().showRemoteBranches).toBe(true);
+    expect(
+      (document.getElementById("showRemoteBranchesCheckbox") as HTMLInputElement).checked
+    ).toBe(true);
+    expect(document.querySelector("#remoteSelect .dropdownCurrentValue")?.textContent).toBe(
+      "Show All"
+    );
     const restoredBranchesRequest = latestLoadBranchesRequest();
     receive({
       command: "loadBranches",

@@ -1,8 +1,10 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native checkboxes, repainted by the extension. One shared rule set covers
-   every checkbox in the webview (dialog forms, the settings hub, the toolbar),
-   so the box, tick, and states stay identical everywhere. Only the box size
-   varies per site; the tick is drawn from a percentage clip-path, so it scales
-   with whatever size the box is given and needs no per-site override.
+   every checkbox in the webview (dialog forms, the settings hub, the
+   interactive rebase editor, and the toolbar), so the box, tick, and states
+   stay identical everywhere. Only the box size varies per site; the tick is
+   drawn from a percentage clip-path, so it scales with whatever size the box
+   is given and needs no per-site override.
 
    The box takes VS Code's own checkbox tokens so it sits beside native
    controls without looking foreign, and stays neutral whether set or unset —

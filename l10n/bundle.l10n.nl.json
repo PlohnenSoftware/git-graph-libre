@@ -40,6 +40,8 @@
   "ui.branches": "Branches",
   "ui.authors": "Auteurs",
   "ui.tags": "Tags",
+  "ui.remotes": "Remotes",
+  "ui.remotesNone": "Geen (alleen lokaal)",
   "ui.head": "HEAD",
   "ui.globPattern": "Glob: {0}",
   "ui.showRemoteBranches": "Remote branches weergeven",

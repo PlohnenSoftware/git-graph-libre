@@ -42,6 +42,7 @@ declare global {
     onlyFollowFirstParent: boolean;
     showCurrentBranchByDefault: boolean;
     showRemoteBranches: boolean;
+    remotesControl: GGL.RemotesControlMode;
     showStashes: boolean;
     stashDisplay: GGL.StashDisplay;
     showTags: boolean;

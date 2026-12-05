@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { beforeEach, describe, expect, it } from "vitest";
 import { getWebviewLocalizedStrings } from "@/extension/webviewL10n";
 import { Dropdown } from "@/webview/dropdown";
@@ -358,5 +360,56 @@ describe("Dropdown", () => {
     filterInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(selectedValues.at(-1)).toEqual([""]);
     expect(dropdown.isShowAllSelected()).toBe(true);
+  });
+
+  it("keeps exclusive multi-select options mutually exclusive with regular options and filter inversion", () => {
+    const selectedValues: string[][] = [];
+    const dropdown = new Dropdown(
+      "repoSelect",
+      false,
+      "remotes",
+      (values) => {
+        selectedValues.push(values);
+      },
+      true
+    );
+    dropdown.setOptions(
+      [
+        { name: "Show All", value: "", exclusive: true },
+        { name: "None (local only)", value: "none", exclusive: true },
+        { name: "origin", value: "remote:origin" },
+        { name: "upstream", value: "remote:upstream" }
+      ],
+      ["none"]
+    );
+
+    const currentValue = document.querySelector<HTMLElement>(".dropdownCurrentValue");
+    expect(currentValue?.textContent).toBe("None (local only)");
+
+    currentValue?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    // Selecting a regular option clears the exclusive None option.
+    document
+      .querySelectorAll<HTMLElement>(".dropdownOption")[2]
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(selectedValues.at(-1)).toEqual(["remote:origin"]);
+    expect(currentValue?.textContent).toBe("origin");
+
+    // Selecting None clears every regular option.
+    document
+      .querySelectorAll<HTMLElement>(".dropdownOption")[1]
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(selectedValues.at(-1)).toEqual(["none"]);
+    expect(currentValue?.textContent).toBe("None (local only)");
+
+    // Filter-invert toggles only regular options and skips exclusive rows.
+    const toggle = document.querySelector<HTMLButtonElement>(".dropdownFilterToggle");
+    toggle?.click();
+    expect(selectedValues.at(-1)).toEqual(["remote:origin", "remote:upstream"]);
+
+    // Programmatic selectOption respects exclusive options too.
+    dropdown.selectOption("none");
+    expect(selectedValues.at(-1)).toEqual(["none"]);
+    dropdown.selectOption("remote:upstream");
+    expect(selectedValues.at(-1)).toEqual(["remote:upstream"]);
   });
 });

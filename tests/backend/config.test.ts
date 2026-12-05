@@ -201,6 +201,18 @@ describe("configuration", () => {
     expect(config.stashDisplay()).toBe("both");
   });
 
+  it.each(["checkbox", "dropdown"] as const)("reads the %s remotes control", async (mode) => {
+    settings.set("git-graph-libre.remotesControl", mode);
+    const { config } = await import("@/config");
+    expect(config.remotesControl()).toBe(mode);
+  });
+
+  it("defaults invalid remotes control modes to the quick checkbox", async () => {
+    settings.set("git-graph-libre.remotesControl", "cards");
+    const { config } = await import("@/config");
+    expect(config.remotesControl()).toBe("checkbox");
+  });
+
   it.each(["auto", "git-cli"] as const)("reads the %s engine backend", async (backend) => {
     settings.set("git-graph-libre.backend", backend);
     const { config } = await import("@/config");
@@ -348,6 +360,7 @@ describe("configuration", () => {
     { accessor: "onlyFollowFirstParent", expected: false },
     { accessor: "showCurrentBranchByDefault", expected: false },
     { accessor: "showRemoteBranches", expected: true },
+    { accessor: "remotesControl", expected: "checkbox" },
     { accessor: "showStatusBarItem", expected: true },
     { accessor: "restoreTabOnStartup", expected: true },
     { accessor: "showStashes", expected: true },

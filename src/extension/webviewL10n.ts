@@ -24,6 +24,8 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     branches: translate("ui.branches"),
     authors: translate("ui.authors"),
     tags: translate("ui.tags"),
+    remotes: translate("ui.remotes"),
+    remotesNone: translate("ui.remotesNone"),
     head: translate("ui.head"),
     globPattern: translate("ui.globPattern"),
     toolbar: translate("ui.toolbar"),

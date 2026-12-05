@@ -21,6 +21,7 @@ import type {
   DateFormat,
   EngineBackend,
   GraphStyle,
+  RemotesControlMode,
   StashDisplay,
   TagRemotesMode,
   TelemetryConsent
@@ -196,6 +197,8 @@ export const config = {
   onlyFollowFirstParent: (): boolean => getConfig("repository.onlyFollowFirstParent", false),
   showCurrentBranchByDefault: (): boolean => getConfig("showCurrentBranchByDefault", false),
   showRemoteBranches: (): boolean => getConfig("repository.showRemoteBranches", true),
+  remotesControl: (): RemotesControlMode =>
+    getStringUnionConfig("remotesControl", "checkbox", ["checkbox", "dropdown"]),
   showStatusBarItem: (): boolean => getConfig("showStatusBarItem", true),
   restoreTabOnStartup: (): boolean => getConfig("restoreTabOnStartup", true),
   showStashes: (): boolean => getConfig("repository.showStashes", true),

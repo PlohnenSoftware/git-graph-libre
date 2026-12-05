@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { GitCommitNode, GitRepoInfo } from "@/backend/types";
@@ -187,6 +189,7 @@ describe("no-commits repository view", () => {
     expect(controlHidden("authorControl")).toBe(true);
     expect(controlHidden("tagControl")).toBe(true);
     expect(controlHidden("showRemoteBranchesControl")).toBe(true);
+    expect(controlHidden("remoteControl")).toBe(true);
     expect(controlHidden("repoControl")).toBe(false);
     expect(controlHidden("refreshBtn")).toBe(false);
   });
@@ -223,6 +226,8 @@ describe("no-commits repository view", () => {
     expect(controlHidden("authorControl")).toBe(false);
     expect(controlHidden("tagControl")).toBe(false);
     expect(controlHidden("showRemoteBranchesControl")).toBe(false);
+    // The Remotes dropdown stays hidden: remotesControl defaults to the checkbox.
+    expect(controlHidden("remoteControl")).toBe(true);
   });
 
   it("leaves a populated repository unchanged", async () => {
@@ -241,6 +246,7 @@ describe("no-commits repository view", () => {
     expect(controlHidden("authorControl")).toBe(false);
     expect(controlHidden("tagControl")).toBe(false);
     expect(controlHidden("showRemoteBranchesControl")).toBe(false);
+    expect(controlHidden("remoteControl")).toBe(true);
     expect(controlHidden("repoControl")).toBe(false);
     expect(controlHidden("refreshBtn")).toBe(false);
   });

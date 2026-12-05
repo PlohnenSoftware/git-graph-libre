@@ -354,6 +354,7 @@ export type GitGraphViewState = {
   repoLayout?: RepoLayout;
   showCurrentBranchByDefault: boolean;
   showRemoteBranches: boolean;
+  remotesControl?: RemotesControlMode;
   showStashes: boolean;
   stashDisplay?: StashDisplay;
   /** The folder template for a new worktree; empty, or missing in older saved states, is the default. */
@@ -379,6 +380,7 @@ export type AvatarCache = { [email: string]: Avatar };
 
 export type DateFormat = "Date & Time" | "Date Only" | "Relative";
 export type CommitDetailsFileViewMode = "tree" | "list";
+export type RemotesControlMode = "checkbox" | "dropdown";
 export type GraphStyle = "rounded" | "angular";
 
 /* Infrastructure Request / Response Messages */

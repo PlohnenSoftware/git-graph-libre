@@ -37,6 +37,7 @@ const config: Config = {
   onlyFollowFirstParent: false,
   showCurrentBranchByDefault: false,
   showRemoteBranches: true,
+  remotesControl: "checkbox",
   showStashes: true,
   stashDisplay: "both",
   showTags: true,

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it } from "vitest";
 import { readDropdownCss, readWebviewCss } from "./utils/webviewCss";
 
@@ -143,6 +145,7 @@ describe("dialog styles", () => {
     for (const site of [
       '#dialog table.dialogForm input[type="checkbox"],',
       '.settingsExtensionInput[type="checkbox"],',
+      '.rebaseEditorCheckbox[type="checkbox"],',
       "#showRemoteBranchesCheckbox {"
     ]) {
       expect(css).toContain(site);
@@ -292,6 +295,8 @@ describe("dialog styles", () => {
     // row shows the help cursor over the box too.
     const boxBase = css.slice(css.indexOf('#dialog table.dialogForm input[type="checkbox"],'));
     expect(boxBase.slice(0, boxBase.indexOf("}"))).not.toContain("cursor:");
+    // The toolbar's quick checkbox is not a popup row: the box itself is the
+    // pointer target.
     expect(css).toContain("#showRemoteBranchesCheckbox {");
     expect(ruleFor(css, "#showRemoteBranchesCheckbox")).toContain("cursor: pointer;");
     // Settings toggles keep their grid layout inside the shared label.

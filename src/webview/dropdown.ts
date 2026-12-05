@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import { escapeHtml } from "./utils/html";
 import { svgIcons } from "./utils/icons";
 import { truncateMiddle, truncateRefName } from "./utils/truncate";
@@ -9,6 +11,8 @@ export interface DropdownOption {
   treeBranch?: "middle" | "last";
   /** A group label, such as a bare repository's header: shown, but never selected. */
   header?: boolean;
+  /** Clears every other option when selected in a multi-select dropdown (like option 0). */
+  exclusive?: boolean;
 }
 
 export interface DropdownDisplayOptions {
@@ -209,10 +213,10 @@ export class Dropdown {
     if (optionIndex < 0) return;
 
     if (this.multiple) {
-      if (optionIndex === 0) {
-        this.selectedOptions = new Set([0]);
+      if (this.isExclusiveOption(optionIndex)) {
+        this.selectedOptions = new Set([optionIndex]);
       } else {
-        this.selectedOptions.delete(0);
+        this.clearExclusiveOptions();
         this.selectedOptions.add(optionIndex);
       }
       this.render();
@@ -251,28 +255,49 @@ export class Dropdown {
     return [selected];
   }
 
+  private isExclusiveOption(index: number) {
+    return index === 0 || this.options[index]?.exclusive === true;
+  }
+
+  private clearExclusiveOptions() {
+    for (const selectedIndex of this.selectedOptions) {
+      if (this.isExclusiveOption(selectedIndex)) {
+        this.selectedOptions.delete(selectedIndex);
+      }
+    }
+  }
+
   private setSelectedOptions(selectedValues: readonly string[]) {
     const selected = new Set<number>();
-    if (selectedValues.length === 0 || selectedValues.includes(this.options[0]?.value ?? "")) {
+    if (selectedValues.length === 0) {
       selected.add(0);
-    } else {
-      for (let i = 0; i < this.options.length; i++) {
-        if (selectedValues.includes(this.options[i].value)) selected.add(i);
-      }
-      if (selected.size === 0) selected.add(0);
+      this.selectedOptions = selected;
+      return;
     }
+    const exclusiveIndex = this.options.findIndex(
+      (option, index) => this.isExclusiveOption(index) && selectedValues.includes(option.value)
+    );
+    if (exclusiveIndex >= 0) {
+      selected.add(exclusiveIndex);
+      this.selectedOptions = selected;
+      return;
+    }
+    for (let i = 0; i < this.options.length; i++) {
+      if (selectedValues.includes(this.options[i].value)) selected.add(i);
+    }
+    if (selected.size === 0) selected.add(0);
     this.selectedOptions = selected;
   }
 
   private toggleSelectedOption(optionIndex: number) {
     const before = this.selectedValueKey();
-    if (optionIndex === 0) {
-      this.selectedOptions = new Set([0]);
+    if (this.isExclusiveOption(optionIndex)) {
+      this.selectedOptions = new Set([optionIndex]);
     } else if (this.selectedOptions.has(optionIndex)) {
       this.selectedOptions.delete(optionIndex);
       if (this.selectedOptions.size === 0) this.selectedOptions.add(0);
     } else {
-      this.selectedOptions.delete(0);
+      this.clearExclusiveOptions();
       this.selectedOptions.add(optionIndex);
     }
     return before !== this.selectedValueKey();
@@ -422,11 +447,12 @@ export class Dropdown {
     if (!this.multiple) return;
     const indexes: number[] = [];
     for (let i = 1; i < this.options.length; i++) {
+      if (this.isExclusiveOption(i) || this.options[i]?.header === true) continue;
       if (this.optionMatchesFilter(i)) indexes.push(i);
     }
     if (indexes.length === 0) return;
 
-    this.selectedOptions.delete(0);
+    this.clearExclusiveOptions();
     for (const index of indexes) {
       if (!this.selectedOptions.delete(index)) this.selectedOptions.add(index);
     }

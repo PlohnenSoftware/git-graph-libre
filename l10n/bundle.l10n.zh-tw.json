@@ -40,6 +40,8 @@
   "ui.branches": "分支",
   "ui.authors": "作者",
   "ui.tags": "標籤",
+  "ui.remotes": "遠端",
+  "ui.remotesNone": "無（僅本機）",
   "ui.head": "HEAD",
   "ui.globPattern": "Glob：{0}",
   "ui.showRemoteBranches": "顯示遠端分支",

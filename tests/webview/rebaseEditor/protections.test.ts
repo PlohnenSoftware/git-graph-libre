@@ -406,7 +406,7 @@ describe("rebaseEditor protections (unit & dialog)", () => {
     const checkboxCss = readFileSync(join(process.cwd(), "media", "checkbox.css"), "utf8");
     const dialogsCss = readFileSync(join(process.cwd(), "media", "dialogs.css"), "utf8");
 
-    expect(checkboxCss).toContain('.rebaseEditorCheckbox[type="checkbox"],');
+    expect(checkboxCss).toContain('.rebaseEditorCheckbox[type="checkbox"]');
     expect(editorCss).toContain(".rebaseEditorCheckRow");
     expect(editorCss).toContain(".rebaseEditorPublishedList");
     expect(editorCss).toContain(".rebaseEditorLongRangePrompt");

@@ -198,6 +198,22 @@ describe("extension manifest", () => {
     expect(setting.enumDescriptions).toHaveLength(3);
   });
 
+  // The quick Show Remote Branches checkbox is the toolbar's long-standing
+  // remotes control; the multi-select dropdown is opt-in, so the default
+  // must stay "checkbox" or every existing user's toolbar changes shape.
+  it("contributes remotesControl as checkbox or dropdown defaulting to checkbox", () => {
+    const manifest = readManifest();
+    const setting = manifest.contributes.configuration.properties["git-graph-libre.remotesControl"];
+
+    expect(setting).toMatchObject({
+      type: "string",
+      enum: ["checkbox", "dropdown"],
+      default: "checkbox",
+      description: "%config.remotesControl%"
+    });
+    expect(setting.enumDescriptions).toHaveLength(2);
+  });
+
   it("contributes the worktree folder template as text, empty by default", () => {
     const setting =
       readManifest().contributes.configuration.properties[

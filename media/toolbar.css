@@ -52,6 +52,10 @@
   max-width: 100%;
   flex: 0 1 auto;
 }
+.toolbarGroup[hidden],
+#showRemoteBranchesControl[hidden] {
+  display: none;
+}
 .toolbarGroup .dropdown {
   min-width: 130px;
   max-width: 100%;
@@ -68,6 +72,9 @@
 }
 #tagControl .dropdown {
   flex-basis: 140px;
+}
+#remoteControl .dropdown {
+  flex-basis: 150px;
 }
 #showRemoteBranchesControl {
   flex: 0 0 auto;

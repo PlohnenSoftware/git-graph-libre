@@ -172,6 +172,7 @@ function makeConfig(consent: TelemetryConsent): Config {
     onlyFollowFirstParent: () => false,
     showCurrentBranchByDefault: () => false,
     showRemoteBranches: () => true,
+    remotesControl: () => "checkbox" as const,
     showStashes: () => true,
     stashDisplay: () => "both",
     showTags: () => true,

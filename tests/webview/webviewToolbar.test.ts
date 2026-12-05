@@ -26,11 +26,18 @@ describe("buildWebviewToolbar", () => {
     expect(document.getElementById("authorSelect")?.classList.contains("dropdown")).toBe(true);
     expect(document.getElementById("tagControl")).not.toBeNull();
     expect(document.getElementById("tagSelect")?.classList.contains("dropdown")).toBe(true);
-
+    expect(document.getElementById("remoteControl")).not.toBeNull();
+    expect(document.getElementById("remoteSelect")?.classList.contains("dropdown")).toBe(true);
+    // The remotesControl setting defaults to the quick checkbox: it is the
+    // one remote-branches control shown, and the dropdown starts hidden.
     const showRemoteBranches = document.getElementById(
       "showRemoteBranchesCheckbox"
     ) as HTMLInputElement | null;
-    expect(showRemoteBranches?.checked).toBe(true);
+    expect(showRemoteBranches?.type).toBe("checkbox");
+    expect((document.getElementById("showRemoteBranchesControl") as HTMLElement).hidden).toBe(
+      false
+    );
+    expect((document.getElementById("remoteControl") as HTMLElement).hidden).toBe(true);
 
     const findControl = document.getElementById("findControl") as HTMLElement | null;
     expect(findControl?.hidden).toBe(true);
@@ -142,7 +149,30 @@ describe("buildWebviewToolbar", () => {
     expect(document.getElementById("branchControl")?.getAttribute("title")).toBe("Branches");
     expect(document.getElementById("authorControl")?.getAttribute("title")).toBe("Authors");
     expect(document.getElementById("tagControl")?.getAttribute("title")).toBe("Tags");
-    expect(document.querySelectorAll("#controls .toolbarGroup")).toHaveLength(4);
+    expect(document.getElementById("remoteControl")?.getAttribute("title")).toBe("Remotes");
+    expect(document.querySelectorAll("#controls .toolbarGroup")).toHaveLength(5);
+  });
+
+  it("shows only the Remotes dropdown when remotesControl is dropdown", () => {
+    document.body.innerHTML = buildWebviewToolbar(getWebviewLocalizedStrings(), {
+      remotesControl: "dropdown"
+    });
+
+    expect((document.getElementById("remoteControl") as HTMLElement).hidden).toBe(false);
+    expect((document.getElementById("showRemoteBranchesControl") as HTMLElement).hidden).toBe(true);
+    // Both controls stay in the DOM so the settings hub can swap them live.
+    expect(document.getElementById("showRemoteBranchesCheckbox")).not.toBeNull();
+  });
+
+  it("shows only the quick checkbox when remotesControl is checkbox", () => {
+    document.body.innerHTML = buildWebviewToolbar(getWebviewLocalizedStrings(), {
+      remotesControl: "checkbox"
+    });
+
+    expect((document.getElementById("showRemoteBranchesControl") as HTMLElement).hidden).toBe(
+      false
+    );
+    expect((document.getElementById("remoteControl") as HTMLElement).hidden).toBe(true);
   });
 
   it("hides the Statistics button when the engine-only tab is unavailable (F3-03)", () => {
@@ -163,6 +193,7 @@ describe("buildWebviewToolbar", () => {
       branches: 'Branches "quoted"',
       authors: "Authors <bad>",
       tags: 'Tags "quoted"',
+      remotes: "Remotes <bad>",
       findCommits: "Find <commits>",
       findCommitsPlaceholder: 'Find "query"',
       findPrevious: "Previous <match>",
@@ -185,6 +216,7 @@ describe("buildWebviewToolbar", () => {
     expect(document.getElementById("branchControl")?.textContent).toContain('Branches "quoted"');
     expect(document.getElementById("authorControl")?.textContent).toContain("Authors <bad>");
     expect(document.getElementById("tagControl")?.textContent).toContain('Tags "quoted"');
+    expect(document.getElementById("remoteControl")?.textContent).toContain("Remotes <bad>");
     expect(document.getElementById("findInput")?.getAttribute("aria-label")).toBe("Find <commits>");
     expect(document.getElementById("findInput")?.getAttribute("placeholder")).toBe('Find "query"');
     expect(document.getElementById("findPreviousBtn")?.getAttribute("aria-label")).toBe(

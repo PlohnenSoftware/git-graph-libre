@@ -89,6 +89,7 @@ export function buildWebviewHtml(opts: {
     repoLayout: repoManager.getLayout(),
     showCurrentBranchByDefault: config.showCurrentBranchByDefault(),
     showRemoteBranches: config.showRemoteBranches(),
+    remotesControl: config.remotesControl(),
     showStashes: config.showStashes(),
     stashDisplay: config.stashDisplay(),
     showTags: config.showTags(),
@@ -128,7 +129,7 @@ export function buildWebviewHtml(opts: {
 		<div id="topBar">
 		${buildWebviewStatusStrip(l10nStrings, extensionVersion, engine.state)}
 		<div id="stashListSlot"></div>
-		${buildWebviewToolbar(l10nStrings, { statsTabAvailable })}
+		${buildWebviewToolbar(l10nStrings, { statsTabAvailable, remotesControl: viewState.remotesControl })}
 		<div id="rebaseBannerSlot"></div>
 		</div>
 		<div id="settingsWidgetBacking" hidden></div>

@@ -30,7 +30,7 @@ export function setupHtml(viewState: GGL.GitGraphViewState) {
     <div id="topBar">
     ${buildWebviewStatusStrip(l10nStrings, "1.2.0", "active")}
     <div id="stashListSlot"></div>
-    ${buildWebviewToolbar(l10nStrings)}
+    ${buildWebviewToolbar(l10nStrings, { remotesControl: viewState.remotesControl })}
     </div>
     <div id="settingsWidgetBacking" hidden></div>
     <aside id="settingsWidget" role="dialog" aria-modal="true" tabindex="-1" aria-label="${l10nStrings.settings}" hidden></aside>

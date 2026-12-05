@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Remotes dropdown for the graph toolbar** (`git-graph-libre.remotesControl`,
+  default `"checkbox"`). The toolbar keeps showing only the quick **Show
+  Remote Branches** checkbox by default; set the setting to `"dropdown"` to
+  show a **Remotes** multi-select dropdown instead, offering **Show All**, any
+  combination of configured remotes, or **None (local only)**. Both controls
+  stay synchronized with the Repository Settings popup's remote visibility
+  (Hide) controls, which keep working either way.
+
 - **Optional Pull button in the graph toolbar** (`git-graph-libre.showPullButton`,
   default `false`, [#40](https://github.com/PlohnenSoftware/git-graph-libre/issues/40)).
   Adds a separate Pull button beside Fetch (leaving Fetch strictly read-only)

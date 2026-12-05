@@ -603,6 +603,19 @@
           "default": true,
           "description": "%config.repository.showRemoteBranches%"
         },
+        "git-graph-libre.remotesControl": {
+          "type": "string",
+          "enum": [
+            "checkbox",
+            "dropdown"
+          ],
+          "enumDescriptions": [
+            "%config.remotesControl.checkbox%",
+            "%config.remotesControl.dropdown%"
+          ],
+          "default": "checkbox",
+          "description": "%config.remotesControl%"
+        },
         "git-graph-libre.repository.showStashes": {
           "type": "boolean",
           "default": true,

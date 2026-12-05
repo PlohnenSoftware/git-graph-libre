@@ -70,7 +70,17 @@ may not define the token):
   the pattern per popup: a new checkbox row joins `.checkRow`. Context-menu
   items and dropdown options are already whole-row through their own row
   click handlers and do not use it. The toolbar's "Show Remote Branches" is
-  not a popup row; its label still covers only its text.
+  not a popup row; its label still covers only its text. It is also only one
+  of the toolbar's two remotes controls: `git-graph-libre.remotesControl`
+  (default `"checkbox"`) shows either that quick checkbox or the **Remotes**
+  multi-select dropdown (`src/webview/remoteFilter.ts`), never both, since
+  the Repository Settings popup already carries the per-remote Hide toggles
+  both stay in sync with. Both controls stay in the DOM (the unselected one
+  `hidden`, removed from layout by the `[hidden]` rules in
+  `media/toolbar.css`) so a settings-hub change swaps them live through
+  `updateRemotesControlVisibility()`; the raw-echo arm in
+  `applyExtensionSettings` parses the value with `parseRemotesControlMode()`,
+  which falls back to `"checkbox"` for anything unknown.
 - **A header never scrolls away with its content** (`2026-10-19`, D50/D51).
   A popup's title row and close button, and a pane's section header, stay
   pinned while the body scrolls: `position: sticky; top: 0` on the header,

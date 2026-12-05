@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 
 import { octicon } from "@/octicons";
+import type { RemotesControlMode } from "@/types";
 
 import type { LocalizedStrings } from "./webviewL10n";
 
@@ -23,9 +24,15 @@ function buildToolbarButton(opts: {
   return `<button id="${opts.id}" class="toolbarIconButton" type="button" title="${label}" aria-label="${label}"${hidden}><span class="toolbarIcon" aria-hidden="true">${opts.icon}</span></button>`;
 }
 
-function buildToolbarDropdownGroup(opts: { id: string; label: string; selectId: string }): string {
+function buildToolbarDropdownGroup(opts: {
+  id: string;
+  label: string;
+  selectId: string;
+  hidden?: boolean;
+}): string {
   const label = escapeAttribute(opts.label);
-  return `<span id="${opts.id}" class="toolbarGroup" title="${label}">
+  const hidden = opts.hidden === true ? " hidden" : "";
+  return `<span id="${opts.id}" class="toolbarGroup" title="${label}"${hidden}>
       <span class="toolbarLabel unselectable">${label}</span>
       <div id="${opts.selectId}" class="dropdown"></div>
     </span>`;
@@ -34,6 +41,8 @@ function buildToolbarDropdownGroup(opts: { id: string; label: string; selectId: 
 export type WebviewToolbarOptions = {
   /** Whether the engine-only Statistics tab can be offered (F3-03). Defaults to true. */
   statsTabAvailable?: boolean;
+  /** Which control the toolbar renders for remote branches. Defaults to "checkbox". */
+  remotesControl?: RemotesControlMode;
 };
 
 export function buildWebviewToolbar(
@@ -44,16 +53,19 @@ export function buildWebviewToolbar(
   const toolbar = escapeAttribute(l10n.toolbar);
   const findCommits = escapeAttribute(l10n.findCommits);
   const findCommitsPlaceholder = escapeAttribute(l10n.findCommitsPlaceholder);
+  const useRemotesDropdown = options.remotesControl === "dropdown";
+  const checkboxHidden = useRemotesDropdown ? " hidden" : "";
 
   return `<header id="controls" class="gitGraphToolbar" role="toolbar" aria-label="${toolbar}">
     ${buildToolbarDropdownGroup({ id: "repoControl", label: l10n.repo, selectId: "repoSelect" })}
     ${buildToolbarDropdownGroup({ id: "branchControl", label: l10n.branches, selectId: "branchSelect" })}
     ${buildToolbarDropdownGroup({ id: "authorControl", label: l10n.authors, selectId: "authorSelect" })}
     ${buildToolbarDropdownGroup({ id: "tagControl", label: l10n.tags, selectId: "tagSelect" })}
-    <label id="showRemoteBranchesControl" class="toolbarCheckbox">
+    <label id="showRemoteBranchesControl" class="toolbarCheckbox"${checkboxHidden}>
       <input type="checkbox" id="showRemoteBranchesCheckbox" value="1" checked>
       <span>${showRemoteBranches}</span>
     </label>
+    ${buildToolbarDropdownGroup({ id: "remoteControl", label: l10n.remotes, selectId: "remoteSelect", hidden: !useRemotesDropdown })}
     <span id="findControl" class="toolbarFind" hidden>
       <input id="findInput" class="toolbarFindInput" type="search" aria-label="${findCommits}" placeholder="${findCommitsPlaceholder}" autocomplete="off" spellcheck="false">
       <span id="findMatchCount" class="toolbarFindCount" aria-live="polite"></span>
