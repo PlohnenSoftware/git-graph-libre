@@ -45,6 +45,7 @@ declare global {
     showStashes: boolean;
     stashDisplay: GGL.StashDisplay;
     showTags: boolean;
+    showPullButton: boolean;
     shortHashLength: number;
   }
 

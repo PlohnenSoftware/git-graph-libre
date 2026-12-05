@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { beforeEach, describe, expect, it } from "vitest";
 import type { GitCommitNode } from "@/backend/types";
 import { DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY } from "@/contextMenuVisibility";
@@ -38,6 +40,7 @@ const config: Config = {
   showStashes: true,
   stashDisplay: "both",
   showTags: true,
+  showPullButton: false,
   shortHashLength: 8
 };
 

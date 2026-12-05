@@ -58,6 +58,7 @@ function makeConfig(): Config {
     showUncommittedChanges: () => true,
     telemetryConsent: () => "enabled" as const,
     tabIconColorTheme: () => "color",
+    showPullButton: () => true,
     // Host-only: never called from the view state, but the mock is typed as
     // the whole config shape, so the accessor stays.
     backend: () => "auto",
@@ -118,7 +119,10 @@ describe("webview HTML", () => {
     expect(viewState.showTagRemotes).toBe("off");
     expect(viewState.mergeNoFastForward).toBe(false);
     expect(viewState.pullBranchNoFastForward).toBe(true);
+    expect(viewState.showPullButton).toBe(true);
     expect(viewState.shortHashLength).toBe(12);
+    expect(result.html).toContain('id="pullBtn"');
+    expect(result.html).toContain("octicon-repo-pull");
     expect(result.html).toContain('id="settingsWidgetBacking" hidden');
     expect(result.html).toContain('id="settingsWidget" role="dialog" aria-modal="true"');
   });

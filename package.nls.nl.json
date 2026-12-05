@@ -121,6 +121,8 @@
   "config.tabIconColorTheme.title": "Kleurthema tabbladpictogram",
   "config.tabIconColorTheme.color": "Een pictogram in kleur weergeven dat bij de meeste kleurthema's van Visual Studio Code past",
   "config.tabIconColorTheme.grey": "Een grijs pictogram weergeven dat past bij kleurthema's van Visual Studio Code die overwegend grijstinten gebruiken",
+  "config.showPullButton": "Een knop Pullen weergeven in de werkbalk van de grafiek om de huidige branch van de upstream te pullen.",
+  "config.showPullButton.title": "Knop Pullen weergeven",
   "config.backend": "Welke backend de repositorygegevens levert. Automatisch gebruikt waar mogelijk de ingebouwde Rust-engine en valt terug op de Git-opdrachtregel; Git CLI gebruikt altijd de Git-opdrachtregel.",
   "config.backend.title": "Backend",
   "config.backend.auto": "Automatisch (Rust-engine met Git CLI als terugvaloptie)",

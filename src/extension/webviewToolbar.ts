@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import { octicon } from "@/octicons";
 
 import type { LocalizedStrings } from "./webviewL10n";
@@ -64,6 +66,7 @@ export function buildWebviewToolbar(
       ${buildToolbarButton({ id: "findBtn", label: l10n.findCommits, icon: octicon("search") })}
       ${buildToolbarButton({ id: "blinkHeadBtn", label: l10n.locateHead, icon: octicon("crosshairs") })}
       ${buildToolbarButton({ id: "fetchBtn", label: l10n.fetch, icon: octicon("download"), hidden: true })}
+      ${buildToolbarButton({ id: "pullBtn", label: l10n.pull, icon: octicon("repo-pull"), hidden: true })}
       ${buildToolbarButton({ id: "pushTagsBtn", label: l10n.pushAllTags, icon: octicon("upload"), hidden: true })}
       ${buildToolbarButton({ id: "reflogBtn", label: l10n.showReflog, icon: octicon("history") })}
       ${buildToolbarButton({ id: "statisticsBtn", label: l10n.showStatistics, icon: octicon("graph"), hidden: options.statsTabAvailable === false })}

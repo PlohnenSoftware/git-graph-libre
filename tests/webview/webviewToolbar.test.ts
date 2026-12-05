@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it } from "vitest";
 
 import { getWebviewLocalizedStrings } from "@/extension/webviewL10n";
@@ -78,7 +80,17 @@ describe("buildWebviewToolbar", () => {
     expect(fetch?.getAttribute("aria-label")).toBe("Fetch");
     expect(fetch?.querySelector("svg.octicon-download")).not.toBeNull();
 
-    // "Push all tags" is the repository-level tag action beside fetch.
+    // Opt-in Pull button sits between Fetch and Push All Tags, hidden by default.
+    const pull = document.getElementById("pullBtn") as HTMLButtonElement | null;
+    expect(pull?.tagName).toBe("BUTTON");
+    expect(pull?.type).toBe("button");
+    expect(pull?.hidden).toBe(true);
+    expect(pull?.getAttribute("aria-label")).toBe("Pull");
+    expect(pull?.getAttribute("title")).toBe("Pull");
+    expect(pull?.querySelector("svg.octicon-repo-pull")).not.toBeNull();
+    expect(fetch?.nextElementSibling?.id).toBe("pullBtn");
+
+    // "Push all tags" is the repository-level tag action beside fetch/pull.
     const pushTags = document.getElementById("pushTagsBtn") as HTMLButtonElement | null;
     expect(pushTags?.tagName).toBe("BUTTON");
     expect(pushTags?.type).toBe("button");
@@ -87,7 +99,7 @@ describe("buildWebviewToolbar", () => {
     expect(pushTags?.getAttribute("aria-label")).toBe("Push All Tags");
     expect(pushTags?.getAttribute("title")).toBe("Push All Tags");
     expect(pushTags?.querySelector("svg.octicon-upload")).not.toBeNull();
-    expect(fetch?.nextElementSibling?.id).toBe("pushTagsBtn");
+    expect(pull?.nextElementSibling?.id).toBe("pushTagsBtn");
 
     // "Show Reflog" opens the Reflog tab for the graph's repository (F1-03).
     const reflog = document.getElementById("reflogBtn") as HTMLButtonElement | null;
@@ -158,6 +170,7 @@ describe("buildWebviewToolbar", () => {
       findClear: "Clear <find>",
       searchHistory: "Search <history>",
       fetch: 'Fetch "remote"',
+      pull: 'Pull "branch"',
       pushAllTags: "Push All <tags>",
       showReflog: "Show <Reflog>",
       locateHead: "Locate <HEAD>",
@@ -185,6 +198,7 @@ describe("buildWebviewToolbar", () => {
       "Search <history>"
     );
     expect(document.getElementById("fetchBtn")?.getAttribute("title")).toBe('Fetch "remote"');
+    expect(document.getElementById("pullBtn")?.getAttribute("title")).toBe('Pull "branch"');
     expect(document.getElementById("pushTagsBtn")?.getAttribute("title")).toBe("Push All <tags>");
     expect(document.getElementById("reflogBtn")?.getAttribute("title")).toBe("Show <Reflog>");
     expect(document.getElementById("blinkHeadBtn")?.getAttribute("aria-label")).toBe(

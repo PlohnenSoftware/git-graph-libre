@@ -209,6 +209,7 @@ export const config = {
     const value = getConfigWithLegacy<string>("tabIconColorTheme", "tabIconColourTheme", "color");
     return value === "grey" ? "grey" : "color";
   },
+  showPullButton: (): boolean => getConfig("showPullButton", false),
   backend: (): EngineBackend => getStringUnionConfig("backend", "auto", ["auto", "git-cli"]),
   gitPath: (): string => vscode.workspace.getConfiguration("git").get("path", null) ?? "git"
 };

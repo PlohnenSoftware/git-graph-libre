@@ -37,7 +37,7 @@ together):
 | Blame view (Git Graph+ Feature 4) | Done in `v1.11.0` (prepared `2026-11-23`, release commit `74ff94fe`, not yet tagged): slices F4-01 to F4-08 integrated; optional F4-09 (Rust engine blame read), deferred on BQ8 profiling, done on `main` `2026-11-28` through the `ggl-blame` fork of `gix-blame` (after 1.11.0); the record is "Blame view" (History) |
 | Immediate TODOs bug backlog (BUG-1 … BUG-6, `2026-08-25`) | Complete (`2026-08-25`; see the per-entry implementation records) |
 
-## GitHub Issues Tracker (`gh issue list`, audited `2026-11-04`; #46 added `2026-11-05`; #36, #38, #41, #45 and #46 closed `2026-11-06`)
+## GitHub Issues Tracker (`gh issue list`, audited `2026-11-04`; #46 added `2026-11-05`; #36, #38, #41, #45 and #46 closed `2026-11-06`; #40 resolved `2026-12-05`)
 
 One row per issue. Each open issue's thread, the facts checked and an agent
 assessment of every proposal are in its subsection of Open GitHub issues
@@ -57,7 +57,7 @@ their threads (History). Numbers not listed are pull requests.
 | [#37](https://github.com/PlohnenSoftware/git-graph-libre/issues/37) | **Open** | Feature Request: Git worktree support | Phase 18; Issue #37: show Git worktrees | To tackle; release 1.10.0, its core (`2026-11-04`) |
 | [#38](https://github.com/PlohnenSoftware/git-graph-libre/issues/38) | Closed | feata: delete worktree | Phase 18; History: Issue #38: remove a leftover worktree that blocks a branch | Shipped in 1.10.0 (pushed to main `2026-11-06`), W20 and W21 |
 | [#39](https://github.com/PlohnenSoftware/git-graph-libre/issues/39) | Closed (duplicate of #45) | feat: auto pull from checkout | Issue #45: checking out a remote branch whose local branch exists | Closed `2026-11-02` |
-| [#40](https://github.com/PlohnenSoftware/git-graph-libre/issues/40) | **Open** | feat(fetch): auto pull | Phase 9 (proposed); Issue #40: fetch that also updates the current branch | On hold, backlog (`2026-11-04`, a matter of taste) |
+| [#40](https://github.com/PlohnenSoftware/git-graph-libre/issues/40) | Closed | feat(fetch): auto pull | Phase 9; History: Issue #40: fetch that also updates the current branch | Opt-in `showPullButton` toolbar setting (`2026-12-05`, awaiting push) |
 | [#41](https://github.com/PlohnenSoftware/git-graph-libre/issues/41) | Closed | feat(modal/ux): wide selection | History: Issue #41: whole-row checkbox hit area in dialogs | Shipped in 1.10.0 (pushed to main `2026-11-06`), W06 and W06F |
 | [#42](https://github.com/PlohnenSoftware/git-graph-libre/issues/42) | **Open** | design(icon): lighter | Issue #42: lighter ref badge icons | On hold, backlog (`2026-11-04`, a matter of taste) |
 | [#45](https://github.com/PlohnenSoftware/git-graph-libre/issues/45) | Closed | fix(checkout remote branch): Allow one click switch and pull when checkout on remote branch with existing local is attempted | Phase 9 (proposed); History: Issue #45: checking out a remote branch whose local branch exists | Shipped in 1.10.0 (pushed to main `2026-11-06`), W05 and W24 |

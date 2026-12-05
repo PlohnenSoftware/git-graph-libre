@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as vscode from "vscode";
 
 import { engineComponentStatus } from "@/backend/engine/index";
@@ -90,6 +92,7 @@ export function buildWebviewHtml(opts: {
     showStashes: config.showStashes(),
     stashDisplay: config.stashDisplay(),
     showTags: config.showTags(),
+    showPullButton: config.showPullButton(),
     shortHashLength: config.shortHashLength(),
     language,
     languages

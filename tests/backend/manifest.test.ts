@@ -169,7 +169,8 @@ describe("extension manifest", () => {
     ["git-graph-libre.dialog.merge.noFastForward", true],
     ["git-graph-libre.dialog.pullBranch.noFastForward", false],
     ["git-graph-libre.dialog.createBranch.checkout", true],
-    ["git-graph-libre.restoreTabOnStartup", true]
+    ["git-graph-libre.restoreTabOnStartup", true],
+    ["git-graph-libre.showPullButton", false]
   ])("contributes %s as a boolean defaulting to %s", (key, expectedDefault) => {
     const manifest = readManifest();
     const setting = manifest.contributes.configuration.properties[key];

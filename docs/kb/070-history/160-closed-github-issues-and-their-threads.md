@@ -1,12 +1,12 @@
 ---
 summary: >-
   Record of the closed GitHub issues: the eight closed by `2026-11-04` (#2, #3,
-  #7, #26, #30, #31, #32, #39), and the five closed on `2026-11-06` when the
-  maintainer pushed `main` (#36, #38, #41, #45, #46). For each: what it asked,
-  the proposals in its thread, how it was resolved, with its dates and closing
-  commit, and where the work is recorded. Two loose ends remain: #31's
-  untested Flatpak and Snap installs, and #4's suggested Rebase on remote
-  branches.
+  #7, #26, #30, #31, #32, #39), the five closed on `2026-11-06` (#36, #38, #41,
+  #45, #46), and #40 resolved on `2026-12-05` with the opt-in toolbar Pull
+  button. For each: what it asked, the proposals in its thread, how it was
+  resolved, with its dates and closing commit, and where the work is recorded.
+  Two loose ends remain: #31's untested Flatpak and Snap installs, and #4's
+  suggested Rebase on remote branches.
 ---
 
 # Closed GitHub issues and their threads (`2026-11-04`)
@@ -152,6 +152,20 @@ that a leftover agent worktree still held.
   removal, repair and prune. Gated and closed by `f983598` (`2026-11-05`), on
   the push of `main` (`2026-11-06`).
 - Record: [Issue #38: remove a leftover worktree that blocks a branch](160-closed-github-issues-and-their-threads/030-issue-38-remove-a-leftover-worktree-that-blocks-a-branch.md).
+
+**#40 — "feat(fetch): auto pull"** (`rbalet`, `2026-10-28`, resolved
+`2026-12-05`). Clicking Fetch should also update the current branch.
+
+- Thread: `cktgh` and the maintainer kept fetch and pull separate (VS Code's
+  status-bar button already pulls; Fetch stays explicit and read-only); the
+  reporter reopened on `2026-10-31` suggesting a setting.
+- Resolution: Fetch remains strictly `git fetch`. As a small opt-in
+  accommodation without altering Fetch or adding default toolbar clutter,
+  `git-graph-libre.showPullButton` (default `false`) exposes a separate Pull
+  button beside Fetch (`repo-pull` icon) that reuses the existing Pull Branch
+  dialog and `pullBranch` action for the checked-out branch's upstream.
+  Prepared on `main` (`2026-12-05`, awaiting push) with `Closes` for #40.
+- Record: [Issue #40: fetch that also updates the current branch](160-closed-github-issues-and-their-threads/040-issue-40-fetch-that-also-updates-the-current-branch.md).
 
 **#41 — "feat(modal/ux): wide selection"** (`rbalet`, `2026-10-28`, closed
 `2026-11-06`). Clicking anywhere on a checkbox's row should toggle it.

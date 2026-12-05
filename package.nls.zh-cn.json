@@ -121,6 +121,8 @@
   "config.tabIconColorTheme.title": "选项卡图标颜色主题",
   "config.tabIconColorTheme.color": "显示适合大多数 Visual Studio Code 颜色主题的彩色图标",
   "config.tabIconColorTheme.grey": "显示适合以灰度为主的 Visual Studio Code 颜色主题的灰色图标",
+  "config.showPullButton": "在图形工具栏中显示“拉取”按钮，用于从上游拉取当前分支。",
+  "config.showPullButton.title": "显示拉取按钮",
   "config.backend": "选择用于仓库读取的后端。自动模式在可用时使用内置 Rust 引擎，并回退到 Git 命令行；Git CLI 始终使用 Git 命令行。",
   "config.backend.title": "后端",
   "config.backend.auto": "自动（Rust 引擎，Git CLI 回退）",

@@ -1,22 +1,25 @@
 ---
 summary: >-
-  Register of the three open GitHub issues, read in full with `gh` on
-  `2026-11-04` and updated on `2026-11-06`. To tackle: #37 worktrees, still
-  open, its core planned for release 1.10.0. On hold in the backlog, as
-  matters of taste: #40 fetch that also updates the current branch, #42
-  lighter ref badge icons. The five issues closed on `2026-11-06` (#36, #38,
-  #41, #45, #46) moved to Closed GitHub issues and their threads under
-  History. One subsection per open issue holds the thread, the verified facts
-  and an agent assessment; how to implement #37 is still open.
+  Register of the two open GitHub issues, read in full with `gh` on
+  `2026-11-04` and updated on `2026-11-06` and `2026-12-05`. To tackle: #37
+  worktrees, still open, its core shipped in release 1.10.0. On hold in the
+  backlog, as a matter of taste: #42 lighter ref badge icons. #36, #38, #41,
+  #45 and #46 moved to History on `2026-11-06`, and #40 moved to History on
+  `2026-12-05`. One subsection per open issue holds the thread, the verified
+  facts and an agent assessment.
 ---
 
 # Open GitHub issues (`2026-11-04`)
 
+**Updated `2026-12-05`.** #40 was resolved with the opt-in
+`git-graph-libre.showPullButton` toolbar setting (keeping Fetch read-only) and
+its subsection moved to History under Closed GitHub issues and their threads.
+Still open: #37 (to tackle) and #42 (on hold).
+
 **Updated `2026-11-06`.** GitHub closed #36, #38, #41, #45 and #46 when the
 maintainer pushed `main`. Their subsections moved to History with `git mv`,
-under Closed GitHub issues and their threads. Still open: #37 (to tackle),
-and #40 and #42 (on hold). The rest of this register is as read on
-`2026-11-04`.
+under Closed GitHub issues and their threads. The rest of this register is as
+read on `2026-11-04`.
 
 Every open issue of `PlohnenSoftware/git-graph-libre`, read in full on
 `2026-11-04` with `gh issue list --state all`, `gh issue view` and the issue
@@ -83,7 +86,6 @@ subsections keep the assessment and options for that day.
 
 | Issue | Opened by | Has a point? | Recommended direction (agent; details in the subsection) | Maintainer on GitHub |
 | --- | --- | --- | --- | --- |
-| [#40](https://github.com/PlohnenSoftware/git-graph-libre/issues/40) fetch also pulls | `rbalet`, `2026-10-28` | Partly: the need, not the coupling | Keep Fetch a fetch. If anything, add an unchecked "fast-forward the current branch" option to the Fetch dialog (`--ff-only`), pre-checked by a setting like `repository.fetchTagsByDefault` | Keep actions explicit (`2026-10-30`) |
 | [#42](https://github.com/PlohnenSoftware/git-graph-libre/issues/42) lighter icons | `rbalet`, `2026-10-28` | Taste; partly | Ask which part reads as bulky. If pursued, build an opt-in light badge style of our own, contrast-checked for any `graphColors`. The model extension is no-derivatives licensed, so it is a visual target only | No reply yet |
 
 Cross-issue links, as of `2026-11-04` (#36, #38 and #45 are closed now): #36

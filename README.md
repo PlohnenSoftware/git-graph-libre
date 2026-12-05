@@ -230,6 +230,7 @@ All settings use the `git-graph-libre` prefix.
 | `showUncommittedChanges`                       | `true`          | Show uncommitted changes node                    |
 | `telemetry.enabled`                            | `"unset"`       | `unset` / `enabled` / `disabled` — see below     |
 | `tabIconColorTheme`                            | `"color"`       | `"color"` or `"grey"`                            |
+| `showPullButton`                               | `false`         | Show a Pull button in the graph toolbar (opt-in) |
 | `backend`                                      | `"auto"`        | `"auto"` (Rust engine with Git CLI fallback) or `"git-cli"` |
 | `contextMenuActionsVisibility`                 | `{}`            | Hide individual context menu actions, for example `{"commitDetailsViewFile": {"showBlame": false}}` |
 

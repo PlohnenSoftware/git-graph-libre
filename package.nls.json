@@ -121,6 +121,8 @@
   "config.tabIconColorTheme.title": "Tab Icon Color Theme",
   "config.tabIconColorTheme.color": "Show a color icon which suits most Visual Studio Code color themes",
   "config.tabIconColorTheme.grey": "Show a grey icon which suits Visual Studio Code color themes that are predominantly grayscale",
+  "config.showPullButton": "Show a Pull button in the graph toolbar to pull the current branch from its upstream.",
+  "config.showPullButton.title": "Show Pull Button",
   "config.backend": "Which backend serves repository reads. Automatic uses the built-in Rust engine where available and falls back to the Git command line; Git CLI always uses the Git command line.",
   "config.backend.title": "Backend",
   "config.backend.auto": "Automatic (Rust engine with Git CLI fallback)",

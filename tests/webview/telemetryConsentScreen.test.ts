@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it } from "vitest";
 
 import type { Config } from "@/config";
@@ -177,6 +179,7 @@ function makeConfig(consent: TelemetryConsent): Config {
     showUncommittedChanges: () => true,
     telemetryConsent: () => consent,
     tabIconColorTheme: () => "color",
+    showPullButton: () => false,
     gitPath: () => "git",
     // `git-cli` keeps the document build from loading the real addon.
     backend: () => "git-cli"

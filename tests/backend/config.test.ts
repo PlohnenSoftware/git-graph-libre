@@ -97,6 +97,14 @@ describe("configuration", () => {
     expect(config.worktreesOutsideWorkspace()).toBe(false);
   });
 
+  it("hides the toolbar pull button by default and honors an opt-in", async () => {
+    const { config } = await import("@/config");
+    expect(config.showPullButton()).toBe(false);
+
+    settings.set("git-graph-libre.showPullButton", true);
+    expect(config.showPullButton()).toBe(true);
+  });
+
   it("pre-checks fetch tags by default and honors an opt-out", async () => {
     const { config } = await import("@/config");
     expect(config.fetchTagsByDefault()).toBe(true);
@@ -351,6 +359,7 @@ describe("configuration", () => {
     { accessor: "commitDetailsCompactFolders", expected: false },
     { accessor: "commitDetailsFileViewMode", expected: "tree" },
     { accessor: "tabIconColorTheme", expected: "color" },
+    { accessor: "showPullButton", expected: false },
     { accessor: "backend", expected: "auto" },
     { accessor: "gitPath", expected: "git" },
     { accessor: "customBranchGlobPatterns", expected: [] }

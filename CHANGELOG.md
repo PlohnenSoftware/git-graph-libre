@@ -5,6 +5,17 @@ All notable changes to this extension are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Optional Pull button in the graph toolbar** (`git-graph-libre.showPullButton`,
+  default `false`, [#40](https://github.com/PlohnenSoftware/git-graph-libre/issues/40)).
+  Adds a separate Pull button beside Fetch (leaving Fetch strictly read-only)
+  that opens the Pull Branch dialog for the checked-out branch's upstream and
+  disables itself with an explanation on detached `HEAD`, bare repositories, or
+  branches without an upstream.
+
 ## [1.12.0] - 2026-11-29
 
 Built-in visual interactive rebase with conflict prediction and an in-progress

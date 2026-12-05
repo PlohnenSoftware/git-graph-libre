@@ -64,6 +64,7 @@ import {
   resolveRepoBooleanOverride
 } from "./settingsWidget";
 import { setStatusStrip, statusStripShows } from "./statusStrip";
+import { formatToolbarPullLabel, resolveToolbarPullState } from "./toolbarPull";
 import {
   getStagingDropAction,
   isUncommittedSection,
@@ -645,6 +646,7 @@ class GitGraphView {
   private readonly findClearBtn: HTMLButtonElement;
   private readonly findSearchHistoryBtn: HTMLButtonElement;
   private readonly fetchBtn: HTMLButtonElement;
+  private readonly pullBtn: HTMLButtonElement;
   private readonly pushTagsBtn: HTMLButtonElement;
   private readonly statisticsBtn: HTMLButtonElement | null;
   private readonly branchControlElem: HTMLElement;
@@ -848,6 +850,7 @@ class GitGraphView {
     this.findClearBtn = requireElement<HTMLButtonElement>("findClearBtn");
     this.findSearchHistoryBtn = requireElement<HTMLButtonElement>("findSearchHistoryBtn");
     this.fetchBtn = requireElement<HTMLButtonElement>("fetchBtn");
+    this.pullBtn = requireElement<HTMLButtonElement>("pullBtn");
     this.pushTagsBtn = requireElement<HTMLButtonElement>("pushTagsBtn");
     this.statisticsBtn = document.getElementById("statisticsBtn") as HTMLButtonElement | null;
     this.branchControlElem = requireElement("branchControl");
@@ -890,6 +893,9 @@ class GitGraphView {
     });
     this.fetchBtn.addEventListener("click", () => {
       this.showFetchDialog();
+    });
+    this.pullBtn.addEventListener("click", () => {
+      this.showToolbarPullDialog();
     });
     this.pushTagsBtn.addEventListener("click", () => {
       this.showPushAllTagsDialog();
@@ -1117,6 +1123,35 @@ class GitGraphView {
     this.fetchBtn.disabled = !hasRemotes;
     this.pushTagsBtn.hidden = !hasRemotes;
     this.pushTagsBtn.disabled = !hasRemotes;
+    this.updatePullButtonState();
+  }
+
+  private resolveCurrentPullState() {
+    const hasRemotes = this.currentRepo !== "" && this.gitRemotes.length > 0;
+    const isBare = this.gitWorktrees.some((worktree) => worktree.isCurrent && worktree.bare);
+    return resolveToolbarPullState({
+      enabled: this.config.showPullButton,
+      hasRemotes,
+      isBare,
+      branchHead: this.gitBranchHead,
+      upstreams: this.gitUpstreams,
+      remoteNames: this.getRemoteNames()
+    });
+  }
+
+  private updatePullButtonState() {
+    const state = this.resolveCurrentPullState();
+    const label = formatToolbarPullLabel(state, {
+      pull: l10n.pull,
+      pullCurrentBranch: l10n.pullCurrentBranch,
+      pullUnavailableDetached: l10n.pullUnavailableDetached,
+      pullUnavailableNoUpstream: l10n.pullUnavailableNoUpstream,
+      pullUnavailableBare: l10n.pullUnavailableBare
+    });
+    this.pullBtn.hidden = !state.visible;
+    this.pullBtn.disabled = !state.visible || state.disabled;
+    this.pullBtn.title = label;
+    this.pullBtn.setAttribute("aria-label", label);
   }
 
   public setStatisticsAvailable(available: boolean) {
@@ -1198,6 +1233,7 @@ class GitGraphView {
 
     this.updateFilterDropdowns();
     this.updateNoCommitsControls();
+    this.updatePullButtonState();
 
     this.triggerLoadBranchesCallback(true, isRepo);
   }
@@ -2367,6 +2403,12 @@ class GitGraphView {
       this.fetchBtn
     );
   }
+  private showToolbarPullDialog() {
+    const state = this.resolveCurrentPullState();
+    if (!state.visible || state.disabled) return;
+    const { remote, remoteBranch, upstreamRef } = state.target;
+    this.showPullBranchDialog(remote, remoteBranch, upstreamRef, this.pullBtn);
+  }
 
   private navigateCommitDetails(delta: number) {
     if (this.expandedCommit === null) return;
@@ -2508,6 +2550,7 @@ class GitGraphView {
     this.syncGraphColorStyles();
     this.syncRepoSettingsControls();
     this.updateFilterDropdowns();
+    this.updatePullButtonState();
 
     const repoFilterDefaultsChanged =
       beforeRemoteBranches !== this.getShowRemoteBranches() ||
@@ -2614,6 +2657,9 @@ class GitGraphView {
         return true;
       case "showCurrentBranchByDefault":
         this.config.showCurrentBranchByDefault = value;
+        return true;
+      case "showPullButton":
+        this.config.showPullButton = value;
         return true;
     }
     return false;
@@ -6695,7 +6741,12 @@ class GitGraphView {
       null
     );
   }
-  private showPullBranchDialog(remote: string, branchName: string, refName: string) {
+  private showPullBranchDialog(
+    remote: string,
+    branchName: string,
+    refName: string,
+    sourceElem: HTMLElement | null = null
+  ) {
     showFormDialog(
       l10n.dialogPullBranchConfirm.replace("{0}", `<b><i>${escapeHtml(refName)}</i></b>`),
       [
@@ -6722,7 +6773,7 @@ class GitGraphView {
         });
         showActionRunningDialog(l10n.statusPullingBranch);
       },
-      null
+      sourceElem
     );
   }
   private getRemoteNames() {
@@ -9071,6 +9122,7 @@ const gitGraph = new GitGraphView(
     showStashes: viewState.showStashes,
     stashDisplay: viewState.stashDisplay ?? "both",
     showTags: viewState.showTags,
+    showPullButton: viewState.showPullButton ?? false,
     shortHashLength: viewState.shortHashLength
   },
   restoredState && "gitRepos" in restoredState ? restoredState : null
