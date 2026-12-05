@@ -34,6 +34,12 @@ export type MultiMergeTip = {
   name: string;
 };
 
+/**
+ * The octopus merge a chain is scaffolding for (MM5): its parents, the
+ * sorted commits oldest first, and its message.
+ */
+export type MultiMergeOctopus = { parents: string[]; message: string };
+
 export type MultiMergeStateFile = {
   version: 1;
   /** The branch the chain fast-forwards, and its tip when the multi-merge began. */
@@ -43,8 +49,13 @@ export type MultiMergeStateFile = {
   origHead: { branch: string | null; hash: string };
   /** Sign the merges `commit-tree` writes, because `commit.gpgSign` was set. */
   sign: boolean;
+  /** Set when the chain only builds the tree of one octopus merge; null for a chain. */
+  octopus: MultiMergeOctopus | null;
   phase: "conflict" | "finishing";
-  /** The first parent of the stopped merge; the finished chain's last merge while finishing. */
+  /**
+   * The first parent of the stopped merge; while finishing, the commit the
+   * target fast-forwards to (the chain's last merge, or the octopus merge).
+   */
   chainHead: string;
   /** The commit the stopped merge brings in, and its message; null and "" while finishing. */
   current: MultiMergeTip | null;
@@ -96,6 +107,16 @@ function parseRemaining(value: unknown): MultiMergeTip[] | null {
   return tips.every((tip): tip is MultiMergeTip => tip !== null) ? tips : null;
 }
 
+/** An octopus merge has three parents or more: two would have been a chain. */
+function parseOctopus(value: unknown): MultiMergeOctopus | null | undefined {
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  const { parents, message } = value;
+  if (!Array.isArray(parents) || parents.length < 3 || !parents.every(isHash)) return undefined;
+  if (typeof message !== "string" || message === "") return undefined;
+  return { parents, message };
+}
+
 /** The state file's content checked field by field, or null when anything is off. */
 export function parseMultiMergeState(text: string): MultiMergeStateFile | null {
   let raw: unknown;
@@ -108,10 +129,12 @@ export function parseMultiMergeState(text: string): MultiMergeStateFile | null {
   const origHead = parseOrigHead(raw.origHead);
   const remaining = parseRemaining(raw.remaining);
   const current = raw.current === null ? null : parseTip(raw.current);
+  const octopus = parseOctopus(raw.octopus);
   const phase = raw.phase;
   if (
     origHead === null ||
     remaining === null ||
+    octopus === undefined ||
     (phase !== "conflict" && phase !== "finishing") ||
     (phase === "conflict") !== (current !== null) ||
     typeof raw.target !== "string" ||
@@ -131,6 +154,7 @@ export function parseMultiMergeState(text: string): MultiMergeStateFile | null {
     targetOld: raw.targetOld,
     origHead,
     sign: raw.sign,
+    octopus,
     phase,
     chainHead: raw.chainHead,
     current,
@@ -175,6 +199,7 @@ export function multiMergeStateView(
     step: state.step,
     total: state.total,
     merging: state.current === null ? null : { kind: state.current.kind, name: state.current.name },
+    octopus: state.octopus !== null,
     mergeInProgress
   };
 }

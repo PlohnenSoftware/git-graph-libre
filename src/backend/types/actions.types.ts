@@ -34,6 +34,13 @@ export type GitMultiMergeSource =
   | ({ kind: "branch" } & GitMultiMergeBranch)
   | { kind: "commit"; hash: string; branch: GitMultiMergeBranch | null };
 
+/**
+ * What a multi-merge writes: a `chain` of two-parent merges, or one
+ * `octopus` merge whose parents are the sorted commits, oldest first (MM5).
+ */
+export const GIT_MULTI_MERGE_MODES = ["chain", "octopus"] as const;
+export type GitMultiMergeMode = (typeof GIT_MULTI_MERGE_MODES)[number];
+
 type ActionPayloads = {
   addRemote: { name: string; fetchUrl: string; pushUrl: string | null; fetch: boolean };
   addTag: { tagName: string; commitHash: string } & (
@@ -180,10 +187,11 @@ type ActionPayloads = {
   /**
    * Merges `sources` into `target` as a chain of two-parent merges, oldest
    * tip first, built off history, then fast-forwards `target` to the last
-   * merge. A conflict stops the chain for the user to resolve in the working
-   * tree; see "Multi-merge" in the knowledge base.
+   * merge; in `octopus` mode, to one merge of them all instead (MM5). A
+   * conflict stops the chain for the user to resolve in the working tree;
+   * see "Multi-merge" in the knowledge base.
    */
-  multiMerge: { target: string; sources: GitMultiMergeSource[] };
+  multiMerge: { target: string; sources: GitMultiMergeSource[]; mode: GitMultiMergeMode };
   /** Commits the resolved merge a multi-merge stopped on and builds the rest of the chain. No payload. */
   continueMultiMerge: unknown;
   /** Abandons an in-progress multi-merge and restores the original checkout. No payload. */

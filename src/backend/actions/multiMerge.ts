@@ -17,7 +17,12 @@
  * Source Control and the merge editor, and a record in the git dir lets
  * Continue commit the resolution and build the rest, or Abort restore the
  * original checkout. See "Multi-merge" in the knowledge base for the
- * decisions (MM1–MM4) and the Git behavior this relies on.
+ * decisions (MM1–MM5) and the Git behavior this relies on.
+ *
+ * In octopus mode (MM5) the chain is only scaffolding: its last merge holds
+ * the tree of merging every commit, and one octopus merge with that tree and
+ * the sorted commits as parents, oldest first, is what the target
+ * fast-forwards to. Conflicts stop and resume exactly as in a chain.
  */
 
 import * as fs from "node:fs";
@@ -25,6 +30,7 @@ import * as path from "node:path";
 import type { SimpleGit } from "simple-git";
 
 import {
+  type MultiMergeOctopus,
   type MultiMergeStateFile,
   type MultiMergeTip,
   readMultiMergeState,
@@ -33,11 +39,12 @@ import {
 } from "@/backend/multiMerge/state";
 import { otherOperationOf, rebaseStateDirOf } from "@/backend/queries/operationState";
 import { parseGitVersion, parseMergeTreeOutput } from "@/backend/queries/rebasePrediction";
-import type {
-  ActionPayload,
-  DateType,
-  GitMultiMergeBranch,
-  GitMultiMergeSource
+import {
+  type ActionPayload,
+  type DateType,
+  GIT_MULTI_MERGE_MODES,
+  type GitMultiMergeBranch,
+  type GitMultiMergeSource
 } from "@/backend/types";
 import { resolveGitDirs } from "@/backend/utils/gitDirs";
 import {
@@ -82,8 +89,11 @@ type Context = {
   record?: GitCommandRecorder;
 };
 
-/** What a chain needs to know besides its commits: where it ends and how it signs. */
-type ChainPlan = Pick<MultiMergeStateFile, "target" | "targetOld" | "origHead" | "sign">;
+/** What a chain needs to know besides its commits: where it ends, how it signs, what it builds. */
+type ChainPlan = Pick<
+  MultiMergeStateFile,
+  "target" | "targetOld" | "origHead" | "sign" | "octopus"
+>;
 
 type ChainResult =
   | { kind: "done"; head: string }
@@ -343,14 +353,15 @@ async function mergeTree(
   return { tree: parsed.treeOid, clean: result.exitCode === 0 };
 }
 
+/** Writes a commit off history; `tree` may be any tree-ish, `<commit>^{tree}` included. */
 async function commitTree(
   ctx: Context,
   tree: string,
-  parents: readonly [string, string],
+  parents: readonly string[],
   message: string,
   sign: boolean
 ): Promise<string> {
-  const args = ["commit-tree", "-p", parents[0], "-p", parents[1], "-m", message];
+  const args = ["commit-tree", ...parents.flatMap((parent) => ["-p", parent]), "-m", message];
   if (sign) args.push("-S");
   args.push(tree);
   const hash = (await output(ctx, "commitTree", args)).trim();
@@ -364,7 +375,8 @@ async function commitTree(
  * than loops because each merge is the next one's first parent: the steps
  * cannot run side by side. `pendingFirst` is the oldest source while it
  * still stands alone as the chain: the first merge then names both of its
- * commits, as `git merge a b` would.
+ * commits, as `git merge a b` would. An octopus's scaffolding is not signed:
+ * nothing will ever point at it.
  */
 async function buildChain(
   ctx: Context,
@@ -390,8 +402,19 @@ async function buildChain(
       total: start.total
     };
   }
-  const head = await commitTree(ctx, merged.tree, [start.head, tip.hash], message, plan.sign);
+  const sign = plan.sign && plan.octopus === null;
+  const head = await commitTree(ctx, merged.tree, [start.head, tip.hash], message, sign);
   return buildChain(ctx, plan, { head, step, total: start.total }, rest, null);
+}
+
+/**
+ * The commit the target fast-forwards to once the chain is built: its last
+ * merge, or in octopus mode one merge with that merge's tree and the sorted
+ * commits as parents, oldest first (MM5).
+ */
+async function finalCommit(ctx: Context, plan: ChainPlan, head: string): Promise<string> {
+  if (plan.octopus === null) return head;
+  return commitTree(ctx, `${head}^{tree}`, plan.octopus.parents, plan.octopus.message, plan.sign);
 }
 
 /**
@@ -540,16 +563,17 @@ async function resumeChain(ctx: Context, state: MultiMergeStateFile, head: strin
     await stopAtConflict(ctx, state, result, false);
     return;
   }
+  const final = await finalCommit(ctx, state, result.head);
   writeMultiMergeState(ctx.gitDir, {
     ...state,
     phase: "finishing",
-    chainHead: result.head,
+    chainHead: final,
     current: null,
     message: "",
     remaining: [],
     step: state.total
   });
-  await finish(ctx, state, result.head);
+  await finish(ctx, state, final);
 }
 
 /** Restores the original checkout, fast-forwards the target and forgets the record. */
@@ -649,6 +673,23 @@ async function planTips(
 }
 
 /**
+ * The octopus merge to write in octopus mode (MM5): every planned commit as
+ * a parent, oldest first, and the message `git merge` would give merging all
+ * but the target's own tip. Two commits make an ordinary merge, which the
+ * chain writes as is, and one makes a plain fast-forward: null for both.
+ */
+async function planOctopus(
+  ctx: Context,
+  input: MultiMergeInput,
+  target: string,
+  tips: readonly MultiMergeTip[]
+): Promise<MultiMergeOctopus | null> {
+  if (input.mode !== "octopus" || tips.length < 3) return null;
+  const named = tips.filter((tip) => tip.kind !== "target");
+  return { parents: tips.map((tip) => tip.hash), message: await mergeMessage(ctx, target, named) };
+}
+
+/**
  * Starts a multi-merge: plans the chain, builds it off history and, when no
  * merge conflicts, fast-forwards the target. A conflict stops the chain for
  * the user (MM2) and returns; the banner takes it from there. Any failure
@@ -661,6 +702,9 @@ export async function startMultiMerge(
 ): Promise<void> {
   const ctx = createContext(git, input, record);
   const target = validBranchName(requireValue(input.target, "Target branch"), "Target branch");
+  if (!GIT_MULTI_MERGE_MODES.includes(input.mode)) {
+    throw new Error(`"${String(input.mode)}" is not a multi-merge mode.`);
+  }
   const supported = await (input.checkSupport ?? (() => supportsChain(ctx)))();
   if (!supported) throw new Error("Multi-merge needs Git 2.38 or newer.");
   assertNothingInProgress(ctx.gitDir);
@@ -673,7 +717,13 @@ export async function startMultiMerge(
   }
 
   const tips = await planTips(ctx, input, target, targetOld);
-  const plan: ChainPlan = { target, targetOld, origHead, sign: await signsCommits(ctx) };
+  const plan: ChainPlan = {
+    target,
+    targetOld,
+    origHead,
+    sign: await signsCommits(ctx),
+    octopus: await planOctopus(ctx, input, target, tips)
+  };
   const [first, ...rest] = tips;
   const result = await buildChain(
     ctx,
@@ -683,7 +733,7 @@ export async function startMultiMerge(
     first.kind === "target" ? null : first
   );
   if (result.kind === "done") {
-    await fastForwardTarget(ctx, plan, result.head);
+    await fastForwardTarget(ctx, plan, await finalCommit(ctx, plan, result.head));
     return;
   }
   await stopAtConflict(ctx, plan, result, true);

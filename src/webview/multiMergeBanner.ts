@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * The banner of a stopped multi-merge (MM2): which merge of the chain waits,
- * what to do about it, and Continue and Abort. It takes the rebase banner's
+ * The banner of a stopped multi-merge (MM2): which merge of the chain waits
+ * (named an octopus merge when the chain builds one, MM5), what to do about
+ * it, and Continue and Abort. It takes the rebase banner's
  * slot, shape and classes, because it is the same thing to the user: an
  * operation paused in the working tree. Every value from outside the
  * extension is set through `textContent`.
@@ -81,9 +82,8 @@ function bannerTitle(multiMerge: GitMultiMergeState, shortHashLength: number): s
   const step = String(multiMerge.step);
   const total = String(multiMerge.total);
   // Replacer functions: a branch name holding `$&` must reach the banner verbatim.
-  const title = l10n.multiMergeStoppedAt
-    .replace("{0}", () => multiMerge.target)
-    .replace("{1}", () => name);
+  const stoppedAt = multiMerge.octopus ? l10n.multiMergeOctopusStoppedAt : l10n.multiMergeStoppedAt;
+  const title = stoppedAt.replace("{0}", () => multiMerge.target).replace("{1}", () => name);
   return `${title} ${l10n.rebaseProgress.replace("{0}", () => step).replace("{1}", () => total)}`;
 }
 

@@ -181,6 +181,18 @@ function note(): string {
   return document.querySelector("#dialog .dialogFormNote")?.textContent ?? "";
 }
 
+/** Picks a "Merge as" option (MM5) the way a user does: the select changes. */
+function chooseMode(inputId: string, mode: string) {
+  const select = document.getElementById(inputId) as HTMLSelectElement | null;
+  if (select === null) throw new Error(`Missing select ${inputId}`);
+  expect(Array.from(select.options).map((option) => option.textContent)).toEqual([
+    "A chain of merges",
+    "One octopus merge"
+  ]);
+  select.value = mode;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 function operationState(
   vscode: ReturnType<typeof createVscodeMock>,
   overrides: Partial<GitOperationStateResult>
@@ -223,8 +235,25 @@ describe("multi-merge from the branch menu", () => {
       sources: [
         { kind: "branch", name: "feature", remote: false },
         { kind: "branch", name: "origin/dep-a", remote: true }
-      ]
+      ],
+      mode: "chain"
     });
+  });
+
+  it("sends octopus mode when chosen, and says what it writes (MM5)", async () => {
+    const vscode = await boot();
+    openBranchMenu("main");
+    menuItem(BRANCH_ITEM)?.click();
+    tick("feature");
+    tick("origin/dep-a");
+    expect((document.getElementById("dialogInput1") as HTMLSelectElement).value).toBe("chain");
+
+    chooseMode("dialogInput1", "octopus");
+    expect(note()).toContain("The 2 branches become the parents of one octopus merge commit");
+    expect(note()).toContain("then main is fast-forwarded to it");
+
+    document.getElementById("dialogAction")?.click();
+    expect(latestRequest(vscode.sentMessages, "multiMerge").mode).toBe("octopus");
   });
 
   it("filters the checklist without confirming the dialog on Enter", async () => {
@@ -282,8 +311,27 @@ describe("multi-merge from the multi-selection (MM4)", () => {
       sources: [
         { kind: "commit", hash: DEP_A, branch: { name: "origin/dep-a", remote: true } },
         { kind: "commit", hash: DEP_B, branch: null }
-      ]
+      ],
+      mode: "chain"
     });
+  });
+
+  it("sends the selected commits as one octopus merge when chosen (MM5)", async () => {
+    const vscode = await boot();
+    for (const hash of [DEP_A, DEP_B]) {
+      row(hash).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    }
+    row(DEP_A).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    menuItem(SELECTION_ITEM)?.click();
+
+    chooseMode("dialogInput2", "octopus");
+    expect(note()).toContain("The commits become the parents of one octopus merge commit");
+    expect(note()).toContain("then main is fast-forwarded to it");
+
+    document.getElementById("dialogAction")?.click();
+    const request = latestRequest(vscode.sentMessages, "multiMerge");
+    expect(request.mode).toBe("octopus");
+    expect(request.target).toBe("main");
   });
 
   it("is not offered for a single selected commit", async () => {
@@ -305,6 +353,7 @@ describe("the stopped multi-merge's banner", () => {
         step: 1,
         total: 2,
         merging: { kind: "remote", name: "origin/dep-a" },
+        octopus: false,
         mergeInProgress: true
       }
     });
@@ -319,6 +368,26 @@ describe("the stopped multi-merge's banner", () => {
     expect(banner?.querySelector('[data-action="skip"]')).toBeNull();
   });
 
+  it("names an octopus merge's stop as such (MM5)", async () => {
+    const vscode = await boot();
+    operationState(vscode, {
+      conflictFiles: ["a.txt"],
+      multiMerge: {
+        target: "main",
+        phase: "conflict",
+        step: 1,
+        total: 3,
+        merging: { kind: "branch", name: "feature" },
+        octopus: true,
+        mergeInProgress: true
+      }
+    });
+
+    expect(
+      document.querySelector("#rebaseBannerSlot .multiMergeBanner .rebaseBannerText")?.textContent
+    ).toBe("Octopus merge into main: merging feature (1 of 3)");
+  });
+
   it("continues a resolved merge and aborts after confirmation", async () => {
     const vscode = await boot();
     operationState(vscode, {
@@ -328,6 +397,7 @@ describe("the stopped multi-merge's banner", () => {
         step: 2,
         total: 2,
         merging: { kind: "commit", name: DEP_B },
+        octopus: false,
         mergeInProgress: true
       }
     });

@@ -703,6 +703,8 @@ export type GitMultiMergeState = {
   total: number;
   /** The commit being merged at the stop; null while finishing. */
   merging: { kind: GitMultiMergeTipKind; name: string } | null;
+  /** The chain is scaffolding for one octopus merge (MM5). */
+  octopus: boolean;
   /** Git's own merge is in progress (`MERGE_HEAD`), so Continue commits it. */
   mergeInProgress: boolean;
 };

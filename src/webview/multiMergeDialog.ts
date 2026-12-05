@@ -3,13 +3,23 @@
 /**
  * What the multi-merge dialogs offer and send, kept apart from the view so
  * it can be tested on its own: the branches the branch menu's checklist
- * lists, the branches a target can be, and how a selected commit is named.
- * See "Multi-merge" in the knowledge base (MM3, MM4).
+ * lists, the branches a target can be, how a selected commit is named, and
+ * which mode is chosen. See "Multi-merge" in the knowledge base (MM3–MM5).
  */
 
-import type { GitCommitNode, GitMultiMergeBranch, GitMultiMergeSource } from "@/backend/types";
+import type {
+  GitCommitNode,
+  GitMultiMergeBranch,
+  GitMultiMergeMode,
+  GitMultiMergeSource
+} from "@/backend/types";
 
 import { parseDialogChecklistValue } from "./dialogChecklist";
+
+/** The mode the dialogs' "Merge as" select names (MM5); the chain unless it says octopus. */
+export function multiMergeModeOf(value: string | undefined): GitMultiMergeMode {
+  return value === "octopus" ? "octopus" : "chain";
+}
 
 /** How `loadBranches` lists a remote-tracking branch: `remotes/<remote>/<branch>`. */
 const REMOTE_PREFIX = "remotes/";

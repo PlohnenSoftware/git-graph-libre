@@ -4,9 +4,10 @@ summary: >-
   source branches into a target as a chain of two-parent merges, oldest tip
   first, built off history with `merge-tree`/`commit-tree` and made part of
   history only by a final fast-forward of the target, so the whole operation
-  is atomic. Decisions MM1–MM4 (the multi-selection merges the selected
-  commits, ancestors left out), the Git facts verified, design, limits and
-  verification. Ships in 1.12.1.
+  is atomic. Decisions MM1–MM5 (the multi-selection merges the selected
+  commits, ancestors left out; an octopus mode writes one merge whose parents
+  are the sorted commits, oldest first), the Git facts verified, design,
+  limits and verification. Ships in 1.12.1.
 ---
 
 # Multi-merge (`2026-12-05`)
@@ -15,8 +16,9 @@ summary: >-
 `66ac2169`), worked directly by the agent in the main checkout at the
 maintainer's request, for release 1.12.1, which is not yet released
 (maintainer, `2026-12-05`: its CHANGELOG entry goes under `[1.12.1]`).
-Awaiting the maintainer's hands-on test; move this record to History when it
-reaches `main`.
+Chain mode committed as `c7a36a01`; octopus mode (MM5) implemented and
+tested on top of it. Awaiting the maintainer's hands-on test; move this record
+to History when it reaches `main`.
 
 ## Request
 
@@ -70,6 +72,27 @@ Git Graph Libre option that produces that pattern:
   merge message (local before remote-tracking); otherwise it is named as
   `commit '<hash>'`, which `git fmt-merge-msg` formats as `git merge` would
   (`Merge commit '<a>'; commit '<b>'`).
+- **MM5 — octopus mode (maintainer, `2026-12-05`, added after the first
+  commit): "add octopus mode to multimerge; it will just add all of the ones
+  from sort list to one child where oldest elem will be parent 0 and so
+  on".** Both dialogs offer **Merge as**: a merge chain (the default, the
+  algorithm above) or one octopus merge. The octopus merge is one commit
+  whose parents are the sorted commits in order, the oldest as parent 0 (its
+  first parent), after the same selection, MM1 and MM4 filtering as the chain;
+  the target is then fast-forwarded to it. Its tree is the chain's final tree,
+  so it is built as the chain is, off history, and only the octopus commit
+  becomes history; the chain's merges stay unreachable scaffolding, written
+  unsigned because nothing will ever point at them. A conflict therefore stops
+  exactly as in a chain (MM2), at the step whose commit conflicts with
+  everything merged before it, and Continue resumes it; plain `git merge a b
+  c` cannot do that, since its octopus strategy refuses ("Should not be doing
+  an octopus") whenever any but the last head conflicts. With only two commits
+  left after filtering, an octopus merge is an ordinary merge, so the chain
+  path writes it (one signed commit, same parents and message); with one, the
+  target simply fast-forwards. The octopus merge's message is `git
+  fmt-merge-msg` over every merged commit but the target's own tip, the title
+  `git merge` would write (`Merge branches 'a', 'b' and 'c'`). Agent's call,
+  not asked: chain stays the default and no setting remembers the choice.
 
 ## Git facts verified (`2026-12-05`, Git 2.56.1, scratch repositories)
 
@@ -77,6 +100,13 @@ Git Graph Libre option that produces that pattern:
   with the merged tree for a clean merge and `1` with the tree plus the
   conflicted paths for a conflicting one, touching neither index nor working
   tree. It computes the merge base itself (2.38+).
+- Octopus (MM5): merging `a`, `b`, `c` (three branches off one base) as the
+  chain `merge-tree a b`, `commit-tree`, `merge-tree <that> c`, `commit-tree`,
+  then `git commit-tree "<last>^{tree}" -p a -p b -p c` gave the same tree as
+  `git merge b c` on `a` (Git's octopus strategy), with the parents in the
+  order given. `commit-tree` accepts the `<commit>^{tree}` expression. `git
+  fmt-merge-msg` over three lines titles it `Merge branches 'a', 'b' and 'c'`
+  (` into feat` added off `main`).
 - **`git commit-tree` ignores `commit.gpgSign`**: with `commit.gpgsign=true`
   and a `gpg.program` that logs its calls, `commit-tree` wrote an unsigned
   commit without calling it. `commit-tree -S` signs, with the key from
@@ -121,7 +151,13 @@ Git Graph Libre option that produces that pattern:
    and 'b'`); when the oldest is the target it names only the other, as a
    plain merge into the target would. Messages come from `git fmt-merge-msg
    --into-name <target>`.
-7. Fast-forward: with the target checked out here, `git merge --ff-only
+7. Octopus mode (MM5) only, with three commits or more: `commit-tree
+   "<last>^{tree}" -p <oldest> … -p <newest> -m <message> [-S]` writes the
+   octopus merge, and it, not the chain's last merge, is what the target
+   moves to. The chain's merges were written without `-S`; the octopus
+   message was taken up front from `fmt-merge-msg` over every commit but the
+   target's tip and kept in the record (`octopus: { parents, message }`).
+8. Fast-forward: with the target checked out here, `git merge --ff-only
    <last>` (refuses over conflicting local changes, so the operation stays
    atomic); with it checked out nowhere, `git update-ref -m "multi-merge:
    fast-forward <target>" refs/heads/<target> <last> <old>`, which moves it
@@ -145,9 +181,10 @@ unwinds to the original checkout and removes the record.
   a merge the user aborted by hand again. It refuses uncommitted changes
   left beside the resolution, then builds the rest of the chain off history
   as above; a later conflict stops the same way. When the chain is done it
-  records `phase: "finishing"`, restores the original checkout and
-  fast-forwards; if the fast-forward fails, the record stays and Continue
-  retries it.
+  writes the octopus merge in octopus mode, records `phase: "finishing"`
+  with the commit to fast-forward to (the chain's last merge or the octopus
+  merge) as `chainHead`, restores the original checkout and fast-forwards; if
+  the fast-forward fails, the record stays and Continue retries it.
 - **Abort** (`abortMultiMerge`) runs `git merge --abort` if a merge is open,
   checks out the original branch (or detached commit) again and removes the
   record. No branch moved, so nothing else needs undoing; the chain's
@@ -157,12 +194,15 @@ unwinds to the original checkout and removes the record.
 and remote-tracking branch (no `origin/HEAD` aliases), with a filter, which
 waits for two ticks. The multi-selection item (two or more real commit rows)
 lists the commits and a target select, the checked-out branch first, and
-offers only local branches no other worktree holds. Both send
-`multiMerge { target, sources }`. `loadOperationState` reports the record
+offers only local branches no other worktree holds. Both have a **Merge as**
+select (chain by default, or one octopus merge, MM5) whose choice switches the
+live note's wording, and both send `multiMerge { target, sources, mode }`; the
+host refuses a mode it does not know. `loadOperationState` reports the record
 first, as `multiMerge` beside the unmerged paths; the rebase banner's slot
 then shows `multiMergeBanner.ts`, which shares the rebase banner's classes,
 conflict list, `(n of m)` progress and Continue/Abort strings ("one name and
-one shape"). The new `checklist` dialog input (`src/webview/dialogChecklist.ts`)
+one shape"); an octopus's stop reads "Octopus merge into <target>: merging
+<name> (n of m)". The new `checklist` dialog input (`src/webview/dialogChecklist.ts`)
 is general: a filter field over a capped, scrolling block of `.checkRow`
 rows whose value is the ticked values joined by newlines. Visibility
 switches: `branch.multiMerge`, `commit.multiMergeSelection`.
@@ -192,13 +232,21 @@ switches: `branch.multiMerge`, `commit.multiMergeSelection`.
   after the user's own commit, a second stop later in the chain, Continue
   over unmerged paths refused, Abort back to the original checkout, a
   conflict over local changes refused with nothing changed, and a second
-  start refused while one is stopped.
+  start refused while one is stopped. Octopus mode (MM5), seven more: the
+  parents in date order with the same tree `git merge` builds, the target's
+  tip as a parent by date (MM1), two commits written as an ordinary merge,
+  an unknown mode refused, only the octopus signed (the fake `gpg.program`
+  logs one call), a conflict stop (`octopus: true` in the banner state) and
+  Continue writing the octopus with the resolution, and a target moved before
+  the fast-forward kept as `finishing` and finished by a second Continue.
 - `tests/backend/multiMerge/state.test.ts` (record round trip and ten
   malformed records read as none), `tests/backend/utils/gitRunnerExitCodes.test.ts`
   (`runGitAllowingExitCodes`), `tests/webview/multiMergeDialog.test.ts` and
   `tests/webview/multiMerge.test.ts` (both entry points, the checklist's
-  filter and blocking note, the visibility switch, the payloads, and the
-  banner's Continue and confirmed Abort).
+  filter and blocking note, the visibility switch, the payloads, the
+  banner's Continue and confirmed Abort; for MM5 the **Merge as** select in
+  both dialogs, its note and `mode`, the octopus banner title, malformed
+  `octopus` records read as none).
 - Rendered headlessly (Qt WebEngine under `xvfb-run`, the real `media/*.css`,
   DOM snapshots taken from the real webview in jsdom; Dark Modern token
   values typed in rather than read from VS Code). The first render caught a

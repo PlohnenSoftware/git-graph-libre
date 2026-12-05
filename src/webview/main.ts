@@ -10,6 +10,7 @@ import type {
   GitFileChange,
   GitFileHistoryEntry,
   GitFixupReference,
+  GitMultiMergeMode,
   GitMultiMergeSource,
   GitMultiMergeState,
   GitOperationStateResult,
@@ -61,6 +62,7 @@ import {
   commitSourceOf,
   mergeableSelection,
   multiMergeBranchOptions,
+  multiMergeModeOf,
   multiMergeTargetOptions
 } from "./multiMergeDialog";
 import { renderRebaseBanner } from "./rebaseBanner";
@@ -5823,6 +5825,18 @@ class GitGraphView {
       (branch) => this.otherWorktreePath(branch) !== null
     );
   }
+  /** Both dialogs' "Merge as" select (MM5): a chain of merges by default, or one octopus merge. */
+  private multiMergeModeInput(): DialogSelectInput {
+    return {
+      type: "select",
+      name: l10n.dialogMultiMergeMode,
+      options: [
+        { name: l10n.dialogMultiMergeModeChain, value: "chain" },
+        { name: l10n.dialogMultiMergeModeOctopus, value: "octopus" }
+      ],
+      default: "chain"
+    };
+  }
   /** The branch menu's multi-merge (MM3): a checklist of the branches to merge into `target`. */
   private showMultiMergeBranchesDialog(target: string) {
     showFormDialog(
@@ -5837,21 +5851,23 @@ class GitGraphView {
           options: multiMergeBranchOptions(this.gitBranches, target),
           filterPlaceholder: l10n.dialogMultiMergeFilter
         },
+        this.multiMergeModeInput(),
         {
           type: "note",
           live: (values) => {
             const count = branchSourcesOf(values[0] ?? "").length;
             if (count < 2) return { text: l10n.dialogMultiMergePickTwo, blocking: true };
-            return {
-              text: l10n.dialogMultiMergeBranchesNote
-                .replace("{0}", String(count))
-                .replace("{1}", () => target)
-            };
+            const note =
+              multiMergeModeOf(values[1]) === "octopus"
+                ? l10n.dialogMultiMergeBranchesOctopusNote
+                : l10n.dialogMultiMergeBranchesNote;
+            return { text: note.replace("{0}", String(count)).replace("{1}", () => target) };
           }
         }
       ],
       l10n.dialogMultiMergeSubmit,
-      (values) => this.startMultiMerge(target, branchSourcesOf(values[0] ?? "")),
+      (values) =>
+        this.startMultiMerge(target, branchSourcesOf(values[0] ?? ""), multiMergeModeOf(values[1])),
       null
     );
   }
@@ -5875,15 +5891,25 @@ class GitGraphView {
           options: targets,
           default: defaultTarget
         },
+        this.multiMergeModeInput(),
         {
           type: "note",
-          live: (values) => ({
-            text: l10n.dialogMultiMergeCommitsNote.replace("{0}", () => values[1] ?? defaultTarget)
-          })
+          live: (values) => {
+            const note =
+              multiMergeModeOf(values[2]) === "octopus"
+                ? l10n.dialogMultiMergeCommitsOctopusNote
+                : l10n.dialogMultiMergeCommitsNote;
+            return { text: note.replace("{0}", () => values[1] ?? defaultTarget) };
+          }
         }
       ],
       l10n.dialogMultiMergeSubmit,
-      (values) => this.startMultiMerge(values[1] ?? defaultTarget, commits.map(commitSourceOf)),
+      (values) =>
+        this.startMultiMerge(
+          values[1] ?? defaultTarget,
+          commits.map(commitSourceOf),
+          multiMergeModeOf(values[2])
+        ),
       sourceElem
     );
   }
@@ -5894,8 +5920,8 @@ class GitGraphView {
       source.kind === "commit" && source.branch !== null ? ` (${source.branch.name})` : "";
     return `${this.displayHash(commit.hash)}${branch} ${commit.message}`;
   }
-  private startMultiMerge(target: string, sources: GitMultiMergeSource[]) {
-    sendMessage({ command: "multiMerge", repo: this.currentRepo, target, sources });
+  private startMultiMerge(target: string, sources: GitMultiMergeSource[], mode: GitMultiMergeMode) {
+    sendMessage({ command: "multiMerge", repo: this.currentRepo, target, sources, mode });
     showActionRunningDialog(l10n.statusMultiMerging);
   }
   private appendBranchArchiveItem(menu: ContextMenuElement[], refName: string) {

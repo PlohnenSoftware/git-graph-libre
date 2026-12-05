@@ -28,6 +28,7 @@ function conflictState(): MultiMergeStateFile {
     targetOld: A,
     origHead: { branch: "main", hash: A },
     sign: true,
+    octopus: null,
     phase: "conflict",
     chainHead: B,
     current: { hash: C, kind: "remote", name: "origin/dep" },
@@ -67,6 +68,11 @@ describe("multi-merge state record", () => {
     expect(parseMultiMergeState(JSON.stringify(finishing))).toEqual(finishing);
   });
 
+  it("keeps the octopus merge a chain is scaffolding for (MM5)", () => {
+    const octopus = { ...conflictState(), octopus: { parents: [A, B, C], message: "Merge" } };
+    expect(parseMultiMergeState(JSON.stringify(octopus))).toEqual(octopus);
+  });
+
   it.each([
     ["not JSON", "{"],
     ["another version", JSON.stringify({ ...conflictState(), version: 2 })],
@@ -83,6 +89,20 @@ describe("multi-merge state record", () => {
     ],
     ["a negative step", JSON.stringify({ ...conflictState(), step: -1 })],
     ["a bad remaining entry", JSON.stringify({ ...conflictState(), remaining: [{ hash: A }] })],
+    ["no octopus field", JSON.stringify({ ...conflictState(), octopus: undefined })],
+    [
+      "an octopus of two parents",
+      JSON.stringify({ ...conflictState(), octopus: { parents: [A, B], message: "Merge" } })
+    ],
+    [
+      "an octopus parent that is no hash",
+      JSON.stringify({ ...conflictState(), octopus: { parents: [A, B, "main"], message: "M" } })
+    ],
+    [
+      "an octopus without a message",
+      JSON.stringify({ ...conflictState(), octopus: { parents: [A, B, C], message: "" } })
+    ],
+    ["an octopus that is a list", JSON.stringify({ ...conflictState(), octopus: [A, B, C] })],
     ["an array", "[]"]
   ])("reads %s as no record at all", (_label, text) => {
     expect(parseMultiMergeState(text)).toBeNull();
@@ -95,7 +115,10 @@ describe("multi-merge state record", () => {
       step: 1,
       total: 2,
       merging: { kind: "remote", name: "origin/dep" },
+      octopus: false,
       mergeInProgress: true
     });
+    const octopus = { ...conflictState(), octopus: { parents: [A, B, C], message: "Merge" } };
+    expect(multiMergeStateView(octopus, false).octopus).toBe(true);
   });
 });

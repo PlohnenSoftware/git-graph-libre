@@ -15,13 +15,13 @@ import {
   startMultiMerge
 } from "@/backend/actions/multiMerge";
 import { loadOperationState } from "@/backend/queries/operationState";
-import type { GitMultiMergeSource } from "@/backend/types";
+import type { GitMultiMergeMode, GitMultiMergeSource } from "@/backend/types";
 
 /**
  * Real-Git tests for multi-merge: temporary repositories with an isolated
  * global config, outcomes asserted by the refs, the merge parents and
  * subjects, the working tree and the state record (see "Multi-merge" in the
- * knowledge base, decisions MM1–MM4).
+ * knowledge base, decisions MM1–MM5).
  */
 
 const tempDirs: string[] = [];
@@ -120,11 +120,50 @@ function input(
   sources: GitMultiMergeSource[],
   extra: Partial<MultiMergeInput> = {}
 ): MultiMergeInput {
-  return { repo: dir, binary: "git", dateType: "Author Date", target, sources, ...extra };
+  return {
+    repo: dir,
+    binary: "git",
+    dateType: "Author Date",
+    target,
+    sources,
+    mode: "chain",
+    ...extra
+  };
 }
 
-function start(dir: string, target: string, sources: GitMultiMergeSource[]) {
-  return startMultiMerge(simpleGit(dir), input(dir, target, sources));
+function start(
+  dir: string,
+  target: string,
+  sources: GitMultiMergeSource[],
+  mode: GitMultiMergeMode = "chain"
+) {
+  return startMultiMerge(simpleGit(dir), input(dir, target, sources, { mode }));
+}
+
+/** A `gpg.program` that signs anything with a fixed fake signature and logs each call. */
+function useFakeGpg(dir: string): string {
+  const gpgDir = tempDir("ggl-multi-merge-gpg-");
+  const log = path.join(gpgDir, "calls.log");
+  const fakeGpg = path.join(gpgDir, "gpg.sh");
+  fs.writeFileSync(
+    fakeGpg,
+    [
+      "#!/bin/sh",
+      `echo call >> '${log}'`,
+      "cat > /dev/null",
+      'echo "[GNUPG:] SIG_CREATED D 1 8 00 1700000000 FAKE" >&2',
+      "printf '%s\\n' '-----BEGIN PGP SIGNATURE-----' '' 'ZmFrZQ==' '-----END PGP SIGNATURE-----'"
+    ].join("\n"),
+    { mode: 0o755 }
+  );
+  git(["config", "commit.gpgsign", "true"], dir);
+  git(["config", "gpg.program", fakeGpg], dir);
+  git(["config", "user.signingkey", "FAKE"], dir);
+  return log;
+}
+
+function signCalls(log: string): number {
+  return fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean).length : 0;
 }
 
 function control(dir: string) {
@@ -311,20 +350,7 @@ describe("multi-merge without conflicts (real Git)", () => {
       const dir = makeRepo();
       branchWithCommit(dir, "s1", "f1.txt", "one\n", 2);
       branchWithCommit(dir, "s2", "f2.txt", "two\n", 3);
-      const fakeGpg = path.join(tempDir("ggl-multi-merge-gpg-"), "gpg.sh");
-      fs.writeFileSync(
-        fakeGpg,
-        [
-          "#!/bin/sh",
-          "cat > /dev/null",
-          'echo "[GNUPG:] SIG_CREATED D 1 8 00 1700000000 FAKE" >&2',
-          "printf '%s\\n' '-----BEGIN PGP SIGNATURE-----' '' 'ZmFrZQ==' '-----END PGP SIGNATURE-----'"
-        ].join("\n"),
-        { mode: 0o755 }
-      );
-      git(["config", "commit.gpgsign", "true"], dir);
-      git(["config", "gpg.program", fakeGpg], dir);
-      git(["config", "user.signingkey", "FAKE"], dir);
+      useFakeGpg(dir);
 
       await start(dir, "main", [branch("s1"), branch("s2")]);
 
@@ -352,6 +378,7 @@ describe("multi-merge with conflicts (real Git)", () => {
       step: 1,
       total: 2,
       merging: { kind: "branch", name: "c2" },
+      octopus: false,
       mergeInProgress: true
     });
     expect(state.conflictFiles).toEqual(["a.txt"]);
@@ -454,5 +481,126 @@ describe("multi-merge with conflicts (real Git)", () => {
     await start(dir, "main", [branch("c1"), branch("c2")]);
 
     await expect(start(dir, "main", [branch("s3")])).rejects.toThrow(/already in progress/);
+  });
+});
+
+describe("multi-merge in octopus mode (real Git, MM5)", () => {
+  it("writes one merge whose parents are the sorted commits, oldest first, with Git's octopus tree", async () => {
+    const dir = makeRepo();
+    const s1 = branchWithCommit(dir, "s1", "f1.txt", "one\n", 5);
+    const s2 = branchWithCommit(dir, "s2", "f2.txt", "two\n", 3);
+    const s3 = branchWithCommit(dir, "s3", "f3.txt", "three\n", 4);
+
+    await start(dir, "main", [branch("s1"), branch("s2"), branch("s3")], "octopus");
+
+    expect(parents(dir, "main")).toEqual([s2, s3, s1]);
+    expect(subject(dir, "main")).toBe("Merge branches 's2', 's3' and 's1'");
+    expect(headBranch(dir)).toBe("main");
+    expect(git(["status", "--porcelain"], dir)).toBe("");
+    expect(hasState(dir)).toBe(false);
+    git(["checkout", "-q", "-b", "check", s2], dir);
+    git(["merge", "-q", "--no-edit", "s3", "s1"], dir);
+    expect(rev(dir, "check^{tree}")).toBe(rev(dir, "main^{tree}"));
+  });
+
+  it("makes the target's own tip a parent, by date, when no commit contains it (MM1)", async () => {
+    const dir = makeRepo();
+    const s1 = branchWithCommit(dir, "s1", "f1.txt", "one\n", 5);
+    const s2 = branchWithCommit(dir, "s2", "f2.txt", "two\n", 3);
+    const s3 = branchWithCommit(dir, "s3", "f3.txt", "three\n", 7);
+    const oldMain = commitFile(dir, "main.txt", "moved\n", 6);
+
+    await start(dir, "main", [branch("s1"), branch("s2"), branch("s3")], "octopus");
+
+    expect(parents(dir, "main")).toEqual([s2, s1, oldMain, s3]);
+    expect(subject(dir, "main")).toBe("Merge branches 's2', 's1' and 's3'");
+    expect(fs.existsSync(path.join(dir, "main.txt"))).toBe(true);
+  });
+
+  it("writes an ordinary merge when only two commits are left to merge", async () => {
+    const dir = makeRepo();
+    const s1 = branchWithCommit(dir, "s1", "f1.txt", "one\n", 2);
+    const s2 = branchWithCommit(dir, "s2", "f2.txt", "two\n", 3);
+
+    await start(dir, "main", [branch("s1"), branch("s2")], "octopus");
+
+    expect(parents(dir, "main")).toEqual([s1, s2]);
+    expect(subject(dir, "main")).toBe("Merge branches 's1' and 's2'");
+  });
+
+  it("refuses a mode it does not know, changing nothing", async () => {
+    const dir = makeRepo();
+    branchWithCommit(dir, "s1", "f1.txt", "one\n", 2);
+    const before = rev(dir, "main");
+
+    await expect(
+      startMultiMerge(
+        simpleGit(dir),
+        input(dir, "main", [branch("s1")], { mode: "fan" as GitMultiMergeMode })
+      )
+    ).rejects.toThrow(/not a multi-merge mode/);
+    expect(rev(dir, "main")).toBe(before);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "signs the octopus merge and none of the scaffolding behind it",
+    async () => {
+      const dir = makeRepo();
+      branchWithCommit(dir, "s1", "f1.txt", "one\n", 2);
+      branchWithCommit(dir, "s2", "f2.txt", "two\n", 3);
+      branchWithCommit(dir, "s3", "f3.txt", "three\n", 4);
+      const log = useFakeGpg(dir);
+
+      await start(dir, "main", [branch("s1"), branch("s2"), branch("s3")], "octopus");
+
+      expect(parents(dir, "main")).toHaveLength(3);
+      expect(git(["cat-file", "commit", "main"], dir)).toContain("gpgsig -----BEGIN PGP SIGNATURE");
+      expect(signCalls(log)).toBe(1);
+    }
+  );
+
+  it("stops on a conflict as a chain does, and Continue writes the octopus with the resolution", async () => {
+    const dir = makeConflictRepo();
+    const c1 = rev(dir, "c1");
+    const c2 = rev(dir, "c2");
+    const s3 = rev(dir, "s3");
+    const before = rev(dir, "main");
+
+    await start(dir, "main", [branch("c1"), branch("c2"), branch("s3")], "octopus");
+
+    expect(rev(dir, "main")).toBe(before);
+    const stopped = await loadOperationState(simpleGit(dir), { repo: dir });
+    expect(stopped.multiMerge).toMatchObject({ octopus: true, step: 1, total: 2 });
+    fs.writeFileSync(path.join(dir, "a.txt"), "resolved\n");
+    git(["add", "a.txt"], dir);
+
+    await continueMultiMerge(simpleGit(dir), control(dir));
+
+    expect(parents(dir, "main")).toEqual([c1, c2, s3]);
+    expect(subject(dir, "main")).toBe("Merge branches 'c1', 'c2' and 's3'");
+    expect(fs.readFileSync(path.join(dir, "a.txt"), "utf8")).toBe("resolved\n");
+    expect(fs.existsSync(path.join(dir, "f3.txt"))).toBe(true);
+    expect(headBranch(dir)).toBe("main");
+    expect(hasState(dir)).toBe(false);
+  });
+
+  it("keeps the finished octopus for Continue when the target moved before the fast-forward", async () => {
+    const dir = makeConflictRepo();
+    const oldMain = rev(dir, "main");
+    await start(dir, "main", [branch("c1"), branch("c2"), branch("s3")], "octopus");
+    fs.writeFileSync(path.join(dir, "a.txt"), "resolved\n");
+    git(["add", "a.txt"], dir);
+    // Same tree, so checking out the moved and the restored main changes no file.
+    const moved = git(["commit-tree", "main^{tree}", "-p", "main", "-m", "moved"], dir).trim();
+    git(["update-ref", "refs/heads/main", moved], dir);
+
+    await expect(continueMultiMerge(simpleGit(dir), control(dir))).rejects.toThrow(/moved/);
+
+    const finishing = await loadOperationState(simpleGit(dir), { repo: dir });
+    expect(finishing.multiMerge).toMatchObject({ phase: "finishing", octopus: true });
+    git(["update-ref", "refs/heads/main", oldMain], dir);
+    await continueMultiMerge(simpleGit(dir), control(dir));
+    expect(parents(dir, "main")).toEqual([rev(dir, "c1"), rev(dir, "c2"), rev(dir, "s3")]);
+    expect(hasState(dir)).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import {
   commitBranchLabel,
   mergeableSelection,
   multiMergeBranchOptions,
+  multiMergeModeOf,
   multiMergeTargetOptions
 } from "@/webview/multiMergeDialog";
 
@@ -78,5 +79,12 @@ describe("multi-merge dialog helpers", () => {
     const real = node("c1", []);
     const stash = node("s1", [], { stash: { ref: "stash@{0}" } });
     expect(mergeableSelection([real, node("*", []), stash, undefined])).toEqual([real]);
+  });
+
+  it("reads the octopus choice, and anything else as the chain (MM5)", () => {
+    expect(multiMergeModeOf("octopus")).toBe("octopus");
+    expect(multiMergeModeOf("chain")).toBe("chain");
+    expect(multiMergeModeOf(undefined)).toBe("chain");
+    expect(multiMergeModeOf("fan")).toBe("chain");
   });
 });
