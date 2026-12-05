@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Multi-merge.** Merge several branches or commits into one branch as a
+  chain of ordinary two-parent merges, so the graph shows one tidy "ladder"
+  instead of a fan of parallel merges. Right-click a local branch and choose
+  **Multi-Merge into This Branch…** to tick the branches to merge, or
+  Ctrl/Cmd-select the commits in the graph and choose **Multi-Merge Selected
+  Commits…** to merge exactly those (a commit another selected one already
+  contains is left out). The tips are merged oldest first, the two oldest
+  together and then each newer one into the result, and the target branch is
+  fast-forwarded to the last merge. The chain is built outside history, so
+  nothing changes until that fast-forward: a conflict stops in your working
+  tree for you to resolve with VS Code's merge editor, and a banner above the
+  graph offers **Continue** or **Abort**, which leaves everything as it was.
+  Merge messages are the ones `git merge` would write, and the merges are
+  signed when `commit.gpgSign` is set. Choose **Merge as: One octopus merge**
+  in either dialog to write a single merge commit instead, whose parents are
+  the same commits, oldest first; conflicts stop and resume the same way,
+  which plain `git merge` with several branches cannot do. Needs Git 2.38 or
+  newer.
+
 - **Remotes dropdown for the graph toolbar** (`git-graph-libre.remotesControl`,
   default `"checkbox"`). The toolbar keeps showing only the quick **Show
   Remote Branches** checkbox by default; set the setting to `"dropdown"` to

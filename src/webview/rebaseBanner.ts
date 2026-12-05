@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * The rebase-in-progress banner (F2-03): where the current repository's
  * rebase stopped, what to do about it, and the Continue, Skip and Abort
@@ -155,7 +157,11 @@ function bannerHint(rebase: GitRebaseState): string {
   }
 }
 
-function renderConflictFiles(files: string[], onOpenFile: (filePath: string) => void): HTMLElement {
+/** The conflicted paths, one button each that opens the file (shared with the multi-merge banner). */
+export function renderConflictFiles(
+  files: string[],
+  onOpenFile: (filePath: string) => void
+): HTMLElement {
   const wrap = document.createElement("div");
   wrap.className = "rebaseConflictFiles";
   const label = document.createElement("span");
@@ -204,7 +210,11 @@ function renderActions(
   return actions;
 }
 
-function bannerButton(label: string, extraClass: string, onClick: () => void): HTMLButtonElement {
+export function bannerButton(
+  label: string,
+  extraClass: string,
+  onClick: () => void
+): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = extraClass === "" ? "rebaseBannerBtn" : `rebaseBannerBtn ${extraClass}`;

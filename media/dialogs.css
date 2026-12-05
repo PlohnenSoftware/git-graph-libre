@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later AND MIT */
 /* Context menu, modal dialogs, reveal highlight animation, and shared chrome rules. */
 
 /* Context Menu */
@@ -471,6 +472,48 @@ dl.tagDetailsFields dd {
   color: var(--vscode-descriptionForeground, var(--ngg-neutral-icon));
   font-size: 12px;
   line-height: 16px;
+}
+/* A checklist (the multi-merge's branches): a filter field over a capped,
+   scrolling block of whole-row checkboxes. The block scrolls, not the
+   dialog, so the title and the buttons stay put however many branches a
+   repository has; dependabot-style names get the folder field's wider cap. */
+#dialog.active:has(.dialogChecklist) {
+  max-width: min(560px, 90vw);
+}
+#dialog table.dialogForm tr:has(.dialogChecklist) td {
+  vertical-align: top;
+}
+#dialog table.dialogForm tr:has(.dialogChecklist) td:nth-child(1) {
+  padding-top: 9px;
+}
+#dialog .dialogChecklist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* The form cell is `white-space: nowrap`; inherited here, it laid every
+   inline-flex row on one line and scrolled the block sideways. Rows are
+   block-level flex boxes, one per line, and long names wrap. */
+#dialog .dialogChecklistOptions {
+  max-height: 220px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 4px 6px;
+  border: 1px solid var(--vscode-input-border, var(--ngg-neutral-border));
+  border-radius: 4px;
+  white-space: normal;
+}
+#dialog .dialogChecklistRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 0;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 16px;
+}
+#dialog .dialogChecklistRow[hidden] {
+  display: none;
 }
 /* Locked control: a setting the git command behind this dialog does not let
    the user choose. It is the ordinary checkbox in its forced state — enabled,

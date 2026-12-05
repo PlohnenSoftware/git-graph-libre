@@ -194,6 +194,19 @@ declare global {
     /** A quiet line under the list, for example that more files are not shown. */
     note?: string;
   }
+  /**
+   * A filterable list of checkboxes, for picking several of many (the
+   * multi-merge's branches). It renders in its own capped, scrolling block
+   * with a filter field above it, and reports the values of the ticked
+   * options joined by newlines, which no ref name can contain.
+   */
+  interface DialogChecklistInput {
+    type: "checklist";
+    name: string;
+    options: { name: string; value: string; checked: boolean }[];
+    /** The filter field's placeholder, which also labels it. */
+    filterPlaceholder: string;
+  }
   interface DialogInputDependency {
     /** Index of the `select` or `checkbox` input that controls this input's visibility. */
     input: number;
@@ -213,6 +226,7 @@ declare global {
     | DialogNoteInput
     | DialogGroupInput
     | DialogListInput
+    | DialogChecklistInput
   ) & {
     /** Hides this input's row while the controlling input holds another value. */
     dependsOn?: DialogInputDependency;

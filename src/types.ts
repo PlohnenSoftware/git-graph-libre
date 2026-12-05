@@ -125,6 +125,7 @@ export type ContextMenuActionsVisibility = {
     rename: boolean;
     delete: boolean;
     merge: boolean;
+    multiMerge: boolean;
     rebase: boolean;
     push: boolean;
     pull: boolean;
@@ -158,6 +159,7 @@ export type ContextMenuActionsVisibility = {
     copySubject: boolean;
     squashSelection: boolean;
     dropSelection: boolean;
+    multiMergeSelection: boolean;
   };
   commitDetailsViewFile: CommitDetailsViewFileContextMenuActionsVisibility;
   remoteBranch: {

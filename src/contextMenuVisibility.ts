@@ -8,6 +8,7 @@ export const DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY = {
     rename: true,
     delete: true,
     merge: true,
+    multiMerge: true,
     rebase: true,
     push: true,
     pull: true,
@@ -40,7 +41,8 @@ export const DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY = {
     copyHash: true,
     copySubject: true,
     squashSelection: true,
-    dropSelection: true
+    dropSelection: true,
+    multiMergeSelection: true
   },
   commitDetailsViewFile: {
     viewDiff: true,

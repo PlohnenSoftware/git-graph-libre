@@ -132,6 +132,16 @@ may not define the token):
   it stays the way to show or hide a row for one input's value. Never set
   `dialog.className` by hand to block a form dialog; the form re-derives it on
   its next change, so a hand-set class lasts only until then.
+- **Picking several of many uses the `checklist` input** (`2026-12-05`,
+  multi-merge; `src/webview/dialogChecklist.ts`). A filter field sits over a
+  capped (220px), scrolling block of shared `.checkRow` rows, so the dialog's
+  title and buttons stay put however long the list is. Its value is the
+  ticked options' values joined by newlines; pair it with a blocking live
+  note for a minimum count. Enter in the filter only filters (it stops the
+  document's Enter handler). The block resets `white-space` to `normal` and
+  makes its rows block-level flex boxes: the form cell is `nowrap`, and
+  inherited it laid every inline-flex row on one line, a defect the first
+  headless render showed.
 - **A short list of mutually exclusive actions uses one-click buttons, never a
   `<select>` plus a generic submit** (`2026-11-06`, replacing W24's first
   form). After the maintainer's visual review on the same date,
