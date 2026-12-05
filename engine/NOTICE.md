@@ -105,6 +105,18 @@ its own commit naming its source, with a `Co-authored-by: neophack` trailer:
   encodings whose decoding could differ from Git's converter and for a
   non-UTF-8 log output encoding.
 
+A third review (`2026-12-05`) read the `native/` changes of upstream's
+commit `1a3d623` (neophack, 2026-12-04, "keep stashes from bypassing the
+branch filter"). The correction itself — stash bases tip the commit walk
+only when the view shows all branches, never under a branch filter — was
+already this project's behavior on both backends, so no engine code was
+taken. Its two regression tests,
+`a_stash_does_not_resurrect_a_hidden_branch_under_a_branch_filter` and
+`a_stash_off_the_filtered_history_stays_out_of_a_filtered_graph`, were
+adapted by hand into `native/core/tests/graph_and_diff.rs` to pin that
+behavior here, with their comments reworded in this project's terms. The
+adaptation names `1a3d623` as its source, as the earlier takes did.
+
 ## License
 
 The upstream engine is MIT licensed; this project's changes to it are

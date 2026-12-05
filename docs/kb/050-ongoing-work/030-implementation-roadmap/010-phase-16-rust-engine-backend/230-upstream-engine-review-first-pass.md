@@ -1,10 +1,14 @@
 ---
 summary: >-
-  Upstream engine audits through `c217533` (`origin/main`) and `20598b2`
-  (`origin/dev`, `2026-11-28`), compared with GGL engine 1.0.33: prioritized
-  candidates for committed symlinks, empty/shallow statistics, status rename
-  config and RD paths, per-file diff cache clearing, poison-safe RepoManager
-  locks, Windows HOME/UNC config paths, and longer-term dev-branch work.
+  Upstream engine audits through `4950e5b` (`origin/main`, `2026-12-05`) and
+  `20598b2` (`origin/dev`, unchanged since `2026-11-28`), compared with GGL
+  engine 1.0.33: prioritized candidates for committed symlinks, empty/shallow
+  statistics, status rename config and RD paths, per-file diff cache
+  clearing, poison-safe RepoManager locks, Windows HOME/UNC config paths, and
+  longer-term dev-branch work. The `2026-12-05` delta adds only a
+  stash/branch-filter test (taken the same day; GGL's code was already
+  correct) and the `hideBranches` feature, which is a maintainer product
+  decision.
 ---
 
 # Upstream engine review, first pass (`2026-10-16`)
@@ -233,3 +237,93 @@ History/Timeline, Blame, Interactive Rebase, Statistics) and architectural
 surfaces (SHA-256/reftable, routing/telemetry, unwired exports, handle
 lifecycle, cancellation), see
 [300-engine-gaps-recent-features-and-architecture.md](300-engine-gaps-recent-features-and-architecture.md).
+
+## Follow-up review (`2026-12-05`)
+
+Reviewed GGL `main` at `8dd1ab14` (release 1.12.1, engine `1.0.33`, gitoxide
+`3bf152f`) against freshly fetched upstream refs in
+`/home/zam/Desktop/prog/_GGL/vscode-git-graph-rs`:
+
+- **`origin/main` at `4950e5b`** (`2026-12-04`, tag `v1.0.31`): 18 commits
+  after `c217533`, only 3 touching `native/`: `cbd7c04`, `1a3d623`, and
+  `5c3cada` (6 files, 109 insertions, 31 deletions, of which most is tests).
+- **`origin/dev` at `20598b2`**: unchanged since the `2026-11-28` review, so
+  its longer-term table above still stands as written.
+
+No upstream code was incorporated by this review.
+
+**Licensing and Mission check:** the upstream root `LICENSE` is unchanged
+since `c217533`; `native/` remains MIT with the standing Gerrit carve-out,
+and none of the three new commits touches a Gerrit path. A filename-only
+grep of both fetched trees for all nine Mission markers returned zero
+matches. Upstream's workspace version is now `1.0.31` (theirs, not ours) and
+it is still on `gix 0.87.1`, so GGL remains ahead. One new author appears:
+`cbd7c04` is by Kai Richardson, so taking any of its code also extends the
+`LICENSE.mit` roster and the `engine/NOTICE.md` boundary in the same change,
+as every upstream take does.
+
+### The three new `native/` commits
+
+| Source | Change | Verdict for GGL |
+| --- | --- | --- |
+| `1a3d623` | Stash bases tip the walk only in Show All, not under a branch filter (their issue #18: a stash on `dev` resurrected `dev` while only `qa` was selected) | **Code not needed; take the test.** GGL already has exactly these semantics on both backends, verified live (below): engine `graph::resolve_tips` pushes stash bases only in the `None` (Show All) arm (`engine/native/core/src/graph.rs`), and the CLI splices a stash row only above a base already on the page (`insertStashNodes` in `src/backend/queries/loadCommits.ts`). This is the behavior the `2026-11-08` review already recorded as GGL's deliberate parity rule when declining `634ca6c`'s opposite change; upstream has now converged on it. What GGL lacks is a regression test: its engine tests cover the Show All stash row (`hangs_a_stash_row_off_the_commit_it_was_taken_from`) but no branch-filtered stash case. Adapt upstream's `a_stash_does_not_resurrect_a_hidden_branch_under_a_branch_filter` (qa filter excludes dev tip, stash hash and every stash row; dev filter still splices its stash row) into `engine/native/core/tests/graph_and_diff.rs`. Small, cheap, and it pins a parity rule both backends rely on. |
+| `cbd7c04` | New `git-graph-rs.repository.hideBranches` setting (their #17): name/glob patterns hide local and remote branches from the graph, labels and dropdown; the checked-out branch is exempt. Engine side: `hide_branches` on `RefReadOptions`/`LogOptions`, matched in `read_refs` with `gix::glob::wildmatch`, remotes matched as `*/<pattern>`; CLI side uses `git log --exclude=` | **A product feature, not an engine fix — maintainer decision, do not port the hunk on its own.** GGL has no `hideBranches` setting. Its nearest surfaces are the per-view branch filter dropdown and `customBranchGlobPatterns` (inclusion presets spelled `--glob=`, permanently declined by the engine and served by the CLI; see Non-goals). Adopting this means a full slice: a `repository.hideBranches` setting, CLI `--exclude=` parity, webview dropdown/label filtering, localization, and only then the small engine hunk. Two upstream limits to design around if it is adopted: their standalone `api.rs` surface passes `hide_branches: Vec::new()` (only their `dispatch.rs`, which GGL does not carry, threads it), and under an explicit branch selection the patterns filter labels but not walk tips, since `resolve_tips` walks the named branches directly. Hiding also only removes tips and labels: commits still reachable from a shown branch remain, unlabeled, which matches `git log --exclude` semantics. |
+| `5c3cada` | rustfmt 1.11 argument-list collapse in `graph_and_diff.rs` | **Nothing to take.** Formatting only, in a test GGL does not have (it formats the test `1a3d623` rewrote). GGL pins its toolchain in `rust-toolchain.toml`, so upstream's floating-stable CI surprise does not apply here. |
+
+The other 15 commits in the range (submodule dialog, webview and host work,
+version bumps, host test fixes) touch no `native/` path; by the licensing
+verdict their `src/` and `web/` diffs were not read.
+
+### The `2026-11-28` candidates are still open and still outrank this delta
+
+GGL's engine is still `1.0.33`; since `2026-11-28` it gained only the
+`ggl-*` rename, the `ggl-blame` performance work and the gitoxide bump to
+`3bf152f`. None of the `2026-11-28` recommended candidates has landed, and
+source checks on `8dd1ab14` confirm each is still present: `blob.rs` still
+requires `entry.mode().is_blob()` (symlinks unreadable, re-reproduced
+below), `stats.rs` still counts merges with `commit.parent_ids().count()`
+and returns `NotFound` on an unborn repository, `status.rs` still reads
+`status.renames` with `config.boolean(...)` alone and tracks renames
+`AsConfigured`, `diff.rs` still never clears the per-file resource cache in
+`line_counts`, all five `RepoManager` locks in `repository.rs` still
+`lock().unwrap()`, and `config.rs` still stops at an empty `HOME`. The
+implementation order from `2026-11-28` (symlinks, statistics, status
+renames, diff cache, poison-safe locks, empty `HOME`) remains the queue;
+the only addition this pass makes is the stash/branch-filter regression
+test, which can ride along with any of them.
+
+Verification: fetched `origin` in
+`/home/zam/Desktop/prog/_GGL/vscode-git-graph-rs`, confirmed the unchanged
+`LICENSE` and zero matches across all nine Mission markers on `origin/main`
+and `origin/dev`, read all three non-Gerrit `native/` diffs against GGL
+`1.0.33` source, and ran `/tmp/ggl-ggrs-review.cjs` against the installed
+`engine/native/linux-x64/git-graph-libre.node` (`1.0.33`). Its fixture
+mirrors upstream's issue #18 (branches `qa` and `dev`, a stash taken on
+`dev`): filtered to `qa` the engine returned only the `qa` tip and the root
+(no `dev` tip, no stash hash, no stash row), filtered to `dev` it spliced
+the stash row above the `dev` tip, and Show All returned both branches with
+the stash row — upstream's newly fixed semantics, already GGL's behavior.
+The same probe re-reproduced the `2026-11-28` symlink bug on a plumbing
+`120000` entry: `git show HEAD:link.txt` and `loadIndexFile` return
+`"a.txt"`, while `loadCommitFile` fails with `NotFound`. No Rust or
+TypeScript code was modified in this review; this note is uncommitted.
+
+**Taken immediately after this review (`2026-12-05`, maintainer's
+request):** both regression tests from `1a3d623` —
+`a_stash_does_not_resurrect_a_hidden_branch_under_a_branch_filter` and
+`a_stash_off_the_filtered_history_stays_out_of_a_filtered_graph` — adapted
+by hand into `engine/native/core/tests/graph_and_diff.rs`, grouped after
+`hangs_a_stash_row_off_the_commit_it_was_taken_from`, with their comments
+reworded in this project's terms (the upstream issue number named as
+upstream's, the comparison backend named as the CLI backend) and a source
+comment naming `1a3d623`. Provenance was recorded in the same change, as
+the earlier takes did: a third-review paragraph in `engine/NOTICE.md`, the
+commit added to the adapted-from list in `NOTICE.md`, and the `neophack`
+roster range in `LICENSE.mit` extended to `2026-12-04`. No engine code
+changed. Checks run: the two new tests pass focused (`cargo test -p
+ggl-core --test graph_and_diff a_stash_`, 5 of 5), and the full Rust arm
+passes (`pnpm run engine:fmt`, `engine:check`, `engine:test` — every suite
+green, `graph_and_diff` 33 of 33 — and `engine:lint`). Everything else in
+this review — `hideBranches` and the `2026-11-28` candidate queue — was
+left undecided at the maintainer's request. The change is uncommitted,
+with this review, for the maintainer to commit.
