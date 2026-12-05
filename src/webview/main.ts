@@ -10,6 +10,8 @@ import type {
   GitFileChange,
   GitFileHistoryEntry,
   GitFixupReference,
+  GitMultiMergeSource,
+  GitMultiMergeState,
   GitOperationStateResult,
   GitPushBranchMode,
   GitQueryError,
@@ -43,10 +45,24 @@ import {
 } from "./commitDetailsView";
 import { findCommitIndexes, formatFindMatchCount } from "./commitFind";
 import { applyComponentStatus, initComponentStatus } from "./componentStatus";
+import {
+  bindDialogChecklistFilter,
+  dialogChecklistDefaultValue,
+  dialogChecklistValue,
+  renderDialogChecklist
+} from "./dialogChecklist";
 import { Dropdown, type DropdownOption } from "./dropdown";
 import { createFailureScreenReporter } from "./failureScreen";
 import { Graph, parentsBeyondPage } from "./graph";
 import { resolveGlobalShortcut } from "./keyboardShortcuts";
+import { renderMultiMergeBanner } from "./multiMergeBanner";
+import {
+  branchSourcesOf,
+  commitSourceOf,
+  mergeableSelection,
+  multiMergeBranchOptions,
+  multiMergeTargetOptions
+} from "./multiMergeDialog";
 import { renderRebaseBanner } from "./rebaseBanner";
 import {
   createRebaseEditorState,
@@ -1524,6 +1540,7 @@ class GitGraphView {
       rebase: msg.rebase,
       conflictFiles: msg.conflictFiles,
       ...(msg.autostashConflict === undefined ? {} : { autostashConflict: msg.autostashConflict }),
+      ...(msg.multiMerge === undefined ? {} : { multiMerge: msg.multiMerge }),
       error: msg.error
     };
     this.updateRebaseBanner();
@@ -1537,6 +1554,10 @@ class GitGraphView {
     const key = JSON.stringify([state, this.rebaseControlBusy, this.config.shortHashLength]);
     if (key === this.rebaseBannerKey) return;
     this.rebaseBannerKey = key;
+    if (state?.error === null && state.multiMerge !== undefined) {
+      this.renderMultiMergeBanner(slot, { ...state, multiMerge: state.multiMerge });
+      return;
+    }
     renderRebaseBanner(
       slot,
       state,
@@ -1558,7 +1579,37 @@ class GitGraphView {
     // offsets itself by; publish it in this frame, as the stash list does.
     this.publishTopBarHeight();
   }
-  private runRebaseControl(command: "continueRebase" | "skipRebase" | "abortRebase") {
+  /** The stopped multi-merge's banner in the rebase banner's slot, with the same busy handling. */
+  private renderMultiMergeBanner(
+    slot: HTMLElement,
+    state: GitOperationStateResult & { multiMerge: GitMultiMergeState }
+  ) {
+    renderMultiMergeBanner(
+      slot,
+      state,
+      { shortHashLength: this.config.shortHashLength, busy: this.rebaseControlBusy },
+      {
+        onContinue: () => this.runRebaseControl("continueMultiMerge"),
+        onAbort: () =>
+          showConfirmationDialog(
+            l10n.multiMergeAbortConfirm,
+            () => this.runRebaseControl("abortMultiMerge"),
+            slot
+          ),
+        onOpenFile: (filePath) =>
+          sendMessage({ command: "openFile", repo: this.currentRepo, filePath })
+      }
+    );
+    this.publishTopBarHeight();
+  }
+  private runRebaseControl(
+    command:
+      | "continueRebase"
+      | "skipRebase"
+      | "abortRebase"
+      | "continueMultiMerge"
+      | "abortMultiMerge"
+  ) {
     if (this.currentRepo === "" || this.rebaseControlBusy) return;
     this.rebaseControlBusy = true;
     this.updateRebaseBanner();
@@ -4349,6 +4400,21 @@ class GitGraphView {
         onClick: () => this.showDropSelectedCommitsDialog(selectedCommits, sourceElem)
       });
     }
+    // Multi-merge takes every selected commit as a source (MM4); a target
+    // must exist for it to fast-forward.
+    const mergeable = mergeableSelection(
+      selectedCommits.map((selected) => this.commits[this.commitLookup[selected]])
+    );
+    if (
+      mergeable.length >= 2 &&
+      this.isContextMenuActionVisible("commit", "multiMergeSelection") &&
+      this.multiMergeTargets().length > 0
+    ) {
+      menu.push(null, {
+        title: l10n.multiMergeSelection + ELLIPSIS,
+        onClick: () => this.showMultiMergeCommitsDialog(mergeable, sourceElem)
+      });
+    }
     return menu;
   }
   private shouldShowSelectedCommitContextMenu(hash: string) {
@@ -5415,6 +5481,7 @@ class GitGraphView {
     );
     this.appendBranchRemoteItems(menu, refName);
     this.appendBranchMutationItems(menu, sourceElem, refName);
+    this.appendBranchMultiMergeItem(menu, refName);
     // Prune Stale Worktrees is repository-wide, so any branch offers it; the
     // worktree group above already carries it when it is shown. It is a group
     // of its own: without the closing divider it headed the archive and
@@ -5734,6 +5801,102 @@ class GitGraphView {
           this.showRebaseDialog(refName, refName, "branch", sourceElem, branchHash)
       })
     );
+  }
+  /**
+   * Multi-merge into this branch (MM3): offered on every local branch, the
+   * checked-out one included, except one another worktree holds, since the
+   * final fast-forward would have to happen there.
+   */
+  private appendBranchMultiMergeItem(menu: ContextMenuElement[], refName: string) {
+    if (this.otherWorktreePath(refName) !== null) return;
+    menu.push(
+      this.visibleContextMenuItem("branch", "multiMerge", {
+        title: l10n.multiMergeIntoBranch + ELLIPSIS,
+        onClick: () => this.showMultiMergeBranchesDialog(refName)
+      })
+    );
+  }
+  /** The branches a multi-merge can fast-forward: local, and held by no other worktree. */
+  private multiMergeTargets() {
+    return multiMergeTargetOptions(
+      this.gitBranches,
+      (branch) => this.otherWorktreePath(branch) !== null
+    );
+  }
+  /** The branch menu's multi-merge (MM3): a checklist of the branches to merge into `target`. */
+  private showMultiMergeBranchesDialog(target: string) {
+    showFormDialog(
+      l10n.dialogMultiMergeBranchesTitle.replace(
+        "{0}",
+        () => `<b><i>${escapeHtml(target)}</i></b>`
+      ),
+      [
+        {
+          type: "checklist",
+          name: l10n.dialogMultiMergeBranches,
+          options: multiMergeBranchOptions(this.gitBranches, target),
+          filterPlaceholder: l10n.dialogMultiMergeFilter
+        },
+        {
+          type: "note",
+          live: (values) => {
+            const count = branchSourcesOf(values[0] ?? "").length;
+            if (count < 2) return { text: l10n.dialogMultiMergePickTwo, blocking: true };
+            return {
+              text: l10n.dialogMultiMergeBranchesNote
+                .replace("{0}", String(count))
+                .replace("{1}", () => target)
+            };
+          }
+        }
+      ],
+      l10n.dialogMultiMergeSubmit,
+      (values) => this.startMultiMerge(target, branchSourcesOf(values[0] ?? "")),
+      null
+    );
+  }
+  /**
+   * The multi-selection's multi-merge (MM4): the selected commits are the
+   * sources, and the target is picked here, the checked-out branch first.
+   * Which of them another already contains is Git's to say, on the host.
+   */
+  private showMultiMergeCommitsDialog(commits: GitCommitNode[], sourceElem: HTMLElement) {
+    const targets = this.multiMergeTargets();
+    if (targets.length === 0) return;
+    const defaultTarget =
+      targets.find((target) => target.value === this.gitBranchHead)?.value ?? targets[0].value;
+    showFormDialog(
+      l10n.dialogMultiMergeCommitsTitle.replace("{0}", String(commits.length)),
+      [
+        { type: "list", items: commits.map((commit) => this.multiMergeCommitLabel(commit)) },
+        {
+          type: "select",
+          name: l10n.dialogMultiMergeInto,
+          options: targets,
+          default: defaultTarget
+        },
+        {
+          type: "note",
+          live: (values) => ({
+            text: l10n.dialogMultiMergeCommitsNote.replace("{0}", () => values[1] ?? defaultTarget)
+          })
+        }
+      ],
+      l10n.dialogMultiMergeSubmit,
+      (values) => this.startMultiMerge(values[1] ?? defaultTarget, commits.map(commitSourceOf)),
+      sourceElem
+    );
+  }
+  /** One selected commit in the dialog's list: its hash, its branch if any, and its subject. */
+  private multiMergeCommitLabel(commit: GitCommitNode): string {
+    const source = commitSourceOf(commit);
+    const branch =
+      source.kind === "commit" && source.branch !== null ? ` (${source.branch.name})` : "";
+    return `${this.displayHash(commit.hash)}${branch} ${commit.message}`;
+  }
+  private startMultiMerge(target: string, sources: GitMultiMergeSource[]) {
+    sendMessage({ command: "multiMerge", repo: this.currentRepo, target, sources });
+    showActionRunningDialog(l10n.statusMultiMerging);
   }
   private appendBranchArchiveItem(menu: ContextMenuElement[], refName: string) {
     if (!this.isContextMenuActionVisible("branch", "createArchive")) return;
@@ -9253,6 +9416,7 @@ const actionErrorLabels = {
   fetchTags: l10n.unableToFetchTags,
   mergeBranch: l10n.unableToMergeBranch,
   mergeCommit: l10n.unableToMergeCommit,
+  multiMerge: l10n.unableToMultiMerge,
   popStash: l10n.unableToPopStash,
   pullBranch: l10n.unableToPullBranch,
   pruneRemote: l10n.unableToPruneRemote,
@@ -9327,6 +9491,9 @@ const responseHandlers: ResponseHandlerMap = {
   rebasePrediction: (msg) => gitGraph.loadRebasePrediction(msg),
   fixupDialogInfo: (msg) => gitGraph.loadFixupDialogInfo(msg),
   continueRebase: (msg) => gitGraph.finishRebaseControl(msg.status, l10n.unableToContinueRebase),
+  continueMultiMerge: (msg) =>
+    gitGraph.finishRebaseControl(msg.status, l10n.unableToContinueMultiMerge),
+  abortMultiMerge: (msg) => gitGraph.finishRebaseControl(msg.status, l10n.unableToAbortMultiMerge),
   skipRebase: (msg) => gitGraph.finishRebaseControl(msg.status, l10n.unableToSkipRebase),
   abortRebase: (msg) => gitGraph.finishRebaseControl(msg.status, l10n.unableToAbortRebase),
   remoteTags: (msg) => gitGraph.loadRemoteTags(msg),
@@ -9888,6 +10055,10 @@ function showFormDialog(
   }
   bindLockedDialogInputs(inputs);
   bindFolderDialogInputs(inputs);
+  for (const [index, input] of inputs.entries()) {
+    const container = document.getElementById(`dialogInput${index}`);
+    if (input.type === "checklist" && container !== null) bindDialogChecklistFilter(container);
+  }
 }
 /** The folder field a Browse click is filling, until the picker answers (W22F). */
 let pendingFolderPick: {
@@ -10042,6 +10213,7 @@ function renderDialogInput(
   multiElementForm: boolean
 ) {
   if (input.type === "select") return renderDialogSelectInput(input, index);
+  if (input.type === "checklist") return renderDialogChecklist(input, index);
   if (input.type === "checkbox") return renderDialogCheckboxInput(input, index, multiElementForm);
   if (input.type === "textarea") return renderDialogTextareaInput(input, index);
   if (input.type === "folder") return renderDialogFolderInput(input, index);
@@ -10135,6 +10307,7 @@ function getDialogInputValue(input: DialogInput, index: number) {
   const elem = document.getElementById(`dialogInput${index}`);
   if (elem === null) return getDialogInputFallbackValue(input);
   if (input.type === "select") return (elem as HTMLSelectElement).value;
+  if (input.type === "checklist") return dialogChecklistValue(elem);
   if (input.type === "checkbox")
     return (elem as HTMLInputElement).checked ? "checked" : "unchecked";
   if (input.type === "textarea") return (elem as HTMLTextAreaElement).value;
@@ -10145,6 +10318,7 @@ function getDialogInputFallbackValue(input: DialogInput) {
   // so pre-render checks (e.g. initial dependent-row visibility) read the
   // configured default instead of a live element.
   if (input.type === "checkbox") return input.value ? "checked" : "unchecked";
+  if (input.type === "checklist") return dialogChecklistDefaultValue(input);
   if (input.type === "note" || input.type === "group" || input.type === "list") return "";
   return input.default;
 }

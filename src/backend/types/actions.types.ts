@@ -21,6 +21,19 @@ export type GitFixupCommitKind = (typeof GIT_FIXUP_COMMIT_KINDS)[number];
 export const GIT_FIXUP_REFERENCES = ["hash", "subject"] as const;
 export type GitFixupReference = (typeof GIT_FIXUP_REFERENCES)[number];
 
+/** A branch as a multi-merge names it: a local branch, or a remote-tracking one (`origin/x`). */
+export type GitMultiMergeBranch = { name: string; remote: boolean };
+
+/**
+ * One source of a multi-merge. A `branch` (the branch menu) is resolved to
+ * its tip by the extension host; a `commit` (the multi-selection, MM4) is
+ * merged as that commit, and `branch`, when the commit is a branch's tip,
+ * only names it in the merge message.
+ */
+export type GitMultiMergeSource =
+  | ({ kind: "branch" } & GitMultiMergeBranch)
+  | { kind: "commit"; hash: string; branch: GitMultiMergeBranch | null };
+
 type ActionPayloads = {
   addRemote: { name: string; fetchUrl: string; pushUrl: string | null; fetch: boolean };
   addTag: { tagName: string; commitHash: string } & (
@@ -164,6 +177,17 @@ type ActionPayloads = {
   skipRebase: unknown;
   /** `git rebase --abort` for the repository's in-progress rebase (F2-03). No payload. */
   abortRebase: unknown;
+  /**
+   * Merges `sources` into `target` as a chain of two-parent merges, oldest
+   * tip first, built off history, then fast-forwards `target` to the last
+   * merge. A conflict stops the chain for the user to resolve in the working
+   * tree; see "Multi-merge" in the knowledge base.
+   */
+  multiMerge: { target: string; sources: GitMultiMergeSource[] };
+  /** Commits the resolved merge a multi-merge stopped on and builds the rest of the chain. No payload. */
+  continueMultiMerge: unknown;
+  /** Abandons an in-progress multi-merge and restores the original checkout. No payload. */
+  abortMultiMerge: unknown;
   updateBranchFromUpstream: { branchName: string; force: boolean };
   revertCommit: { commitHash: string; parentIndex: number; noCommit: boolean };
   squashCommitSelection: { commitHashes: string[]; message: string };

@@ -61,6 +61,13 @@
   lines and characters as VS Code's diff editor does. Open it from a file in
   the Source Control view or in commit details (**Open in GGL Diff**)
 - **Branch actions**: Create, checkout, rename, delete, and merge
+- **Multi-merge**: Merge several branches (**Multi-Merge into This Branch…**
+  on a branch) or the commits you Ctrl/Cmd-selected (**Multi-Merge Selected
+  Commits…**) into one branch as a chain of two-parent merges, oldest tip
+  first, then fast-forward the branch to the last merge. Nothing changes until
+  that fast-forward: a conflict stops in your working tree with **Continue**
+  and **Abort** above the graph, and Abort leaves everything as it was (Git
+  2.38 or newer)
 - **Worktrees**: See which branch is checked out in which worktree, on its
   badge, and other worktrees' detached HEADs as marked rows. The Worktrees
   button lists every worktree with its state, and opens, switches to,

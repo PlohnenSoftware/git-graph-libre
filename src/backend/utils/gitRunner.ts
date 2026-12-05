@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { spawn, spawnSync } from "node:child_process";
 import type { SimpleGit } from "simple-git";
 import { traceBackend } from "./operationLog";
@@ -322,4 +324,43 @@ function spawnGitWithEnv(options: GitEnvOptions): Promise<string> {
  */
 export function runGitWithEnv(_git: SimpleGit, options: GitEnvOptions): Promise<string> {
   return runGitCommand(() => spawnGitWithEnv(options), options);
+}
+
+export type GitExitOptions = GitEnvOptions & {
+  /** Non-zero exit codes that answer the question asked rather than report a failure. */
+  allowedExitCodes: readonly number[];
+};
+
+export type GitExitResult = { stdout: string; exitCode: number };
+
+function exitCodeOf(error: unknown): number | null {
+  return isRecord(error) ? numberValue(error.exitCode) : null;
+}
+
+/**
+ * Runs a git command for which some non-zero exits are answers, not
+ * failures: `merge-base --is-ancestor` exits 1 for "not an ancestor",
+ * `merge-tree --write-tree` exits 1 for "conflicts", `config --get` exits 1
+ * for "unset". simple-git's `raw()` cannot tell those apart from a failure,
+ * so this spawns like {@link runGitWithEnv}. An allowed exit resolves with
+ * its code and stdout and is recorded as a success; any other non-zero exit
+ * rejects with a {@link GitCommandError}, as there.
+ */
+export function runGitAllowingExitCodes(
+  _git: SimpleGit,
+  options: GitExitOptions
+): Promise<GitExitResult> {
+  return runGitCommand(
+    () =>
+      spawnGitWithEnv(options).then(
+        (stdout): GitExitResult => ({ stdout, exitCode: 0 }),
+        (error: unknown): GitExitResult => {
+          const exitCode = exitCodeOf(error);
+          if (exitCode === null || !options.allowedExitCodes.includes(exitCode)) throw error;
+          const stdout = isRecord(error) && typeof error.stdout === "string" ? error.stdout : "";
+          return { stdout, exitCode };
+        }
+      ),
+    options
+  );
 }

@@ -11,6 +11,12 @@ always_read: true
 
 # Near-Term Work Order
 
+**Now (`2026-12-05`): multi-merge, for 1.12.1, on branch `multi-merge`.**
+Merge several branches or selected commits into one branch as a chain of
+two-parent merges, oldest tip first, built off history and fast-forwarded at
+the end. Implemented and tested; awaiting the maintainer's hands-on test. The
+record, with decisions MM1–MM4, is "Multi-merge" (Ongoing work).
+
 **Next engine roadmap additions (`2026-11-28`):** Enable SHA-256 repository
 support in the Rust engine (`gix` `"sha256"` feature, `search.rs` `4..=64`
 hash check, `repository.rs` `open_error` classification, size/RSS check, and

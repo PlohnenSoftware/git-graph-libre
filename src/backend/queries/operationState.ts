@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { SimpleGit } from "simple-git";
+import { multiMergeStateView, readMultiMergeState } from "@/backend/multiMerge/state";
 import type {
   GitAutostashConflict,
   GitOperationStateResult,
@@ -160,7 +163,7 @@ async function readRebaseState(
  * range read checks them: a merge, a cherry-pick or a revert in progress.
  * Context for callers; the banner acts only on a rebase.
  */
-function otherOperationOf(gitDir: string): GitRebaseOperation | null {
+export function otherOperationOf(gitDir: string): GitRebaseOperation | null {
   if (isFile(path.join(gitDir, "MERGE_HEAD"))) return "merge";
   if (isFile(path.join(gitDir, "CHERRY_PICK_HEAD"))) return "cherry-pick";
   if (isFile(path.join(gitDir, "REVERT_HEAD"))) return "revert";
@@ -248,6 +251,19 @@ export async function loadOperationState(
     });
   try {
     const { gitDir, commonDir } = resolveGitDirs(input.repo);
+    // A stopped multi-merge is reported before anything else: its banner is
+    // the one that can continue or abort the merge Git has open for it.
+    const multiMerge = readMultiMergeState(gitDir);
+    if (multiMerge !== null) {
+      const kind = otherOperationOf(gitDir);
+      return {
+        kind,
+        rebase: null,
+        conflictFiles: kind === "merge" ? await readConflictFiles(read) : [],
+        multiMerge: multiMergeStateView(multiMerge, kind === "merge"),
+        error: null
+      };
+    }
     const state = rebaseStateDirOf(gitDir);
     if (state === null) {
       const otherKind = otherOperationOf(gitDir);

@@ -36,6 +36,7 @@ import {
 import { openExternalDirDiff } from "@/backend/actions/externalDiff";
 import { resetFileToRevision } from "@/backend/actions/file";
 import { mergeBranch, mergeCommit } from "@/backend/actions/merge";
+import { abortMultiMerge, continueMultiMerge, startMultiMerge } from "@/backend/actions/multiMerge";
 import {
   abortRebase,
   continueRebase,
@@ -980,6 +981,27 @@ export function registerMessageHandlers(
   );
   registerAction("abortRebase", (msg) =>
     abortRebase(
+      gitClient.getInstance(),
+      { repo: msg.repo, binary: config.gitPath() },
+      recordGitCommand
+    )
+  );
+  registerAction("multiMerge", (msg) =>
+    startMultiMerge(
+      gitClient.getInstance(),
+      { ...msg, binary: config.gitPath(), dateType: config.dateType() },
+      recordGitCommand
+    )
+  );
+  registerAction("continueMultiMerge", (msg) =>
+    continueMultiMerge(
+      gitClient.getInstance(),
+      { repo: msg.repo, binary: config.gitPath() },
+      recordGitCommand
+    )
+  );
+  registerAction("abortMultiMerge", (msg) =>
+    abortMultiMerge(
       gitClient.getInstance(),
       { repo: msg.repo, binary: config.gitPath() },
       recordGitCommand

@@ -677,7 +677,34 @@ export type GitOperationStateResult = {
   conflictFiles: string[];
   /** Present when an autostash pop conflicted after a completed rebase (F2-07). */
   autostashConflict?: GitAutostashConflict;
+  /**
+   * Present while a multi-merge is stopped in this worktree; `conflictFiles`
+   * then lists the unmerged paths of the merge it stopped on.
+   */
+  multiMerge?: GitMultiMergeState;
   error: GitQueryError | null;
+};
+
+/** How a multi-merge names one commit of its chain: by branch, remote-tracking branch, or hash. */
+export type GitMultiMergeTipKind = "branch" | "remote" | "commit" | "target";
+
+/**
+ * A multi-merge stopped in this worktree, as its banner shows it. `phase`
+ * is `"conflict"` while a merge of the chain waits for the user, and
+ * `"finishing"` once the chain is built but the target's fast-forward
+ * failed, so Continue retries it.
+ */
+export type GitMultiMergeState = {
+  /** The branch the chain fast-forwards when it is done. */
+  target: string;
+  phase: "conflict" | "finishing";
+  /** The merge it stopped on, 1-based, and how many merges the chain plans. */
+  step: number;
+  total: number;
+  /** The commit being merged at the stop; null while finishing. */
+  merging: { kind: GitMultiMergeTipKind; name: string } | null;
+  /** Git's own merge is in progress (`MERGE_HEAD`), so Continue commits it. */
+  mergeInProgress: boolean;
 };
 
 /** One planned todo entry sent to conflict prediction (F2-08). */
