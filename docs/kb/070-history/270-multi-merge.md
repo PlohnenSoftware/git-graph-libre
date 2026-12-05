@@ -7,18 +7,21 @@ summary: >-
   is atomic. Decisions MM1–MM5 (the multi-selection merges the selected
   commits, ancestors left out; an octopus mode writes one merge whose parents
   are the sorted commits, oldest first), the Git facts verified, design,
-  limits and verification. Ships in 1.12.1.
+  limits and verification. Released in 1.12.1 (`2026-12-05`); the
+  maintainer merged it to `main` with its own octopus mode.
 ---
 
 # Multi-merge (`2026-12-05`)
 
-**Status:** implemented on the `multi-merge` branch (cut from `main` at
-`66ac2169`), worked directly by the agent in the main checkout at the
-maintainer's request, for release 1.12.1, which is not yet released
-(maintainer, `2026-12-05`: its CHANGELOG entry goes under `[1.12.1]`).
-Chain mode committed as `c7a36a01`; octopus mode (MM5) implemented and
-tested on top of it. Awaiting the maintainer's hands-on test; move this record
-to History when it reaches `main`.
+**Status:** done, released in 1.12.1 (`2026-12-05`). Worked on the
+`multi-merge` branch (cut from `main` at `66ac2169`) directly by the agent in
+the main checkout at the maintainer's request (maintainer, `2026-12-05`: its
+CHANGELOG entry goes under `[1.12.1]`): chain mode as `c7a36a01`, octopus mode
+(MM5) as `0b9c1390`. The maintainer merged the branch together with seven
+Dependabot branches into `main` as `17b46455`, an eight-parent octopus merge
+written by this feature's own octopus mode (parents oldest first, `main`'s
+reflog `multi-merge: fast-forward main`), and the record moved here from
+Ongoing work in the 1.12.1 release preparation.
 
 ## Request
 

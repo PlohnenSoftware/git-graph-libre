@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.12.1] - 2026-12-05
 
+Multi-merge, which merges several branches or commits at once as a tidy chain
+of merges or as one octopus merge, plus an opt-in Remotes dropdown and an
+opt-in Pull button for the graph toolbar.
+
 ### Added
 
 - **Multi-merge.** Merge several branches or commits into one branch as a
@@ -42,6 +46,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that opens the Pull Branch dialog for the checked-out branch's upstream and
   disables itself with an explanation on detached `HEAD`, bare repositories, or
   branches without an upstream.
+
+### Changed
+
+- **Dependencies.** The Rust engine is built on a newer gitoxide snapshot
+  (`gix` and its sub-crates at `3bf152f`, from `55b8042`); its version stays
+  `1.0.33`. Development dependencies `@types/node` and `tsc-alias` and the
+  `actions/setup-node` CI action (`7.2.0`) were updated.
 
 ## [1.12.0] - 2026-11-29
 

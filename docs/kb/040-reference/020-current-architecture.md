@@ -298,6 +298,14 @@ The extension is already split into clean layers:
   `662bb941-59d4-4cbc-862e-fb72afea1fdd`, window `PREVIOUS_VERSION 1.12.0`)
   returned quality gate **`OK`** (`new_violations` 0, 0 new hotspots,
   `new_coverage` 98.8 %, `new_duplicated_lines_density` 0.0 %).
+- The `1.12.1` release analysis, on the final tree (`main` at `17b46455`,
+  which adds the Remotes dropdown, multi-merge and the Dependabot bumps, plus
+  the release preparation), is task `86168929-7193-4cd3-9980-e6fbe09e8855`,
+  analysis `31dc1f65-c3d1-438a-a1e6-17b4e8980529` (window `PREVIOUS_VERSION
+  1.12.0`): quality gate **`OK`**, `new_violations` 0, 0 new hotspots,
+  `new_coverage` 89.6 %, `new_duplicated_lines_density` 0.0 %.
+  `sonar.projectVersion` stays `1.12.1` until the next release opens its
+  window.
 - The project uses the maintainer's `ZAM` quality gate, and **not all of its
   conditions are scoped to new code**. As of `2026-07-29` it has six conditions:
   `new_duplicated_lines_density` at most `1` and `new_violations` at most `3` on

@@ -11,12 +11,17 @@ always_read: true
 
 # Near-Term Work Order
 
-**Now (`2026-12-05`): multi-merge, for 1.12.1, on branch `multi-merge`.**
-Merge several branches or selected commits into one branch as a chain of
-two-parent merges, oldest tip first, or as one octopus merge of them (MM5),
-built off history and fast-forwarded at the end. Implemented and tested;
-awaiting the maintainer's hands-on test. The record, with decisions MM1–MM5,
-is "Multi-merge" (Ongoing work).
+**Release 1.12.1 (`2026-12-05`), tagged `v1.12.1` on `main` (push pending
+the maintainer).** It carries multi-merge (merge several branches or selected
+commits as a chain of two-parent merges or as one octopus merge, built off
+history and fast-forwarded at the end; record "Multi-merge" under History,
+decisions MM1–MM5), the opt-in Pull button (#40) and Remotes dropdown, and the
+Dependabot bumps the maintainer merged with it in one octopus merge
+(`17b46455`): gitoxide `3bf152f`, `@types/node`, `tsc-alias`,
+`actions/setup-node` `7.2.0`. The maintainer made that merge with
+multi-merge's own octopus mode: the parents run oldest first, `main` is not
+among them because every source contained it, and `main`'s reflog reads
+`multi-merge: fast-forward main`.
 
 **Next engine roadmap additions (`2026-11-28`):** Enable SHA-256 repository
 support in the Rust engine (`gix` `"sha256"` feature, `search.rs` `4..=64`
