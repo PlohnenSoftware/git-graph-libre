@@ -81,6 +81,7 @@ import {
 } from "./remoteFilter";
 import { buildRepoOptions } from "./repoOptions";
 import {
+  applyExtensionSettingsSearchFilter,
   getRepoBasename,
   normalizeRepoBooleanOverride,
   type RepoBooleanSettingKey,
@@ -686,6 +687,7 @@ class GitGraphView {
   private settingsWidgetOpen = false;
   private settingsWidgetTab: GGL.SettingsWidgetTab = "repository";
   private extensionSettings: GGL.ExtensionSetting[] | null = null;
+  private extensionSettingsSearchQuery = "";
   private findQuery = "";
   private findMatches: number[] = [];
   private activeFindMatchIndex = -1;
@@ -975,6 +977,7 @@ class GitGraphView {
     this.observeWebviewScroll();
     this.observeTopBarHeight();
     document.addEventListener("keydown", (event) => {
+      if (this.handleSettingsKeyboardShortcut(event)) return;
       this.handleGlobalKeyboardShortcut(event);
     });
     document.addEventListener("click", (event) => {
@@ -2957,8 +2960,47 @@ class GitGraphView {
   private closeSettingsWidget() {
     if (!this.settingsWidgetOpen) return;
     this.settingsWidgetOpen = false;
+    this.extensionSettingsSearchQuery = "";
     this.saveState();
     this.renderSettingsWidget();
+  }
+
+  private handleSettingsKeyboardShortcut(event: KeyboardEvent): boolean {
+    if (!this.settingsWidgetOpen || isDialogActive() || isContextMenuActive()) {
+      return false;
+    }
+
+    if (
+      event.key === "Escape" &&
+      event.target instanceof HTMLInputElement &&
+      event.target.id === "settingsExtensionSearchInput" &&
+      event.target.value === ""
+    ) {
+      event.preventDefault();
+      this.closeSettingsWidget();
+      return true;
+    }
+
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f") {
+      event.preventDefault();
+      if (this.settingsWidgetTab !== "extension") {
+        this.selectSettingsTab("extension");
+      }
+      this.focusExtensionSettingsSearch();
+      return true;
+    }
+
+    return false;
+  }
+
+  private focusExtensionSettingsSearch() {
+    this.settingsWidgetElem.scrollTop = 0;
+    const input = this.settingsWidgetElem.querySelector<HTMLInputElement>(
+      "#settingsExtensionSearchInput"
+    );
+    if (input === null) return;
+    input.focus({ preventScroll: true });
+    input.select();
   }
 
   private renderSettingsWidget() {
@@ -2975,6 +3017,14 @@ class GitGraphView {
       return;
     }
 
+    const activeSearchInput =
+      document.activeElement instanceof HTMLInputElement &&
+      document.activeElement.id === "settingsExtensionSearchInput"
+        ? document.activeElement
+        : null;
+    const searchSelectionStart = activeSearchInput?.selectionStart ?? null;
+    const searchSelectionEnd = activeSearchInput?.selectionEnd ?? null;
+
     this.settingsWidgetBackingElem.hidden = false;
     this.settingsWidgetElem.hidden = false;
     this.settingsWidgetElem.classList.add("active");
@@ -2987,6 +3037,7 @@ class GitGraphView {
       defaults: this.getRepoBooleanDefaults(),
       activeTab: this.settingsWidgetTab,
       extensionSettings: this.extensionSettings,
+      extensionSearchQuery: this.extensionSettingsSearchQuery,
       labels: {
         title: l10n.settings,
         close: l10n.settingsClose,
@@ -3061,6 +3112,10 @@ class GitGraphView {
         importRepositoryConfiguration: l10n.settingsImportRepositoryConfiguration,
         extensionSettings: l10n.settingsExtensionSettings,
         extensionSettingsLoading: l10n.settingsExtensionSettingsLoading,
+        extensionSearchPlaceholder: l10n.settingsExtensionSearchPlaceholder,
+        extensionSearchClear: l10n.settingsExtensionSearchClear,
+        extensionSearchCount: l10n.settingsExtensionSearchCount,
+        extensionSearchNoResults: l10n.settingsExtensionSearchNoResults,
         extensionScopeDefault: l10n.settingsExtensionScopeDefault,
         extensionScopeGlobal: l10n.settingsExtensionScopeGlobal,
         extensionScopeWorkspace: l10n.settingsExtensionScopeWorkspace,
@@ -3074,7 +3129,18 @@ class GitGraphView {
         importExtensionSettings: l10n.settingsImportExtensionSettings
       }
     });
-    this.settingsWidgetElem.focus({ preventScroll: true });
+    const restoredSearchInput =
+      activeSearchInput !== null && this.settingsWidgetTab === "extension"
+        ? this.settingsWidgetElem.querySelector<HTMLInputElement>("#settingsExtensionSearchInput")
+        : null;
+    if (restoredSearchInput !== null) {
+      restoredSearchInput.focus({ preventScroll: true });
+      if (searchSelectionStart !== null && searchSelectionEnd !== null) {
+        restoredSearchInput.setSelectionRange(searchSelectionStart, searchSelectionEnd);
+      }
+    } else {
+      this.settingsWidgetElem.focus({ preventScroll: true });
+    }
     this.bindSettingsWidget();
     if (this.settingsWidgetTab === "extension") this.requestLoadExtensionSettings();
   }
@@ -3123,6 +3189,7 @@ class GitGraphView {
     document.getElementById("settingsImportExtensionSettings")?.addEventListener("click", () => {
       this.importExtensionSettings();
     });
+    this.bindExtensionSettingsSearch();
     this.bindExtensionSettingEditors();
     this.settingsWidgetElem
       .querySelectorAll<HTMLButtonElement>(".settingsToggleRemoteVisibility")
@@ -3218,6 +3285,43 @@ class GitGraphView {
     this.settingsWidgetTab = tab;
     this.saveState();
     this.renderSettingsWidget();
+  }
+
+  private bindExtensionSettingsSearch() {
+    const input = this.settingsWidgetElem.querySelector<HTMLInputElement>(
+      "#settingsExtensionSearchInput"
+    );
+    if (input === null) return;
+
+    const applyFilter = (query: string) => {
+      this.extensionSettingsSearchQuery = query;
+      applyExtensionSettingsSearchFilter(
+        this.settingsWidgetElem,
+        query,
+        l10n.settingsExtensionSearchCount
+      );
+    };
+
+    input.addEventListener("input", () => {
+      applyFilter(input.value);
+    });
+    input.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || input.value === "") return;
+      event.preventDefault();
+      event.stopPropagation();
+      input.value = "";
+      applyFilter("");
+      input.focus({ preventScroll: true });
+    });
+
+    const clearBtn = this.settingsWidgetElem.querySelector<HTMLButtonElement>(
+      "#settingsExtensionSearchClear"
+    );
+    clearBtn?.addEventListener("click", () => {
+      input.value = "";
+      applyFilter("");
+      input.focus({ preventScroll: true });
+    });
   }
 
   private bindExtensionSettingEditors() {

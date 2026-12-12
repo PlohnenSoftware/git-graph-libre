@@ -352,6 +352,26 @@ describe("dialog styles", () => {
     expect(swatch).toContain("background-color: var(--settings-swatch);");
   });
 
+  it("styles the extension settings search bar with VS Code input tokens and hidden-row rules", () => {
+    const input = ruleFor(css, ".settingsExtensionSearchInput");
+    const placeholder = ruleFor(css, ".settingsExtensionSearchInput::placeholder");
+    const focus = ruleFor(css, ".settingsExtensionSearchInput:focus");
+    const clear = ruleFor(css, ".settingsExtensionSearchClear");
+
+    expect(input).toContain("height: 28px;");
+    expect(input).toContain("border-radius: 4px;");
+    expect(input).toContain("var(--vscode-input-background");
+    expect(input).toContain("var(--vscode-input-foreground");
+    expect(input).toContain("var(--vscode-input-border");
+    expect(placeholder).toContain("var(--vscode-input-placeholderForeground");
+    expect(focus).toContain("var(--vscode-focusBorder");
+    expect(clear).toContain("background-color: var(--ngg-transparent);");
+    expect(css).toContain(".settingsExtensionRow[hidden],");
+    expect(css).toContain(".settingsExtensionSearchClear[hidden],");
+    expect(css).toContain(".settingsExtensionSearchCount[hidden],");
+    expect(css).toContain(".settingsExtensionSearchEmpty[hidden] {");
+  });
+
   it("keeps the context menu on menu theme tokens with rounded grouping", () => {
     const menu = ruleFor(css, "#contextMenu");
 
