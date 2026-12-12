@@ -39,12 +39,12 @@ function characterClass(pattern: string, open: number): { source: string; next: 
   }
   // A `]` first (or first after the negation) is a literal member, not the close.
   if (pattern[index] === "]") {
-    source += "\\]";
+    source += String.raw`\]`;
     index++;
   }
   let closed = false;
   for (; index < pattern.length; index++) {
-    const char = pattern[index] as string;
+    const char = pattern[index];
     if (char === "]") {
       closed = true;
       break;
@@ -57,18 +57,19 @@ function characterClass(pattern: string, open: number): { source: string; next: 
 
 function wildmatchRegExp(pattern: string): RegExp {
   let source = "^";
-  for (let index = 0; index < pattern.length; index++) {
-    const char = pattern[index] as string;
+  let index = 0;
+  while (index < pattern.length) {
+    const char = pattern[index];
     if (char === "*") {
       source += ".*";
     } else if (char === "?") {
       source += ".";
     } else if (char === "\\") {
-      source += index + 1 < pattern.length ? escapeLiteral(pattern[++index] as string) : "\\\\";
+      source += index + 1 < pattern.length ? escapeLiteral(pattern[++index]) : "\\\\";
     } else if (char === "[") {
       const parsed = characterClass(pattern, index);
       if (parsed === null) {
-        source += "\\[";
+        source += String.raw`\[`;
       } else {
         source += parsed.source;
         index = parsed.next - 1;
@@ -76,6 +77,7 @@ function wildmatchRegExp(pattern: string): RegExp {
     } else {
       source += escapeLiteral(char);
     }
+    index++;
   }
   return new RegExp(`${source}$`);
 }
