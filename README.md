@@ -224,6 +224,7 @@ All settings use the `git-graph-libre` prefix.
 | `dialog.merge.noFastForward`                   | `true`          | Pre-check "no fast-forward" in merge dialogs     |
 | `dialog.pullBranch.noFastForward`              | `false`         | Pre-check "no fast-forward" in the pull dialog   |
 | `dialog.multiMerge.showLaneMode`               | `false`         | Show single-lane mode as a 3rd option in multi-merge dialogs |
+| `explorer.addToGitignore`                      | `true`          | Show **Add to .gitignore** in the File Explorer context menu (opt-out) |
 | `fetchAvatars`                                 | `false`         | Fetch avatars (sends email to external services) |
 | `graphColors`                                  | 12 defaults     | Colors for graph lines                           |
 | `graphStyle`                                   | `"rounded"`     | `"rounded"` or `"angular"`                       |

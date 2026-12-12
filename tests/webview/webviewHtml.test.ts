@@ -23,6 +23,7 @@ function makeConfig(): Config {
     }),
     dateFormat: () => "Date & Time",
     dateType: () => "Author Date",
+    explorerAddToGitignore: () => true,
     fetchAvatars: () => false,
     showSignatureColumn: () => false,
     graphColors: () => ["oklch(65% 0.16 250)"],

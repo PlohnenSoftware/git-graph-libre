@@ -201,6 +201,12 @@
       },
       {
         "category": "Git Graph Libre",
+        "command": "git-graph-libre.addToGitignore",
+        "title": "%command.addToGitignore%",
+        "shortTitle": "%command.addToGitignore.shortTitle%"
+      },
+      {
+        "category": "Git Graph Libre",
         "command": "git-graph-libre.viewActiveEditorRepo",
         "title": "%command.viewActiveEditorRepo%"
       },
@@ -301,6 +307,11 @@
           "command": "git-graph-libre.showBlame",
           "group": "7_git-graph-libre",
           "when": "!explorerResourceIsFolder && resourceScheme == file"
+        },
+        {
+          "command": "git-graph-libre.addToGitignore",
+          "group": "7_git-graph-libre",
+          "when": "resourceScheme == file && config.git-graph-libre.explorer.addToGitignore"
         },
         {
           "command": "git-graph-libre.showFileHistory",
@@ -514,6 +525,11 @@
           "type": "boolean",
           "default": false,
           "description": "%config.columns.signature%"
+        },
+        "git-graph-libre.explorer.addToGitignore": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.explorer.addToGitignore%"
         },
         "git-graph-libre.fetchAvatars": {
           "type": "boolean",

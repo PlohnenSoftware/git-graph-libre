@@ -165,6 +165,7 @@ export const config = {
     normalizeContextMenuActionsVisibility(getConfig("contextMenuActionsVisibility", {})),
   dateFormat: (): DateFormat => getConfig("dateFormat", "Date & Time"),
   dateType: (): DateType => getConfig("dateType", "Author Date"),
+  explorerAddToGitignore: (): boolean => getConfig("explorer.addToGitignore", true),
   showSignatureColumn: (): boolean => getConfig("columns.signature", false),
   fetchAvatars: (): boolean => getConfig("fetchAvatars", false),
   graphColors: (): string[] =>

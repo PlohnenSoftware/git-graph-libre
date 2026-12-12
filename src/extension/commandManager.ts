@@ -25,6 +25,11 @@ import {
   TAB_FEATURE_REFLOG
 } from "@/telemetry/tabOpen";
 
+import {
+  type AddToGitignoreFs,
+  addToGitignore as addTargetsToGitignore,
+  createNodeAddToGitignoreFs
+} from "./addToGitignore";
 import { createBlameSource } from "./blameTab/blameData";
 import { openBlameTab as openBlamePanel } from "./blameTab/blameTabPanel";
 import { buildComponentStatus } from "./componentStatus";
@@ -171,6 +176,8 @@ export type CommandManagerDeps = {
    * verified, so the CLI serves every reflog page.
    */
   isVerified?: (repo: string) => boolean;
+  /** Filesystem adapter for `.gitignore` updates; defaults to VS Code-aware Node fs. */
+  addToGitignoreFs?: AddToGitignoreFs;
   telemetry?: Pick<TelemetryReporter, "logFeature">;
 };
 
@@ -310,6 +317,51 @@ function parseWorktreeRequest(value: unknown): WorktreeRequest {
     throw new TypeError(l10n.t("command.worktree.badRequest"));
   }
   return { repo: request.repo, path: request.path, newWindow: request.newWindow === true };
+}
+
+function normalizeDriveComparePath(filePath: string): string {
+  const normalized = getPathFromStr(filePath);
+  return /^[A-Z]:\//.test(normalized)
+    ? `${normalized[0].toLowerCase()}${normalized.slice(1)}`
+    : normalized;
+}
+
+function findDirtyTextDocument(filePath: string): vscode.TextDocument | undefined {
+  const normalized = normalizeDriveComparePath(filePath);
+  return (vscode.workspace.textDocuments ?? []).find(
+    (doc) =>
+      doc.isDirty &&
+      doc.uri.scheme === "file" &&
+      normalizeDriveComparePath(doc.uri.fsPath) === normalized
+  );
+}
+
+function createVsCodeAddToGitignoreFs(): AddToGitignoreFs {
+  const nodeFs = createNodeAddToGitignoreFs();
+  return {
+    exists: nodeFs.exists,
+    isDirectory: nodeFs.isDirectory,
+    readFile: async (filePath) => {
+      const dirty = findDirtyTextDocument(filePath);
+      if (dirty !== undefined) return dirty.getText();
+      return nodeFs.readFile(filePath);
+    },
+    writeFile: async (filePath, content) => {
+      const dirty = findDirtyTextDocument(filePath);
+      if (dirty !== undefined) {
+        const lastLine = Math.max(0, dirty.lineCount - 1);
+        const endPos = dirty.lineAt(lastLine).range.end;
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(dirty.uri, new vscode.Range(0, 0, endPos.line, endPos.character), content);
+        const applied = await vscode.workspace.applyEdit(edit);
+        if (!applied) throw new Error("Failed to apply edit to open .gitignore document.");
+        const saved = await dirty.save();
+        if (!saved) throw new Error("Failed to save open .gitignore document.");
+        return;
+      }
+      await nodeFs.writeFile(filePath, content);
+    }
+  };
 }
 
 function createVsCodeWindowApi(): WindowApi {
@@ -947,8 +999,30 @@ export function createCommandManager(deps: CommandManagerDeps) {
     );
   }
 
+  const addToGitignoreFs = deps.addToGitignoreFs ?? createVsCodeAddToGitignoreFs();
+
+  async function addToGitignore(resource?: unknown, selectedResources?: unknown) {
+    await addTargetsToGitignore(
+      {
+        getKnownRepos: () => Object.keys(deps.repoManager.getRepos()),
+        getActiveTextEditorUri: () => windowApi.getActiveTextEditorUri(),
+        showInformationMessage: (message) => windowApi.showInformationMessage(message),
+        showWarningMessage: (message) => windowApi.showWarningMessage(message),
+        showErrorMessage: (message) => windowApi.showErrorMessage(message),
+        logError: (message) => deps.outputChannel.appendLine(message),
+        translate: (key, ...args) => l10n.t(key, ...args),
+        fs: addToGitignoreFs
+      },
+      resource,
+      selectedResources
+    );
+  }
+
   function registerAll() {
     register("git-graph-libre.view", (sourceControl) => openSourceControlRepo(sourceControl));
+    register("git-graph-libre.addToGitignore", (resource, selectedResources) =>
+      addToGitignore(resource, selectedResources)
+    );
     register("git-graph-libre.searchCommits", () => startHistorySearch());
     register("git-graph-libre.viewActiveEditorRepo", () => openActiveEditorRepo());
     register("git-graph-libre.addRepo", () => addRepository());
