@@ -1,8 +1,8 @@
 ---
 summary: >-
   Record of the closed GitHub issues: the eight closed by `2026-11-04` (#2, #3,
-  #7, #26, #30, #31, #32, #39), the five closed on `2026-11-06` (#36, #38, #41,
-  #45, #46), and #40 resolved on `2026-12-05` with the opt-in toolbar Pull
+  #7, #26, #30, #31, #32, #39), the six closed on `2026-11-06` (#36, #37, #38,
+  #41, #45, #46), and #40 resolved on `2026-12-05` with the opt-in toolbar Pull
   button. For each: what it asked, the proposals in its thread, how it was
   resolved, with its dates and closing commit, and where the work is recorded.
   Two loose ends remain: #31's untested Flatpak and Snap installs, and #4's
@@ -125,10 +125,10 @@ that is behind should pull automatically when there are no local changes.
   out a remote branch whose local branch exists, below in this record.
 
 **Closed on `2026-11-06`.** The maintainer pushed `main` (at `43c2b56`, as the
-release 1.10.0 record notes), and GitHub closed the five issues below from the
-integrator's gated closing lines, under the rule in Closing issues from
-commits. Each entry links its subsection, which keeps the thread and the
-assessment as they were when the issue was open.
+release 1.10.0 record notes, followed by `eebb62c9` for #37), and GitHub closed
+the six issues below from the integrator's gated closing lines, under the rule
+in Closing issues from commits. Each entry links its subsection, which keeps
+the thread and the assessment as they were when the issue was open.
 
 **#36 — "Updating push dialog box to better align with default git behavior"**
 (`cktgh`, `2026-10-26`, closed `2026-11-06`). The Push Branch dialog pre-checked
@@ -140,6 +140,18 @@ sets upstream only when asked.
 - Resolution: shipped in 1.10.0 as W25 (`decdf71`). Gated and closed by
   `613fbb4` (`2026-11-05`), on the push of `main` (`2026-11-06`).
 - Record: [Issue #36: push dialog default remote and Set upstream](160-closed-github-issues-and-their-threads/010-issue-36-push-dialog-default-remote-and-set-upstream.md).
+
+**#37 — "Feature Request: Git worktree support"** (`KristjanESPERANTO`,
+`2026-10-26`, closed `2026-11-06`). Show which branches are checked out in
+which Git worktrees.
+
+- Thread: `zamkorus` (`2026-10-27`) placed it on the roadmap for the upcoming
+  release.
+- Resolution: shipped in `v1.10.0` ("The Worktrees") as the release's core
+  (W02–W04, W10–W12, W30–W33, plus follow-ups W22F, W23, W34, W50, W51).
+  Gated and closed by `eebb62c9` (`2026-11-06`, integrating W33). Subsection
+  moved from Open GitHub issues to History on `2026-12-13`.
+- Record: [Issue #37: show Git worktrees](160-closed-github-issues-and-their-threads/020-issue-37-show-git-worktrees.md).
 
 **#38 — "feata: delete worktree"** (`rbalet`, `2026-10-28`, closed
 `2026-11-06`). A force-delete button on "Unable to Delete Branch", for a branch

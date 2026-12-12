@@ -1,25 +1,25 @@
 ---
 summary: >-
-  To tackle (maintainer, `2026-11-04`); `KristjanESPERANTO`, `2026-10-26`, on
-  the roadmap for 1.10.0 as Phase 18: show which branches are checked out in
-  which worktree. Verified:
-  `git branch` marks them `+`; simple-git already parses that as
+  Closed `2026-11-06` by `eebb62c9` (shipped in `v1.10.0` "The Worktrees",
+  slices W02–W04, W10–W12, W30–W33); `KristjanESPERANTO`, `2026-10-26`, Phase
+  18: show which branches are checked out in which worktree. Verified on
+  `2026-11-04`: `git branch` marks them `+`; simple-git already parses that as
   `linkedWorkTree` in CLI-only `loadBranches` and drops it; `%(worktreepath)`
   and `git worktree list --porcelain` give the paths; checkout and delete of
-  such a branch fail with "used by worktree at". Recommended: a display-only
-  first slice.
+  such a branch fail with "used by worktree at".
 ---
 
 # Issue #37: show Git worktrees
 
-**Open.** [Issue #37](https://github.com/PlohnenSoftware/git-graph-libre/issues/37),
+**Closed on `2026-11-06`.** [Issue #37](https://github.com/PlohnenSoftware/git-graph-libre/issues/37),
 "Feature Request: Git worktree support", opened `2026-10-26` by
 `KristjanESPERANTO` (who also wrote PR #1, submodule support), label
-`enhancement`. Roadmap: Phase 18, Git Worktree Support, which holds the
-implementation plan. **Decision (`2026-11-04`): to tackle.** The scope of the
-first slice is not chosen yet. It is the core of Release 1.10.0 — "The
-Worktrees" (W02–W04, W10–W12, W30–W33), whose slices supersede Phase 18's
-sketch.
+`enhancement`. Roadmap: Phase 18, Git Worktree Support, superseded by Release
+1.10.0 — "The Worktrees" (W02–W04, W10–W12, W30–W33, plus follow-ups W22F,
+W23, W34, W50, W51). Closed on `2026-11-06` (`COMPLETED`) by `eebb62c9`
+(`Closes PlohnenSoftware/git-graph-libre#37`, integrating W33) and shipped in
+`v1.10.0`. The thread, facts and initial assessment below are kept as recorded
+on `2026-11-04`.
 
 ## The request
 

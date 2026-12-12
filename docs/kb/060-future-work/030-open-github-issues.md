@@ -1,20 +1,28 @@
 ---
 summary: >-
-  Register of the two open GitHub issues, read in full with `gh` on
-  `2026-11-04` and updated on `2026-11-06` and `2026-12-05`. To tackle: #37
-  worktrees, still open, its core shipped in release 1.10.0. On hold in the
-  backlog, as a matter of taste: #42 lighter ref badge icons. #36, #38, #41,
-  #45 and #46 moved to History on `2026-11-06`, and #40 moved to History on
-  `2026-12-05`. One subsection per open issue holds the thread, the verified
-  facts and an agent assessment.
+  Register of the four open GitHub issues, read in full with `gh` on
+  `2026-11-04` and updated on `2026-11-06`, `2026-12-05`, and `2026-12-13`.
+  Untriaged (`2026-12-13`): #67 settings search, #68 existing-local-branch
+  dialog offering no-op switch when already checked out, and #69 stale commit
+  selection after branch double-click. On hold in the backlog, as a matter of
+  taste: #42 lighter ref badge icons. #36, #37, #38, #41, #45 and #46 closed on
+  `2026-11-06` and #40 resolved on `2026-12-05` (all under History). One
+  subsection per open issue holds the thread, the verified facts and an agent
+  assessment.
 ---
 
 # Open GitHub issues (`2026-11-04`)
 
+**Updated `2026-12-13`.** #37 (Git worktree support) closed on `2026-11-06`
+(`eebb62c9`, shipped in `v1.10.0`) and its subsection moved to History under
+Closed GitHub issues and their threads. Audited three new open issues filed by
+`rbalet` in December: #67 (`2026-12-07`), #68 (`2026-12-10`), and #69
+(`2026-12-10`). Four issues are open in total: #67, #68 and #69 (untriaged) and
+#42 (on hold).
+
 **Updated `2026-12-05`.** #40 was resolved with the opt-in
 `git-graph-libre.showPullButton` toolbar setting (keeping Fetch read-only) and
 its subsection moved to History under Closed GitHub issues and their threads.
-Still open: #37 (to tackle) and #42 (on hold).
 
 **Updated `2026-11-06`.** GitHub closed #36, #38, #41, #45 and #46 when the
 maintainer pushed `main`. Their subsections moved to History with `git mv`,
@@ -64,20 +72,20 @@ licensing verdict under Licensing require.
 
 ## To tackle (maintainer, `2026-11-04`; #46 `2026-11-05`)
 
-Five of the six are closed as of `2026-11-06`, when the maintainer pushed
-`main` and GitHub closed #36, #38, #41, #45 and #46. They are no longer listed
-here: their subsections, with the closing commits and the slices that shipped
-them, are under History in Closed GitHub issues and their threads.
+All six issues from the `2026-11-04`/`2026-11-05` triage (#36, #37, #38, #41,
+#45 and #46) closed on `2026-11-06` when `v1.10.0` ("The Worktrees") landed on
+`main`. Their subsections, closing commits, and shipped slices are under History
+in Closed GitHub issues and their threads.
 
-Only #37 is still open to tackle. It is planned in Release 1.10.0 — "The
-Worktrees" under History, as the release's core: W02–W04, W10–W12 and
-W30–W33 (`2026-11-04`). Its open choices are that release's decisions Y3, Y4
-and Y22. It closes through the commit that completes it (Closing issues from
-commits, under Rules), which the integrator writes once W33 is integrated.
+## Untriaged open issues (audited `2026-12-13`)
+
+Opened by `rbalet` after `v1.12.1`; awaiting maintainer triage.
 
 | Issue | Opened by | Has a point? | Recommended direction (agent; details in the subsection) | Maintainer on GitHub |
 | --- | --- | --- | --- | --- |
-| [#37](https://github.com/PlohnenSoftware/git-graph-libre/issues/37) worktree support | `KristjanESPERANTO`, `2026-10-26` | Yes | Phase 18. First slice is display only: a marker on branches checked out in another worktree, with the path on hover. Cheapest route is CLI-only `loadBranches`, where simple-git already parses the marker as `linkedWorkTree` and drops it | On the roadmap `2026-10-27`, for 1.10.0 |
+| [#67](https://github.com/PlohnenSoftware/git-graph-libre/issues/67) settings search | `rbalet`, `2026-12-07` | Yes | Add a case-insensitive filter input in the Settings modal's Extension tab matching `title`, `description`, `configKey`, and `key` across the 48 flat settings (pure webview, low risk) | No reply yet |
+| [#68](https://github.com/PlohnenSoftware/git-graph-libre/issues/68) switch to branch "useless" | `rbalet`, `2026-12-10` | Split: Part 1 yes (bug), Part 2 no | Fix Part 1: when `existing === this.gitBranchHead`, say it is already checked out, omit "Switch to branch", and offer "Fast-forward to `<remoteRef>`" (primary) + "Create another branch…". Decline Part 2 (silent auto fast-forward on double-click conflicts with #39/#40/#45 explicit-action rule) | No reply yet |
+| [#69](https://github.com/PlohnenSoftware/git-graph-libre/issues/69) wrong selection after change | `rbalet`, `2026-12-10` | Yes (minor UX bug) | Clear `selectedCommitHashes` on branch double-click / `checkoutBranchAction()`, and stop leaving a persistent single-row `commitSelected` highlight after closing a commit context menu (preserving explicit multi-selection) | No reply yet |
 
 ## On hold: backlog (maintainer, `2026-11-04`)
 
@@ -88,9 +96,12 @@ subsections keep the assessment and options for that day.
 | --- | --- | --- | --- | --- |
 | [#42](https://github.com/PlohnenSoftware/git-graph-libre/issues/42) lighter icons | `rbalet`, `2026-10-28` | Taste; partly | Ask which part reads as bulky. If pursued, build an opt-in light badge style of our own, contrast-checked for any `graphColors`. The model extension is no-derivatives licensed, so it is a visual target only | No reply yet |
 
-Cross-issue links, as of `2026-11-04` (#36, #38 and #45 are closed now): #36
-and #45 both wanted a per-branch upstream map. #37, #38
-and #45 meet where a branch is checked out in another worktree, and Git then
-refuses both checkout and delete. #40 and #45 (with #39) share one principle
-in the maintainer's replies: each action does what it says, and nothing is
-integrated without being asked for, so fast-forward only, offered explicitly.
+Cross-issue links: #36 and #45 (closed) both wanted a per-branch upstream map.
+#37, #38 and #45 (closed) met where a branch is checked out in another worktree,
+and Git then refuses both checkout and delete. #68 is a direct follow-up to #45
+(W24, Y14): its first part catches the missing `existing === this.gitBranchHead`
+case, while its second part re-raises the silent auto-update request already
+governed by the maintainer's principle across #39, #40 and #45 — each action
+does what it says, and nothing is integrated without being asked for, so
+fast-forward only, offered explicitly. #67's follow-up comment cites #40's
+`showPullButton` setting as an example of why flat settings are hard to scan.
