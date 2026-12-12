@@ -4025,7 +4025,7 @@ class GitGraphView {
       const sourceElem = closestHTMLElement(e.target, ".commit");
       const hash = sourceElem?.dataset.hash;
       if (sourceElem === null || hash === undefined) return;
-      this.prepareCommitContextSelection(hash, sourceElem);
+      this.prepareCommitContextSelection(hash);
       showContextMenu(e as MouseEvent, this.buildCommitContextMenu(hash, sourceElem), sourceElem);
     });
   }
@@ -4425,10 +4425,12 @@ class GitGraphView {
   private shouldShowSelectedCommitContextMenu(hash: string) {
     return this.selectedCommitHashes.size > 1 && this.selectedCommitHashes.has(hash);
   }
-  private prepareCommitContextSelection(hash: string, sourceElem: HTMLElement) {
-    if (this.shouldShowSelectedCommitContextMenu(hash)) return;
+  private prepareCommitContextSelection(hash: string) {
+    if (this.selectedCommitHashes.has(hash)) return;
     this.clearCommitSelection();
-    this.setCommitSelected(hash, true, sourceElem);
+    // Keep the Shift-click range anchor without adding a persistent single-row
+    // `.commitSelected` highlight; `showContextMenu` marks the active row with
+    // `.contextMenuActive` while the menu is open.
     this.commitSelectionAnchorHash = hash;
   }
   private getSelectedCommits() {
@@ -7851,6 +7853,8 @@ class GitGraphView {
   }
   private checkoutBranchAction(sourceElem: HTMLElement, refName: string) {
     if (sourceElem.classList.contains("head")) {
+      this.clearCommitSelection();
+      this.commitSelectionAnchorHash = null;
       sendMessage({
         command: "checkoutBranch",
         repo: this.currentRepo,
@@ -7858,6 +7862,8 @@ class GitGraphView {
         remoteBranch: null
       });
     } else if (sourceElem.classList.contains("remote")) {
+      this.clearCommitSelection();
+      this.commitSelectionAnchorHash = null;
       const remoteNames = this.getRemoteNames();
       const parsedRemote = parseRemoteBranchName(refName, remoteNames);
       // parseRemoteBranchName guesses the first segment as the remote when no
