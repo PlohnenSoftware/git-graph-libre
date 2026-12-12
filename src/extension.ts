@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as os from "node:os";
 
 import * as vscode from "vscode";
@@ -17,6 +19,7 @@ import {
   setDiffTabAvailableContext
 } from "./extension/diffTab/engineSource";
 import { explicitExtensionSettings } from "./extension/extensionSettings";
+import { createHolidayGreeting } from "./extension/holidayGreeting";
 import { registerMessageHandlers } from "./extension/messageHandler";
 import { createRepoManager } from "./extension/repoManager";
 import { createGitTrustCommand } from "./extension/repositoryRecovery";
@@ -87,6 +90,11 @@ export function activate(context: vscode.ExtensionContext) {
   // to be put to the user. Asked once here and again on every graph open until
   // it is answered; dismissing the notification leaves it open.
   const consentPrompt = createConsentPrompt({ config, logger });
+  const holidayGreeting = createHolidayGreeting({
+    config,
+    storage: context.globalState,
+    logger
+  });
   const gitClient = gitClientFactory(extensionState.getLastActiveRepo() ?? "", config.gitPath());
   const repoManager = createRepoManager(extensionState, statusBarItem, config);
   const worktreeDiscovery = createWorktreeDiscovery({
@@ -104,6 +112,7 @@ export function activate(context: vscode.ExtensionContext) {
   function openGraphView(targetRepo?: string, restoredPanel?: vscode.WebviewPanel) {
     logger.log(`[panel] open target=${JSON.stringify(targetRepo ?? null)}`);
     void consentPrompt.promptIfUnset();
+    void holidayGreeting.maybeShow();
     if (targetRepo) extensionState.setLastActiveRepo(targetRepo);
     const column = vscode.window.activeTextEditor?.viewColumn;
     if (currentPanel) {
@@ -223,6 +232,7 @@ export function activate(context: vscode.ExtensionContext) {
   }
 
   void consentPrompt.promptIfUnset();
+  void holidayGreeting.maybeShow();
 
   void (async () => {
     repoManager.removeReposNotInWorkspace();
