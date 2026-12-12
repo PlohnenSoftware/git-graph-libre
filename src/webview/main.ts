@@ -2781,6 +2781,9 @@ class GitGraphView {
       case "dialog.createBranch.checkout":
         this.config.createBranchCheckout = value;
         return true;
+      case "dialog.multiMerge.showLaneMode":
+        this.config.multiMergeShowLaneMode = value;
+        return true;
       case "repository.onlyFollowFirstParent":
         this.config.onlyFollowFirstParent = value;
         return true;
@@ -5825,17 +5828,54 @@ class GitGraphView {
       (branch) => this.otherWorktreePath(branch) !== null
     );
   }
-  /** Both dialogs' "Merge as" select (MM5): a chain of merges by default, or one octopus merge. */
+  /**
+   * Both dialogs' "Merge as" select: a chain of merges by default, one octopus
+   * merge (MM5), and the opt-in single-lane mode when `dialog.multiMerge.showLaneMode`
+   * is enabled.
+   */
   private multiMergeModeInput(): DialogSelectInput {
+    const options = [
+      { name: l10n.dialogMultiMergeModeChain, value: "chain" },
+      { name: l10n.dialogMultiMergeModeOctopus, value: "octopus" }
+    ];
+    if (this.config.multiMergeShowLaneMode) {
+      options.push({ name: l10n.dialogMultiMergeModeLane, value: "lane" });
+    }
     return {
       type: "select",
       name: l10n.dialogMultiMergeMode,
-      options: [
-        { name: l10n.dialogMultiMergeModeChain, value: "chain" },
-        { name: l10n.dialogMultiMergeModeOctopus, value: "octopus" }
-      ],
+      options,
       default: "chain"
     };
+  }
+  /** Reverse parent order (newest first), shown only when octopus mode is selected. */
+  private multiMergeOctopusReverseInput(modeInputIndex: number): DialogInput {
+    return {
+      type: "checkbox",
+      name: l10n.dialogMultiMergeOctopusReverse,
+      value: false,
+      dependsOn: { input: modeInputIndex, value: "octopus" }
+    };
+  }
+  private multiMergeBranchesNote(mode: GitMultiMergeMode, reverseOctopus: boolean): string {
+    if (mode === "octopus") {
+      return reverseOctopus
+        ? l10n.dialogMultiMergeBranchesOctopusReverseNote
+        : l10n.dialogMultiMergeBranchesOctopusNote;
+    }
+    return mode === "lane"
+      ? l10n.dialogMultiMergeBranchesLaneNote
+      : l10n.dialogMultiMergeBranchesNote;
+  }
+  private multiMergeCommitsNote(mode: GitMultiMergeMode, reverseOctopus: boolean): string {
+    if (mode === "octopus") {
+      return reverseOctopus
+        ? l10n.dialogMultiMergeCommitsOctopusReverseNote
+        : l10n.dialogMultiMergeCommitsOctopusNote;
+    }
+    return mode === "lane"
+      ? l10n.dialogMultiMergeCommitsLaneNote
+      : l10n.dialogMultiMergeCommitsNote;
   }
   /** The branch menu's multi-merge (MM3): a checklist of the branches to merge into `target`. */
   private showMultiMergeBranchesDialog(target: string) {
@@ -5852,22 +5892,28 @@ class GitGraphView {
           filterPlaceholder: l10n.dialogMultiMergeFilter
         },
         this.multiMergeModeInput(),
+        this.multiMergeOctopusReverseInput(1),
         {
           type: "note",
           live: (values) => {
             const count = branchSourcesOf(values[0] ?? "").length;
             if (count < 2) return { text: l10n.dialogMultiMergePickTwo, blocking: true };
-            const note =
-              multiMergeModeOf(values[1]) === "octopus"
-                ? l10n.dialogMultiMergeBranchesOctopusNote
-                : l10n.dialogMultiMergeBranchesNote;
+            const mode = multiMergeModeOf(values[1]);
+            const note = this.multiMergeBranchesNote(mode, values[2] === "checked");
             return { text: note.replace("{0}", String(count)).replace("{1}", () => target) };
           }
         }
       ],
       l10n.dialogMultiMergeSubmit,
-      (values) =>
-        this.startMultiMerge(target, branchSourcesOf(values[0] ?? ""), multiMergeModeOf(values[1])),
+      (values) => {
+        const mode = multiMergeModeOf(values[1]);
+        this.startMultiMerge(
+          target,
+          branchSourcesOf(values[0] ?? ""),
+          mode,
+          mode === "octopus" && values[2] === "checked"
+        );
+      },
       null
     );
   }
@@ -5892,24 +5938,26 @@ class GitGraphView {
           default: defaultTarget
         },
         this.multiMergeModeInput(),
+        this.multiMergeOctopusReverseInput(2),
         {
           type: "note",
           live: (values) => {
-            const note =
-              multiMergeModeOf(values[2]) === "octopus"
-                ? l10n.dialogMultiMergeCommitsOctopusNote
-                : l10n.dialogMultiMergeCommitsNote;
+            const mode = multiMergeModeOf(values[2]);
+            const note = this.multiMergeCommitsNote(mode, values[3] === "checked");
             return { text: note.replace("{0}", () => values[1] ?? defaultTarget) };
           }
         }
       ],
       l10n.dialogMultiMergeSubmit,
-      (values) =>
+      (values) => {
+        const mode = multiMergeModeOf(values[2]);
         this.startMultiMerge(
           values[1] ?? defaultTarget,
           commits.map(commitSourceOf),
-          multiMergeModeOf(values[2])
-        ),
+          mode,
+          mode === "octopus" && values[3] === "checked"
+        );
+      },
       sourceElem
     );
   }
@@ -5920,8 +5968,20 @@ class GitGraphView {
       source.kind === "commit" && source.branch !== null ? ` (${source.branch.name})` : "";
     return `${this.displayHash(commit.hash)}${branch} ${commit.message}`;
   }
-  private startMultiMerge(target: string, sources: GitMultiMergeSource[], mode: GitMultiMergeMode) {
-    sendMessage({ command: "multiMerge", repo: this.currentRepo, target, sources, mode });
+  private startMultiMerge(
+    target: string,
+    sources: GitMultiMergeSource[],
+    mode: GitMultiMergeMode,
+    reverseOctopus: boolean
+  ) {
+    sendMessage({
+      command: "multiMerge",
+      repo: this.currentRepo,
+      target,
+      sources,
+      mode,
+      ...(mode === "octopus" && reverseOctopus ? { reverseOctopus: true } : {})
+    });
     showActionRunningDialog(l10n.statusMultiMerging);
   }
   private appendBranchArchiveItem(menu: ContextMenuElement[], refName: string) {
@@ -9391,6 +9451,7 @@ const gitGraph = new GitGraphView(
     mergeNoFastForward: viewState.mergeNoFastForward,
     pullBranchNoFastForward: viewState.pullBranchNoFastForward,
     createBranchCheckout: viewState.createBranchCheckout,
+    multiMergeShowLaneMode: viewState.multiMergeShowLaneMode ?? false,
     onlyFollowFirstParent: viewState.onlyFollowFirstParent,
     showCurrentBranchByDefault: viewState.showCurrentBranchByDefault,
     showRemoteBranches: viewState.showRemoteBranches,

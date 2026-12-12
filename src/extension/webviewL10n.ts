@@ -517,9 +517,19 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     dialogMultiMergeCommitsNote: translate("dialog.multiMerge.commitsNote"),
     dialogMultiMergeMode: translate("dialog.multiMerge.mode"),
     dialogMultiMergeModeChain: translate("dialog.multiMerge.modeChain"),
+    dialogMultiMergeModeLane: translate("dialog.multiMerge.modeLane"),
     dialogMultiMergeModeOctopus: translate("dialog.multiMerge.modeOctopus"),
+    dialogMultiMergeOctopusReverse: translate("dialog.multiMerge.octopusReverse"),
+    dialogMultiMergeBranchesLaneNote: translate("dialog.multiMerge.branchesLaneNote"),
+    dialogMultiMergeCommitsLaneNote: translate("dialog.multiMerge.commitsLaneNote"),
     dialogMultiMergeBranchesOctopusNote: translate("dialog.multiMerge.branchesOctopusNote"),
     dialogMultiMergeCommitsOctopusNote: translate("dialog.multiMerge.commitsOctopusNote"),
+    dialogMultiMergeBranchesOctopusReverseNote: translate(
+      "dialog.multiMerge.branchesOctopusReverseNote"
+    ),
+    dialogMultiMergeCommitsOctopusReverseNote: translate(
+      "dialog.multiMerge.commitsOctopusReverseNote"
+    ),
     dialogMultiMergeSubmit: translate("dialog.multiMerge.submit"),
     statusMultiMerging: translate("status.multiMerging"),
     unableToMultiMerge: translate("error.unableToMultiMerge"),

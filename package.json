@@ -724,6 +724,11 @@
           "default": false,
           "description": "%config.dialog.pullBranch.noFastForward%"
         },
+        "git-graph-libre.dialog.multiMerge.showLaneMode": {
+          "type": "boolean",
+          "default": false,
+          "description": "%config.dialog.multiMerge.showLaneMode%"
+        },
         "git-graph-libre.graphColors": {
           "type": "array",
           "items": {

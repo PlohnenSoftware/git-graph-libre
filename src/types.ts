@@ -351,6 +351,7 @@ export type GitGraphViewState = {
   mergeNoFastForward: boolean;
   pullBranchNoFastForward: boolean;
   createBranchCheckout: boolean;
+  multiMergeShowLaneMode?: boolean;
   onlyFollowFirstParent: boolean;
   repos: GitRepoSet;
   repoLayout?: RepoLayout;

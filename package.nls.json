@@ -95,6 +95,8 @@
   "config.dialog.merge.noFastForward.title": "Merge Dialog: No Fast-forward",
   "config.dialog.pullBranch.noFastForward": "Pre-check \"Create a new commit even if fast-forward is possible\" in the pull-branch dialog. Disabled by default.",
   "config.dialog.pullBranch.noFastForward.title": "Pull Dialog: No Fast-forward",
+  "config.dialog.multiMerge.showLaneMode": "Show single-lane merge mode (each merge takes the previous merge as its first parent) as a third option in multi-merge dialogs. Disabled by default.",
+  "config.dialog.multiMerge.showLaneMode.title": "Multi-Merge Dialog: Show Single-Lane Mode",
   "config.graphColors": "Specifies the colors used on the graph.",
   "config.graphColors.title": "Graph Colors",
   "config.revealHighlightColor": "Specifies the color used to highlight a revealed commit row.",

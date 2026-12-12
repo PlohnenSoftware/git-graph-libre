@@ -135,9 +135,10 @@ function start(
   dir: string,
   target: string,
   sources: GitMultiMergeSource[],
-  mode: GitMultiMergeMode = "chain"
+  mode: GitMultiMergeMode = "chain",
+  extra: Partial<MultiMergeInput> = {}
 ) {
-  return startMultiMerge(simpleGit(dir), input(dir, target, sources, { mode }));
+  return startMultiMerge(simpleGit(dir), input(dir, target, sources, { mode, ...extra }));
 }
 
 /** A `gpg.program` that signs anything with a fixed fake signature and logs each call. */
@@ -211,9 +212,9 @@ describe("multi-merge without conflicts (real Git)", () => {
     await start(dir, "main", [branch("s1"), branch("s2"), branch("s3")]);
 
     const final = rev(dir, "main");
-    const [m1, last] = parents(dir, final);
+    const [last, m1] = parents(dir, final);
     expect(last).toBe(s1);
-    expect(parents(dir, m1 as string)).toEqual([s2, s3]);
+    expect(parents(dir, m1 as string)).toEqual([s3, s2]);
     expect(subject(dir, m1 as string)).toBe("Merge branches 's2' and 's3'");
     expect(subject(dir, final)).toBe("Merge branch 's1'");
     expect(headBranch(dir)).toBe("main");
@@ -234,7 +235,7 @@ describe("multi-merge without conflicts (real Git)", () => {
     await start(dir, "main", [branch("s1"), branch("s2")]);
 
     expect(rev(dir, "main")).not.toBe(oldMain);
-    expect(parents(dir, "main")).toEqual([rev(dir, "s1"), rev(dir, "s2")]);
+    expect(parents(dir, "main")).toEqual([rev(dir, "s2"), rev(dir, "s1")]);
     expect(headBranch(dir)).toBe("work");
     expect(rev(dir, "work")).toBe(oldMain);
     expect(git(["reflog", "-1", "--format=%gs", "main"], dir).trim()).toBe(
@@ -262,9 +263,9 @@ describe("multi-merge without conflicts (real Git)", () => {
 
     await start(dir, "main", [branch("s1"), branch("s2")]);
 
-    const [m1, last] = parents(dir, "main");
+    const [last, m1] = parents(dir, "main");
     expect(last).toBe(oldMain);
-    expect(parents(dir, m1 as string)).toEqual([s2, s1]);
+    expect(parents(dir, m1 as string)).toEqual([s1, s2]);
     expect(subject(dir, "main")).toBe("Merge branch 'main'");
     expect(headBranch(dir)).toBe("main");
     expect(fs.existsSync(path.join(dir, "main.txt"))).toBe(true);
@@ -288,9 +289,9 @@ describe("multi-merge without conflicts (real Git)", () => {
       { kind: "commit", hash: c, branch: { name: "s2", remote: false } }
     ]);
 
-    const [m1, last] = parents(dir, "main");
+    const [last, m1] = parents(dir, "main");
     expect(last).toBe(d);
-    expect(parents(dir, m1 as string)).toEqual([b, c]);
+    expect(parents(dir, m1 as string)).toEqual([c, b]);
     expect(subject(dir, m1 as string)).toBe("Merge branches 's1' and 's2'");
     expect(subject(dir, "main")).toBe(`Merge commit '${d}'`);
   });
@@ -368,8 +369,8 @@ describe("multi-merge with conflicts (real Git)", () => {
 
     expect(rev(dir, "main")).toBe(before);
     expect(headBranch(dir)).toBeNull();
-    expect(rev(dir, "HEAD")).toBe(rev(dir, "c1"));
-    expect(rev(dir, "MERGE_HEAD")).toBe(rev(dir, "c2"));
+    expect(rev(dir, "HEAD")).toBe(rev(dir, "c2"));
+    expect(rev(dir, "MERGE_HEAD")).toBe(rev(dir, "c1"));
     expect(hasState(dir)).toBe(true);
     const state = await loadOperationState(simpleGit(dir), { repo: dir });
     expect(state.multiMerge).toEqual({
@@ -395,9 +396,9 @@ describe("multi-merge with conflicts (real Git)", () => {
 
     await continueMultiMerge(simpleGit(dir), control(dir));
 
-    const [m1, last] = parents(dir, "main");
+    const [last, m1] = parents(dir, "main");
     expect(last).toBe(s3);
-    expect(parents(dir, m1 as string)).toEqual([c1, c2]);
+    expect(parents(dir, m1 as string)).toEqual([c2, c1]);
     expect(subject(dir, m1 as string)).toBe("Merge branches 'c1' and 'c2'");
     expect(subject(dir, "main")).toBe("Merge branch 's3'");
     expect(headBranch(dir)).toBe("main");
@@ -415,7 +416,9 @@ describe("multi-merge with conflicts (real Git)", () => {
 
     await continueMultiMerge(simpleGit(dir), control(dir));
 
-    expect(parents(dir, "main")[1]).toBe(rev(dir, "s3"));
+    const [last, m1] = parents(dir, "main");
+    expect(last).toBe(rev(dir, "s3"));
+    expect(parents(dir, m1 as string)).toEqual([rev(dir, "c2"), rev(dir, "c1")]);
     expect(headBranch(dir)).toBe("main");
     expect(hasState(dir)).toBe(false);
   });
@@ -423,19 +426,33 @@ describe("multi-merge with conflicts (real Git)", () => {
   it("stops again on a later merge of the chain", async () => {
     const dir = makeRepo();
     const s1 = branchWithCommit(dir, "s1", "f1.txt", "one\n", 2);
-    branchWithCommit(dir, "c1", "a.txt", "one\n", 3);
+    const c1 = branchWithCommit(dir, "c1", "a.txt", "one\n", 3);
     const c2 = branchWithCommit(dir, "c2", "a.txt", "two\n", 4);
 
     await start(dir, "main", [branch("c2"), branch("c1"), branch("s1")]);
 
     const stopped = await loadOperationState(simpleGit(dir), { repo: dir });
     expect(stopped.multiMerge?.step).toBe(2);
-    expect(parents(dir, "HEAD")).toEqual([s1, rev(dir, "c1")]);
+    expect(rev(dir, "HEAD")).toBe(c2);
+    const m1 = rev(dir, "MERGE_HEAD");
+    expect(parents(dir, m1)).toEqual([c1, s1]);
     fs.writeFileSync(path.join(dir, "a.txt"), "both\n");
     git(["add", "a.txt"], dir);
     await continueMultiMerge(simpleGit(dir), control(dir));
-    expect(parents(dir, "main")[1]).toBe(c2);
+    expect(parents(dir, "main")).toEqual([c2, m1]);
     expect(headBranch(dir)).toBe("main");
+  });
+
+  it("re-runs the stopped chain merge when the user aborted it by hand before Continue", async () => {
+    const dir = makeConflictRepo();
+    await start(dir, "main", [branch("c1"), branch("c2"), branch("s3")]);
+    git(["merge", "--abort"], dir);
+
+    await continueMultiMerge(simpleGit(dir), control(dir));
+
+    expect(rev(dir, "HEAD")).toBe(rev(dir, "c2"));
+    expect(rev(dir, "MERGE_HEAD")).toBe(rev(dir, "c1"));
+    expect(hasState(dir)).toBe(true);
   });
 
   it("refuses to continue over unmerged paths and keeps the record", async () => {
@@ -528,6 +545,24 @@ describe("multi-merge in octopus mode (real Git, MM5)", () => {
     expect(subject(dir, "main")).toBe("Merge branches 's1' and 's2'");
   });
 
+  it("keeps oldest-first parent order when a two-commit octopus conflicts", async () => {
+    const dir = makeConflictRepo();
+    const c1 = rev(dir, "c1");
+    const c2 = rev(dir, "c2");
+
+    await start(dir, "main", [branch("c1"), branch("c2")], "octopus");
+
+    expect(rev(dir, "HEAD")).toBe(c1);
+    expect(rev(dir, "MERGE_HEAD")).toBe(c2);
+    fs.writeFileSync(path.join(dir, "a.txt"), "resolved\n");
+    git(["add", "a.txt"], dir);
+
+    await continueMultiMerge(simpleGit(dir), control(dir));
+
+    expect(parents(dir, "main")).toEqual([c1, c2]);
+    expect(hasState(dir)).toBe(false);
+  });
+
   it("refuses a mode it does not know, changing nothing", async () => {
     const dir = makeRepo();
     branchWithCommit(dir, "s1", "f1.txt", "one\n", 2);
@@ -601,6 +636,113 @@ describe("multi-merge in octopus mode (real Git, MM5)", () => {
     git(["update-ref", "refs/heads/main", oldMain], dir);
     await continueMultiMerge(simpleGit(dir), control(dir));
     expect(parents(dir, "main")).toEqual([rev(dir, "c1"), rev(dir, "c2"), rev(dir, "s3")]);
+    expect(hasState(dir)).toBe(false);
+  });
+
+  it("maps sorted tips to parent IDs newest first when reverseOctopus is set", async () => {
+    const dir = makeRepo();
+    const s1 = branchWithCommit(dir, "s1", "f1.txt", "one\n", 5);
+    const s2 = branchWithCommit(dir, "s2", "f2.txt", "two\n", 3);
+    const s3 = branchWithCommit(dir, "s3", "f3.txt", "three\n", 4);
+
+    await start(dir, "main", [branch("s1"), branch("s2"), branch("s3")], "octopus", {
+      reverseOctopus: true
+    });
+
+    expect(parents(dir, "main")).toEqual([s1, s3, s2]);
+    expect(subject(dir, "main")).toBe("Merge branches 's1', 's3' and 's2'");
+    git(["checkout", "-q", "-b", "check", s2], dir);
+    git(["merge", "-q", "--no-edit", "s3", "s1"], dir);
+    expect(rev(dir, "check^{tree}")).toBe(rev(dir, "main^{tree}"));
+  });
+
+  it("reverses MM1 octopus parent order when reverseOctopus is set", async () => {
+    const dir = makeRepo();
+    const s1 = branchWithCommit(dir, "s1", "f1.txt", "one\n", 5);
+    const s2 = branchWithCommit(dir, "s2", "f2.txt", "two\n", 3);
+    const s3 = branchWithCommit(dir, "s3", "f3.txt", "three\n", 7);
+    const oldMain = commitFile(dir, "main.txt", "moved\n", 6);
+
+    await start(dir, "main", [branch("s1"), branch("s2"), branch("s3")], "octopus", {
+      reverseOctopus: true
+    });
+
+    expect(parents(dir, "main")).toEqual([s3, oldMain, s1, s2]);
+    expect(subject(dir, "main")).toBe("Merge branches 's3', 's1' and 's2'");
+  });
+
+  it("reverses parents and subject for a two-commit octopus when reverseOctopus is set", async () => {
+    const dir = makeRepo();
+    const s1 = branchWithCommit(dir, "s1", "f1.txt", "one\n", 2);
+    const s2 = branchWithCommit(dir, "s2", "f2.txt", "two\n", 3);
+
+    await start(dir, "main", [branch("s1"), branch("s2")], "octopus", { reverseOctopus: true });
+
+    expect(parents(dir, "main")).toEqual([s2, s1]);
+    expect(subject(dir, "main")).toBe("Merge branches 's2' and 's1'");
+  });
+
+  it("preserves reverseOctopus across conflict stop and Continue for 3 and 2 commits", async () => {
+    const dir3 = makeConflictRepo();
+    const c1 = rev(dir3, "c1");
+    const c2 = rev(dir3, "c2");
+    const s3 = rev(dir3, "s3");
+    await start(dir3, "main", [branch("c1"), branch("c2"), branch("s3")], "octopus", {
+      reverseOctopus: true
+    });
+    fs.writeFileSync(path.join(dir3, "a.txt"), "resolved\n");
+    git(["add", "a.txt"], dir3);
+    await continueMultiMerge(simpleGit(dir3), control(dir3));
+    expect(parents(dir3, "main")).toEqual([s3, c2, c1]);
+    expect(subject(dir3, "main")).toBe("Merge branches 's3', 'c2' and 'c1'");
+
+    const dir2 = makeConflictRepo();
+    const two1 = rev(dir2, "c1");
+    const two2 = rev(dir2, "c2");
+    await start(dir2, "main", [branch("c1"), branch("c2")], "octopus", { reverseOctopus: true });
+    expect(rev(dir2, "HEAD")).toBe(two2);
+    expect(rev(dir2, "MERGE_HEAD")).toBe(two1);
+    fs.writeFileSync(path.join(dir2, "a.txt"), "resolved\n");
+    git(["add", "a.txt"], dir2);
+    await continueMultiMerge(simpleGit(dir2), control(dir2));
+    expect(parents(dir2, "main")).toEqual([two2, two1]);
+  });
+});
+
+describe("multi-merge in single-lane mode (real Git)", () => {
+  it("puts the previous chain commit as parent 0 on every step", async () => {
+    const dir = makeRepo();
+    const s1 = branchWithCommit(dir, "s1", "f1.txt", "one\n", 5);
+    const s2 = branchWithCommit(dir, "s2", "f2.txt", "two\n", 3);
+    const s3 = branchWithCommit(dir, "s3", "f3.txt", "three\n", 4);
+
+    await start(dir, "main", [branch("s1"), branch("s2"), branch("s3")], "lane");
+
+    const [m1, last] = parents(dir, "main");
+    expect(last).toBe(s1);
+    expect(parents(dir, m1 as string)).toEqual([s2, s3]);
+    expect(subject(dir, m1 as string)).toBe("Merge branches 's2' and 's3'");
+    expect(subject(dir, "main")).toBe("Merge branch 's1'");
+  });
+
+  it("keeps chain-head-first parent order across a conflict stop and Continue", async () => {
+    const dir = makeConflictRepo();
+    const c1 = rev(dir, "c1");
+    const c2 = rev(dir, "c2");
+    const s3 = rev(dir, "s3");
+
+    await start(dir, "main", [branch("c1"), branch("c2"), branch("s3")], "lane");
+
+    expect(rev(dir, "HEAD")).toBe(c1);
+    expect(rev(dir, "MERGE_HEAD")).toBe(c2);
+    fs.writeFileSync(path.join(dir, "a.txt"), "resolved\n");
+    git(["add", "a.txt"], dir);
+
+    await continueMultiMerge(simpleGit(dir), control(dir));
+
+    const [m1, last] = parents(dir, "main");
+    expect(last).toBe(s3);
+    expect(parents(dir, m1 as string)).toEqual([c1, c2]);
     expect(hasState(dir)).toBe(false);
   });
 });

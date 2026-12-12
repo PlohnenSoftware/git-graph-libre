@@ -28,6 +28,8 @@ function conflictState(): MultiMergeStateFile {
     targetOld: A,
     origHead: { branch: "main", hash: A },
     sign: true,
+    mode: "chain",
+    reverseOctopus: false,
     octopus: null,
     phase: "conflict",
     chainHead: B,
@@ -69,8 +71,27 @@ describe("multi-merge state record", () => {
   });
 
   it("keeps the octopus merge a chain is scaffolding for (MM5)", () => {
-    const octopus = { ...conflictState(), octopus: { parents: [A, B, C], message: "Merge" } };
+    const octopus = {
+      ...conflictState(),
+      mode: "octopus" as const,
+      octopus: { parents: [A, B, C], message: "Merge" }
+    };
     expect(parseMultiMergeState(JSON.stringify(octopus))).toEqual(octopus);
+  });
+
+  it("accepts a two-commit octopus conflict record without an octopus payload", () => {
+    const twoCommitOctopus = {
+      ...conflictState(),
+      mode: "octopus" as const,
+      reverseOctopus: true,
+      octopus: null
+    };
+    expect(parseMultiMergeState(JSON.stringify(twoCommitOctopus))).toEqual(twoCommitOctopus);
+  });
+
+  it("accepts a single-lane conflict record", () => {
+    const lane = { ...conflictState(), mode: "lane" as const };
+    expect(parseMultiMergeState(JSON.stringify(lane))).toEqual(lane);
   });
 
   it.each([
@@ -89,6 +110,33 @@ describe("multi-merge state record", () => {
     ],
     ["a negative step", JSON.stringify({ ...conflictState(), step: -1 })],
     ["a bad remaining entry", JSON.stringify({ ...conflictState(), remaining: [{ hash: A }] })],
+    ["no mode field", JSON.stringify({ ...conflictState(), mode: undefined })],
+    ["an unknown mode", JSON.stringify({ ...conflictState(), mode: "fan" })],
+    ["no reverseOctopus field", JSON.stringify({ ...conflictState(), reverseOctopus: undefined })],
+    [
+      "a chain record with reverseOctopus set",
+      JSON.stringify({ ...conflictState(), mode: "chain", reverseOctopus: true })
+    ],
+    [
+      "a lane record with reverseOctopus set",
+      JSON.stringify({ ...conflictState(), mode: "lane", reverseOctopus: true })
+    ],
+    [
+      "a chain record with an octopus payload",
+      JSON.stringify({
+        ...conflictState(),
+        mode: "chain",
+        octopus: { parents: [A, B, C], message: "M" }
+      })
+    ],
+    [
+      "a lane record with an octopus payload",
+      JSON.stringify({
+        ...conflictState(),
+        mode: "lane",
+        octopus: { parents: [A, B, C], message: "M" }
+      })
+    ],
     ["no octopus field", JSON.stringify({ ...conflictState(), octopus: undefined })],
     [
       "an octopus of two parents",
@@ -118,7 +166,11 @@ describe("multi-merge state record", () => {
       octopus: false,
       mergeInProgress: true
     });
-    const octopus = { ...conflictState(), octopus: { parents: [A, B, C], message: "Merge" } };
+    const octopus = {
+      ...conflictState(),
+      mode: "octopus" as const,
+      octopus: { parents: [A, B, C], message: "Merge" }
+    };
     expect(multiMergeStateView(octopus, false).octopus).toBe(true);
   });
 });

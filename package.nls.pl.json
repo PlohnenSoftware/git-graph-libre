@@ -95,6 +95,8 @@
   "config.dialog.merge.noFastForward.title": "Okno scalania: bez fast-forward",
   "config.dialog.pullBranch.noFastForward": "Domyślnie zaznaczaj opcję „Utwórz nowy commit nawet wtedy, gdy możliwy jest fast-forward” w oknie pobierania gałęzi. Domyślnie wyłączone.",
   "config.dialog.pullBranch.noFastForward.title": "Okno pobierania gałęzi: bez fast-forward",
+  "config.dialog.multiMerge.showLaneMode": "Pokazuj tryb scalania na jednej linii (każde scalenie przyjmuje poprzednie scalenie jako pierwszego rodzica) jako trzecią opcję w oknach wielokrotnego scalania. Domyślnie wyłączone.",
+  "config.dialog.multiMerge.showLaneMode.title": "Okno wielokrotnego scalania: pokaż tryb jednej linii",
   "config.graphColors": "Określa kolory używane na grafie.",
   "config.graphColors.title": "Kolory grafu",
   "config.revealHighlightColor": "Określa kolor podświetlenia ujawnionego wiersza commita.",

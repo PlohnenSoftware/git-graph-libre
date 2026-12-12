@@ -95,6 +95,8 @@
   "config.dialog.merge.noFastForward.title": "Merge-dialoogvenster: geen fast-forward",
   "config.dialog.pullBranch.noFastForward": "In het pull-branch-dialoogvenster standaard \"Maak een nieuwe commit, zelfs als fast-forward mogelijk is\" aanvinken. Standaard uitgeschakeld.",
   "config.dialog.pullBranch.noFastForward.title": "Pull-dialoogvenster: geen fast-forward",
+  "config.dialog.multiMerge.showLaneMode": "Toon de merge-modus op één spoor (elke merge gebruikt de vorige merge als eerste parent) als derde optie in multi-merge-dialoogvensters. Standaard uitgeschakeld.",
+  "config.dialog.multiMerge.showLaneMode.title": "Multi-merge-dialoogvenster: modus op één spoor tonen",
   "config.graphColors": "Bepaalt de kleuren die in de graaf worden gebruikt.",
   "config.graphColors.title": "Graafkleuren",
   "config.revealHighlightColor": "Bepaalt de kleur waarmee een getoonde commitrij wordt gemarkeerd.",

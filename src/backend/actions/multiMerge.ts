@@ -13,11 +13,12 @@
  * abort leaves no trace but unreachable objects for `git gc`.
  *
  * A conflicting merge stops the chain in the user's own working tree (MM2):
- * HEAD is detached at the chain so far, `git merge` leaves the conflict for
- * Source Control and the merge editor, and a record in the git dir lets
- * Continue commit the resolution and build the rest, or Abort restore the
- * original checkout. See "Multi-merge" in the knowledge base for the
- * decisions (MM1–MM5) and the Git behavior this relies on.
+ * HEAD is detached at the stopped merge's first parent, `git merge` brings in
+ * the second parent and leaves the conflict for Source Control and the merge
+ * editor, and a record in the git dir lets Continue commit the resolution and
+ * build the rest, or Abort restore the original checkout. See "Multi-merge" in
+ * the knowledge base for the decisions (MM1–MM5) and the Git behavior this
+ * relies on.
  *
  * In octopus mode (MM5) the chain is only scaffolding: its last merge holds
  * the tree of merging every commit, and one octopus merge with that tree and
@@ -92,7 +93,7 @@ type Context = {
 /** What a chain needs to know besides its commits: where it ends, how it signs, what it builds. */
 type ChainPlan = Pick<
   MultiMergeStateFile,
-  "target" | "targetOld" | "origHead" | "sign" | "octopus"
+  "target" | "targetOld" | "origHead" | "sign" | "mode" | "reverseOctopus" | "octopus"
 >;
 
 type ChainResult =
@@ -370,13 +371,47 @@ async function commitTree(
 }
 
 /**
- * Merges the first of `tips` onto `start.head`, off history, then the rest
- * onto that merge, and stops at the first that conflicts. It recurses rather
- * than loops because each merge is the next one's first parent: the steps
- * cannot run side by side. `pendingFirst` is the oldest source while it
- * still stands alone as the chain: the first merge then names both of its
- * commits, as `git merge a b` would. An octopus's scaffolding is not signed:
- * nothing will ever point at it.
+ * Parent order for each step of the chain:
+ * - `chain`: the next picked tip is parent 0 and the previous chain commit is
+ *   parent 1, so each merge steps onto its own lane as a diagonal ladder.
+ * - `lane`: the previous chain commit is parent 0 and the next picked tip is
+ *   parent 1, stacking merges onto lane 0 like repeated merges into one branch.
+ * - `octopus`: 3+-commit scaffolding keeps `[chainHead, tipHash]`; a two-commit
+ *   octopus (`octopus === null`) uses `[chainHead, tipHash]` (oldest first) or
+ *   `[tipHash, chainHead]` (newest first) when `reverseOctopus` is set.
+ */
+function mergeParents(
+  plan: Pick<ChainPlan, "mode" | "octopus" | "reverseOctopus">,
+  chainHead: string,
+  tipHash: string
+): [string, string] {
+  if (plan.mode === "chain") return [tipHash, chainHead];
+  if (plan.mode === "octopus" && plan.octopus === null && plan.reverseOctopus) {
+    return [tipHash, chainHead];
+  }
+  return [chainHead, tipHash];
+}
+
+function stepNamedTips(
+  plan: Pick<ChainPlan, "mode" | "octopus" | "reverseOctopus">,
+  tip: MultiMergeTip,
+  pendingFirst: MultiMergeTip | null
+): MultiMergeTip[] {
+  if (pendingFirst === null) return [tip];
+  if (plan.mode === "octopus" && plan.octopus === null && plan.reverseOctopus) {
+    return [tip, pendingFirst];
+  }
+  return [pendingFirst, tip];
+}
+
+/**
+ * Merges the first of `tips` with `start.head`, off history, then each newer
+ * tip with the resulting merge, and stops at the first that conflicts. It
+ * recurses rather than loops because each merge feeds into the next: the steps
+ * cannot run side by side. `pendingFirst` is the oldest source while it still
+ * stands alone as the chain: the first merge then names both of its commits,
+ * as `git merge a b` would. An octopus's scaffolding is not signed: nothing
+ * will ever point at it.
  */
 async function buildChain(
   ctx: Context,
@@ -388,9 +423,9 @@ async function buildChain(
   const [tip, ...rest] = tips;
   if (tip === undefined) return { kind: "done", head: start.head };
   const step = start.step + 1;
-  const named = pendingFirst === null ? [tip] : [pendingFirst, tip];
-  const message = await mergeMessage(ctx, plan.target, named);
-  const merged = await mergeTree(ctx, start.head, tip.hash);
+  const message = await mergeMessage(ctx, plan.target, stepNamedTips(plan, tip, pendingFirst));
+  const [firstParent, secondParent] = mergeParents(plan, start.head, tip.hash);
+  const merged = await mergeTree(ctx, firstParent, secondParent);
   if (!merged.clean) {
     return {
       kind: "conflict",
@@ -403,7 +438,7 @@ async function buildChain(
     };
   }
   const sign = plan.sign && plan.octopus === null;
-  const head = await commitTree(ctx, merged.tree, [start.head, tip.hash], message, sign);
+  const head = await commitTree(ctx, merged.tree, [firstParent, secondParent], message, sign);
   return buildChain(ctx, plan, { head, step, total: start.total }, rest, null);
 }
 
@@ -477,10 +512,11 @@ async function runConflictMerge(
   state: MultiMergeStateFile,
   current: MultiMergeTip
 ): Promise<{ kind: "stopped" } | { kind: "merged"; head: string }> {
+  const [firstParent, secondParent] = mergeParents(state, state.chainHead, current.hash);
   const result = await run(
     ctx,
     "merge",
-    ["merge", "--no-ff", "--no-log", "-m", state.message, current.hash],
+    ["merge", "--no-ff", "--no-log", "-m", state.message, secondParent],
     [1]
   );
   if (readMergeHead(ctx.gitDir) !== null) return { kind: "stopped" };
@@ -489,8 +525,8 @@ async function runConflictMerge(
   if (
     result.exitCode === 0 &&
     parents.length === 2 &&
-    parents[0] === state.chainHead &&
-    parents[1] === current.hash
+    parents[0] === firstParent &&
+    parents[1] === secondParent
   ) {
     return { kind: "merged", head: head.hash };
   }
@@ -539,9 +575,10 @@ async function stopAtConflict(
     total: conflict.total
   };
   writeMultiMergeState(ctx.gitDir, state);
+  const [firstParent] = mergeParents(plan, conflict.head, conflict.current.hash);
   let outcome: Awaited<ReturnType<typeof runConflictMerge>>;
   try {
-    await output(ctx, "detach", ["checkout", "--quiet", "--detach", conflict.head]);
+    await output(ctx, "detach", ["checkout", "--quiet", "--detach", firstParent]);
     outcome = await runConflictMerge(ctx, state, conflict.current);
   } catch (error: unknown) {
     if (firstStop) await unwindQuietly(ctx, plan.origHead);
@@ -674,19 +711,25 @@ async function planTips(
 
 /**
  * The octopus merge to write in octopus mode (MM5): every planned commit as
- * a parent, oldest first, and the message `git merge` would give merging all
- * but the target's own tip. Two commits make an ordinary merge, which the
- * chain writes as is, and one makes a plain fast-forward: null for both.
+ * a parent, oldest first (or newest first when `reverseOctopus` is set), and
+ * the message `git merge` would give merging all but the target's own tip. Two
+ * commits make an ordinary merge, which the chain writes as is, and one makes
+ * a plain fast-forward: null for both.
  */
 async function planOctopus(
   ctx: Context,
   input: MultiMergeInput,
   target: string,
-  tips: readonly MultiMergeTip[]
+  tips: readonly MultiMergeTip[],
+  reverseOctopus: boolean
 ): Promise<MultiMergeOctopus | null> {
   if (input.mode !== "octopus" || tips.length < 3) return null;
-  const named = tips.filter((tip) => tip.kind !== "target");
-  return { parents: tips.map((tip) => tip.hash), message: await mergeMessage(ctx, target, named) };
+  const ordered = reverseOctopus ? [...tips].reverse() : tips;
+  const named = ordered.filter((tip) => tip.kind !== "target");
+  return {
+    parents: ordered.map((tip) => tip.hash),
+    message: await mergeMessage(ctx, target, named)
+  };
 }
 
 /**
@@ -717,12 +760,15 @@ export async function startMultiMerge(
   }
 
   const tips = await planTips(ctx, input, target, targetOld);
+  const reverseOctopus = input.mode === "octopus" && input.reverseOctopus === true;
   const plan: ChainPlan = {
     target,
     targetOld,
     origHead,
     sign: await signsCommits(ctx),
-    octopus: await planOctopus(ctx, input, target, tips)
+    mode: input.mode,
+    reverseOctopus,
+    octopus: await planOctopus(ctx, input, target, tips, reverseOctopus)
   };
   const [first, ...rest] = tips;
   const result = await buildChain(
@@ -749,9 +795,10 @@ async function resolvedMerge(
   state: MultiMergeStateFile,
   current: MultiMergeTip
 ): Promise<string | null> {
+  const [firstParent, secondParent] = mergeParents(state, state.chainHead, current.hash);
   const mergeHead = readMergeHead(ctx.gitDir);
   if (mergeHead !== null) {
-    if (mergeHead !== current.hash) {
+    if (mergeHead !== secondParent) {
       throw new Error("Another merge is in progress in this worktree. Finish or abort it first.");
     }
     if ((await unmergedPaths(ctx)).length > 0) {
@@ -764,10 +811,10 @@ async function resolvedMerge(
   }
   const head = await readHead(ctx);
   const parents = await parentsOf(ctx, head.hash);
-  if (parents.length === 2 && parents[0] === state.chainHead && parents[1] === current.hash) {
+  if (parents.length === 2 && parents[0] === firstParent && parents[1] === secondParent) {
     return head.hash;
   }
-  if (head.branch === null && head.hash === state.chainHead) {
+  if (head.branch === null && head.hash === firstParent) {
     const outcome = await runConflictMerge(ctx, state, current);
     return outcome.kind === "stopped" ? null : outcome.head;
   }

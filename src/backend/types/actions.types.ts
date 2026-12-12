@@ -35,10 +35,15 @@ export type GitMultiMergeSource =
   | { kind: "commit"; hash: string; branch: GitMultiMergeBranch | null };
 
 /**
- * What a multi-merge writes: a `chain` of two-parent merges, or one
- * `octopus` merge whose parents are the sorted commits, oldest first (MM5).
+ * What a multi-merge writes:
+ * - `chain`: two-parent merges with each picked tip as parent 0 and the
+ *   previous merge as parent 1, forming a diagonal ladder;
+ * - `lane`: two-parent merges with the previous merge as parent 0 and each
+ *   picked tip as parent 1, stacking merges onto one lane (opt-in setting);
+ * - `octopus`: one merge whose parents are the sorted commits, oldest first by
+ *   default or newest first when `reverseOctopus` is set (MM5).
  */
-export const GIT_MULTI_MERGE_MODES = ["chain", "octopus"] as const;
+export const GIT_MULTI_MERGE_MODES = ["chain", "lane", "octopus"] as const;
 export type GitMultiMergeMode = (typeof GIT_MULTI_MERGE_MODES)[number];
 
 type ActionPayloads = {
@@ -191,7 +196,13 @@ type ActionPayloads = {
    * conflict stops the chain for the user to resolve in the working tree;
    * see "Multi-merge" in the knowledge base.
    */
-  multiMerge: { target: string; sources: GitMultiMergeSource[]; mode: GitMultiMergeMode };
+  multiMerge: {
+    target: string;
+    sources: GitMultiMergeSource[];
+    mode: GitMultiMergeMode;
+    /** In octopus mode, map sorted tips to parent IDs in reverse (newest first). */
+    reverseOctopus?: boolean;
+  };
   /** Commits the resolved merge a multi-merge stopped on and builds the rest of the chain. No payload. */
   continueMultiMerge: unknown;
   /** Abandons an in-progress multi-merge and restores the original checkout. No payload. */

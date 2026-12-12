@@ -81,8 +81,9 @@ describe("multi-merge dialog helpers", () => {
     expect(mergeableSelection([real, node("*", []), stash, undefined])).toEqual([real]);
   });
 
-  it("reads the octopus choice, and anything else as the chain (MM5)", () => {
+  it("reads the octopus and lane choices, and anything else as the chain (MM5)", () => {
     expect(multiMergeModeOf("octopus")).toBe("octopus");
+    expect(multiMergeModeOf("lane")).toBe("lane");
     expect(multiMergeModeOf("chain")).toBe("chain");
     expect(multiMergeModeOf(undefined)).toBe("chain");
     expect(multiMergeModeOf("fan")).toBe("chain");

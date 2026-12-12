@@ -34,6 +34,7 @@ const config: Config = {
   mergeNoFastForward: true,
   pullBranchNoFastForward: false,
   createBranchCheckout: true,
+  multiMergeShowLaneMode: false,
   onlyFollowFirstParent: false,
   showCurrentBranchByDefault: false,
   showRemoteBranches: true,
@@ -310,6 +311,76 @@ describe("graph rendering", () => {
     // root "B" beneath it (row 2 -> y = 60).
     expect(ys).toContain(36);
     expect(ys).not.toContain(60);
+  });
+
+  it("lays out a multi-merge chain with tip-first parents as a diagonal ladder", () => {
+    document.body.innerHTML = '<div id="commitGraph"></div>';
+    const graph = new Graph("commitGraph", {
+      ...config,
+      graphColors: [
+        "oklch(59% 0.21 245)",
+        "oklch(59% 0.21 350)",
+        "oklch(59% 0.21 145)",
+        "oklch(59% 0.21 70)"
+      ]
+    });
+    const commits = [
+      makeCommit("m3", ["t3", "m2"]),
+      makeCommit("m2", ["t2", "m1"]),
+      makeCommit("m1", ["t1", "t0"]),
+      makeCommit("t3", ["base"]),
+      makeCommit("t2", ["base"]),
+      makeCommit("t1", ["base"]),
+      makeCommit("t0", ["base"]),
+      makeCommit("base")
+    ];
+    const lookup = Object.fromEntries(commits.map((commit, index) => [commit.hash, index]));
+
+    graph.loadCommits(commits, "m3", lookup);
+    graph.render(null);
+
+    const circleXs = Array.from(document.querySelectorAll("#commitGraph g circle")).map((circle) =>
+      Number(circle.getAttribute("cx"))
+    );
+    // grid.x = 16, offsetX = 8 -> lanes 0, 1, 2, 3 sit at x = 8, 24, 40, 56.
+    // Merges m3..m1 step across lanes 0..2, and tips t3..t0 match lanes 0..3.
+    expect(circleXs).toEqual([8, 24, 40, 8, 24, 40, 56]);
+    expect(graph.getVertexColor(0)).toBe(graph.getVertexColor(3));
+    expect(graph.getVertexColor(1)).toBe(graph.getVertexColor(4));
+    expect(graph.getVertexColor(2)).toBe(graph.getVertexColor(5));
+    expect(new Set([0, 1, 2].map((row) => graph.getVertexColor(row))).size).toBe(3);
+  });
+
+  it("stacks single-lane multi-merge commits on lane 0", () => {
+    document.body.innerHTML = '<div id="commitGraph"></div>';
+    const graph = new Graph("commitGraph", {
+      ...config,
+      graphColors: [
+        "oklch(59% 0.21 245)",
+        "oklch(59% 0.21 350)",
+        "oklch(59% 0.21 145)",
+        "oklch(59% 0.21 70)"
+      ]
+    });
+    const commits = [
+      makeCommit("m3", ["m2", "t3"]),
+      makeCommit("m2", ["m1", "t2"]),
+      makeCommit("m1", ["t0", "t1"]),
+      makeCommit("t3", ["base"]),
+      makeCommit("t2", ["base"]),
+      makeCommit("t1", ["base"]),
+      makeCommit("t0", ["base"]),
+      makeCommit("base")
+    ];
+    const lookup = Object.fromEntries(commits.map((commit, index) => [commit.hash, index]));
+
+    graph.loadCommits(commits, "m3", lookup);
+    graph.render(null);
+
+    const mergeXs = Array.from(document.querySelectorAll("#commitGraph g circle"))
+      .slice(0, 3)
+      .map((circle) => Number(circle.getAttribute("cx")));
+    expect(mergeXs).toEqual([8, 8, 8]);
   });
 
   it("replaces rendered groups, applies width limits, and clears the graph", () => {

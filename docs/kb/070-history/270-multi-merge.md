@@ -8,7 +8,12 @@ summary: >-
   commits, ancestors left out; an octopus mode writes one merge whose parents
   are the sorted commits, oldest first), the Git facts verified, design,
   limits and verification. Released in 1.12.1 (`2026-12-05`); the
-  maintainer merged it to `main` with its own octopus mode.
+  maintainer merged it to `main` with its own octopus mode. Follow-up
+  (`2026-12-12`): chain mode puts the picked tip as parent 0 and the previous
+  chain commit as parent 1 so the graph renders a diagonal ladder; the old
+  single-lane mode is kept behind opt-in `dialog.multiMerge.showLaneMode`
+  (default `false`), and octopus mode gains an optional reverse-parent-order
+  checkbox (newest first).
 ---
 
 # Multi-merge (`2026-12-05`)
@@ -256,3 +261,45 @@ switches: `branch.multiMerge`, `commit.multiMergeSelection`.
   real defect: the form cell's `white-space: nowrap` laid every checklist
   row on one line and scrolled the block sideways; the rows are now
   block-level flex boxes. The banner matches the rebase banner.
+
+## Follow-up: chain parent order, opt-in lane mode, and octopus reverse (`2026-12-12`)
+
+The maintainer compared the original manual chain (`1404d37d..394aca41`, where
+each merge took the next branch tip as parent 0 and the previous merge as parent
+1) against an automatic chain on the `mm` branch (`3b97cbde..71f37ebe`). Because
+`buildChain` wrote `-p <chain> -p <tip>`, the graph renderer's first-parent path
+walked through every merge commit in column 0 (`m_k -> m_{k-1} -> ... -> m_1 ->
+t_0`), stacking all merges vertically like repeated merges into one branch
+instead of stepping diagonally across lanes.
+
+**Changes:**
+
+- **Diagonal chain mode (default `"chain"`):** `mergeParents(plan, chainHead, tipHash)`
+  in `src/backend/actions/multiMerge.ts` returns `[tipHash, chainHead]` in
+  `"chain"` mode. Every step — clean (`merge-tree` and `commit-tree`) and
+  conflicting (`checkout --detach <firstParent>`, `git merge <secondParent>`,
+  and `resolvedMerge` verification) — puts the picked tip from the sorted list as
+  parent 0 and the previous chain commit as parent 1. In `Graph`
+  (`src/webview/graph.ts`), each merge commit steps onto its own lane and color
+  (`m_k` at lane 0 down to `t_k`, `m_{k-1}` at lane 1 down to `t_{k-1}`, …,
+  `m_1` at lane `k-1` down to `t_1`, and `t_0` at lane `k`), producing the
+  diagonal ladder with zero crossings in date order and a symmetric chevron in
+  topological order.
+- **Opt-in single-lane mode (`"lane"`):** the previous `[chainHead, tipHash]`
+  behavior is preserved as a third `"Merge as"` dropdown option ("A chain of
+  merges (single lane)"), hidden by default behind the boolean setting
+  `git-graph-libre.dialog.multiMerge.showLaneMode` (default `false`), wired
+  through `config.multiMergeShowLaneMode()`, `GitGraphViewState`, `webviewHtml`,
+  and live Settings Hub updates (`applyBooleanExtensionSetting`).
+- **Octopus mode (MM5) + reverse parent order:** default octopus behavior is
+  untouched (`[oldest, ..., newest]` parents for 3+ commits and for the 2-commit
+  fallback, clean or conflicting). Both multi-merge dialogs add a conditional
+  `dependsOn` checkbox (**Reverse parent order (newest first)**) visible only
+  when octopus mode is selected; ticking it sends `reverseOctopus: true`,
+  mapping the sorted tips to parent IDs newest first (`[t_{n-1}, ..., t_0]`) for
+  both 3+-parent octopuses and 2-commit octopuses, with matching merge messages.
+- **State record:** `MultiMergeStateFile` (`src/backend/multiMerge/state.ts`)
+  records `mode: "chain" | "lane" | "octopus"` and `reverseOctopus: boolean`
+  (validated by `parseMultiMergeState`; non-octopus records with an octopus
+  payload or `reverseOctopus: true` are rejected) so `continueMultiMerge`
+  restores the exact `(firstParent, secondParent)` pair across conflicts.

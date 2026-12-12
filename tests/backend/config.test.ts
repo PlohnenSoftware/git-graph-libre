@@ -137,6 +137,14 @@ describe("configuration", () => {
     expect(config.createBranchCheckout()).toBe(false);
   });
 
+  it("hides the multi-merge single-lane mode by default and honors an opt-in", async () => {
+    const { config } = await import("@/config");
+    expect(config.multiMergeShowLaneMode()).toBe(false);
+
+    settings.set("git-graph-libre.dialog.multiMerge.showLaneMode", true);
+    expect(config.multiMergeShowLaneMode()).toBe(true);
+  });
+
   it("keeps the signature column off by default and reads its permanent setting", async () => {
     const { config } = await import("@/config");
     expect(config.showSignatureColumn()).toBe(false);
@@ -357,6 +365,7 @@ describe("configuration", () => {
     { accessor: "mergeNoFastForward", expected: true },
     { accessor: "pullBranchNoFastForward", expected: false },
     { accessor: "createBranchCheckout", expected: true },
+    { accessor: "multiMergeShowLaneMode", expected: false },
     { accessor: "onlyFollowFirstParent", expected: false },
     { accessor: "showCurrentBranchByDefault", expected: false },
     { accessor: "showRemoteBranches", expected: true },

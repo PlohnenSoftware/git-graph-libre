@@ -48,6 +48,7 @@ function makeConfig(): Config {
     mergeNoFastForward: () => false,
     pullBranchNoFastForward: () => true,
     createBranchCheckout: () => true,
+    multiMergeShowLaneMode: () => true,
     onlyFollowFirstParent: () => false,
     showCurrentBranchByDefault: () => false,
     showRemoteBranches: () => true,
@@ -104,6 +105,7 @@ describe("webview HTML", () => {
     expect(viewState.showSignatureColumn).toBe(false);
     expect(viewState.stashDisplay).toBe("graph");
     expect(viewState.createBranchCheckout).toBe(true);
+    expect(viewState.multiMergeShowLaneMode).toBe(true);
     expect(viewState.contextMenuActionsVisibility.tag.push).toBe(false);
     expect(viewState.graphFontSize).toBe(15);
     expect(viewState.graphRowHeight).toBe(30);

@@ -84,6 +84,7 @@ export function buildWebviewHtml(opts: {
     mergeNoFastForward: config.mergeNoFastForward(),
     createBranchCheckout: config.createBranchCheckout(),
     pullBranchNoFastForward: config.pullBranchNoFastForward(),
+    multiMergeShowLaneMode: config.multiMergeShowLaneMode(),
     onlyFollowFirstParent: config.onlyFollowFirstParent(),
     repos: repoManager.getRepos(),
     repoLayout: repoManager.getLayout(),

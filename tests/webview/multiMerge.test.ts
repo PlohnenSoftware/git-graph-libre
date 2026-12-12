@@ -182,15 +182,22 @@ function note(): string {
 }
 
 /** Picks a "Merge as" option (MM5) the way a user does: the select changes. */
-function chooseMode(inputId: string, mode: string) {
+function chooseMode(
+  inputId: string,
+  mode: string,
+  expectedOptions = ["A chain of merges", "One octopus merge"]
+) {
   const select = document.getElementById(inputId) as HTMLSelectElement | null;
   if (select === null) throw new Error(`Missing select ${inputId}`);
-  expect(Array.from(select.options).map((option) => option.textContent)).toEqual([
-    "A chain of merges",
-    "One octopus merge"
-  ]);
+  expect(Array.from(select.options).map((option) => option.textContent)).toEqual(expectedOptions);
   select.value = mode;
   select.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function toggleCheckbox(inputId: string) {
+  const box = document.getElementById(inputId) as HTMLInputElement | null;
+  if (box === null) throw new Error(`Missing checkbox ${inputId}`);
+  box.click();
 }
 
 function operationState(
@@ -247,13 +254,89 @@ describe("multi-merge from the branch menu", () => {
     tick("feature");
     tick("origin/dep-a");
     expect((document.getElementById("dialogInput1") as HTMLSelectElement).value).toBe("chain");
+    expect(document.getElementById("dialogInputRow2")?.hidden).toBe(true);
 
     chooseMode("dialogInput1", "octopus");
-    expect(note()).toContain("The 2 branches become the parents of one octopus merge commit");
+    expect(document.getElementById("dialogInputRow2")?.hidden).toBe(false);
+    expect(note()).toContain(
+      "The 2 branches become the parents of one octopus merge commit, oldest first"
+    );
     expect(note()).toContain("then main is fast-forwarded to it");
 
     document.getElementById("dialogAction")?.click();
-    expect(latestRequest(vscode.sentMessages, "multiMerge").mode).toBe("octopus");
+    const request = latestRequest(vscode.sentMessages, "multiMerge");
+    expect(request.mode).toBe("octopus");
+    expect(request.reverseOctopus).toBeUndefined();
+  });
+
+  it("sends reverseOctopus when ticked in octopus mode and hides it again for chain mode", async () => {
+    const vscode = await boot();
+    openBranchMenu("main");
+    menuItem(BRANCH_ITEM)?.click();
+    tick("feature");
+    tick("origin/dep-a");
+
+    chooseMode("dialogInput1", "octopus");
+    toggleCheckbox("dialogInput2");
+    expect(note()).toContain("newest first");
+
+    document.getElementById("dialogAction")?.click();
+    expect(latestRequest(vscode.sentMessages, "multiMerge")).toMatchObject({
+      mode: "octopus",
+      reverseOctopus: true
+    });
+
+    openBranchMenu("main");
+    menuItem(BRANCH_ITEM)?.click();
+    tick("feature");
+    tick("origin/dep-a");
+    chooseMode("dialogInput1", "octopus");
+    toggleCheckbox("dialogInput2");
+    chooseMode("dialogInput1", "chain");
+    expect(document.getElementById("dialogInputRow2")?.hidden).toBe(true);
+    document.getElementById("dialogAction")?.click();
+    const chainRequest = latestRequest(vscode.sentMessages, "multiMerge");
+    expect(chainRequest.mode).toBe("chain");
+    expect(chainRequest.reverseOctopus).toBeUndefined();
+  });
+
+  it("shows the single-lane mode as a third option only when enabled in settings", async () => {
+    const vscode = await boot();
+    receive({
+      command: "updateExtensionSetting",
+      key: "git-graph-libre.dialog.multiMerge.showLaneMode",
+      status: null,
+      settings: [
+        {
+          key: "git-graph-libre.dialog.multiMerge.showLaneMode",
+          configKey: "dialog.multiMerge.showLaneMode",
+          title: "Multi-Merge Dialog: Show Single-Lane Mode",
+          description: "",
+          type: "boolean",
+          value: true,
+          defaultValue: false,
+          scope: "global"
+        }
+      ]
+    });
+
+    openBranchMenu("main");
+    menuItem(BRANCH_ITEM)?.click();
+    tick("feature");
+    tick("origin/dep-a");
+
+    chooseMode("dialogInput1", "lane", [
+      "A chain of merges",
+      "One octopus merge",
+      "A chain of merges (single lane)"
+    ]);
+    expect(document.getElementById("dialogInputRow2")?.hidden).toBe(true);
+    expect(note()).toContain("onto one lane");
+
+    document.getElementById("dialogAction")?.click();
+    expect(latestRequest(vscode.sentMessages, "multiMerge")).toMatchObject({
+      mode: "lane"
+    });
   });
 
   it("filters the checklist without confirming the dialog on Enter", async () => {
@@ -323,15 +406,47 @@ describe("multi-merge from the multi-selection (MM4)", () => {
     }
     row(DEP_A).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     menuItem(SELECTION_ITEM)?.click();
+    expect(document.getElementById("dialogInputRow3")?.hidden).toBe(true);
 
     chooseMode("dialogInput2", "octopus");
-    expect(note()).toContain("The commits become the parents of one octopus merge commit");
+    expect(document.getElementById("dialogInputRow3")?.hidden).toBe(false);
+    expect(note()).toContain(
+      "The commits become the parents of one octopus merge commit, oldest first"
+    );
     expect(note()).toContain("then main is fast-forwarded to it");
+
+    toggleCheckbox("dialogInput3");
+    expect(note()).toContain(
+      "The commits become the parents of one octopus merge commit, newest first"
+    );
 
     document.getElementById("dialogAction")?.click();
     const request = latestRequest(vscode.sentMessages, "multiMerge");
     expect(request.mode).toBe("octopus");
+    expect(request.reverseOctopus).toBe(true);
     expect(request.target).toBe("main");
+  });
+
+  it("offers single-lane mode in the selected-commits dialog when enabled", async () => {
+    const vscode = await boot({ ...viewState, multiMergeShowLaneMode: true });
+    for (const hash of [DEP_A, DEP_B]) {
+      row(hash).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    }
+    row(DEP_A).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    menuItem(SELECTION_ITEM)?.click();
+
+    chooseMode("dialogInput2", "lane", [
+      "A chain of merges",
+      "One octopus merge",
+      "A chain of merges (single lane)"
+    ]);
+    expect(note()).toContain("onto one lane");
+
+    document.getElementById("dialogAction")?.click();
+    expect(latestRequest(vscode.sentMessages, "multiMerge")).toMatchObject({
+      mode: "lane",
+      target: "main"
+    });
   });
 
   it("is not offered for a single selected commit", async () => {

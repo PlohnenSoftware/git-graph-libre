@@ -16,9 +16,11 @@ import type {
 
 import { parseDialogChecklistValue } from "./dialogChecklist";
 
-/** The mode the dialogs' "Merge as" select names (MM5); the chain unless it says octopus. */
+/** The mode the dialogs' "Merge as" select names (MM5); the chain unless it says lane or octopus. */
 export function multiMergeModeOf(value: string | undefined): GitMultiMergeMode {
-  return value === "octopus" ? "octopus" : "chain";
+  if (value === "octopus") return "octopus";
+  if (value === "lane") return "lane";
+  return "chain";
 }
 
 /** How `loadBranches` lists a remote-tracking branch: `remotes/<remote>/<branch>`. */

@@ -95,6 +95,8 @@
   "config.dialog.merge.noFastForward.title": "合并对话框：不快进",
   "config.dialog.pullBranch.noFastForward": "在拉取分支对话框中默认勾选“即使可以快进合并，也要创建新提交”。默认关闭。",
   "config.dialog.pullBranch.noFastForward.title": "拉取分支对话框：不快进",
+  "config.dialog.multiMerge.showLaneMode": "在多重合并对话框中将单轨合并模式（每次合并都将上一次合并作为第一个父提交）显示为第三个选项。默认关闭。",
+  "config.dialog.multiMerge.showLaneMode.title": "多重合并对话框：显示单轨模式",
   "config.graphColors": "指定图形上使用的颜色。",
   "config.graphColors.title": "图形颜色",
   "config.revealHighlightColor": "指定定位到提交行时使用的高亮颜色。",

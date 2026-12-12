@@ -14,7 +14,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import type { GitMultiMergeState, GitMultiMergeTipKind } from "@/backend/types";
+import type { GitMultiMergeMode, GitMultiMergeState, GitMultiMergeTipKind } from "@/backend/types";
 
 const STATE_DIR = "ggl-multi-merge";
 const STATE_FILE = "state.json";
@@ -49,12 +49,17 @@ export type MultiMergeStateFile = {
   origHead: { branch: string | null; hash: string };
   /** Sign the merges `commit-tree` writes, because `commit.gpgSign` was set. */
   sign: boolean;
+  /** Chain puts picked tip as parent 0; lane and octopus scaffolding put chainHead as parent 0. */
+  mode: GitMultiMergeMode;
+  /** In octopus mode, map sorted tips to parents in reverse (newest first). */
+  reverseOctopus: boolean;
   /** Set when the chain only builds the tree of one octopus merge; null for a chain. */
   octopus: MultiMergeOctopus | null;
   phase: "conflict" | "finishing";
   /**
-   * The first parent of the stopped merge; while finishing, the commit the
-   * target fast-forwards to (the chain's last merge, or the octopus merge).
+   * The chain commit built so far (parent 1 of the stopped merge in chain mode
+   * and reversed two-commit octopus, parent 0 in lane mode and ordinary octopus);
+   * while finishing, the commit the target fast-forwards to.
    */
   chainHead: string;
   /** The commit the stopped merge brings in, and its message; null and "" while finishing. */
@@ -117,6 +122,18 @@ function parseOctopus(value: unknown): MultiMergeOctopus | null | undefined {
   return { parents, message };
 }
 
+function parseMode(
+  value: unknown,
+  octopus: MultiMergeOctopus | null,
+  reverseOctopus: boolean
+): GitMultiMergeMode | null {
+  if (value === "chain" || value === "lane") {
+    return octopus === null && !reverseOctopus ? value : null;
+  }
+  if (value === "octopus") return "octopus";
+  return null;
+}
+
 /** The state file's content checked field by field, or null when anything is off. */
 export function parseMultiMergeState(text: string): MultiMergeStateFile | null {
   let raw: unknown;
@@ -130,11 +147,18 @@ export function parseMultiMergeState(text: string): MultiMergeStateFile | null {
   const remaining = parseRemaining(raw.remaining);
   const current = raw.current === null ? null : parseTip(raw.current);
   const octopus = parseOctopus(raw.octopus);
+  const reverseOctopus = typeof raw.reverseOctopus === "boolean" ? raw.reverseOctopus : null;
+  const mode =
+    octopus === undefined || reverseOctopus === null
+      ? null
+      : parseMode(raw.mode, octopus, reverseOctopus);
   const phase = raw.phase;
   if (
     origHead === null ||
     remaining === null ||
     octopus === undefined ||
+    reverseOctopus === null ||
+    mode === null ||
     (phase !== "conflict" && phase !== "finishing") ||
     (phase === "conflict") !== (current !== null) ||
     typeof raw.target !== "string" ||
@@ -154,6 +178,8 @@ export function parseMultiMergeState(text: string): MultiMergeStateFile | null {
     targetOld: raw.targetOld,
     origHead,
     sign: raw.sign,
+    mode,
+    reverseOctopus,
     octopus,
     phase,
     chainHead: raw.chainHead,

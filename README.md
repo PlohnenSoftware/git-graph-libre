@@ -67,9 +67,12 @@
   the Branches dropdown. The checked-out branch is always shown
 - **Multi-merge**: Merge several branches (**Multi-Merge into This Branch…**
   on a branch) or the commits you Ctrl/Cmd-selected (**Multi-Merge Selected
-  Commits…**) into one branch as a chain of two-parent merges, oldest tip
-  first, or as one octopus merge with those commits as its parents, then
-  fast-forward the branch to the result. Nothing changes until that
+  Commits…**) into one branch as a diagonal chain of two-parent merges (each
+  picked tip as parent 0, oldest first), or as one octopus merge whose parents
+  are those commits oldest first (or newest first with **Reverse parent order**),
+  then fast-forward the branch to the result. Set
+  `dialog.multiMerge.showLaneMode` to opt into a third single-lane chain mode
+  that keeps the previous merge as parent 0. Nothing changes until that
   fast-forward: a conflict stops in your working tree with **Continue** and
   **Abort** above the graph, and Abort leaves everything as it was (Git 2.38
   or newer)
@@ -220,6 +223,7 @@ All settings use the `git-graph-libre` prefix.
 | `dialog.createBranch.checkout`                 | `true`          | Pre-check "Check out" in the create-branch dialog |
 | `dialog.merge.noFastForward`                   | `true`          | Pre-check "no fast-forward" in merge dialogs     |
 | `dialog.pullBranch.noFastForward`              | `false`         | Pre-check "no fast-forward" in the pull dialog   |
+| `dialog.multiMerge.showLaneMode`               | `false`         | Show single-lane mode as a 3rd option in multi-merge dialogs |
 | `fetchAvatars`                                 | `false`         | Fetch avatars (sends email to external services) |
 | `graphColors`                                  | 12 defaults     | Colors for graph lines                           |
 | `graphStyle`                                   | `"rounded"`     | `"rounded"` or `"angular"`                       |

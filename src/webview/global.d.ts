@@ -39,6 +39,7 @@ declare global {
     mergeNoFastForward: boolean;
     pullBranchNoFastForward: boolean;
     createBranchCheckout: boolean;
+    multiMergeShowLaneMode: boolean;
     onlyFollowFirstParent: boolean;
     showCurrentBranchByDefault: boolean;
     showRemoteBranches: boolean;
