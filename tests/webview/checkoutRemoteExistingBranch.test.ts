@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { GitCommitNode, GitRepoInfo, GitWorktree } from "@/backend/types";
@@ -123,6 +125,9 @@ function latestRequest<T extends GGL.RequestMessage["command"]>(
 type BootOptions = {
   refName?: string;
   branches: string[];
+  head?: string | null;
+  commitHead?: string | null;
+  commits?: GitCommitNode[];
   upstreams?: Record<string, string | null>;
   worktrees?: GitWorktree[];
 };
@@ -133,28 +138,31 @@ async function bootWebview(options: BootOptions) {
   setupHtml(viewState);
   await import("@/webview/main");
 
+  const head = options.head === undefined ? "main" : options.head;
+  const commitHead = options.commitHead === undefined ? "abc123" : options.commitHead;
+
   receive({
     command: "loadRepoInfo",
     requestId: latestRequest(vscodeMock.sentMessages, "loadRepoInfo").requestId,
-    repoInfo,
+    repoInfo: { ...repoInfo, head, headCommit: commitHead },
     error: null
   });
   receive({
     command: "loadBranches",
     requestId: latestRequest(vscodeMock.sentMessages, "loadBranches").requestId,
     branches: options.branches,
-    head: "main",
+    head,
     hard: true,
     isRepo: true,
     error: null,
-    worktrees: options.worktrees ?? [worktree({})],
+    worktrees: options.worktrees ?? [worktree({ branch: head, head: commitHead })],
     upstreams: options.upstreams ?? {}
   });
   receive({
     command: "loadCommits",
     requestId: latestRequest(vscodeMock.sentMessages, "loadCommits").requestId,
-    commits: commitsWithRemoteRef(options.refName ?? REMOTE_REF),
-    head: "abc123",
+    commits: options.commits ?? commitsWithRemoteRef(options.refName ?? REMOTE_REF),
+    head: commitHead,
     moreCommitsAvailable: false,
     hard: true,
     error: null
@@ -162,12 +170,17 @@ async function bootWebview(options: BootOptions) {
   return vscodeMock;
 }
 
-function openCheckoutDialog(refName: string) {
+function findRemoteRef(refName: string) {
   const remoteRef = Array.from(document.querySelectorAll<HTMLElement>(".gitRef.remote")).find(
-    (elem) => elem.textContent?.includes(refName)
+    (elem) => elem.dataset.name === refName || elem.textContent?.includes(refName)
   );
   expect(remoteRef).not.toBeUndefined();
-  remoteRef?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  return remoteRef as HTMLElement;
+}
+
+function openCheckoutDialog(refName: string) {
+  const remoteRef = findRemoteRef(refName);
+  remoteRef.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
 
   const checkout = Array.from(
     document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem")
@@ -427,7 +440,7 @@ describe("checking out a remote branch whose local branch exists (W24)", () => {
     expect(checkoutMessages(vscodeMock)).toEqual([]);
   });
 
-  it("offers the choices for origin/main while main is checked out (issue #39's case)", async () => {
+  it("omits Switch to branch and promotes Fast-forward when origin/main is checked out on main (issues #39 & #68)", async () => {
     const vscodeMock = await bootWebview({
       refName: "origin/main",
       branches: ["main", "remotes/origin/main"],
@@ -435,12 +448,220 @@ describe("checking out a remote branch whose local branch exists (W24)", () => {
     });
     openCheckoutDialog("origin/main");
 
-    expect(dialogText()).toContain("A local branch named main already exists.");
-    clickDialogChoice("Switch and fast-forward");
+    expect(dialogText()).toContain("The local branch main is already checked out.");
+    expect(dialogChoiceLabels()).toEqual(["Fast-forward", "Create another branch…"]);
+    expect(dialogChoices()[0]?.className).toContain("dialogBtnPrimary");
+    expect(dialogChoices()[0]?.querySelector(".dialogChoiceDescription")?.textContent).toBe(
+      "Update to origin/main using fast-forward only."
+    );
+    expect(document.activeElement).toBe(dialogChoices()[0]);
+    clickDialogChoice("Fast-forward");
 
     expect(checkoutMessages(vscodeMock)).toEqual([
-      { command: "checkoutAndFastForward", repo: REPO, branchName: "main", target: "origin/main" }
+      {
+        command: "checkoutAndFastForward",
+        repo: REPO,
+        branchName: "main",
+        target: "origin/main",
+        skipCheckout: true
+      }
     ]);
+  });
+
+  it("opens the choice dialog on double-click without silently fast-forwarding when local branch is already HEAD (issue #68)", async () => {
+    const localBranch = "fix/issue-1176-translate-directive-dynamic-key";
+    const remoteRef = `origin/${localBranch}`;
+    const vscodeMock = await bootWebview({
+      refName: remoteRef,
+      head: localBranch,
+      branches: ["main", localBranch, `remotes/${remoteRef}`],
+      upstreams: { [localBranch]: remoteRef },
+      commits: [
+        {
+          hash: "def456",
+          parentHashes: ["abc123"],
+          author: "Bob",
+          email: "bob@example.com",
+          date: 1_700_000_100,
+          message: "Remote commit ahead",
+          refs: [{ hash: "def456", name: remoteRef, type: "remote" }]
+        },
+        {
+          hash: "abc123",
+          parentHashes: [],
+          author: "Alice",
+          email: "alice@example.com",
+          date: 1_700_000_000,
+          message: "Checked-out local commit",
+          refs: [{ hash: "abc123", name: localBranch, type: "head" }]
+        }
+      ]
+    });
+
+    findRemoteRef(remoteRef).dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+
+    // Double-click must ask explicitly instead of silently moving HEAD.
+    expect(checkoutMessages(vscodeMock)).toEqual([]);
+    expect(dialogText()).toContain(`The local branch ${localBranch} is already checked out.`);
+    expect(dialogChoiceLabels()).toEqual(["Fast-forward", "Create another branch…"]);
+    expect(dialogChoices()[0]?.className).toContain("dialogBtnPrimary");
+    clickDialogChoice("Fast-forward");
+
+    expect(checkoutMessages(vscodeMock)).toEqual([
+      {
+        command: "checkoutAndFastForward",
+        repo: REPO,
+        branchName: localBranch,
+        target: remoteRef,
+        skipCheckout: true
+      }
+    ]);
+  });
+
+  it("notes tracking and omits Switch to branch when a checked-out branch tracks the remote under another name", async () => {
+    const vscodeMock = await bootWebview({
+      head: "admin-gui",
+      branches: ["main", "admin-gui", `remotes/${REMOTE_REF}`],
+      upstreams: { "admin-gui": REMOTE_REF }
+    });
+    openCheckoutDialog(REMOTE_REF);
+
+    expect(dialogText()).toContain(
+      `The local branch admin-gui is already checked out and tracks ${REMOTE_REF}.`
+    );
+    expect(dialogChoiceLabels()).toEqual(["Fast-forward", "Create another branch…"]);
+    expect(dialogChoices()[0]?.className).toContain("dialogBtnPrimary");
+
+    clickDialogChoice("Create another branch…");
+    const input = document.getElementById("dialogInput0") as HTMLInputElement;
+    expect(input.value).toBe(LOCAL_NAME);
+    expect(checkoutMessages(vscodeMock)).toEqual([]);
+  });
+
+  it("offers only Create another branch when HEAD already points at the clicked remote ref's commit", async () => {
+    const vscodeMock = await bootWebview({
+      refName: "origin/main",
+      branches: ["main", "remotes/origin/main"],
+      upstreams: { main: "origin/main" },
+      commits: [
+        {
+          hash: "abc123",
+          parentHashes: [],
+          author: "Alice",
+          email: "alice@example.com",
+          date: 1_700_000_000,
+          message: "Shared commit",
+          refs: [
+            { hash: "abc123", name: "main", type: "head" },
+            { hash: "abc123", name: "origin/main", type: "remote" }
+          ]
+        }
+      ]
+    });
+    openCheckoutDialog("origin/main");
+
+    expect(dialogText()).toContain(
+      "The local branch main is already checked out and up to date with origin/main."
+    );
+    expect(dialogChoiceLabels()).toEqual(["Create another branch…"]);
+    expect(dialogChoices()[0]?.className).toContain("dialogBtnPrimary");
+    expect(document.getElementById("dialogDismiss")?.className).not.toContain("dialogBtnPrimary");
+    expect(document.activeElement).toBe(dialogChoices()[0]);
+    expect(checkoutMessages(vscodeMock)).toEqual([]);
+  });
+
+  it("notes tracking and up-to-date status when a checked-out tracking branch already matches the remote commit", async () => {
+    await bootWebview({
+      head: "admin-gui",
+      branches: ["main", "admin-gui", `remotes/${REMOTE_REF}`],
+      upstreams: { "admin-gui": REMOTE_REF },
+      commits: [
+        {
+          hash: "abc123",
+          parentHashes: [],
+          author: "Alice",
+          email: "alice@example.com",
+          date: 1_700_000_000,
+          message: "Shared commit",
+          refs: [
+            { hash: "abc123", name: "admin-gui", type: "head" },
+            { hash: "abc123", name: REMOTE_REF, type: "remote" }
+          ]
+        }
+      ]
+    });
+    openCheckoutDialog(REMOTE_REF);
+
+    expect(dialogText()).toContain(
+      `The local branch admin-gui is already checked out, tracks ${REMOTE_REF}, and is up to date.`
+    );
+    expect(dialogChoiceLabels()).toEqual(["Create another branch…"]);
+    expect(dialogChoices()[0]?.className).toContain("dialogBtnPrimary");
+  });
+
+  it("still detects up-to-date HEAD when an uncommitted-changes row is at the top of the graph", async () => {
+    await bootWebview({
+      refName: "origin/main",
+      branches: ["main", "remotes/origin/main"],
+      upstreams: { main: "origin/main" },
+      commits: [
+        {
+          hash: "*",
+          parentHashes: ["abc123"],
+          author: "*",
+          email: "",
+          date: 1_700_000_200,
+          message: "Uncommitted Changes (1)",
+          refs: []
+        },
+        {
+          hash: "abc123",
+          parentHashes: [],
+          author: "Alice",
+          email: "alice@example.com",
+          date: 1_700_000_000,
+          message: "Shared commit",
+          refs: [
+            { hash: "abc123", name: "main", type: "head" },
+            { hash: "abc123", name: "origin/main", type: "remote" }
+          ]
+        }
+      ]
+    });
+    openCheckoutDialog("origin/main");
+
+    expect(dialogChoiceLabels()).toEqual(["Create another branch…"]);
+    expect(dialogChoices()[0]?.className).toContain("dialogBtnPrimary");
+  });
+
+  it("still offers Fast-forward when HEAD is not among loaded commits", async () => {
+    await bootWebview({
+      refName: "origin/main",
+      commitHead: "unloaded999",
+      branches: ["main", "remotes/origin/main"],
+      upstreams: { main: "origin/main" }
+    });
+    openCheckoutDialog("origin/main");
+
+    expect(dialogText()).toContain("The local branch main is already checked out.");
+    expect(dialogChoiceLabels()).toEqual(["Fast-forward", "Create another branch…"]);
+    expect(dialogChoices()[0]?.className).toContain("dialogBtnPrimary");
+  });
+
+  it("keeps Switch to branch when HEAD is detached", async () => {
+    await bootWebview({
+      head: null,
+      branches: ["main", LOCAL_NAME, `remotes/${REMOTE_REF}`]
+    });
+    openCheckoutDialog(REMOTE_REF);
+
+    expect(dialogText()).toContain(`A local branch named ${LOCAL_NAME} already exists.`);
+    expect(dialogChoiceLabels()).toEqual([
+      "Switch to branch",
+      "Switch and fast-forward",
+      "Create another branch…"
+    ]);
+    expect(dialogChoices()[0]?.className).toContain("dialogBtnPrimary");
   });
 });
 
