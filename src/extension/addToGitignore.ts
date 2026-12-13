@@ -244,11 +244,14 @@ export function classifyRepoTarget(
   return { kind: "valid", relativePath };
 }
 
+/** A space escaped the way `gitignore(5)` requires for trailing spaces. */
+const ESCAPED_SPACE = String.raw`\ `;
+
 function escapeTrailingSpaces(value: string): string {
   let end = value.length;
   while (end > 0 && value[end - 1] === " ") end--;
   if (end === value.length) return value;
-  return `${value.slice(0, end)}${value.slice(end).replaceAll(" ", String.raw`\ `)}`;
+  return `${value.slice(0, end)}${value.slice(end).replaceAll(" ", ESCAPED_SPACE)}`;
 }
 
 /**
