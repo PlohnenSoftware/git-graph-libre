@@ -75,6 +75,7 @@ describe("addToGitignore helpers", () => {
     expect(normalizeTargetPath("C:\\Users\\dev\\repo\\")).toBe("C:/Users/dev/repo");
     expect(normalizeTargetPath("C:\\")).toBe("C:/");
     expect(normalizeTargetPath("\\\\server\\share\\repo\\")).toBe("//server/share/repo");
+    expect(normalizeTargetPath("\\\\server\\share\\\\\\\\")).toBe("//server/share");
 
     expect(parentDirectory("/workspace/repo")).toBe("/workspace");
     expect(parentDirectory("/workspace")).toBe("/");

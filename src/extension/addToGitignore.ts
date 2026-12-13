@@ -54,7 +54,13 @@ export function normalizeTargetPath(rawPath: string): string {
   const posix = rawPath.replaceAll("\\", "/");
   if (posix === "" || posix === "/") return posix;
   if (WINDOWS_DRIVE_ROOT_RE.test(posix)) return `${posix.slice(0, 2)}/`;
-  if (UNC_SHARE_ROOT_RE.test(posix)) return posix.replace(/\/+$/, "");
+  if (UNC_SHARE_ROOT_RE.test(posix)) {
+    // A manual trim, like the one below: a `\/+$/` replace backtracks
+    // super-linearly on a path made of slashes (S8786).
+    let uncEnd = posix.length;
+    while (uncEnd > 0 && posix[uncEnd - 1] === "/") uncEnd--;
+    return posix.slice(0, uncEnd);
+  }
 
   let end = posix.length;
   while (end > 1 && posix[end - 1] === "/") end--;
@@ -242,7 +248,7 @@ function escapeTrailingSpaces(value: string): string {
   let end = value.length;
   while (end > 0 && value[end - 1] === " ") end--;
   if (end === value.length) return value;
-  return `${value.slice(0, end)}${value.slice(end).replaceAll(" ", "\\ ")}`;
+  return `${value.slice(0, end)}${value.slice(end).replaceAll(" ", String.raw`\ `)}`;
 }
 
 /**
@@ -252,7 +258,7 @@ function escapeTrailingSpaces(value: string): string {
  * - escapes glob metacharacters (`*`, `?`, `[`, `]`) and trailing spaces per `gitignore(5)`
  */
 export function formatGitignorePattern(relativePath: string, isDirectory: boolean): string {
-  const escaped = relativePath.replace(/[*?[\]]/g, "\\$&");
+  const escaped = relativePath.replace(/[*?[\]]/g, String.raw`\$&`);
   if (isDirectory) return `/${escaped}/`;
   return `/${escapeTrailingSpaces(escaped)}`;
 }
@@ -388,9 +394,18 @@ async function groupTargetsByRepo(
   let skippedOutsideRepoCount = 0;
   let skippedUnignorableCount = 0;
 
-  for (const targetPath of filePaths) {
-    const dir = await fsApi.isDirectory(targetPath);
-    const repoRoot = await resolveRepoRootForTarget(targetPath, dir, knownRepos, fsApi);
+  // The per-target filesystem reads are independent, so they run together;
+  // the fold below stays sequential and in input order, which keeps the
+  // grouped order and the skip counts exactly as a serial walk produced.
+  const resolved = await Promise.all(
+    filePaths.map(async (targetPath) => {
+      const dir = await fsApi.isDirectory(targetPath);
+      const repoRoot = await resolveRepoRootForTarget(targetPath, dir, knownRepos, fsApi);
+      return { targetPath, dir, repoRoot };
+    })
+  );
+
+  for (const { targetPath, dir, repoRoot } of resolved) {
     if (repoRoot === null) {
       skippedOutsideRepoCount++;
       continue;
@@ -462,21 +477,35 @@ export async function addToGitignore(
     return result;
   }
 
-  for (const [repo, repoCandidates] of grouped) {
-    const gitignorePath = joinPosixPath(repo, ".gitignore");
-    try {
-      const existing = await fsApi.readFile(gitignorePath);
-      const merged = mergeGitignoreContent(existing, repoCandidates);
-      result.alreadyIgnoredCount += merged.skippedDuplicates;
-      if (merged.addedPatterns.length > 0) {
-        await fsApi.writeFile(gitignorePath, merged.nextContent);
-        result.added.push({ repo, patterns: merged.addedPatterns });
+  // Each repository's read-merge-write is independent of the others, so the
+  // updates run together; their outcomes are folded into `result` afterwards,
+  // in grouped order, exactly as the serial walk accumulated them.
+  const outcomes = await Promise.all(
+    Array.from(grouped, async ([repo, repoCandidates]) => {
+      const gitignorePath = joinPosixPath(repo, ".gitignore");
+      let skippedDuplicates = 0;
+      try {
+        const existing = await fsApi.readFile(gitignorePath);
+        const merged = mergeGitignoreContent(existing, repoCandidates);
+        skippedDuplicates = merged.skippedDuplicates;
+        if (merged.addedPatterns.length > 0) {
+          await fsApi.writeFile(gitignorePath, merged.nextContent);
+        }
+        return { repo, addedPatterns: merged.addedPatterns, skippedDuplicates, failed: false };
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        deps.logError(`[addToGitignore] Failed to update ${gitignorePath}: ${message}`);
+        await deps.showErrorMessage(deps.translate("command.addToGitignore.failed", message));
+        return { repo, addedPatterns: [] as string[], skippedDuplicates, failed: true };
       }
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      result.failedRepos.push(repo);
-      deps.logError(`[addToGitignore] Failed to update ${gitignorePath}: ${message}`);
-      await deps.showErrorMessage(deps.translate("command.addToGitignore.failed", message));
+    })
+  );
+  for (const outcome of outcomes) {
+    result.alreadyIgnoredCount += outcome.skippedDuplicates;
+    if (outcome.failed) {
+      result.failedRepos.push(outcome.repo);
+    } else if (outcome.addedPatterns.length > 0) {
+      result.added.push({ repo: outcome.repo, patterns: outcome.addedPatterns });
     }
   }
 
