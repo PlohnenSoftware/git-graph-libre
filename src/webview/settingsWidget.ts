@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { GitRemote, GitRepoConfig } from "@/backend/types";
 import { octicon } from "@/octicons";
 import type {
@@ -99,6 +101,10 @@ type SettingsLabels = {
   importRepositoryConfiguration: string;
   extensionSettings: string;
   extensionSettingsLoading: string;
+  extensionSearchPlaceholder: string;
+  extensionSearchClear: string;
+  extensionSearchCount: string;
+  extensionSearchNoResults: string;
   extensionScopeDefault: string;
   extensionScopeGlobal: string;
   extensionScopeWorkspace: string;
@@ -121,8 +127,99 @@ export type SettingsWidgetModel = {
   defaults: Record<RepoBooleanSettingKey, boolean>;
   activeTab: SettingsWidgetTab;
   extensionSettings: ExtensionSetting[] | null;
+  extensionSearchQuery?: string;
   labels: SettingsLabels;
 };
+
+export type ExtensionSearchFilterResult = {
+  matched: number;
+  total: number;
+  filtering: boolean;
+};
+
+export function tokenizeExtensionSearchQuery(query: string): string[] {
+  return query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((token) => token !== "");
+}
+
+export function buildExtensionSettingSearchText(setting: ExtensionSetting): string {
+  const parts: string[] = [
+    setting.title,
+    setting.description,
+    setting.configKey,
+    setting.key,
+    ...(setting.enum ?? []),
+    ...(setting.enumDescriptions ?? [])
+  ];
+  return parts
+    .filter((part) => part !== "")
+    .join(" ")
+    .toLowerCase();
+}
+
+export function matchesSearchText(searchText: string, tokens: readonly string[]): boolean {
+  if (tokens.length === 0) return true;
+  return tokens.every((token) => searchText.includes(token));
+}
+
+export function matchesExtensionSettingSearch(setting: ExtensionSetting, query: string): boolean {
+  const tokens = tokenizeExtensionSearchQuery(query);
+  if (tokens.length === 0) return true;
+  return matchesSearchText(buildExtensionSettingSearchText(setting), tokens);
+}
+
+export function formatExtensionSearchCount(
+  template: string,
+  matched: number,
+  total: number
+): string {
+  return template.replace("{0}", String(matched)).replace("{1}", String(total));
+}
+
+/**
+ * Filters rendered Extension tab rows in place without rebuilding the widget
+ * DOM, preserving input focus and caret position while the user types.
+ */
+export function applyExtensionSettingsSearchFilter(
+  container: ParentNode,
+  query: string,
+  countTemplate: string
+): ExtensionSearchFilterResult {
+  const clearBtn = container.querySelector<HTMLButtonElement>("#settingsExtensionSearchClear");
+  if (clearBtn !== null) clearBtn.hidden = query === "";
+
+  const tokens = tokenizeExtensionSearchQuery(query);
+  const filtering = tokens.length > 0;
+  const rows = container.querySelectorAll<HTMLElement>(".settingsExtensionRow");
+  const total = rows.length;
+  let matched = 0;
+
+  for (const row of rows) {
+    const searchText = row.dataset.searchText ?? "";
+    const isMatch = matchesSearchText(searchText, tokens);
+    row.hidden = !isMatch;
+    if (isMatch) matched += 1;
+  }
+
+  const countElem = container.querySelector<HTMLElement>("#settingsExtensionSearchCount");
+  if (countElem !== null) {
+    const showCount = filtering && total > 0;
+    countElem.hidden = !showCount;
+    countElem.textContent = showCount
+      ? formatExtensionSearchCount(countTemplate, matched, total)
+      : "";
+  }
+
+  const emptyElem = container.querySelector<HTMLElement>("#settingsExtensionSearchEmpty");
+  if (emptyElem !== null) {
+    emptyElem.hidden = !(filtering && total > 0 && matched === 0);
+  }
+
+  return { matched, total, filtering };
+}
 
 const booleanSettingOrder: Array<{ key: RepoBooleanSettingKey; label: keyof SettingsLabels }> = [
   { key: "showRemoteBranches", label: "showRemoteBranches" },
@@ -393,29 +490,75 @@ function renderRepositoryTab(model: SettingsWidgetModel) {
     ${renderRepositoryConfigurationSection(model)}`;
 }
 
+function renderExtensionSearchBar(
+  model: SettingsWidgetModel,
+  query: string,
+  matchedCount: number,
+  totalCount: number
+) {
+  const labels = model.labels;
+  const hasQuery = query !== "";
+  const tokens = tokenizeExtensionSearchQuery(query);
+  const showCount = model.extensionSettings !== null && tokens.length > 0 && totalCount > 0;
+  const countText = showCount
+    ? formatExtensionSearchCount(labels.extensionSearchCount, matchedCount, totalCount)
+    : "";
+  const actions =
+    model.extensionSettings === null
+      ? ""
+      : `<div class="settingsExtensionHeaderActions">
+          <button id="settingsExportExtensionSettings" class="settingsTextButton" type="button">${escapeHtml(labels.exportExtensionSettings)}</button>
+          <button id="settingsImportExtensionSettings" class="settingsTextButton" type="button">${escapeHtml(labels.importExtensionSettings)}</button>
+        </div>`;
+
+  return `<div class="settingsExtensionSearchBar">
+      <div class="settingsExtensionSearchField">
+        <span class="settingsExtensionSearchIcon" aria-hidden="true">${octicon("search")}</span>
+        <input id="settingsExtensionSearchInput" class="settingsExtensionSearchInput" type="text" value="${escapeHtml(query)}" placeholder="${escapeHtml(labels.extensionSearchPlaceholder)}" aria-label="${escapeHtml(labels.extensionSearchPlaceholder)}" autocomplete="off" spellcheck="false">
+        <button id="settingsExtensionSearchClear" class="settingsExtensionSearchClear" type="button" title="${escapeHtml(labels.extensionSearchClear)}" aria-label="${escapeHtml(labels.extensionSearchClear)}"${hasQuery ? "" : " hidden"}>${octicon("x")}</button>
+      </div>
+      <span id="settingsExtensionSearchCount" class="settingsExtensionSearchCount" role="status" aria-live="polite"${showCount ? "" : " hidden"}>${escapeHtml(countText)}</span>
+      ${actions}
+    </div>`;
+}
+
 function renderExtensionTab(model: SettingsWidgetModel) {
   const labels = model.labels;
+  const query = model.extensionSearchQuery ?? "";
   if (model.extensionSettings === null) {
-    return `<section class="settingsSection">
+    return `${renderExtensionSearchBar(model, query, 0, 0)}
+    <section class="settingsSection">
       <h3>${escapeHtml(labels.extensionSettings)}</h3>
       <div class="settingsRow settingsRowFull">${escapeHtml(labels.extensionSettingsLoading)}</div>
     </section>`;
   }
 
-  return `<section class="settingsSection settingsExtensionActionsSection">
-      <h3>${escapeHtml(labels.extensionSettings)}</h3>
-      <div class="settingsActions">
-        <button id="settingsExportExtensionSettings" class="settingsTextButton" type="button">${escapeHtml(labels.exportExtensionSettings)}</button>
-        <button id="settingsImportExtensionSettings" class="settingsTextButton" type="button">${escapeHtml(labels.importExtensionSettings)}</button>
-      </div>
-    </section>
+  const tokens = tokenizeExtensionSearchQuery(query);
+  let matchedCount = 0;
+  const rows = model.extensionSettings
+    .map((setting) => {
+      const searchText = buildExtensionSettingSearchText(setting);
+      const matched = matchesSearchText(searchText, tokens);
+      if (matched) matchedCount += 1;
+      return renderExtensionSettingRow(setting, labels, searchText, !matched);
+    })
+    .join("");
+  const showEmpty = tokens.length > 0 && model.extensionSettings.length > 0 && matchedCount === 0;
+
+  return `${renderExtensionSearchBar(model, query, matchedCount, model.extensionSettings.length)}
     <section class="settingsSection settingsExtensionList">
       <h3>${escapeHtml(labels.extensionSettings)}</h3>
-      ${model.extensionSettings.map((setting) => renderExtensionSettingRow(setting, labels)).join("")}
+      ${rows}
+      <div id="settingsExtensionSearchEmpty" class="settingsRowFull settingsExtensionSearchEmpty"${showEmpty ? "" : " hidden"}>${escapeHtml(labels.extensionSearchNoResults)}</div>
     </section>`;
 }
 
-function renderExtensionSettingRow(setting: ExtensionSetting, labels: SettingsLabels) {
+function renderExtensionSettingRow(
+  setting: ExtensionSetting,
+  labels: SettingsLabels,
+  searchText: string,
+  hidden: boolean
+) {
   // A boolean setting is a checkbox row: the whole row is a <label> (the
   // shared .checkRow, checkbox.css), so a click anywhere on it toggles the
   // box. A label takes phrasing content only, so its inner blocks are spans;
@@ -434,10 +577,11 @@ function renderExtensionSettingRow(setting: ExtensionSetting, labels: SettingsLa
     <${part} class="settingsExtensionEditor">
       ${renderExtensionSettingEditor(setting, labels)}
     </${part}>`;
+  const attrs = `data-setting-key="${escapeHtml(setting.key)}" data-search-text="${escapeHtml(searchText)}"${hidden ? " hidden" : ""}`;
   if (toggle) {
-    return `<label class="settingsExtensionRow checkRow" data-setting-key="${escapeHtml(setting.key)}">${body}</label>`;
+    return `<label class="settingsExtensionRow checkRow" ${attrs}>${body}</label>`;
   }
-  return `<div class="settingsExtensionRow" data-setting-key="${escapeHtml(setting.key)}">${body}</div>`;
+  return `<div class="settingsExtensionRow" ${attrs}>${body}</div>`;
 }
 
 /** A boolean setting the editor renders as a checkbox, the same test as renderExtensionSettingEditor. */

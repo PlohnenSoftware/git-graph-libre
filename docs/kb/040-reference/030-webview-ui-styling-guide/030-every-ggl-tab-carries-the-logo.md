@@ -30,6 +30,11 @@ How a tab is branded:
   `tabIconColorTheme` change reaches the tabs opened after it. Re-applying it
   on a settings change would be a deliberate change to every tab at once, and
   is recorded here if it is ever made.
+- During a holiday window the `color` variant is the holiday's seasonal pair
+  (`resources/holidays/`) — the same logo with one festive accent, chosen
+  inside `tabIconPaths()` so every tab still agrees without per-panel
+  plumbing; `grey` is never seasonal. See "Holiday greetings" (Ongoing
+  work).
 - Only editor tabs are covered. The dialogs, popups and panes inside the
   graph's own webview are not tabs, and a tab's title is a separate matter
   (`l10n.t`).

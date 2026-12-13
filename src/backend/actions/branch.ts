@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type { SimpleGit } from "simple-git";
 import { deleteRemoteBranch } from "@/backend/actions/branchRemote";
 import type { ActionPayload } from "@/backend/types";
@@ -91,16 +93,18 @@ export async function checkoutAndFastForward(
   record?: GitCommandRecorder
 ): Promise<void> {
   const repo = input.repo ?? null;
-  try {
-    await runGitRaw(git, {
-      label: "branch.checkout",
-      kind: "action",
-      args: ["checkout", input.branchName],
-      repo,
-      record
-    });
-  } catch (error: unknown) {
-    throw await stepFailure("error.checkoutStepFailed", input.branchName, input.target, error);
+  if (input.skipCheckout !== true) {
+    try {
+      await runGitRaw(git, {
+        label: "branch.checkout",
+        kind: "action",
+        args: ["checkout", input.branchName],
+        repo,
+        record
+      });
+    } catch (error: unknown) {
+      throw await stepFailure("error.checkoutStepFailed", input.branchName, input.target, error);
+    }
   }
   try {
     await runGitRaw(git, {

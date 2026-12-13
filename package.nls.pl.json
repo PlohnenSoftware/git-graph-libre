@@ -148,5 +148,9 @@
   "command.showStatistics": "Pokaż statystyki",
   "command.showFileHistory": "Pokaż historię pliku",
   "command.showBlame": "Pokaż blame dla bieżącego pliku",
-  "command.showBlame.shortTitle": "Pokaż blame"
+  "command.showBlame.shortTitle": "Pokaż blame",
+  "command.addToGitignore": "Dodaj do .gitignore",
+  "command.addToGitignore.shortTitle": "Dodaj do .gitignore",
+  "config.explorer.addToGitignore": "Pokazuj akcję „Dodaj do .gitignore” w menu kontekstowym Eksploratora plików. Domyślnie włączone.",
+  "config.explorer.addToGitignore.title": "Eksplorator: Dodaj do .gitignore"
 }

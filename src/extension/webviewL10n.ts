@@ -157,6 +157,10 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     settingsImportRepositoryConfiguration: translate("settings.importRepositoryConfiguration"),
     settingsExtensionSettings: translate("settings.extensionSettings"),
     settingsExtensionSettingsLoading: translate("settings.extensionSettingsLoading"),
+    settingsExtensionSearchPlaceholder: translate("settings.extensionSearchPlaceholder"),
+    settingsExtensionSearchClear: translate("settings.extensionSearchClear"),
+    settingsExtensionSearchCount: translate("settings.extensionSearchCount"),
+    settingsExtensionSearchNoResults: translate("settings.extensionSearchNoResults"),
     settingsExtensionScopeDefault: translate("settings.extensionScopeDefault"),
     settingsExtensionScopeGlobal: translate("settings.extensionScopeGlobal"),
     settingsExtensionScopeWorkspace: translate("settings.extensionScopeWorkspace"),
@@ -305,11 +309,18 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     dialogCheckoutRemoteTitle: translate("dialog.checkoutRemote.title"),
     dialogCheckoutRemoteExists: translate("dialog.checkoutRemote.exists"),
     dialogCheckoutRemoteTracks: translate("dialog.checkoutRemote.tracks"),
+    dialogCheckoutRemoteCheckedOut: translate("dialog.checkoutRemote.checkedOut"),
+    dialogCheckoutRemoteTracksCheckedOut: translate("dialog.checkoutRemote.tracksCheckedOut"),
+    dialogCheckoutRemoteCheckedOutUpToDate: translate("dialog.checkoutRemote.checkedOutUpToDate"),
+    dialogCheckoutRemoteTracksCheckedOutUpToDate: translate(
+      "dialog.checkoutRemote.tracksCheckedOutUpToDate"
+    ),
     dialogCheckoutRemoteSwitch: translate("dialog.checkoutRemote.switch"),
     dialogCheckoutRemoteSwitchDescription: translate("dialog.checkoutRemote.switchDescription"),
     dialogCheckoutRemoteSwitchAndFastForward: translate(
       "dialog.checkoutRemote.switchAndFastForward"
     ),
+    dialogCheckoutRemoteFastForward: translate("dialog.checkoutRemote.fastForward"),
     dialogCheckoutRemoteCreateOther: translate("dialog.checkoutRemote.createOther"),
     dialogCheckoutRemoteFastForwardDescription: translate(
       "dialog.checkoutRemote.fastForwardDescription"

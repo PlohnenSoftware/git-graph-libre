@@ -59,9 +59,11 @@ type ActionPayloads = {
    * Switches to an existing local branch, then fast-forwards it to `target`
    * (the remote-tracking ref the user clicked) with `merge --ff-only`. Never
    * a merging pull: when the branches have diverged Git refuses, and the
-   * branch stays checked out, unchanged.
+   * branch stays checked out, unchanged. When `skipCheckout` is true (the
+   * branch is already checked out in this worktree), skips the redundant
+   * `git checkout` step and runs `merge --ff-only` directly.
    */
-  checkoutAndFastForward: { branchName: string; target: string };
+  checkoutAndFastForward: { branchName: string; target: string; skipCheckout?: boolean };
   checkoutCommit: { commitHash: string };
   cherrypickCommit: { commitHash: string; parentIndex: number; noCommit: boolean };
   /** Creates a `fixup!`, `squash!`, or `amend!` commit targeting an ancestor of HEAD (F2-06). */

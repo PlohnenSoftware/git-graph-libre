@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it } from "vitest";
 
 import type { GitRepoConfig } from "@/backend/types";
@@ -85,6 +87,10 @@ const labels: SettingsWidgetModel["labels"] = {
   importRepositoryConfiguration: "Import Repository Configuration",
   extensionSettings: "Extension Settings",
   extensionSettingsLoading: "Loading extension settings...",
+  extensionSearchPlaceholder: "Search extension settings…",
+  extensionSearchClear: "Clear search",
+  extensionSearchCount: "Showing {0} of {1}",
+  extensionSearchNoResults: "No matching extension settings.",
   extensionScopeDefault: "Default",
   extensionScopeGlobal: "Global",
   extensionScopeWorkspace: "Workspace",
@@ -110,7 +116,11 @@ function setting(partial: Partial<ExtensionSetting> & Pick<ExtensionSetting, "ke
   };
 }
 
-function render(extensionSettings: ExtensionSetting[] | null, hasLinkedWorktrees = false) {
+function render(
+  extensionSettings: ExtensionSetting[] | null,
+  hasLinkedWorktrees = false,
+  extensionSearchQuery = ""
+) {
   return renderSettingsWidget({
     repo: "/workspace/project",
     repoState,
@@ -127,6 +137,7 @@ function render(extensionSettings: ExtensionSetting[] | null, hasLinkedWorktrees
     },
     activeTab: "extension",
     extensionSettings,
+    extensionSearchQuery,
     labels
   });
 }
@@ -274,5 +285,77 @@ describe("settings widget rendering", () => {
     expect(html.split(note)).toHaveLength(2);
     expect(html.indexOf(note)).toBeGreaterThan(html.indexOf("<h3>Engine era</h3>"));
     expect(html.indexOf(note)).toBeLessThan(html.indexOf("<h3>AI agents</h3>"));
+  });
+
+  it("places the extension search input inside the Extension tab panel only", () => {
+    const html = render([
+      setting({
+        key: "git-graph-libre.showPullButton",
+        configKey: "showPullButton",
+        title: "Show Pull Button",
+        description: "Show a Pull button in the graph toolbar",
+        type: "boolean",
+        value: false,
+        defaultValue: false
+      }),
+      setting({
+        key: "git-graph-libre.dateType",
+        configKey: "dateType",
+        title: "Date Type",
+        description: "Author or commit date",
+        type: "string",
+        value: "Author Date",
+        defaultValue: "Author Date",
+        enum: ["Author Date", "Commit Date"]
+      })
+    ]);
+
+    const extensionPanelIndex = html.indexOf('id="settingsExtensionPanel"');
+    const contributorsPanelIndex = html.indexOf('id="settingsContributorsPanel"');
+    const searchInputIndex = html.indexOf('id="settingsExtensionSearchInput"');
+
+    expect(searchInputIndex).toBeGreaterThan(extensionPanelIndex);
+    expect(searchInputIndex).toBeLessThan(contributorsPanelIndex);
+    expect(html).toContain('class="octicon octicon-search"');
+    expect(html).toContain('id="settingsExtensionSearchClear"');
+  });
+
+  it("renders pre-filtered rows, match count, and empty state for an initial search query", () => {
+    const settingsList = [
+      setting({
+        key: "git-graph-libre.showPullButton",
+        configKey: "showPullButton",
+        title: "Show Pull Button",
+        description: "Show a Pull button in the graph toolbar",
+        type: "boolean",
+        value: false,
+        defaultValue: false
+      }),
+      setting({
+        key: "git-graph-libre.dateType",
+        configKey: "dateType",
+        title: "Date Type",
+        description: "Author or commit date",
+        type: "string",
+        value: "Author Date",
+        defaultValue: "Author Date"
+      })
+    ];
+
+    const filteredHtml = render(settingsList, false, "pull button");
+    expect(filteredHtml).toContain('value="pull button"');
+    expect(filteredHtml).toContain("Showing 1 of 2");
+    expect(filteredHtml).toMatch(
+      /data-setting-key="git-graph-libre\.showPullButton" data-search-text="[^"]*">/
+    );
+    expect(filteredHtml).toMatch(
+      /data-setting-key="git-graph-libre\.dateType" data-search-text="[^"]*" hidden>/
+    );
+    expect(filteredHtml).toMatch(/id="settingsExtensionSearchEmpty"[^>]* hidden>/);
+
+    const emptyHtml = render(settingsList, false, "unmatched-term");
+    expect(emptyHtml).toContain("Showing 0 of 2");
+    expect(emptyHtml).not.toMatch(/id="settingsExtensionSearchEmpty"[^>]* hidden>/);
+    expect(emptyHtml).toContain("No matching extension settings.");
   });
 });

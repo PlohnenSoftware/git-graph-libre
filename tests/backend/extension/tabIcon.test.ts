@@ -2,9 +2,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { tabIconPaths } from "@/extension/tabIcon";
+import { setSeasonalTabIconHoliday, tabIconPaths } from "@/extension/tabIcon";
 
 vi.mock("vscode", () => ({
   Uri: { file: (fsPath: string) => ({ fsPath }) }
@@ -14,6 +14,10 @@ const EXTENSION = path.join("/", "extension");
 const resource = (name: string) => ({ fsPath: path.join(EXTENSION, "resources", name) });
 
 describe("tabIconPaths", () => {
+  afterEach(() => {
+    setSeasonalTabIconHoliday(null);
+  });
+
   it("returns the color light/dark pair for the color variant", () => {
     expect(tabIconPaths(EXTENSION, "color")).toEqual({
       light: resource("webview-icon-color-light.svg"),
@@ -27,6 +31,37 @@ describe("tabIconPaths", () => {
       dark: resource("webview-icon-grey-dark.svg")
     });
   });
+
+  it("returns the seasonal pair for the color variant during a holiday window", () => {
+    setSeasonalTabIconHoliday("halloween");
+    expect(tabIconPaths(EXTENSION, "color")).toEqual({
+      light: resource(path.join("holidays", "webview-icon-halloween-light.svg")),
+      dark: resource(path.join("holidays", "webview-icon-halloween-dark.svg"))
+    });
+  });
+
+  it("keeps the standard grey pair during a holiday window", () => {
+    setSeasonalTabIconHoliday("christmas");
+    expect(tabIconPaths(EXTENSION, "grey")).toEqual({
+      light: resource("webview-icon-grey-light.svg"),
+      dark: resource("webview-icon-grey-dark.svg")
+    });
+  });
+
+  it.each(["christmas", "new-year", "valentines", "easter", "halloween"])(
+    "ships the %s seasonal icon pair under resources/holidays",
+    (holiday) => {
+      for (const theme of ["light", "dark"]) {
+        const file = path.join(
+          process.cwd(),
+          "resources",
+          "holidays",
+          `webview-icon-${holiday}-${theme}.svg`
+        );
+        expect(fs.existsSync(file), file).toBe(true);
+      }
+    }
+  );
 });
 
 /**

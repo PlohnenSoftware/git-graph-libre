@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Repository and extension settings hub widget. */
 
 /* Repository Settings */
@@ -178,6 +179,105 @@
 .settingsOverrideSelect:focus {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: 0;
+}
+.settingsExtensionSearchBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+  scroll-margin-top: 96px;
+}
+.settingsExtensionSearchField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 280px;
+  max-width: 480px;
+  min-width: 180px;
+}
+.settingsExtensionSearchIcon {
+  position: absolute;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--vscode-input-placeholderForeground, var(--ngg-neutral-icon));
+  pointer-events: none;
+}
+.settingsExtensionSearchIcon svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+.settingsExtensionSearchInput {
+  width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 28px;
+  border: 1px solid var(--vscode-input-border, var(--ngg-neutral-border));
+  border-radius: 4px;
+  background-color: var(--vscode-input-background, var(--ngg-neutral-overlay-subtle));
+  color: var(--vscode-input-foreground, var(--vscode-editor-foreground));
+  font: inherit;
+}
+.settingsExtensionSearchInput::placeholder {
+  color: var(--vscode-input-placeholderForeground, var(--ngg-neutral-icon));
+}
+.settingsExtensionSearchInput:focus {
+  outline: 1px solid var(--vscode-focusBorder, var(--ngg-accent));
+  outline-offset: 0;
+}
+.settingsExtensionSearchClear {
+  position: absolute;
+  right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--ngg-transparent);
+  border-radius: 3px;
+  background-color: var(--ngg-transparent);
+  color: var(--vscode-input-foreground, var(--vscode-foreground));
+  cursor: pointer;
+}
+.settingsExtensionSearchClear svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+.settingsExtensionSearchClear:hover {
+  background-color: var(--vscode-toolbar-hoverBackground, var(--ngg-neutral-overlay-medium));
+}
+.settingsExtensionSearchClear:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, var(--ngg-accent));
+  outline-offset: 1px;
+}
+.settingsExtensionSearchCount {
+  color: var(--vscode-descriptionForeground, var(--ngg-neutral-icon));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.settingsExtensionHeaderActions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.settingsExtensionSearchEmpty {
+  padding: 8px 0;
+}
+.settingsExtensionRow[hidden],
+.settingsExtensionSearchClear[hidden],
+.settingsExtensionSearchCount[hidden],
+.settingsExtensionSearchEmpty[hidden] {
+  display: none;
 }
 .settingsExtensionList {
   align-items: start;
@@ -381,6 +481,16 @@
   .settingsValue {
     max-width: 100%;
   }
+  .settingsExtensionSearchField {
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+  .settingsExtensionHeaderActions {
+    margin-left: 0;
+  }
+  .settingsExtensionSearchEmpty {
+    grid-column: 1;
+  }
 }
 
 .settingsContributorsThanks {
@@ -580,6 +690,8 @@
   outline-offset: 1px;
 }
 @media (forced-colors: active) {
+  .settingsExtensionSearchInput,
+  .settingsExtensionSearchClear,
   .worktreeIconAction,
   .worktreeAction {
     border-color: ButtonBorder;

@@ -148,5 +148,9 @@
   "command.showStatistics": "顯示統計資訊",
   "command.showFileHistory": "顯示檔案歷史",
   "command.showBlame": "顯示目前檔案的 blame",
-  "command.showBlame.shortTitle": "顯示 blame"
+  "command.showBlame.shortTitle": "顯示 blame",
+  "command.addToGitignore": "新增至 .gitignore",
+  "command.addToGitignore.shortTitle": "新增至 .gitignore",
+  "config.explorer.addToGitignore": "在檔案總管的內容選單中顯示「新增至 .gitignore」操作。預設開啟。",
+  "config.explorer.addToGitignore.title": "檔案總管：新增至 .gitignore"
 }

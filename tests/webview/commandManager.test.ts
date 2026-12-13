@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -214,6 +216,7 @@ describe("command manager", () => {
 
     expect([...handlers.keys()].toSorted()).toEqual([
       "git-graph-libre.addRepo",
+      "git-graph-libre.addToGitignore",
       "git-graph-libre.addWorktreeToWorkspace",
       "git-graph-libre.clearAvatarCache",
       "git-graph-libre.copyDiagnostics",
@@ -244,6 +247,7 @@ describe("command manager", () => {
         .toSorted()
     ).toEqual([
       "git-graph-libre.addRepo",
+      "git-graph-libre.addToGitignore",
       "git-graph-libre.addWorktreeToWorkspace",
       "git-graph-libre.clearAvatarCache",
       "git-graph-libre.copyDiagnostics",
@@ -1344,6 +1348,36 @@ describe("command manager", () => {
         });
         expect(rootOnly.currentPanel.showFileHistory).not.toHaveBeenCalled();
         expect(rootOnly.windowApi.showWarningMessage).toHaveBeenCalledOnce();
+      });
+    });
+
+    describe("add to .gitignore", () => {
+      it("adds selected files and folders to .gitignore and records command telemetry", async () => {
+        const repoDir = makeRepo();
+        const filePath = path.join(repoDir, "notes.tmp");
+        const folderPath = path.join(repoDir, "scratch");
+        fs.writeFileSync(filePath, "tmp\n");
+        fs.mkdirSync(folderPath);
+        try {
+          const harness = makeHarness({ [repoDir]: { columnWidths: null } });
+          await harness.run(
+            "git-graph-libre.addToGitignore",
+            { fsPath: filePath, scheme: "file" },
+            [
+              { fsPath: filePath, scheme: "file" },
+              { fsPath: folderPath, scheme: "file" }
+            ]
+          );
+
+          expect(fs.readFileSync(path.join(repoDir, ".gitignore"), "utf8")).toBe(
+            "/notes.tmp\n/scratch/\n"
+          );
+          expect(harness.telemetryEvents).toEqual([
+            { feature: "git-graph-libre.addToGitignore", ok: true }
+          ]);
+        } finally {
+          fs.rmSync(repoDir, { recursive: true, force: true });
+        }
       });
     });
   });

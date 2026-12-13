@@ -148,5 +148,9 @@
   "command.showStatistics": "Statistieken weergeven",
   "command.showFileHistory": "Bestandsgeschiedenis weergeven",
   "command.showBlame": "Blame voor huidig bestand weergeven",
-  "command.showBlame.shortTitle": "Blame weergeven"
+  "command.showBlame.shortTitle": "Blame weergeven",
+  "command.addToGitignore": "Toevoegen aan .gitignore",
+  "command.addToGitignore.shortTitle": "Toevoegen aan .gitignore",
+  "config.explorer.addToGitignore": "De actie \"Toevoegen aan .gitignore\" weergeven in het contextmenu van de Verkenner. Standaard ingeschakeld.",
+  "config.explorer.addToGitignore.title": "Verkenner: Toevoegen aan .gitignore"
 }

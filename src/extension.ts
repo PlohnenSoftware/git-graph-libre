@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as os from "node:os";
 
 import * as vscode from "vscode";
@@ -17,11 +19,13 @@ import {
   setDiffTabAvailableContext
 } from "./extension/diffTab/engineSource";
 import { explicitExtensionSettings } from "./extension/extensionSettings";
+import { createHolidayGreeting, seasonalTabIconHoliday } from "./extension/holidayGreeting";
 import { registerMessageHandlers } from "./extension/messageHandler";
 import { createRepoManager } from "./extension/repoManager";
 import { createGitTrustCommand } from "./extension/repositoryRecovery";
 import { logSessionHeader } from "./extension/sessionHeader";
 import { setStatsTabAvailableContext } from "./extension/statsTab/availability";
+import { setSeasonalTabIconHoliday } from "./extension/tabIcon";
 import { createLogger } from "./extension/utils/logger";
 import { type WebviewBridge, webviewBridgeFactory } from "./extension/webviewBridge";
 import { createWebviewPanel, type WebviewPanel } from "./extension/webviewPanel";
@@ -87,6 +91,17 @@ export function activate(context: vscode.ExtensionContext) {
   // to be put to the user. Asked once here and again on every graph open until
   // it is answered; dismissing the notification leaves it open.
   const consentPrompt = createConsentPrompt({ config, logger });
+  // During a holiday window every tab carries that holiday's seasonal icon
+  // pair instead of the standard color one (see `tabIcon.ts`). Resolved once
+  // here, where `globalState` lives; "Never Show Again" clears it again for
+  // tabs opened afterwards.
+  setSeasonalTabIconHoliday(seasonalTabIconHoliday(context.globalState));
+  const holidayGreeting = createHolidayGreeting({
+    config,
+    storage: context.globalState,
+    logger,
+    onSuppressed: () => setSeasonalTabIconHoliday(null)
+  });
   const gitClient = gitClientFactory(extensionState.getLastActiveRepo() ?? "", config.gitPath());
   const repoManager = createRepoManager(extensionState, statusBarItem, config);
   const worktreeDiscovery = createWorktreeDiscovery({
@@ -104,6 +119,7 @@ export function activate(context: vscode.ExtensionContext) {
   function openGraphView(targetRepo?: string, restoredPanel?: vscode.WebviewPanel) {
     logger.log(`[panel] open target=${JSON.stringify(targetRepo ?? null)}`);
     void consentPrompt.promptIfUnset();
+    void holidayGreeting.maybeShow();
     if (targetRepo) extensionState.setLastActiveRepo(targetRepo);
     const column = vscode.window.activeTextEditor?.viewColumn;
     if (currentPanel) {
@@ -223,6 +239,7 @@ export function activate(context: vscode.ExtensionContext) {
   }
 
   void consentPrompt.promptIfUnset();
+  void holidayGreeting.maybeShow();
 
   void (async () => {
     repoManager.removeReposNotInWorkspace();

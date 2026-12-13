@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -56,15 +58,70 @@ describe("checkoutAndFastForward", () => {
   it("switches to the branch and fast-forwards it to the clicked remote-tracking ref", async () => {
     const repo = makeFixture();
     const target = rev(repo, "origin/feature");
+    const record = vi.fn();
 
-    await checkoutAndFastForward(simpleGit(repo), {
-      branchName: "feature",
-      target: "origin/feature"
-    });
+    await checkoutAndFastForward(
+      simpleGit(repo),
+      {
+        branchName: "feature",
+        target: "origin/feature"
+      },
+      record
+    );
 
     expect(currentBranch(repo)).toBe("feature");
     expect(rev(repo, "feature")).toBe(target);
     expect(fs.existsSync(path.join(repo, "ahead.txt"))).toBe(true);
+    expect(record.mock.calls.map(([entry]) => entry.label)).toEqual([
+      "branch.checkout",
+      "branch.fastForward"
+    ]);
+  });
+
+  it("skips git checkout when skipCheckout is true and fast-forwards the checked-out branch", async () => {
+    const repo = makeFixture();
+    git(["checkout", "feature"], repo);
+    const target = rev(repo, "origin/feature");
+    const record = vi.fn();
+
+    await checkoutAndFastForward(
+      simpleGit(repo),
+      {
+        branchName: "feature",
+        target: "origin/feature",
+        skipCheckout: true
+      },
+      record
+    );
+
+    expect(currentBranch(repo)).toBe("feature");
+    expect(rev(repo, "feature")).toBe(target);
+    expect(fs.existsSync(path.join(repo, "ahead.txt"))).toBe(true);
+    expect(record.mock.calls.map(([entry]) => entry.label)).toEqual(["branch.fastForward"]);
+  });
+
+  it("reports fast-forward failure without spawning checkout when skipCheckout is true on a diverged branch", async () => {
+    const repo = makeFixture();
+    git(["checkout", "feature"], repo);
+    commitFile(repo, "local.txt", "local only");
+    const diverged = rev(repo, "feature");
+    const record = vi.fn();
+
+    await expect(
+      checkoutAndFastForward(
+        simpleGit(repo),
+        {
+          branchName: "feature",
+          target: "origin/feature",
+          skipCheckout: true
+        },
+        record
+      )
+    ).rejects.toThrow(/could not be fast-forwarded to origin\/feature/);
+
+    expect(currentBranch(repo)).toBe("feature");
+    expect(rev(repo, "feature")).toBe(diverged);
+    expect(record.mock.calls.map(([entry]) => entry.label)).toEqual(["branch.fastForward"]);
   });
 
   it("refuses a diverged branch, says the fast-forward failed, and leaves the user on the branch", async () => {

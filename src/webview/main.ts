@@ -81,6 +81,7 @@ import {
 } from "./remoteFilter";
 import { buildRepoOptions } from "./repoOptions";
 import {
+  applyExtensionSettingsSearchFilter,
   getRepoBasename,
   normalizeRepoBooleanOverride,
   type RepoBooleanSettingKey,
@@ -517,17 +518,24 @@ type DeleteBranchPart = {
   deleteOnRemotes?: string[];
 };
 
+type ExistingBranchDialogContext = {
+  existing: string;
+  suggestedName: string;
+  remoteRef: string;
+  worktreePath: string | null;
+  checkedOutHere: boolean;
+  alreadyAtRemote: boolean;
+};
+
 /**
  * The question shown when a remote checkout meets an existing local branch:
- * the branch is held by another worktree, has the proposed name, or already
- * tracks the clicked remote branch under another name.
+ * the branch is held by another worktree, is already checked out in this
+ * worktree (possibly already at the remote ref's commit), has the proposed
+ * name, or already tracks the clicked remote branch under another name.
  */
-function existingBranchMessage(
-  existing: string,
-  suggestedName: string,
-  remoteRef: string,
-  worktreePath: string | null
-): string {
+function existingBranchMessage(context: ExistingBranchDialogContext): string {
+  const { existing, suggestedName, remoteRef, worktreePath, checkedOutHere, alreadyAtRemote } =
+    context;
   const ref = (name: string) => `<code>${escapeHtml(name)}</code>`;
   if (worktreePath !== null) {
     // A dialog sentence names a worktree by its folder, with the full path on
@@ -536,6 +544,20 @@ function existingBranchMessage(
     return l10n.dialogOpenWorktreeMessage
       .replace("{0}", () => ref(existing))
       .replace("{1}", () => folder);
+  }
+  if (checkedOutHere && alreadyAtRemote) {
+    const template =
+      existing === suggestedName
+        ? l10n.dialogCheckoutRemoteCheckedOutUpToDate
+        : l10n.dialogCheckoutRemoteTracksCheckedOutUpToDate;
+    return template.replace("{0}", () => ref(existing)).replace("{1}", () => ref(remoteRef));
+  }
+  if (checkedOutHere) {
+    return existing === suggestedName
+      ? l10n.dialogCheckoutRemoteCheckedOut.replace("{0}", () => ref(existing))
+      : l10n.dialogCheckoutRemoteTracksCheckedOut
+          .replace("{0}", () => ref(existing))
+          .replace("{1}", () => ref(remoteRef));
   }
   if (existing === suggestedName) {
     return l10n.dialogCheckoutRemoteExists.replace("{0}", () => ref(existing));
@@ -686,6 +708,7 @@ class GitGraphView {
   private settingsWidgetOpen = false;
   private settingsWidgetTab: GGL.SettingsWidgetTab = "repository";
   private extensionSettings: GGL.ExtensionSetting[] | null = null;
+  private extensionSettingsSearchQuery = "";
   private findQuery = "";
   private findMatches: number[] = [];
   private activeFindMatchIndex = -1;
@@ -975,6 +998,7 @@ class GitGraphView {
     this.observeWebviewScroll();
     this.observeTopBarHeight();
     document.addEventListener("keydown", (event) => {
+      if (this.handleSettingsKeyboardShortcut(event)) return;
       this.handleGlobalKeyboardShortcut(event);
     });
     document.addEventListener("click", (event) => {
@@ -2957,8 +2981,47 @@ class GitGraphView {
   private closeSettingsWidget() {
     if (!this.settingsWidgetOpen) return;
     this.settingsWidgetOpen = false;
+    this.extensionSettingsSearchQuery = "";
     this.saveState();
     this.renderSettingsWidget();
+  }
+
+  private handleSettingsKeyboardShortcut(event: KeyboardEvent): boolean {
+    if (!this.settingsWidgetOpen || isDialogActive() || isContextMenuActive()) {
+      return false;
+    }
+
+    if (
+      event.key === "Escape" &&
+      event.target instanceof HTMLInputElement &&
+      event.target.id === "settingsExtensionSearchInput" &&
+      event.target.value === ""
+    ) {
+      event.preventDefault();
+      this.closeSettingsWidget();
+      return true;
+    }
+
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "f") {
+      event.preventDefault();
+      if (this.settingsWidgetTab !== "extension") {
+        this.selectSettingsTab("extension");
+      }
+      this.focusExtensionSettingsSearch();
+      return true;
+    }
+
+    return false;
+  }
+
+  private focusExtensionSettingsSearch() {
+    this.settingsWidgetElem.scrollTop = 0;
+    const input = this.settingsWidgetElem.querySelector<HTMLInputElement>(
+      "#settingsExtensionSearchInput"
+    );
+    if (input === null) return;
+    input.focus({ preventScroll: true });
+    input.select();
   }
 
   private renderSettingsWidget() {
@@ -2975,6 +3038,14 @@ class GitGraphView {
       return;
     }
 
+    const activeSearchInput =
+      document.activeElement instanceof HTMLInputElement &&
+      document.activeElement.id === "settingsExtensionSearchInput"
+        ? document.activeElement
+        : null;
+    const searchSelectionStart = activeSearchInput?.selectionStart ?? null;
+    const searchSelectionEnd = activeSearchInput?.selectionEnd ?? null;
+
     this.settingsWidgetBackingElem.hidden = false;
     this.settingsWidgetElem.hidden = false;
     this.settingsWidgetElem.classList.add("active");
@@ -2987,6 +3058,7 @@ class GitGraphView {
       defaults: this.getRepoBooleanDefaults(),
       activeTab: this.settingsWidgetTab,
       extensionSettings: this.extensionSettings,
+      extensionSearchQuery: this.extensionSettingsSearchQuery,
       labels: {
         title: l10n.settings,
         close: l10n.settingsClose,
@@ -3061,6 +3133,10 @@ class GitGraphView {
         importRepositoryConfiguration: l10n.settingsImportRepositoryConfiguration,
         extensionSettings: l10n.settingsExtensionSettings,
         extensionSettingsLoading: l10n.settingsExtensionSettingsLoading,
+        extensionSearchPlaceholder: l10n.settingsExtensionSearchPlaceholder,
+        extensionSearchClear: l10n.settingsExtensionSearchClear,
+        extensionSearchCount: l10n.settingsExtensionSearchCount,
+        extensionSearchNoResults: l10n.settingsExtensionSearchNoResults,
         extensionScopeDefault: l10n.settingsExtensionScopeDefault,
         extensionScopeGlobal: l10n.settingsExtensionScopeGlobal,
         extensionScopeWorkspace: l10n.settingsExtensionScopeWorkspace,
@@ -3074,7 +3150,18 @@ class GitGraphView {
         importExtensionSettings: l10n.settingsImportExtensionSettings
       }
     });
-    this.settingsWidgetElem.focus({ preventScroll: true });
+    const restoredSearchInput =
+      activeSearchInput !== null && this.settingsWidgetTab === "extension"
+        ? this.settingsWidgetElem.querySelector<HTMLInputElement>("#settingsExtensionSearchInput")
+        : null;
+    if (restoredSearchInput !== null) {
+      restoredSearchInput.focus({ preventScroll: true });
+      if (searchSelectionStart !== null && searchSelectionEnd !== null) {
+        restoredSearchInput.setSelectionRange(searchSelectionStart, searchSelectionEnd);
+      }
+    } else {
+      this.settingsWidgetElem.focus({ preventScroll: true });
+    }
     this.bindSettingsWidget();
     if (this.settingsWidgetTab === "extension") this.requestLoadExtensionSettings();
   }
@@ -3123,6 +3210,7 @@ class GitGraphView {
     document.getElementById("settingsImportExtensionSettings")?.addEventListener("click", () => {
       this.importExtensionSettings();
     });
+    this.bindExtensionSettingsSearch();
     this.bindExtensionSettingEditors();
     this.settingsWidgetElem
       .querySelectorAll<HTMLButtonElement>(".settingsToggleRemoteVisibility")
@@ -3218,6 +3306,43 @@ class GitGraphView {
     this.settingsWidgetTab = tab;
     this.saveState();
     this.renderSettingsWidget();
+  }
+
+  private bindExtensionSettingsSearch() {
+    const input = this.settingsWidgetElem.querySelector<HTMLInputElement>(
+      "#settingsExtensionSearchInput"
+    );
+    if (input === null) return;
+
+    const applyFilter = (query: string) => {
+      this.extensionSettingsSearchQuery = query;
+      applyExtensionSettingsSearchFilter(
+        this.settingsWidgetElem,
+        query,
+        l10n.settingsExtensionSearchCount
+      );
+    };
+
+    input.addEventListener("input", () => {
+      applyFilter(input.value);
+    });
+    input.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || input.value === "") return;
+      event.preventDefault();
+      event.stopPropagation();
+      input.value = "";
+      applyFilter("");
+      input.focus({ preventScroll: true });
+    });
+
+    const clearBtn = this.settingsWidgetElem.querySelector<HTMLButtonElement>(
+      "#settingsExtensionSearchClear"
+    );
+    clearBtn?.addEventListener("click", () => {
+      input.value = "";
+      applyFilter("");
+      input.focus({ preventScroll: true });
+    });
   }
 
   private bindExtensionSettingEditors() {
@@ -7911,11 +8036,14 @@ class GitGraphView {
   }
   /**
    * The choices for checking out a remote branch whose local branch already
-   * exists (W24, decision Y14): switch to it, switch and fast-forward it to
-   * the clicked remote-tracking ref (`--ff-only`, never a merge), or create a
-   * branch with another name. A branch another worktree has checked out
-   * cannot be switched to here, so its choices are that worktree (W31) or
-   * another name. Decided from the branch, upstream and worktree data
+   * exists (W24, decision Y14; issue #68): switch to it, switch and
+   * fast-forward it to the clicked remote-tracking ref (`--ff-only`, never a
+   * merge), or create a branch with another name. When the branch is already
+   * checked out in this worktree, omit the no-op switch choice and promote
+   * fast-forward to primary — or offer only another name when HEAD is already
+   * at the clicked remote ref's commit. A branch another worktree has checked
+   * out cannot be switched to here, so its choices are that worktree (W31) or
+   * another name. Decided from the branch, commit, upstream and worktree data
    * already in the webview, never from Git's translated messages.
    */
   private showExistingLocalBranchDialog(
@@ -7925,7 +8053,17 @@ class GitGraphView {
     sourceElem: HTMLElement | null
   ) {
     const worktreePath = this.otherWorktreePath(existing);
-    const message = existingBranchMessage(existing, suggestedName, remoteRef, worktreePath);
+    const checkedOutHere = worktreePath === null && existing === this.gitBranchHead;
+    const alreadyAtRemote = checkedOutHere && this.isRemoteRefAtCommitHead(remoteRef);
+    const context: ExistingBranchDialogContext = {
+      existing,
+      suggestedName,
+      remoteRef,
+      worktreePath,
+      checkedOutHere,
+      alreadyAtRemote
+    };
+    const message = existingBranchMessage(context);
     const createOther: DialogChoice = {
       label: l10n.dialogCheckoutRemoteCreateOther,
       description: l10n.dialogCheckoutRemoteCreateOtherDescription,
@@ -7933,59 +8071,103 @@ class GitGraphView {
       onClick: () =>
         this.showCheckoutRemoteOtherNameDialog(existing, remoteRef, suggestedName, sourceElem)
     };
-    const choices: DialogChoice[] =
-      worktreePath !== null
-        ? [
-            {
-              label: l10n.dialogOpenWorktreeSubmit,
-              description: l10n.dialogCheckoutRemoteOpenWorktreeDescription,
-              icon: "link-external",
-              primary: true,
-              onClick: () => {
-                sendMessage({
-                  command: "openWorktree",
-                  repo: this.currentRepo,
-                  path: worktreePath,
-                  newWindow: true
-                });
-              }
-            },
-            createOther
-          ]
-        : [
-            {
-              label: l10n.dialogCheckoutRemoteSwitch,
-              description: l10n.dialogCheckoutRemoteSwitchDescription,
-              icon: "arrow-switch",
-              primary: true,
-              onClick: () => {
-                sendMessage({
-                  command: "checkoutBranch",
-                  repo: this.currentRepo,
-                  branchName: existing,
-                  remoteBranch: null
-                });
-              }
-            },
-            {
-              label: l10n.dialogCheckoutRemoteSwitchAndFastForward,
-              description: l10n.dialogCheckoutRemoteFastForwardDescription.replace(
-                "{0}",
-                () => remoteRef
-              ),
-              icon: "arrow-down",
-              onClick: () => {
-                sendMessage({
-                  command: "checkoutAndFastForward",
-                  repo: this.currentRepo,
-                  branchName: existing,
-                  target: remoteRef
-                });
-              }
-            },
-            createOther
-          ];
+    const choices = this.buildExistingLocalBranchChoices(context, createOther);
     showChoiceDialog(l10n.dialogCheckoutRemoteTitle, message, choices, sourceElem);
+  }
+  /**
+   * Whether the loaded HEAD commit already carries `remoteRef`. Returns false
+   * whenever HEAD or `remoteRef` is absent from the loaded commit list so the
+   * dialog still offers fast-forward rather than assuming the two match.
+   */
+  private isRemoteRefAtCommitHead(remoteRef: string): boolean {
+    if (this.commitHead === null) return false;
+    const headIndex = this.commitLookup[this.commitHead];
+    if (typeof headIndex !== "number") return false;
+    const headCommit = this.commits[headIndex];
+    if (headCommit === undefined || headCommit.stash !== undefined) return false;
+    return headCommit.refs.some((ref) => ref.type === "remote" && ref.name === remoteRef);
+  }
+  private buildExistingLocalBranchChoices(
+    context: ExistingBranchDialogContext,
+    createOther: DialogChoice
+  ): DialogChoice[] {
+    const { existing, remoteRef, worktreePath, checkedOutHere, alreadyAtRemote } = context;
+    if (worktreePath !== null) {
+      return [
+        {
+          label: l10n.dialogOpenWorktreeSubmit,
+          description: l10n.dialogCheckoutRemoteOpenWorktreeDescription,
+          icon: "link-external",
+          primary: true,
+          onClick: () => {
+            sendMessage({
+              command: "openWorktree",
+              repo: this.currentRepo,
+              path: worktreePath,
+              newWindow: true
+            });
+          }
+        },
+        createOther
+      ];
+    }
+    if (checkedOutHere) {
+      if (alreadyAtRemote) return [{ ...createOther, primary: true }];
+      return [
+        {
+          label: l10n.dialogCheckoutRemoteFastForward,
+          description: l10n.dialogCheckoutRemoteFastForwardDescription.replace(
+            "{0}",
+            () => remoteRef
+          ),
+          icon: "arrow-down",
+          primary: true,
+          onClick: () => {
+            sendMessage({
+              command: "checkoutAndFastForward",
+              repo: this.currentRepo,
+              branchName: existing,
+              target: remoteRef,
+              skipCheckout: true
+            });
+          }
+        },
+        createOther
+      ];
+    }
+    return [
+      {
+        label: l10n.dialogCheckoutRemoteSwitch,
+        description: l10n.dialogCheckoutRemoteSwitchDescription,
+        icon: "arrow-switch",
+        primary: true,
+        onClick: () => {
+          sendMessage({
+            command: "checkoutBranch",
+            repo: this.currentRepo,
+            branchName: existing,
+            remoteBranch: null
+          });
+        }
+      },
+      {
+        label: l10n.dialogCheckoutRemoteSwitchAndFastForward,
+        description: l10n.dialogCheckoutRemoteFastForwardDescription.replace(
+          "{0}",
+          () => remoteRef
+        ),
+        icon: "arrow-down",
+        onClick: () => {
+          sendMessage({
+            command: "checkoutAndFastForward",
+            repo: this.currentRepo,
+            branchName: existing,
+            target: remoteRef
+          });
+        }
+      },
+      createOther
+    ];
   }
   /**
    * "Create a branch with another name" from the choice dialog above: the

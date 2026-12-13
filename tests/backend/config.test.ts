@@ -153,6 +153,14 @@ describe("configuration", () => {
     expect(config.showSignatureColumn()).toBe(true);
   });
 
+  it("enables the Explorer Add to .gitignore action by default and honors an opt-out", async () => {
+    const { config } = await import("@/config");
+    expect(config.explorerAddToGitignore()).toBe(true);
+
+    settings.set("git-graph-libre.explorer.addToGitignore", false);
+    expect(config.explorerAddToGitignore()).toBe(false);
+  });
+
   it("falls back when graph density settings are invalid", async () => {
     settings.set("git-graph-libre.graph.fontSize", Number.NaN);
     settings.set("git-graph-libre.graph.rowHeight", "compact");
@@ -345,6 +353,7 @@ describe("configuration", () => {
     { accessor: "blameHeatScheme", expected: "default" },
     { accessor: "dateFormat", expected: "Date & Time" },
     { accessor: "dateType", expected: "Author Date" },
+    { accessor: "explorerAddToGitignore", expected: true },
     { accessor: "fetchAvatars", expected: false },
     { accessor: "graphStyle", expected: "rounded" },
     { accessor: "graphFontSize", expected: 13 },

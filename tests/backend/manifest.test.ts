@@ -163,6 +163,7 @@ describe("extension manifest", () => {
   //    like every other editor tab unless the user opts out.
   it.each([
     ["git-graph-libre.columns.signature", false],
+    ["git-graph-libre.explorer.addToGitignore", true],
     ["git-graph-libre.repository.muteMergeCommits", false],
     ["git-graph-libre.repository.boldCheckedOutCommit", false],
     ["git-graph-libre.repository.fetchTagsByDefault", true],
@@ -380,6 +381,34 @@ describe("extension manifest", () => {
     expect(
       manifest.contributes.menus?.commandPalette?.some(
         (entry) => entry.command === "git-graph-libre.showFileHistory"
+      )
+    ).toBe(false);
+  });
+
+  it("contributes Add to .gitignore in the explorer context menu for files and folders behind its opt-out setting", () => {
+    const manifest = readManifest();
+    const command = manifest.contributes.commands.find(
+      (entry) => entry.command === "git-graph-libre.addToGitignore"
+    );
+    expect(command).toMatchObject({
+      category: "Git Graph Libre",
+      command: "git-graph-libre.addToGitignore",
+      title: "%command.addToGitignore%",
+      shortTitle: "%command.addToGitignore.shortTitle%"
+    });
+
+    const explorerEntry = manifest.contributes.menus?.["explorer/context"]?.find(
+      (entry) => entry.command === "git-graph-libre.addToGitignore"
+    );
+    expect(explorerEntry).toEqual({
+      command: "git-graph-libre.addToGitignore",
+      group: "7_git-graph-libre",
+      when: "resourceScheme == file && config.git-graph-libre.explorer.addToGitignore"
+    });
+    expect(explorerEntry?.when).not.toContain("!explorerResourceIsFolder");
+    expect(
+      manifest.contributes.menus?.commandPalette?.some(
+        (entry) => entry.command === "git-graph-libre.addToGitignore"
       )
     ).toBe(false);
   });
