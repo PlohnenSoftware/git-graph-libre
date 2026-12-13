@@ -38,6 +38,21 @@ const MS_PER_DAY = 86_400_000;
 
 export type HolidayId = "christmas" | "new-year" | "valentines" | "easter" | "halloween";
 
+/**
+ * One festive emoji per holiday, prefixed to the greeting message. Kept in
+ * code rather than in the localized strings so every locale gets the same
+ * glyph and a translation can never drop or mangle it. Plain emoji is also
+ * the only artwork a native VS Code notification can render — the matching
+ * seasonal tab icons under `resources/holidays/` carry the drawn version.
+ */
+export const HOLIDAY_EMOJI: Readonly<Record<HolidayId, string>> = {
+  christmas: "🎄",
+  "new-year": "🎆",
+  valentines: "💘",
+  easter: "🥚",
+  halloween: "🎃"
+};
+
 export type HolidayMessageKey =
   | "holiday.christmas.message"
   | "holiday.newYear.message"
@@ -82,6 +97,12 @@ export type HolidayGreetingDeps = {
    */
   telemetryEndpoint?: string;
   logger?: { log: (message: string) => void };
+  /**
+   * Called after the user suppresses the current holiday period with
+   * "Never Show Again", so the caller can drop the matching seasonal
+   * decoration (the tab icon) for tabs opened afterwards.
+   */
+  onSuppressed?: () => void;
 };
 
 export type HolidayGreeting = {
@@ -172,6 +193,24 @@ export function activeHolidayPeriod(date: Date = new Date()): HolidayPeriod | nu
   return null;
 }
 
+/**
+ * The holiday whose seasonal tab icon tabs should carry right now: the
+ * active period's holiday, or `null` outside the holiday windows and for a
+ * period the user suppressed with "Never Show Again" — opting out of the
+ * greeting opts out of the festive tab icon too. Unlike the greeting this
+ * ignores telemetry consent: the icon is passive decoration, not a second
+ * notification competing with the consent question.
+ */
+export function seasonalTabIconHoliday(
+  storage: Pick<HolidayGreetingStorage, "get">,
+  date: Date = new Date()
+): HolidayId | null {
+  const period = activeHolidayPeriod(date);
+  if (!period) return null;
+  if (storage.get<string>(HOLIDAY_SUPPRESSED_PERIOD_KEY) === period.key) return null;
+  return period.id;
+}
+
 function isTelemetryConsentPending(consent: TelemetryConsent, endpoint: string): boolean {
   // Mirrors `isConsentPending()` in `src/telemetry/consentPrompt.ts` using
   // `TELEMETRY_ENDPOINT` directly so unrelated activation tests that stub
@@ -205,7 +244,7 @@ export function createHolidayGreeting(deps: HolidayGreetingDeps): HolidayGreetin
         // Dismiss is passed first so it gets VS Code's primary accent while
         // "Never Show Again" renders as the secondary action.
         const choice = await windowApi.showInformationMessage(
-          l10n.t(period.messageKey),
+          `${HOLIDAY_EMOJI[period.id]} ${l10n.t(period.messageKey)}`,
           { modal: GREETING_MODAL },
           dismissAction,
           neverShowAgainAction
@@ -213,6 +252,7 @@ export function createHolidayGreeting(deps: HolidayGreetingDeps): HolidayGreetin
 
         if (choice === neverShowAgainAction) {
           await deps.storage.update(HOLIDAY_SUPPRESSED_PERIOD_KEY, period.key);
+          deps.onSuppressed?.();
         }
       } catch (error: unknown) {
         deps.logger?.log(`[holiday] greeting failed: ${String(error)}`);

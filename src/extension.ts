@@ -19,12 +19,13 @@ import {
   setDiffTabAvailableContext
 } from "./extension/diffTab/engineSource";
 import { explicitExtensionSettings } from "./extension/extensionSettings";
-import { createHolidayGreeting } from "./extension/holidayGreeting";
+import { createHolidayGreeting, seasonalTabIconHoliday } from "./extension/holidayGreeting";
 import { registerMessageHandlers } from "./extension/messageHandler";
 import { createRepoManager } from "./extension/repoManager";
 import { createGitTrustCommand } from "./extension/repositoryRecovery";
 import { logSessionHeader } from "./extension/sessionHeader";
 import { setStatsTabAvailableContext } from "./extension/statsTab/availability";
+import { setSeasonalTabIconHoliday } from "./extension/tabIcon";
 import { createLogger } from "./extension/utils/logger";
 import { type WebviewBridge, webviewBridgeFactory } from "./extension/webviewBridge";
 import { createWebviewPanel, type WebviewPanel } from "./extension/webviewPanel";
@@ -90,10 +91,16 @@ export function activate(context: vscode.ExtensionContext) {
   // to be put to the user. Asked once here and again on every graph open until
   // it is answered; dismissing the notification leaves it open.
   const consentPrompt = createConsentPrompt({ config, logger });
+  // During a holiday window every tab carries that holiday's seasonal icon
+  // pair instead of the standard color one (see `tabIcon.ts`). Resolved once
+  // here, where `globalState` lives; "Never Show Again" clears it again for
+  // tabs opened afterwards.
+  setSeasonalTabIconHoliday(seasonalTabIconHoliday(context.globalState));
   const holidayGreeting = createHolidayGreeting({
     config,
     storage: context.globalState,
-    logger
+    logger,
+    onSuppressed: () => setSeasonalTabIconHoliday(null)
   });
   const gitClient = gitClientFactory(extensionState.getLastActiveRepo() ?? "", config.gitPath());
   const repoManager = createRepoManager(extensionState, statusBarItem, config);

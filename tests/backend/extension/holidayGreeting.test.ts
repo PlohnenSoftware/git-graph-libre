@@ -33,8 +33,10 @@ import {
   activeHolidayPeriod,
   createHolidayGreeting,
   gregorianEasterSunday,
+  HOLIDAY_EMOJI,
   HOLIDAY_SUPPRESSED_PERIOD_KEY,
-  type HolidayGreetingStorage
+  type HolidayGreetingStorage,
+  seasonalTabIconHoliday
 } from "@/extension/holidayGreeting";
 import type { TelemetryConsent } from "@/types";
 
@@ -285,6 +287,7 @@ describe("createHolidayGreeting", () => {
     storage?: ReturnType<typeof createMemoryStorage>;
     telemetryEndpoint?: string;
     logger?: { log: (message: string) => void };
+    onSuppressed?: () => void;
   }) {
     let currentDate = options.date;
     let currentConsent: TelemetryConsent = options.consent ?? "disabled";
@@ -296,7 +299,8 @@ describe("createHolidayGreeting", () => {
       window: window.api,
       now: () => currentDate,
       telemetryEndpoint: options.telemetryEndpoint,
-      logger: options.logger
+      logger: options.logger,
+      onSuppressed: options.onSuppressed
     });
     return {
       greeting,
@@ -324,38 +328,43 @@ describe("createHolidayGreeting", () => {
     {
       name: "Christmas",
       date: localDate(2026, 12, 25),
-      messageKey: "holiday.christmas.message"
+      messageKey: "holiday.christmas.message",
+      emoji: "🎄"
     },
     {
       name: "New Year's",
       date: localDate(2026, 12, 31),
-      messageKey: "holiday.newYear.message"
+      messageKey: "holiday.newYear.message",
+      emoji: "🎆"
     },
     {
       name: "Valentine's Day",
       date: localDate(2026, 2, 14),
-      messageKey: "holiday.valentines.message"
+      messageKey: "holiday.valentines.message",
+      emoji: "💘"
     },
     {
       name: "Easter",
       date: localDate(2026, 4, 5),
-      messageKey: "holiday.easter.message"
+      messageKey: "holiday.easter.message",
+      emoji: "🥚"
     },
     {
       name: "Halloween",
       date: localDate(2026, 10, 31),
-      messageKey: "holiday.halloween.message"
+      messageKey: "holiday.halloween.message",
+      emoji: "🎃"
     }
   ])(
     "shows a non-modal notification with primary dismiss and secondary Never Show Again on $name",
-    async ({ date, messageKey }) => {
+    async ({ date, messageKey, emoji }) => {
       const { greeting, window } = createHarness({ date, consent: "enabled" });
 
       await greeting.maybeShow();
 
       expect(window.shown).toEqual([
         {
-          message: bundleTranslations[messageKey],
+          message: `${emoji} ${bundleTranslations[messageKey]}`,
           options: { modal: false },
           items: [
             bundleTranslations["holiday.action.dismiss"],
@@ -377,7 +386,7 @@ describe("createHolidayGreeting", () => {
     await greeting.maybeShow();
 
     expect(vscodeMocks.showInformationMessage).toHaveBeenCalledWith(
-      bundleTranslations["holiday.christmas.message"],
+      `🎄 ${bundleTranslations["holiday.christmas.message"]}`,
       { modal: false },
       bundleTranslations["holiday.action.dismiss"],
       bundleTranslations["holiday.action.neverShowAgain"]
@@ -425,6 +434,25 @@ describe("createHolidayGreeting", () => {
     const nextChristmas = createHarness({ date: localDate(2027, 12, 24), storage });
     await nextChristmas.greeting.maybeShow();
     expect(nextChristmas.window.shown).toHaveLength(1);
+  });
+
+  it("calls onSuppressed only when Never Show Again is clicked", async () => {
+    const onSuppressed = vi.fn();
+    const dismissed = createHarness({
+      date: localDate(2026, 12, 25),
+      answers: [bundleTranslations["holiday.action.dismiss"]],
+      onSuppressed
+    });
+    await dismissed.greeting.maybeShow();
+    expect(onSuppressed).not.toHaveBeenCalled();
+
+    const suppressed = createHarness({
+      date: localDate(2026, 12, 25),
+      answers: [bundleTranslations["holiday.action.neverShowAgain"]],
+      onSuppressed
+    });
+    await suppressed.greeting.maybeShow();
+    expect(onSuppressed).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -486,7 +514,7 @@ describe("createHolidayGreeting", () => {
     void greeting.maybeShow();
     void greeting.maybeShow();
     await Promise.resolve();
-    expect(shown).toEqual([bundleTranslations["holiday.christmas.message"]]);
+    expect(shown).toEqual([`🎄 ${bundleTranslations["holiday.christmas.message"]}`]);
 
     // Window stays open into New Year's: the unresolved Christmas promise must
     // not latch and block the next holiday period.
@@ -494,8 +522,8 @@ describe("createHolidayGreeting", () => {
     void greeting.maybeShow();
     await Promise.resolve();
     expect(shown).toEqual([
-      bundleTranslations["holiday.christmas.message"],
-      bundleTranslations["holiday.newYear.message"]
+      `🎄 ${bundleTranslations["holiday.christmas.message"]}`,
+      `🎆 ${bundleTranslations["holiday.newYear.message"]}`
     ]);
   });
 
@@ -569,5 +597,37 @@ describe("createHolidayGreeting", () => {
     expect(logged.join("\n")).toContain("storage read failed");
     expect(logged.join("\n")).toContain("window unavailable");
     expect(logged.join("\n")).toContain("storage write failed");
+  });
+});
+
+describe("seasonalTabIconHoliday", () => {
+  it("returns the active holiday during its window", () => {
+    const storage = createMemoryStorage();
+    expect(seasonalTabIconHoliday(storage, localDate(2026, 12, 25))).toBe("christmas");
+    expect(seasonalTabIconHoliday(storage, localDate(2026, 12, 31))).toBe("new-year");
+    expect(seasonalTabIconHoliday(storage, localDate(2026, 2, 14))).toBe("valentines");
+    expect(seasonalTabIconHoliday(storage, localDate(2026, 4, 5))).toBe("easter");
+    expect(seasonalTabIconHoliday(storage, localDate(2026, 10, 31))).toBe("halloween");
+  });
+
+  it("returns null on non-holiday dates", () => {
+    const storage = createMemoryStorage();
+    expect(seasonalTabIconHoliday(storage, localDate(2026, 6, 15))).toBeNull();
+    expect(seasonalTabIconHoliday(storage, new Date(Number.NaN))).toBeNull();
+  });
+
+  it("returns null for a suppressed period but not for other holidays", async () => {
+    const storage = createMemoryStorage();
+    await storage.update(HOLIDAY_SUPPRESSED_PERIOD_KEY, "christmas:2026");
+    expect(seasonalTabIconHoliday(storage, localDate(2026, 12, 25))).toBeNull();
+    expect(seasonalTabIconHoliday(storage, localDate(2026, 12, 31))).toBe("new-year");
+    expect(seasonalTabIconHoliday(storage, localDate(2027, 12, 25))).toBe("christmas");
+  });
+
+  it("has one distinct emoji per holiday", () => {
+    const emojis = Object.values(HOLIDAY_EMOJI);
+    expect(emojis).toHaveLength(5);
+    expect(new Set(emojis).size).toBe(5);
+    for (const emoji of emojis) expect(emoji.length).toBeGreaterThan(0);
   });
 });
