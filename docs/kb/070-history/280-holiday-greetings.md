@@ -6,13 +6,21 @@ summary: >-
   seasonal tab icons — the color logo pair swapped for a festive variant
   under `resources/holidays/` through `tabIconPaths()`, designed by five
   designer subagents against a calibration contract and one review round
-  (`2026-12-13`). Awaiting merge.
+  (`2026-12-13`). Released in `v1.12.2`.
 ---
 
 # Holiday greetings (`2026-12-13`)
 
-**Status:** PR #78 (`feat/holiday-greetings`), awaiting merge; move this
-record to History when it lands on `main`.
+**Status:** released in `v1.12.2` (`2026-12-13`). PR #78
+(`feat/holiday-greetings`) landed on `main` in the maintainer's five-branch
+octopus merge `8e9bd9ba`, which the 1.12.2 release review audited file by
+file (every branch's sole-owned files byte-identical in the merge tree, the
+seven shared files holding every branch's additions, no conflict markers).
+That review also caught what the merge had carried in from PR #80: eight
+SonarQube findings in `addToGitignore.ts` (one a backtracking regex on user
+paths) plus one complexity finding in the engine's `status.rs`, together
+failing the quality gate at 9 new violations against a limit of 5 — fixed on
+`main` before the release (`8c167365`, `6186cd5d`, `68180bfa`).
 
 ## The greeting (the PR as submitted)
 

@@ -5,6 +5,79 @@ All notable changes to this extension are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.2] - 2026-12-13
+
+Hide branches from the graph by name or glob, search the Extension settings,
+add Explorer files to `.gitignore`, and holiday greetings with seasonal tab
+icons, on Rust engine 1.0.34.
+
+### Added
+
+- **Hidden branches** (`git-graph-libre.repository.hideBranches`, default
+  `[]`). Branch names or glob patterns (for example `gh-pages` or
+  `dependabot/*`) that the graph leaves out entirely: no labels, no history
+  walked from them, and no entry in the Branches dropdown. The checked-out
+  branch is always shown.
+
+- **Settings search** ([#67](https://github.com/PlohnenSoftware/git-graph-libre/issues/67)).
+  The Extension tab of the Settings popup gains a search box that filters its
+  settings live — whitespace-separated terms that must all match a setting's
+  title, description, key, or listed values — with a match count, an empty
+  state when nothing matches, and Ctrl/Cmd+F routed to it while the popup is
+  open. The query survives the tab's re-renders and clears when the popup
+  closes.
+
+- **Add to .gitignore from the Explorer**
+  (`git-graph-libre.explorer.addToGitignore`, default `true`). Right-click
+  files or folders, multi-selection included, to append root-anchored
+  patterns to the right repository's `.gitignore` — nested repositories,
+  submodules and worktrees resolve to their own root — with duplicate
+  detection across anchored, unanchored and directory forms and the file's
+  line endings preserved. Set the setting to `false` to remove the menu
+  entry.
+
+- **Holiday greetings.** On eleven days a year — Christmas (Dec 24–26), New
+  Year (Dec 31–Jan 1), Valentine's Day (Feb 14), Easter (Good Friday to
+  Easter Monday) and Halloween (Oct 31) — one non-modal toast per holiday
+  period suggests a break from coding. **Never Show Again** silences only
+  that holiday period and resets by itself at the next one. During the same
+  windows every Git Graph Libre tab carries a seasonal variant of the logo
+  (a gold star, a party hat, a heart, an Easter egg, or a jack-o'-lantern);
+  the grey tab-icon theme is unchanged, and suppressing a greeting also
+  drops its seasonal icon for that period.
+
+### Changed
+
+- **Multi-merge chains step diagonally.** Each merge in a chain now takes the
+  picked tip as its first parent, so the chain draws as a diagonal ladder in
+  its own lanes and colors instead of stacking in lane 0 like repeated merges
+  into one branch. The previous single-lane parent order stays available as a
+  third dialog mode behind `git-graph-libre.dialog.multiMerge.showLaneMode`
+  (default `false`), and octopus merges gain a **Reverse parent order**
+  option.
+
+- **Dependencies.** The Rust engine is `1.0.34`, built on a newer gitoxide
+  snapshot (`gix` and its sub-crates at `a7f25d2`, from `3bf152f`), carrying
+  the upstream-review fixes (committed symlinks, status rename configuration
+  and rename/delete paths, Windows `HOME`/UNC config paths, poison-safe
+  repository locks) and the engine side of hidden branches. npm and Cargo
+  dependencies were updated.
+
+### Fixed
+
+- **"Local branch already exists" offered a no-op switch**
+  ([#68](https://github.com/PlohnenSoftware/git-graph-libre/issues/68)).
+  Checking out a remote branch whose local counterpart is already checked out
+  in the current worktree now says so, drops the useless **Switch to branch**,
+  and offers **Fast-forward** to the remote tip as the primary action, beside
+  **Create another branch…**.
+
+- **A stale commit stayed selected after a branch checkout**
+  ([#69](https://github.com/PlohnenSoftware/git-graph-libre/issues/69)). A
+  row selected by right-click kept its highlight across a branch double-click
+  checkout; checking out a branch and closing a commit context menu now clear
+  that temporary selection.
+
 ## [1.12.1] - 2026-12-05
 
 Multi-merge, which merges several branches or commits at once as a tidy chain
@@ -1622,7 +1695,8 @@ system. Includes everything prepared for 1.5.1, which was never released.
 
 Initial release
 
-[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.2...HEAD
+[1.12.2]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.1...v1.12.2
 [1.12.1]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.0...v1.12.1
 [1.12.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.10.0...v1.11.0

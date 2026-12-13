@@ -33,8 +33,7 @@ How a tab is branded:
 - During a holiday window the `color` variant is the holiday's seasonal pair
   (`resources/holidays/`) — the same logo with one festive accent, chosen
   inside `tabIconPaths()` so every tab still agrees without per-panel
-  plumbing; `grey` is never seasonal. See "Holiday greetings" (Ongoing
-  work).
+  plumbing; `grey` is never seasonal. See "Holiday greetings" (History).
 - Only editor tabs are covered. The dialogs, popups and panes inside the
   graph's own webview are not tabs, and a tab's title is a separate matter
   (`l10n.t`).

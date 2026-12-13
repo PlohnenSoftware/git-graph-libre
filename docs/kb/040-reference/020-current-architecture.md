@@ -3,7 +3,7 @@ summary: >-
   Layer map (`extension.ts`, `gitClient.ts`, queries, actions,
   `messageHandler.ts`, webview); Biome and SonarQube setup (`pnpm run
   sonar:scan`, no empty `SONAR_TOKEN=`); dated `sonar.projectVersion` advances
-  up to `1.12.1`; `ZAM` gate conditions; feature route.
+  up to `1.12.2`; `ZAM` gate conditions; feature route.
 ---
 
 # Current Architecture
@@ -306,6 +306,21 @@ The extension is already split into clean layers:
   `new_coverage` 89.6 %, `new_duplicated_lines_density` 0.0 %.
   `sonar.projectVersion` stays `1.12.1` until the next release opens its
   window.
+- On `2026-12-13` `package.json` and `sonar.projectVersion` advanced together
+  `1.12.1` → `1.12.2` for the `1.12.2` patch release (hidden branches,
+  settings search #67, Explorer Add to .gitignore, holiday greetings, fixes
+  #68 and #69, engine `1.0.34`). The merged tree's first analysis at `1.12.1`
+  (task `940eca4f-6218-4f76-a9d8-a5e13e9a049f`) returned quality gate
+  **`ERROR`** on `new_violations` 9 against a limit of 5 — eight findings
+  PR #80 had carried in unnoticed plus one engine complexity finding — so the
+  release waited for `8c167365`, `6186cd5d` and `68180bfa`; the re-scan (task
+  `553935b9-995a-4a3a-883e-6e44b4dd673d`, analysis
+  `4654b996-16b8-421a-9b87-a8670948f919`) returned **`OK`** (`new_coverage`
+  91.9 %, `new_duplicated_lines_density` 0.0 %). The first baseline analysis
+  at `1.12.2` (task `c6eb07eb-8a46-4263-87ea-b5ee9a8c9d61`, analysis
+  `4f4d797e-6498-4c42-8b16-5bf613b6d77b`, window `PREVIOUS_VERSION 1.12.1`)
+  returned **`OK`** with `new_violations` 0. `sonar.projectVersion` stays
+  `1.12.2` until the next release opens its window.
 - The project uses the maintainer's `ZAM` quality gate, and **not all of its
   conditions are scoped to new code**. As of `2026-07-29` it has six conditions:
   `new_duplicated_lines_density` at most `1` and `new_violations` at most `3` on
