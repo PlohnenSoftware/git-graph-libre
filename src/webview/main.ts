@@ -4662,43 +4662,50 @@ class GitGraphView {
       .join("<br>");
   }
   private showAddTagDialog(hash: string, sourceElem: HTMLElement) {
+    const remoteNames = this.getRemoteNames();
+    const inputs: DialogInput[] = [
+      { type: "text-ref", name: l10n.dialogAddTagName, default: "" },
+      {
+        type: "select",
+        name: l10n.dialogAddTagType,
+        default: "annotated",
+        options: [
+          { name: l10n.dialogAddTagTypeAnnotated, value: "annotated" },
+          { name: l10n.dialogAddTagTypeLightweight, value: "lightweight" }
+        ]
+      },
+      {
+        type: "text",
+        name: `${l10n.dialogAddTagMessage} (${l10n.dialogAddTagOptional})`,
+        default: "",
+        placeholder: null,
+        dependsOn: { input: 1, value: "annotated" }
+      },
+      {
+        type: "note",
+        text: l10n.dialogAddTagLightweightNote,
+        dependsOn: { input: 1, value: "lightweight" }
+      },
+      ...this.remoteCheckboxInputs(remoteNames, null)
+    ];
     showFormDialog(
       l10n.dialogAddTagTitle.replace("{0}", `<b><i>${this.displayHash(hash)}</i></b>`),
-      [
-        { type: "text-ref" as const, name: l10n.dialogAddTagName, default: "" },
-        {
-          type: "select" as const,
-          name: l10n.dialogAddTagType,
-          default: "annotated",
-          options: [
-            { name: l10n.dialogAddTagTypeAnnotated, value: "annotated" },
-            { name: l10n.dialogAddTagTypeLightweight, value: "lightweight" }
-          ]
-        },
-        {
-          type: "text" as const,
-          name: `${l10n.dialogAddTagMessage} (${l10n.dialogAddTagOptional})`,
-          default: "",
-          placeholder: null,
-          dependsOn: { input: 1, value: "annotated" }
-        },
-        {
-          type: "note" as const,
-          text: l10n.dialogAddTagLightweightNote,
-          dependsOn: { input: 1, value: "lightweight" }
-        }
-      ],
+      inputs,
       l10n.dialogAddTagSubmit,
       (values) => {
+        const targets = values.filter((_, index) => inputs[index].type === "checkbox");
+        const pushToRemotes = remoteNames.filter((_, index) => targets[index] === "checked");
         const lightweight = values[1] === "lightweight";
         const tag = {
           command: "addTag",
           repo: this.currentRepo,
           tagName: values[0],
-          commitHash: hash
+          commitHash: hash,
+          ...(pushToRemotes.length > 0 ? { pushToRemotes } : {})
         } as const;
         if (lightweight) sendMessage({ ...tag, lightweight: true });
         else sendMessage({ ...tag, lightweight: false, message: values[2] });
+        if (pushToRemotes.length > 0) showActionRunningDialog(l10n.pushingTag);
       },
       sourceElem
     );
@@ -6451,13 +6458,14 @@ class GitGraphView {
    */
   private remoteCheckboxInputs(
     remoteNames: string[],
-    defaultRemote = this.defaultPushRemoteName(remoteNames)
+    defaultRemote: string | null = this.defaultPushRemoteName(remoteNames)
   ): DialogInput[] {
+    if (remoteNames.length === 0) return [];
     return [
       { type: "group" as const, name: l10n.dialogRemotes },
       ...remoteNames.map((remote) => ({
         type: "checkbox" as const,
-        name: l10n.dialogPushBranchRemote.replace("{0}", remote),
+        name: l10n.dialogPushBranchRemote.replace("{0}", () => escapeHtml(remote)),
         value: remote === defaultRemote,
         grouped: true
       }))
@@ -9715,6 +9723,11 @@ const actionErrorLabels = {
 } satisfies Partial<Record<GGL.ResponseMessage["command"], string>>;
 
 function handleActionResponse(msg: GGL.ResponseMessage) {
+  if ("pushError" in msg) {
+    gitGraph.refresh(true);
+    refreshGraphOrDisplayError(msg.pushError, l10n.unableToPushTag);
+    return true;
+  }
   if (msg.command === "addWorktree") {
     gitGraph.finishCreateWorktree(msg.status);
     return true;
