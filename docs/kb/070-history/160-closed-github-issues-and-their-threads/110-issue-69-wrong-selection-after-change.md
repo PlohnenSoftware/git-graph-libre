@@ -1,22 +1,19 @@
 ---
 summary: >-
-  Untriaged (audited `2026-12-13`); `rbalet`, `2026-12-10`, label `bug`: after
-  double-clicking a branch to check it out, an unrelated commit row stays
-  highlighted as selected. Verified: `prepareCommitContextSelection()` in
-  `src/webview/main.ts` adds a right-clicked row to `selectedCommitHashes`
-  (`commitSelected` class) and never clears it when the context menu closes;
-  `.gitRef` `click`/`dblclick` stop propagation so the row handler's
-  `clearCommitSelection()` never runs, and `keepVisibleCommitSelection()`
-  preserves the highlight across the post-checkout graph refresh. Assessment:
-  real (minor) UX bug, easy fix, though the report omits how the row became
-  selected before the double-click.
+  Closed `2026-12-13` (PR #76, `baa33048`, shipped in `v1.12.2`). `rbalet`,
+  `2026-12-10`, label `bug`: after double-clicking a branch to check it out, an
+  unrelated commit row stayed highlighted as selected. Resolved by clearing
+  stale commit row selection on branch checkout and after closing commit
+  context menus (preserving explicit multi-selection).
 ---
 
 # Issue #69: stale commit row selection survives branch double-click
 
-**Open.** [Issue #69](https://github.com/PlohnenSoftware/git-graph-libre/issues/69),
+**Closed on `2026-12-13`** (PR [#76](https://github.com/PlohnenSoftware/git-graph-libre/pull/76),
+commit `baa33048`, shipped in `v1.12.2`). [Issue #69](https://github.com/PlohnenSoftware/git-graph-libre/issues/69),
 "fix: wrong selection after change", opened `2026-12-10` by `rbalet`, label
-`bug`. **Decision: untriaged (audited `2026-12-13`).**
+`bug`. Resolved by clearing stale commit row selection after branch checkout
+and context menus.
 
 ## The request
 

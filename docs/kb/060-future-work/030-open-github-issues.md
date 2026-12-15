@@ -1,17 +1,26 @@
 ---
 summary: >-
-  Register of the four open GitHub issues, read in full with `gh` on
-  `2026-11-04` and updated on `2026-11-06`, `2026-12-05`, and `2026-12-13`.
-  Untriaged (`2026-12-13`): #67 settings search, #68 existing-local-branch
-  dialog offering no-op switch when already checked out, and #69 stale commit
-  selection after branch double-click. On hold in the backlog, as a matter of
-  taste: #42 lighter ref badge icons. #36, #37, #38, #41, #45 and #46 closed on
-  `2026-11-06` and #40 resolved on `2026-12-05` (all under History). One
-  subsection per open issue holds the thread, the verified facts and an agent
-  assessment.
+  Register of the six open GitHub issues, updated `2026-12-15` after auditing
+  #81–#85 (and PR #86) and archiving closed #67–#69 (`v1.12.2`) to History.
+  Decided to tackle (`2026-12-15`): #83 right-click worktree delete and #81
+  non-destructive in-place refresh (universal UX), plus #84 push tag on
+  creation (PR #86) and #85 auto-increment tag name as opt-in Workflow
+  Shortcuts (`default: false`, under a new Workflow Shortcuts section of
+  Extension settings). Parked on hold: #42 lighter ref badge icons and #82
+  hide status strip under settings. One subsection per open issue holds the
+  thread, the verified facts, and the recorded decision.
 ---
 
 # Open GitHub issues (`2026-11-04`)
+
+**Updated `2026-12-15`.** Archived `#67`, `#68`, and `#69` (all closed
+`2026-12-13` via PRs `#79`, `#77`, `#76`, shipped in `v1.12.2`) to History
+under Closed GitHub issues and their threads. Audited and triaged five new
+open issues filed by `rbalet` on `2026-12-14` (`#81`–`#85`, plus open PR `#86`
+for `#84`), establishing the standing **Product Design and Workflow Shortcuts**
+rule under Rules (`020-rules/050-product-design-and-workflow-shortcuts.md`).
+Six issues are open in total: `#81`, `#83`, `#84`, and `#85` (to tackle) and
+`#42` and `#82` (parked on hold).
 
 **Updated `2026-12-13`.** #37 (Git worktree support) closed on `2026-11-06`
 (`eebb62c9`, shipped in `v1.10.0`) and its subsection moved to History under
@@ -51,7 +60,7 @@ subsection to History with `git mv` in the same change, as Order of this
 document says. Numbers missing from the issue list are pull requests: GitHub
 numbers both in one sequence.
 
-**Clean-room note.** Two threads point at the post-MIT Git Graph lineage,
+**Clean-room note.** Several threads point at the post-MIT Git Graph lineage,
 whose license forbids distributing derivative works:
 
 - The "expected" dialogs in #45 and its duplicate #39 ("The name … is already
@@ -64,44 +73,61 @@ whose license forbids distributing derivative works:
   mhutchie / Copyright (c) 2022-2025, hansu / Copyright (c) 2025-present, gxl
   … Permission is NOT GRANTED to publish, distribute, sublicense, and/or sell
   derivative works of the Software."
+- #84 and #85 attach cropped screenshots of another Git Graph extension's "Add
+  tag to commit …" dialog (post-MIT Git Graph / `Gxl.git-graph-3`: circled
+  `(i)` icons, pill buttons, `"Push to remote:"` checkbox, auto-populated
+  `3.0.4`).
 
-Both may serve only as a behavioral or visual target. Never read, consult or
+These may serve only as a behavioral or visual target. Never read, consult or
 copy their code, CSS, SVGs or strings; design and word our own, as License
 review of the graph and stash UI slices and the `vscode-git-graph-rs`
 licensing verdict under Licensing require.
 
-## To tackle (maintainer, `2026-11-04`; #46 `2026-11-05`)
+## To tackle — universal UX improvements (maintainer, `2026-12-15`)
+
+Default UX improvements with no opt-in setting needed (per Product Design and
+Workflow Shortcuts).
+
+| Issue | Opened by | Decision & direction (details in subsection) |
+| --- | --- | --- |
+| [#83](https://github.com/PlohnenSoftware/git-graph-libre/issues/83) delete worktree on right click | `rbalet`, `2026-12-14` | **To tackle (default UX).** Add right-click worktree menu on detached `.worktreeHeadRef` pills and add `Remove Worktree…` to `branchWorktreeItems()`, reusing `confirmRemoveWorktree()` (zero backend changes) |
+| [#81](https://github.com/PlohnenSoftware/git-graph-libre/issues/81) optimistic mutation | `rbalet`, `2026-12-14` | **To tackle (default UX; mechanism adjusted).** Decline client-side optimistic Git mutations; replace destructive `refresh(true)` (`renderShowLoading()`) after successful actions with a non-destructive in-place refresh (zero backend changes) |
+
+## To tackle — opt-in Workflow Shortcuts (maintainer, `2026-12-15`)
+
+Curated power-user shortcuts grouped under a new **Workflow Shortcuts** section
+in the Settings modal's Extension tab, all **`default: false`** so the default
+experience stays simple, obvious, and atomic for beginners (see Product Design
+and Workflow Shortcuts; `showPullButton` from `#40` moves into this group too).
+
+| Issue | Opened by | Decision & direction (details in subsection) |
+| --- | --- | --- |
+| [#84](https://github.com/PlohnenSoftware/git-graph-libre/issues/84) push tag to remote (+ [PR #86](https://github.com/PlohnenSoftware/git-graph-libre/pull/86)) | `rbalet`, `2026-12-14` | **To tackle (opt-in Workflow Shortcut, `default: false`).** Keep default Add Tag strictly local; expose PR #86's unchecked remote push checkboxes behind an opt-in setting (`dialog.addTag.showPushTargets`, `false`). Requires `rbalet` to check AGPL attestations on PR #86 and full local gate + SonarQube `OK` (PR #47 -> W26F pattern) |
+| [#85](https://github.com/PlohnenSoftware/git-graph-libre/issues/85) tag auto name | `rbalet`, `2026-12-14` | **To tackle (opt-in Workflow Shortcut, `default: false`).** Add `dialog.addTag.autoIncrementName` (`false`) resolving the target commit's nearest ancestor tag via `git describe --tags --abbrev=0 <hash>`, bumping its trailing integer, skipping existing tags in `gitTags`, and auto-selecting the pre-filled text |
+
+## Earlier completed triage batches
 
 All six issues from the `2026-11-04`/`2026-11-05` triage (#36, #37, #38, #41,
-#45 and #46) closed on `2026-11-06` when `v1.10.0` ("The Worktrees") landed on
-`main`. Their subsections, closing commits, and shipped slices are under History
-in Closed GitHub issues and their threads.
+#45 and #46) closed on `2026-11-06` in `v1.10.0`, #40 closed on `2026-12-05`
+in `v1.12.1`, and #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`. Their
+subsections, closing commits, and shipped slices are under History in Closed
+GitHub issues and their threads.
 
-## Untriaged open issues (audited `2026-12-13`)
+## On hold: backlog (maintainer, `2026-11-04` and `2026-12-15`)
 
-Opened by `rbalet` after `v1.12.1`; awaiting maintainer triage.
+Matters of taste or visual chrome with diagnostic tradeoffs, parked until the
+maintainer picks them up again. Their subsections keep the assessment and
+options for that day.
 
-| Issue | Opened by | Has a point? | Recommended direction (agent; details in the subsection) | Maintainer on GitHub |
-| --- | --- | --- | --- | --- |
-| [#67](https://github.com/PlohnenSoftware/git-graph-libre/issues/67) settings search | `rbalet`, `2026-12-07` | Yes | Add a case-insensitive filter input in the Settings modal's Extension tab matching `title`, `description`, `configKey`, and `key` across the 48 flat settings (pure webview, low risk) | No reply yet |
-| [#68](https://github.com/PlohnenSoftware/git-graph-libre/issues/68) switch to branch "useless" | `rbalet`, `2026-12-10` | Split: Part 1 yes (bug), Part 2 no | Fix Part 1: when `existing === this.gitBranchHead`, say it is already checked out, omit "Switch to branch", and offer "Fast-forward to `<remoteRef>`" (primary) + "Create another branch…". Decline Part 2 (silent auto fast-forward on double-click conflicts with #39/#40/#45 explicit-action rule) | No reply yet |
-| [#69](https://github.com/PlohnenSoftware/git-graph-libre/issues/69) wrong selection after change | `rbalet`, `2026-12-10` | Yes (minor UX bug) | Clear `selectedCommitHashes` on branch double-click / `checkoutBranchAction()`, and stop leaving a persistent single-row `commitSelected` highlight after closing a commit context menu (preserving explicit multi-selection) | No reply yet |
-
-## On hold: backlog (maintainer, `2026-11-04`)
-
-Matters of taste, parked until the maintainer picks them up again. Their
-subsections keep the assessment and options for that day.
-
-| Issue | Opened by | Has a point? | Recommended direction (agent; details in the subsection) | Maintainer on GitHub |
-| --- | --- | --- | --- | --- |
-| [#42](https://github.com/PlohnenSoftware/git-graph-libre/issues/42) lighter icons | `rbalet`, `2026-10-28` | Taste; partly | Ask which part reads as bulky. If pursued, build an opt-in light badge style of our own, contrast-checked for any `graphColors`. The model extension is no-derivatives licensed, so it is a visual target only | No reply yet |
+| Issue | Opened by | Has a point? | Recommended direction (details in subsection) |
+| --- | --- | --- | --- |
+| [#42](https://github.com/PlohnenSoftware/git-graph-libre/issues/42) lighter icons | `rbalet`, `2026-10-28` | Taste; partly | Parked (`2026-11-04`). Ask which part reads as bulky; if pursued, build an opt-in light badge style of our own, contrast-checked for any `graphColors` |
+| [#82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82) hide status strip under settings | `rbalet`, `2026-12-14` | Taste / tradeoff | Parked (`2026-12-15`). Strip already collapses on scroll when ready and carries degraded-engine cues (`Rust engine unavailable`, `Rust off`) plus Diagnostics/Log access; do not overload `#settingsBtn`. If revisited later, pair Settings-header version with a dedicated status-dot button beside `#settingsBtn` |
 
 Cross-issue links: #36 and #45 (closed) both wanted a per-branch upstream map.
-#37, #38 and #45 (closed) met where a branch is checked out in another worktree,
-and Git then refuses both checkout and delete. #68 is a direct follow-up to #45
-(W24, Y14): its first part catches the missing `existing === this.gitBranchHead`
-case, while its second part re-raises the silent auto-update request already
-governed by the maintainer's principle across #39, #40 and #45 — each action
-does what it says, and nothing is integrated without being asked for, so
-fast-forward only, offered explicitly. #67's follow-up comment cites #40's
-`showPullButton` setting as an example of why flat settings are hard to scan.
+#37, #38, #45 (closed), and #83 meet where linked or detached worktrees appear
+in the graph. #68 (closed) followed #45 on the `existing === gitBranchHead`
+case while re-raising the silent auto-update rule from #39/#40/#45. #40
+(closed), #67 (closed), #84, and #85 together motivate grouping the Extension
+settings tab and introducing a dedicated **Workflow Shortcuts** section (all
+`default: false`).

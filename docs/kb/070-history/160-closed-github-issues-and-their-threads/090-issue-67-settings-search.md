@@ -1,20 +1,18 @@
 ---
 summary: >-
-  Untriaged (audited `2026-12-13`); `rbalet`, `2026-12-07`, label `enhancement`:
-  add search/filtering to the Settings modal. Verified: `package.json` defines
-  48 `git-graph-libre.*` settings and `renderExtensionTab()` in
-  `src/webview/settingsWidget.ts` renders all 48 in one flat, ungrouped list
-  with no filter while `Ctrl+F` targets the commit find bar. Assessment: good
-  practical point; low-risk webview-only filter inside the Extension tab over
-  title, description, `configKey`, and `key`.
+  Closed `2026-12-13` (PR #79, `e96a4f57`, shipped in `v1.12.2`). `rbalet`,
+  `2026-12-07`, label `enhancement`: add search/filtering to the Settings
+  modal. Resolved with a case-insensitive live filter inside the Extension tab
+  over title, description, `configKey`, `key`, and enum labels.
 ---
 
 # Issue #67: settings search
 
-**Open.** [Issue #67](https://github.com/PlohnenSoftware/git-graph-libre/issues/67),
+**Closed on `2026-12-13`** (PR [#79](https://github.com/PlohnenSoftware/git-graph-libre/pull/79),
+commit `e96a4f57`, shipped in `v1.12.2`). [Issue #67](https://github.com/PlohnenSoftware/git-graph-libre/issues/67),
 "feat(settings): search", opened `2026-12-07` by `rbalet`, label `enhancement`.
-Phase 13 follow-up (Settings Hub). **Decision: untriaged (audited
-`2026-12-13`).**
+Phase 13 follow-up (Settings Hub). Resolved by adding an in-tab search filter
+to the Settings modal's Extension tab.
 
 ## The request
 

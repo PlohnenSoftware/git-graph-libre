@@ -2,11 +2,12 @@
 summary: >-
   Record of the closed GitHub issues: the eight closed by `2026-11-04` (#2, #3,
   #7, #26, #30, #31, #32, #39), the six closed on `2026-11-06` (#36, #37, #38,
-  #41, #45, #46), and #40 resolved on `2026-12-05` with the opt-in toolbar Pull
-  button. For each: what it asked, the proposals in its thread, how it was
-  resolved, with its dates and closing commit, and where the work is recorded.
-  Two loose ends remain: #31's untested Flatpak and Snap installs, and #4's
-  suggested Rebase on remote branches.
+  #41, #45, #46), #40 resolved on `2026-12-05` with the opt-in toolbar Pull
+  button, and #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`. For each:
+  what it asked, the proposals in its thread, how it was resolved, with its
+  dates and closing commit, and where the work is recorded. Two loose ends
+  remain: #31's untested Flatpak and Snap installs, and #4's suggested Rebase
+  on remote branches.
 ---
 
 # Closed GitHub issues and their threads (`2026-11-04`)
@@ -214,3 +215,33 @@ Show which remotes hold a tag.
   GitHub marked PR #47 merged on `2026-11-06` (`13:30:05Z`), and `a109e9a`'s
   line closed the issue when `main` was pushed.
 - Record: [Issue #46: show which remotes hold a tag](160-closed-github-issues-and-their-threads/080-issue-46-show-which-remotes-hold-a-tag.md).
+
+**Closed on `2026-12-13` (`v1.12.2`).**
+
+**#67 — "feat(settings): search"** (`rbalet`, `2026-12-07`, closed
+`2026-12-13`). Add search/filtering across the Settings modal's 48 Extension
+settings.
+
+- Resolution: PR #79 (`e96a4f57`), shipped in `v1.12.2`. Added a live
+  case-insensitive filter in the Extension tab matching title, description,
+  `configKey`, `key`, and enum values.
+- Record: [Issue #67: settings search](160-closed-github-issues-and-their-threads/090-issue-67-settings-search.md).
+
+**#68 — "fix(branch-already-exists): switch to branch is \"useless\""**
+(`rbalet`, `2026-12-10`, closed `2026-12-13`, `bug`). Double-clicking a remote
+branch whose local counterpart was already checked out offered no-op "Switch
+to branch" as primary; also asked for silent auto fast-forward.
+
+- Resolution: PR #77 (`ccd12979`), shipped in `v1.12.2`. Omitted the no-op
+  switch and promoted fast-forward to primary when `existing === gitBranchHead`;
+  declined silent auto fast-forward per the explicit-action rule.
+- Record: [Issue #68: existing-local-branch dialog offers no-op switch on checked-out branch](160-closed-github-issues-and-their-threads/100-issue-68-branch-already-exists-switch-useless.md).
+
+**#69 — "fix: wrong selection after change"** (`rbalet`, `2026-12-10`, closed
+`2026-12-13`, `bug`). After double-clicking a branch to check it out, an
+unrelated commit row stayed highlighted as selected.
+
+- Resolution: PR #76 (`baa33048`), shipped in `v1.12.2`. Cleared stale commit
+  row selection after branch checkout and commit context menus while preserving
+  explicit multi-selection.
+- Record: [Issue #69: stale commit row selection survives branch double-click](160-closed-github-issues-and-their-threads/110-issue-69-wrong-selection-after-change.md).

@@ -1,23 +1,22 @@
 ---
 summary: >-
-  Untriaged (audited `2026-12-13`); `rbalet`, `2026-12-10`, label `bug`:
-  double-clicking a remote branch whose local counterpart is already checked out
-  opens the "Local branch already exists" dialog with "Switch to branch" as the
-  primary button, which is a no-op; also asks to auto fast-forward without a
-  dialog when there are no local changes. Verified: `showExistingLocalBranchDialog()`
-  in `src/webview/main.ts` checks `otherWorktreePath(existing)` but not
-  `existing === this.gitBranchHead`. Assessment: split verdict — Part 1 is a
-  real bug (omit "Switch to branch" and offer "Fast-forward to <remoteRef>"
-  primary + "Create another branch…"); Part 2 conflicts with the maintainer's
-  standing explicit-action policy (#39/#40/#45, Y14).
+  Closed `2026-12-13` (PR #77, `ccd12979`, shipped in `v1.12.2`). `rbalet`,
+  `2026-12-10`, label `bug`: double-clicking a remote branch whose local
+  counterpart is already checked out offered no-op "Switch to branch" as
+  primary; also asked for silent auto fast-forward without a dialog. Resolved
+  by fixing Part 1 (omitting no-op switch and offering fast-forward primary)
+  and declining Part 2 (explicit-action rule).
 ---
 
 # Issue #68: existing-local-branch dialog offers no-op switch on checked-out branch
 
-**Open.** [Issue #68](https://github.com/PlohnenSoftware/git-graph-libre/issues/68),
+**Closed on `2026-12-13`** (PR [#77](https://github.com/PlohnenSoftware/git-graph-libre/pull/77),
+commit `ccd12979`, shipped in `v1.12.2`). [Issue #68](https://github.com/PlohnenSoftware/git-graph-libre/issues/68),
 `fix(branch-already-exists): switch to branch is "useless"`, opened `2026-12-10`
 by `rbalet`, label `bug`. Follow-up to issue #45 (W24, decision Y14).
-**Decision: untriaged (audited `2026-12-13`).**
+Resolved by fixing Part 1 (omitting the no-op switch and offering fast-forward
+as primary when already on the branch) while declining Part 2 (no silent
+auto fast-forward).
 
 ## The request
 
