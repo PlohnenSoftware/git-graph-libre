@@ -389,11 +389,36 @@ describe("extension settings search UX in the settings modal", () => {
     expect(countElem?.hidden).toBe(false);
     expect(countElem?.textContent).toBe("Showing 1 of 4");
     expect(emptyElem?.hidden).toBe(true);
+    expect(
+      document.querySelector<HTMLElement>(
+        '.settingsExtensionGroup[data-settings-group="workflowShortcuts"]'
+      )?.hidden
+    ).toBe(false);
+    expect(
+      document.querySelector<HTMLElement>(
+        '.settingsExtensionGroup[data-settings-group="graphAppearance"]'
+      )?.hidden
+    ).toBe(true);
+    expect(
+      document.querySelector<HTMLElement>(
+        '.settingsExtensionGroup[data-settings-group="repositoryBranchesWorktrees"]'
+      )?.hidden
+    ).toBe(true);
 
     // Enum values and descriptions match too.
     typeQuery("multi-select");
     expect(visibleSettingKeys()).toEqual(["git-graph-libre.remotesControl"]);
     expect(countElem?.textContent).toBe("Showing 1 of 4");
+    expect(
+      document.querySelector<HTMLElement>(
+        '.settingsExtensionGroup[data-settings-group="repositoryBranchesWorktrees"]'
+      )?.hidden
+    ).toBe(false);
+    expect(
+      document.querySelector<HTMLElement>(
+        '.settingsExtensionGroup[data-settings-group="workflowShortcuts"]'
+      )?.hidden
+    ).toBe(true);
 
     // Zero matches shows the empty state and 0-of-N count.
     typeQuery("does-not-exist");
@@ -402,6 +427,9 @@ describe("extension settings search UX in the settings modal", () => {
     expect(countElem?.textContent).toBe("Showing 0 of 4");
     expect(emptyElem?.hidden).toBe(false);
     expect(emptyElem?.textContent).toBe("No matching extension settings.");
+    for (const group of document.querySelectorAll<HTMLElement>(".settingsExtensionGroup")) {
+      expect(group.hidden).toBe(true);
+    }
   });
 
   it("clears the filter and refocuses the input from the clear button", () => {
@@ -420,6 +448,9 @@ describe("extension settings search UX in the settings modal", () => {
     expect(document.getElementById("settingsExtensionSearchCount")?.hidden).toBe(true);
     expect(document.getElementById("settingsExtensionSearchEmpty")?.hidden).toBe(true);
     expect(visibleSettingKeys()).toHaveLength(4);
+    for (const group of document.querySelectorAll<HTMLElement>(".settingsExtensionGroup")) {
+      expect(group.hidden).toBe(false);
+    }
   });
 
   it("clears a non-empty query on first Escape and closes the modal on second Escape", () => {
