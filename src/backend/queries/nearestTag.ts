@@ -10,24 +10,20 @@ export type NearestTagInput = {
   commitHash: string;
 };
 
-function hasWhitespaceOrControl(value: string): boolean {
-  for (const char of value) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code < 32 || code === 127 || char.trim() === "") return true;
-  }
-  return false;
-}
-
-function isSafeCommitRef(ref: string): boolean {
-  return ref !== "" && !ref.startsWith("-") && !hasWhitespaceOrControl(ref) && !ref.includes(":");
-}
+/**
+ * A full object name: SHA-1 (40 digits) or SHA-256 (64 digits), either letter
+ * case. The Add Tag dialog only ever asks about a graph row's full hash, so
+ * nothing else (no ref name, no revision expression, nothing starting with
+ * `-` that Git would read as an option) reaches the argument list.
+ */
+const FULL_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 
 /**
  * Resolves the nearest reachable ancestor tag of `input.commitHash` via
  * `git describe --tags --abbrev=0 <commitHash>`.
  *
  * Returns `{ tagName: null }` cleanly when no ancestor tag exists (Git exits
- * 128), when `commitHash` is rejected by ref validation, or when the commit
+ * 128), when `commitHash` is not a full commit hash, or when the commit
  * cannot be described, so the Add Tag dialog never surfaces an error toast.
  */
 export async function loadNearestTag(
@@ -35,8 +31,8 @@ export async function loadNearestTag(
   input: NearestTagInput,
   record?: GitCommandRecorder
 ): Promise<QueryResult<"nearestTag">> {
-  const commitHash = input.commitHash.trim();
-  if (!isSafeCommitRef(commitHash)) return { tagName: null };
+  const { commitHash } = input;
+  if (!FULL_HASH.test(commitHash)) return { tagName: null };
 
   try {
     const stdout = await runGitRaw(git, {

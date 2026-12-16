@@ -123,7 +123,14 @@ describe("loadNearestTag", () => {
     ["a leading-space option", "  --contains"],
     ["whitespace inside ref", "HEAD --all"],
     ["control characters", "HEAD\u0001"],
-    ["a rev:path expression", "HEAD:f"]
+    ["a rev:path expression", "HEAD:f"],
+    ["a symbolic ref", "HEAD"],
+    ["a branch name", "main"],
+    ["a revision expression", "HEAD~1"],
+    ["an abbreviated hash", "0123abc"],
+    ["a 41-digit hex string", "0".repeat(41)],
+    ["a full-length non-hex string", "g".repeat(40)],
+    ["a full hash after an option", `--all ${"0".repeat(40)}`]
   ])("rejects %s without running Git", async (_label, commitHash) => {
     const repo = createRepo();
     git(["tag", "v1.0.0"], repo);
@@ -135,6 +142,16 @@ describe("loadNearestTag", () => {
 
     expect(result).toEqual({ tagName: null });
     expect(records).toEqual([]);
+  });
+
+  it("accepts a full commit hash in upper case", async () => {
+    const repo = createRepo();
+    const commitHash = head(repo);
+    git(["tag", "v3.1.4", commitHash], repo);
+
+    await expect(
+      loadNearestTag(simpleGit(repo), { repo, commitHash: commitHash.toUpperCase() })
+    ).resolves.toEqual({ tagName: "v3.1.4" });
   });
 
   it("records the read as a git command labelled nearestTag.read", async () => {
