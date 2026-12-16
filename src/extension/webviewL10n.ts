@@ -173,6 +173,22 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     settingsExtensionGraphColorsChroma: translate("settings.extensionGraphColorsChroma"),
     settingsExportExtensionSettings: translate("settings.exportExtensionSettings"),
     settingsImportExtensionSettings: translate("settings.importExtensionSettings"),
+    settingsExtensionGroupGraphAppearance: translate("settings.extensionGroup.graphAppearance"),
+    settingsExtensionGroupCommitsStagingDiff: translate(
+      "settings.extensionGroup.commitsStagingDiff"
+    ),
+    settingsExtensionGroupRepositoryBranchesWorktrees: translate(
+      "settings.extensionGroup.repositoryBranchesWorktrees"
+    ),
+    settingsExtensionGroupDialogs: translate("settings.extensionGroup.dialogs"),
+    settingsExtensionGroupBlame: translate("settings.extensionGroup.blame"),
+    settingsExtensionGroupWorkflowShortcuts: translate("settings.extensionGroup.workflowShortcuts"),
+    settingsExtensionGroupWorkflowShortcutsDescription: translate(
+      "settings.extensionGroup.workflowShortcutsDescription"
+    ),
+    settingsExtensionGroupEngineTelemetryAdvanced: translate(
+      "settings.extensionGroup.engineTelemetryAdvanced"
+    ),
 
     // Error messages
     unableToLoadGitGraph: translate("error.unableToLoadGitGraph"),
