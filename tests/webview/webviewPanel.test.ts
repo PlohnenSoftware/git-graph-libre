@@ -187,15 +187,16 @@ function createHarness(opts?: {
 }
 
 describe("createWebviewPanel", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("synchronizes a restored panel that starts hidden when it first becomes visible", () => {
     const harness = createHarness({ initialVisible: false });
     harness.emitRepos({});
     harness.show();
     expect(harness.onPanelShown).toHaveBeenCalledTimes(1);
     expect(mocks.buildWebviewHtml).toHaveBeenCalledTimes(2);
-  });
-  beforeEach(() => {
-    vi.clearAllMocks();
   });
 
   it("builds the initial document once and wires the lifecycle handlers", () => {

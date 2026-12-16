@@ -88,7 +88,9 @@ The extension is already split into clean layers:
       definition), and the custom rule `javascript:zam_suppression_comments`.
       That last one is built on the `S124` template because templates can't
       be activated directly, and flags `biome-ignore`, `eslint-disable`,
-      `@ts-ignore`, `@ts-expect-error` and `@ts-nocheck`.
+      `@ts-ignore`, `@ts-expect-error` and `@ts-nocheck`. A flagged comment
+      is removed or recorded and accepted, as "Suppression comments on
+      record" (Reference) says (`2026-12-16`).
     The TypeScript `Zam` has the same guards (`2026-10-19`): `S1291`, `S125`
     and `typescript:zam_suppression_comments`. It has no `S3827`, because the
     TypeScript compiler already rejects use before definition. That makes

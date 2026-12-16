@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import type { TodoAction } from "@/backend/rebase/todo";
 import type { GitRebasePredictionResult } from "@/backend/types";
 import { abbrevCommit } from "@/backend/utils/string";
@@ -216,17 +217,17 @@ function renderRowHtml(
   const upDisabled = index === 0 ? " disabled" : "";
   const downDisabled = index === total - 1 ? " disabled" : "";
   const authorTooltip = row.email === "" ? row.author : `${row.author} <${row.email}>`;
+  const actionSelectLabel = `${l10n.rebaseColumnAction} ${shortHash}`;
 
   return (
     `<tr class="${classes}" data-hash="${escapeHtml(row.hash)}" data-index="${index}" data-action="${row.action}" tabindex="${selected ? "0" : "-1"}" aria-selected="${selected}">` +
     '<td class="rebaseEditorActionCell">' +
-    `<select class="rebaseEditorActionSelect" data-index="${index}" aria-label="${escapeHtml(`${l10n.rebaseColumnAction} ${shortHash}`)}">${optionsHtml}</select>` +
+    `<select class="rebaseEditorActionSelect" data-index="${index}" aria-label="${escapeHtml(actionSelectLabel)}">${optionsHtml}</select>` +
     "</td>" +
     `<td class="rebaseEditorHashCell"><code class="rebaseEditorHash" title="${escapeHtml(row.hash)}">${escapeHtml(shortHash)}</code></td>` +
     '<td class="rebaseEditorSubjectCell">' +
     `<span class="rebaseEditorSubject">${escapeHtml(row.subject)}</span>` +
-    badges.join("") +
-    "</td>" +
+    `${badges.join("")}</td>` +
     `<td class="rebaseEditorAuthorCell"><span class="rebaseEditorAuthor" title="${escapeHtml(authorTooltip)}">${escapeHtml(row.author)}</span></td>` +
     '<td class="rebaseEditorOrderCell">' +
     `<button type="button" class="rebaseEditorMoveBtn rebaseEditorMoveUp" data-index="${index}" aria-label="${escapeHtml(l10n.rebaseMoveUp)}" title="${escapeHtml(l10n.rebaseMoveUp)}"${upDisabled}>${octicon("arrow-up")}</button>` +
@@ -253,8 +254,7 @@ function renderMessageRowHtml(editor: RebaseMessageEditor, shortHashLength: numb
     '<td colspan="5" class="rebaseEditorMessageCell">' +
     `<label class="rebaseEditorMessageLabel" for="${escapeHtml(inputId)}">${escapeHtml(label)}</label>` +
     `<textarea class="rebaseEditorMessageInput${isEmpty ? " isEmpty" : ""}" id="${escapeHtml(inputId)}" data-target-hash="${escapeHtml(editor.targetHash)}" rows="${lineCount}" spellcheck="false"${isEmpty ? ' aria-invalid="true"' : ""}>${escapeHtml(editor.text)}</textarea>` +
-    hint +
-    "</td>" +
+    `${hint}</td>` +
     "</tr>"
   );
 }
@@ -388,12 +388,7 @@ function syncDialogInteractiveState(
 }
 
 type EditorFocusTarget =
-  | "row"
-  | "select"
-  | "autostash"
-  | "autosquash"
-  | "publishedAck"
-  | "longRangeConfirm";
+  "row" | "select" | "autostash" | "autosquash" | "publishedAck" | "longRangeConfirm";
 
 function focusEditorTarget(
   dialog: HTMLElement,

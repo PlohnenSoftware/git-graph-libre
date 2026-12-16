@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SimpleGit } from "simple-git";
 
 import type { GitTagDetails, GitTagSignature, QueryResult } from "@/backend/types";
@@ -114,10 +115,10 @@ function markValidSignature(signature: MutableSignature, record: string[]) {
 
 function applySignatureRecord(signature: MutableSignature, record: string[]) {
   const code = record[1] ?? "";
-  if (code === "BADSIG") return markBadSignature(signature, record);
-  if (failedSignatureCodes.has(code)) return markFailedSignature(signature, record);
-  if (code === "GOODSIG") return markGoodSignature(signature, record);
-  if (code === "VALIDSIG") return markValidSignature(signature, record);
+  if (code === "BADSIG") markBadSignature(signature, record);
+  else if (failedSignatureCodes.has(code)) markFailedSignature(signature, record);
+  else if (code === "GOODSIG") markGoodSignature(signature, record);
+  else if (code === "VALIDSIG") markValidSignature(signature, record);
 }
 
 export function parseSignatureOutput(output: string): GitTagSignature {

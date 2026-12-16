@@ -84,6 +84,7 @@ it, so a query about code also finds the sections that discuss it.
   - [End-to-end verification of the sender seam (`2026-09-02`)](040-reference/040-telemetry/020-end-to-end-verification-of-the-sender-seam.md) — Proof of the `createTelemetryLogger` sender seam: test launches are logging-only (`isLoggingOnly`), so it was verified with a packaged build; the injected `common.*` properties; `commonProperties.ts` and its removal condition.
   - [Consent epoch — session record (`2026-09-02`)](040-reference/040-telemetry/030-consent-epoch-session-record.md) — Session record of seven consent-epoch slices: gate results and three packaged-build checks (`unset` sends nothing). Open: delete the `probe-machine` row from the production database.
 - [Temporary language switcher (`2026-09-03`)](040-reference/050-temporary-language-switcher.md) — Standing rules for the hidden double-right-click language menu: always English, the override kept only in the `webviewPanel.ts` closure, switching by document rebuild, locale validated before `createBundleTranslator()`.
+- [Suppression comments on record](040-reference/060-suppression-comments-on-record.md) — Standing rule (maintainer, `2026-12-16`): a suppression comment the `zam_suppression_comments` Sonar rule flags is removed when nothing needs it any more, or recorded here with its reason and accepted on the server. The register of the ones kept (the control-character regex in `rebaseRange.ts`) and of the ones removed.
 
 **Ongoing work**: what is in progress now.
 

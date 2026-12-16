@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 import * as assert from "node:assert";
 
 import * as vscode from "vscode";
@@ -27,7 +28,7 @@ suite("GitGraphPanel", () => {
     await vscode.commands.executeCommand("git-graph-libre.view");
     const deadline = Date.now() + 2000;
     while (!isPanelOpen() && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 50)); // eslint-disable-line no-await-in-loop
+      await new Promise((r) => setTimeout(r, 50));
     }
   }
 

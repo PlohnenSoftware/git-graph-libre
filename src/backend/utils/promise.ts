@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 // Evaluate promises in parallel, with at most maxParallel running at any time
 function toRejectionError(reason: unknown) {
   return reason instanceof Error ? reason : new Error("Promise evaluation failed");
@@ -16,10 +17,10 @@ export function evalPromises<X, Y>(
     } else if (data.length === 0) {
       resolve([]);
     } else {
-      let results: Y[] = Array.from({ length: data.length }),
-        nextPromise = 0,
-        rejected = false,
-        completed = 0;
+      const results: Y[] = Array.from({ length: data.length });
+      let nextPromise = 0;
+      let rejected = false;
+      let completed = 0;
       function startNext() {
         const cur = nextPromise;
         nextPromise++;

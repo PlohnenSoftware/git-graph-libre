@@ -88,8 +88,9 @@ function renderBlockerNoticeHtml(
 ): string {
   const showOpenWorktree =
     reason === "alreadyUsedElsewhere" && state.otherWorktreePath !== null && canOpenWorktree;
+  const openLabel = `${l10n.openWorktree}…`;
   const openBtnHtml = showOpenWorktree
-    ? `<div class="rebaseEditorInlineActions"><button type="button" id="rebaseEditorOpenWorktree" class="dialogBtn rebaseEditorInlineBtn">${escapeHtml(`${l10n.openWorktree}…`)}</button></div>`
+    ? `<div class="rebaseEditorInlineActions"><button type="button" id="rebaseEditorOpenWorktree" class="dialogBtn rebaseEditorInlineBtn">${escapeHtml(openLabel)}</button></div>`
     : "";
 
   return (
@@ -97,8 +98,7 @@ function renderBlockerNoticeHtml(
     `<span class="rebaseEditorNoticeIcon">${octicon("alert")}</span>` +
     '<div class="rebaseEditorNoticeBody">' +
     `<div class="rebaseEditorNoticeText">${escapeHtml(blockerMessage(reason, state))}</div>` +
-    openBtnHtml +
-    "</div>" +
+    `${openBtnHtml}</div>` +
     "</div>"
   );
 }
@@ -137,9 +137,10 @@ function renderPublishedNoticeHtml(state: RebaseEditorState, shortHashLength: nu
       : l10n.rebasePublishedWarningMany
           .replace("{0}", String(published.length))
           .replace("{1}", () => hashes);
+  const checkedAttr = state.publishedAcked ? " checked" : "";
   const ackHtml = state.requirePublishedAck
     ? '<label class="checkRow rebaseEditorCheckRow">' +
-      `<input type="checkbox" id="rebaseEditorPublishedAck" class="rebaseEditorCheckbox"${state.publishedAcked ? " checked" : ""}>` +
+      `<input type="checkbox" id="rebaseEditorPublishedAck" class="rebaseEditorCheckbox"${checkedAttr}>` +
       `<span>${escapeHtml(l10n.rebasePublishedAck)}</span>` +
       "</label>"
     : "";
@@ -149,9 +150,7 @@ function renderPublishedNoticeHtml(state: RebaseEditorState, shortHashLength: nu
     `<span class="rebaseEditorNoticeIcon">${octicon("alert")}</span>` +
     '<div class="rebaseEditorNoticeBody">' +
     `<div class="rebaseEditorNoticeText">${escapeHtml(text)}</div>` +
-    renderPublishedListHtml(published, shortHashLength) +
-    ackHtml +
-    "</div>" +
+    `${renderPublishedListHtml(published, shortHashLength)}${ackHtml}</div>` +
     "</div>"
   );
 }
