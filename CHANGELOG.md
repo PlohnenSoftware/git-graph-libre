@@ -9,8 +9,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Push a tag when creating it** ([#84](https://github.com/PlohnenSoftware/git-graph-libre/issues/84)).
-  Choose remotes in the graph's **Add Tag** dialog. Tags stay local by default.
+- **Grouped Extension settings and Workflow Shortcuts.** The Extension tab of
+  the Settings popup now groups settings into seven sections (*Graph &
+  Appearance*, *Commits, Staging & Diff*, *Repository, Branches & Worktrees*,
+  *Dialogs*, *Blame*, *Workflow Shortcuts*, and *Engine, Telemetry & Advanced*)
+  so related controls stay together and live search hides empty sections. The
+  **Workflow Shortcuts** section collects opt-in click-saving conveniences
+  (all disabled by default, explicit when enabled), starting with
+  `git-graph-libre.showPullButton` and the tag and branch creation shortcuts
+  below.
+
+- **Remove worktrees from graph right-click menus**
+  ([#83](https://github.com/PlohnenSoftware/git-graph-libre/issues/83)).
+  Detached worktree pills on commit rows now open a worktree context menu
+  (**Open Worktree**, **Switch Graph to Worktree**, **Remove Worktree…**),
+  and right-clicking a branch held by another linked worktree offers
+  **Remove Worktree…** directly alongside the existing worktree actions.
+
+- **Push targets in the Add Tag dialog**
+  ([#84](https://github.com/PlohnenSoftware/git-graph-libre/issues/84),
+  `git-graph-libre.dialog.addTag.showPushTargets`, default `false`). Opt-in
+  Workflow Shortcut that reveals unchecked remote checkboxes under a
+  **Remotes** group in **Add Tag**. The tag is always created locally first;
+  any checked remotes are pushed afterward, and a push failure leaves the
+  local tag intact, refreshes the graph, and reports **Unable to Push Tag**.
+
+- **Auto-increment tag name in the Add Tag dialog**
+  ([#85](https://github.com/PlohnenSoftware/git-graph-libre/issues/85),
+  `git-graph-libre.dialog.addTag.autoIncrementName`, default `false`). Opt-in
+  Workflow Shortcut that looks up the commit's nearest reachable ancestor tag
+  (`git describe --tags --abbrev=0`), increments its trailing number while
+  skipping any tag name that already exists (for example `v1.2.3` to
+  `v1.2.4` or `1.2.3.rc-1` to `1.2.3.rc-2`), and pre-selects the text so
+  typing replaces it immediately.
+
+- **Push targets in the Create Branch dialog**
+  (`git-graph-libre.dialog.createBranch.showPushTargets`, default `false`).
+  Opt-in Workflow Shortcut that reveals unchecked remote checkboxes and a
+  **Set upstream** option (locked off when more than one remote is checked)
+  in **Create Branch**. The branch is always created locally first; a push
+  failure leaves the local branch intact, refreshes the graph in place, and
+  reports **Unable to Push Branch**.
+
+### Changed
+
+- **Non-destructive in-place refresh after graph actions**
+  ([#81](https://github.com/PlohnenSoftware/git-graph-libre/issues/81)).
+  Completed graph mutations now refresh branches, commits, and repository
+  metadata in place instead of wiping the table, graph, stash list, and
+  footer to a loading spinner — preserving scroll position and any
+  still-visible expanded commit details, restoring the status strip when the
+  commit list is unchanged, and revalidating remote tags only after actions
+  that can affect tags or remotes.
+
+- **Dependencies.** Updated npm and Cargo dependencies.
 
 ## [1.12.2] - 2026-12-13
 
