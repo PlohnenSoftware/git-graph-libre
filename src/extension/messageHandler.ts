@@ -719,23 +719,25 @@ export function registerMessageHandlers(
     if (repo !== null && error !== null) deps.repoSearch?.forgetVerification(repo);
   }
 
+  async function runAction(command: RequestMessage["command"], action: () => Promise<void>) {
+    let status: string | null = null;
+    try {
+      await action();
+    } catch (e: unknown) {
+      status = e instanceof Error ? e.message : String(e);
+    }
+    // Only the command and outcome may leave the extension, never the payload.
+    telemetry?.logFeature(command, status === null);
+    if (status !== null) logApplication(command, "errorResponse");
+    return status;
+  }
+
   function registerAction<T extends RequestMessage["command"]>(
     command: T,
     handler: (msg: Extract<RequestMessage, { command: T }>) => Promise<void>
   ) {
     bridge.onMessage(command, async (msg) => {
-      let status: string | null = null;
-      try {
-        await handler(msg);
-      } catch (e: unknown) {
-        status = e instanceof Error ? e.message : String(e);
-      }
-      // Every mutating action funnels through here, so this one call
-      // instruments the whole context-menu, dialog, and toolbar surface. Only
-      // the command name and the outcome are sent — never `msg`, which carries
-      // repository paths, branch names, and commit hashes.
-      telemetry?.logFeature(command, status === null);
-      if (status !== null) logApplication(command, "errorResponse");
+      const status = await runAction(command, () => handler(msg));
       bridge.post({ command, status } as ResponseMessage);
     });
   }
@@ -802,7 +804,21 @@ export function registerMessageHandlers(
   // --- Action handlers ---
 
   registerAction("addRemote", (msg) => addRemote(gitClient.getInstance(), msg, recordGitCommand));
-  registerAction("addTag", (msg) => addTag(gitClient.getInstance(), msg, recordGitCommand));
+  bridge.onMessage("addTag", async (msg) => {
+    const git = gitClient.getInstance();
+    const status = await runAction("addTag", () => addTag(git, msg, recordGitCommand));
+    const { repo, tagName, pushToRemotes: remotes } = msg;
+    if (status === null && remotes?.length) {
+      const pushError = await runAction("pushTag", () =>
+        pushTag(git, { repo, tagName, remotes, mode: "normal", noVerify: false }, recordGitCommand)
+      );
+      if (pushError !== null) {
+        bridge.post({ command: "addTag", status, pushError });
+        return;
+      }
+    }
+    bridge.post({ command: "addTag", status });
+  });
   registerAction("deleteTag", (msg) => deleteTag(gitClient.getInstance(), msg, recordGitCommand));
   registerAction("pushTag", (msg) => pushTag(gitClient.getInstance(), msg, recordGitCommand));
   registerAction("pushAllTags", (msg) =>

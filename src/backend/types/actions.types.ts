@@ -48,7 +48,7 @@ export type GitMultiMergeMode = (typeof GIT_MULTI_MERGE_MODES)[number];
 
 type ActionPayloads = {
   addRemote: { name: string; fetchUrl: string; pushUrl: string | null; fetch: boolean };
-  addTag: { tagName: string; commitHash: string } & (
+  addTag: { tagName: string; commitHash: string; pushToRemotes?: string[] } & (
     | { lightweight: true; message?: never }
     | { lightweight: false; message?: string }
   );
@@ -270,8 +270,10 @@ export type ActionRequest = {
   [K in keyof ActionPayloads]: { command: K; repo: string } & ActionPayloads[K];
 }[keyof ActionPayloads];
 
-export type ActionResponse = {
-  [K in keyof ActionPayloads]: { command: K; status: GitCommandStatus };
-}[keyof ActionPayloads];
+export type ActionResponse =
+  | { command: "addTag"; status: null; pushError: string }
+  | {
+      [K in keyof ActionPayloads]: { command: K; status: GitCommandStatus };
+    }[keyof ActionPayloads];
 
 export type ActionPayload<T extends keyof ActionPayloads> = ActionPayloads[T];
