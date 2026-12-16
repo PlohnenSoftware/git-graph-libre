@@ -85,6 +85,8 @@ declare global {
     type: "text-ref";
     name: string;
     default: string;
+    /** Select the pre-filled value when the dialog opens so typing replaces it immediately. */
+    select?: boolean;
   }
   /** A folder path typed or picked: a text field with a Browse button beside it (W22F). */
   interface DialogFolderInput {

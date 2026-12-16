@@ -103,6 +103,7 @@ import { escapeHtml, unescapeHtml } from "./utils/html";
 import { svgIcons } from "./utils/icons";
 import { extractIssueLinks } from "./utils/linkify";
 import { rewritePaletteLightnessChroma, toOklch } from "./utils/oklchColor";
+import { incrementTagName } from "./utils/tagAutoName";
 import { sendMessage, vscode } from "./utils/vscode";
 import {
   buildWorktreeListLabels,
@@ -781,6 +782,13 @@ class GitGraphView {
     refName: string;
     remoteNames: string[];
   } | null = null;
+  /** The Add Tag dialog awaiting its commit's nearest ancestor tag for auto-naming. */
+  private pendingAddTagDialog: {
+    requestId: number;
+    repo: string;
+    hash: string;
+    sourceElem: HTMLElement;
+  } | null = null;
 
   constructor(
     repos: GGL.GitRepoSet,
@@ -814,6 +822,7 @@ class GitGraphView {
       this.gitUpstreams = {};
       this.gitBranchWorktrees = new Map();
       this.gitDetachedWorktreeHeads = new Map();
+      this.pendingAddTagDialog = null;
       this.worktreePopup.close();
       this.worktreePopup.update([]);
       this.closeSettingsWidget();
@@ -4665,10 +4674,51 @@ class GitGraphView {
       .join("<br>");
   }
   private showAddTagDialog(hash: string, sourceElem: HTMLElement) {
+    if (!this.config.addTagAutoIncrementName) {
+      this.pendingAddTagDialog = null;
+      this.openAddTagDialog(hash, sourceElem, "");
+      return;
+    }
+
+    // The suggested name depends on the commit's nearest reachable ancestor tag,
+    // so the dialog opens when that answer arrives (see loadNearestTag).
+    const requestId = this.createRequestId();
+    this.pendingAddTagDialog = { requestId, repo: this.currentRepo, hash, sourceElem };
+    sendMessage({
+      command: "nearestTag",
+      requestId,
+      repo: this.currentRepo,
+      commitHash: hash
+    });
+  }
+  /**
+   * Opens the Add Tag dialog with an incremented tag name derived from the
+   * commit's nearest ancestor tag, skipping any tag name that already exists.
+   */
+  public loadNearestTag(msg: Extract<GGL.ResponseMessage, { command: "nearestTag" }>) {
+    const pending = this.pendingAddTagDialog;
+    if (
+      pending?.requestId !== msg.requestId ||
+      pending.repo !== msg.repo ||
+      this.currentRepo !== msg.repo
+    ) {
+      return;
+    }
+    this.pendingAddTagDialog = null;
+    const suggestedName =
+      msg.tagName === null ? "" : incrementTagName(msg.tagName, new Set(this.gitTags));
+    this.openAddTagDialog(pending.hash, pending.sourceElem, suggestedName);
+  }
+  private openAddTagDialog(hash: string, sourceElem: HTMLElement, defaultName: string) {
     showFormDialog(
       l10n.dialogAddTagTitle.replace("{0}", `<b><i>${this.displayHash(hash)}</i></b>`),
       [
-        { type: "text-ref" as const, name: l10n.dialogAddTagName, default: "" },
+        {
+          type: "text-ref" as const,
+          name: l10n.dialogAddTagName,
+          default: defaultName,
+          select: defaultName !== ""
+        },
         {
           type: "select" as const,
           name: l10n.dialogAddTagType,
@@ -9783,6 +9833,7 @@ const responseHandlers: ResponseHandlerMap = {
       upstreamRemote: msg.upstreamRemote,
       pushRemote: msg.pushRemote
     }),
+  nearestTag: (msg) => gitGraph.loadNearestTag(msg),
   commitComparison: handleCommitComparisonResponse,
   commitDetails: handleCommitDetailsResponse,
   commitSignatures: (msg) =>
@@ -10680,6 +10731,10 @@ function bindFormDialogInputs(inputs: DialogInput[], textRefInput: number, actio
     if (dialogInput !== null) {
       if (dialogInput.value === "") dialog.className = "active noInput";
       dialogInput.focus();
+      const refInput = inputs[textRefInput];
+      if (refInput?.type === "text-ref" && refInput.select === true && dialogInput.value !== "") {
+        dialogInput.select();
+      }
       dialogInput.addEventListener("keyup", refreshActionState);
     }
   }
