@@ -3147,7 +3147,17 @@ class GitGraphView {
         extensionGraphColorsLightness: l10n.settingsExtensionGraphColorsLightness,
         extensionGraphColorsChroma: l10n.settingsExtensionGraphColorsChroma,
         exportExtensionSettings: l10n.settingsExportExtensionSettings,
-        importExtensionSettings: l10n.settingsImportExtensionSettings
+        importExtensionSettings: l10n.settingsImportExtensionSettings,
+        extensionGroupGraphAppearance: l10n.settingsExtensionGroupGraphAppearance,
+        extensionGroupCommitsStagingDiff: l10n.settingsExtensionGroupCommitsStagingDiff,
+        extensionGroupRepositoryBranchesWorktrees:
+          l10n.settingsExtensionGroupRepositoryBranchesWorktrees,
+        extensionGroupDialogs: l10n.settingsExtensionGroupDialogs,
+        extensionGroupBlame: l10n.settingsExtensionGroupBlame,
+        extensionGroupWorkflowShortcuts: l10n.settingsExtensionGroupWorkflowShortcuts,
+        extensionGroupWorkflowShortcutsDescription:
+          l10n.settingsExtensionGroupWorkflowShortcutsDescription,
+        extensionGroupEngineTelemetryAdvanced: l10n.settingsExtensionGroupEngineTelemetryAdvanced
       }
     });
     const restoredSearchInput =

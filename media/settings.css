@@ -273,6 +273,7 @@
 .settingsExtensionSearchEmpty {
   padding: 8px 0;
 }
+.settingsExtensionGroup[hidden],
 .settingsExtensionRow[hidden],
 .settingsExtensionSearchClear[hidden],
 .settingsExtensionSearchCount[hidden],
@@ -281,6 +282,14 @@
 }
 .settingsExtensionList {
   align-items: start;
+}
+.settingsGroupDescription {
+  grid-column: 2;
+  margin: 0;
+  padding: 8px 0 4px;
+  color: var(--vscode-descriptionForeground, var(--ngg-neutral-icon));
+  font-size: 12px;
+  line-height: 16px;
 }
 .settingsExtensionRow {
   display: grid;
@@ -466,12 +475,19 @@
     grid-template-columns: 1fr;
   }
   .settingsSection h3,
+  .settingsGroupDescription,
   .settingsActions,
   .settingsExtensionRow,
   .settingsRemoteRow,
   .settingsRemoteRow .settingsActions,
   .settingsRowFull {
     grid-column: 1;
+  }
+  .settingsSection h3 {
+    grid-row: auto;
+  }
+  .settingsGroupDescription {
+    padding: 0 0 6px;
   }
   .settingsRow {
     align-items: start;
