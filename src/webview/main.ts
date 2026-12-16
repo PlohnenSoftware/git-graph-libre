@@ -4665,43 +4665,57 @@ class GitGraphView {
       .join("<br>");
   }
   private showAddTagDialog(hash: string, sourceElem: HTMLElement) {
+    // Push targets are an opt-in Workflow Shortcut (`dialog.addTag.showPushTargets`):
+    // off, or in a repository without remotes, the dialog stays strictly local.
+    const remoteNames = this.config.addTagShowPushTargets ? this.getRemoteNames() : [];
+    const inputs: DialogInput[] = [
+      { type: "text-ref" as const, name: l10n.dialogAddTagName, default: "" },
+      {
+        type: "select" as const,
+        name: l10n.dialogAddTagType,
+        default: "annotated",
+        options: [
+          { name: l10n.dialogAddTagTypeAnnotated, value: "annotated" },
+          { name: l10n.dialogAddTagTypeLightweight, value: "lightweight" }
+        ]
+      },
+      {
+        type: "text" as const,
+        name: `${l10n.dialogAddTagMessage} (${l10n.dialogAddTagOptional})`,
+        default: "",
+        placeholder: null,
+        dependsOn: { input: 1, value: "annotated" }
+      },
+      {
+        type: "note" as const,
+        text: l10n.dialogAddTagLightweightNote,
+        dependsOn: { input: 1, value: "lightweight" }
+      },
+      // Every remote starts unchecked: pushing is an explicit choice per tag.
+      ...(remoteNames.length > 0 ? this.remoteCheckboxInputs(remoteNames, null) : [])
+    ];
     showFormDialog(
       l10n.dialogAddTagTitle.replace("{0}", `<b><i>${this.displayHash(hash)}</i></b>`),
-      [
-        { type: "text-ref" as const, name: l10n.dialogAddTagName, default: "" },
-        {
-          type: "select" as const,
-          name: l10n.dialogAddTagType,
-          default: "annotated",
-          options: [
-            { name: l10n.dialogAddTagTypeAnnotated, value: "annotated" },
-            { name: l10n.dialogAddTagTypeLightweight, value: "lightweight" }
-          ]
-        },
-        {
-          type: "text" as const,
-          name: `${l10n.dialogAddTagMessage} (${l10n.dialogAddTagOptional})`,
-          default: "",
-          placeholder: null,
-          dependsOn: { input: 1, value: "annotated" }
-        },
-        {
-          type: "note" as const,
-          text: l10n.dialogAddTagLightweightNote,
-          dependsOn: { input: 1, value: "lightweight" }
-        }
-      ],
+      inputs,
       l10n.dialogAddTagSubmit,
       (values) => {
-        const lightweight = values[1] === "lightweight";
+        // Each field is read by its input type, never by a hand-counted
+        // position, so the heading and remote rows cannot shift what is read.
+        const fieldValue = (type: DialogInput["type"]) =>
+          values[inputs.findIndex((input) => input.type === type)];
+        const pushToRemotes = this.checkedRemoteNames(remoteNames, inputs, values);
         const tag = {
           command: "addTag",
           repo: this.currentRepo,
-          tagName: values[0],
-          commitHash: hash
+          tagName: fieldValue("text-ref"),
+          commitHash: hash,
+          ...(pushToRemotes.length > 0 ? { pushToRemotes } : {})
         } as const;
-        if (lightweight) sendMessage({ ...tag, lightweight: true });
-        else sendMessage({ ...tag, lightweight: false, message: values[2] });
+        if (fieldValue("select") === "lightweight") sendMessage({ ...tag, lightweight: true });
+        else sendMessage({ ...tag, lightweight: false, message: fieldValue("text") });
+        // A push goes over the network, so it shows progress as Push Tag does;
+        // a local-only tag keeps the dialog's usual behavior.
+        if (pushToRemotes.length > 0) showActionRunningDialog(l10n.pushingTag);
       },
       sourceElem
     );
@@ -6454,17 +6468,34 @@ class GitGraphView {
    */
   private remoteCheckboxInputs(
     remoteNames: string[],
-    defaultRemote = this.defaultPushRemoteName(remoteNames)
+    /** The remote that starts checked; `null` starts every remote unchecked. */
+    defaultRemote: string | null = this.defaultPushRemoteName(remoteNames)
   ): DialogInput[] {
     return [
       { type: "group" as const, name: l10n.dialogRemotes },
       ...remoteNames.map((remote) => ({
         type: "checkbox" as const,
-        name: l10n.dialogPushBranchRemote.replace("{0}", remote),
+        // A checkbox's name is rendered as HTML, and a remote name may hold
+        // `<`, `&` or `$&`: escape it, through a replacer so `$` stays literal.
+        name: l10n.dialogPushBranchRemote.replace("{0}", () => escapeHtml(remote)),
         value: remote === defaultRemote,
         grouped: true
       }))
     ];
+  }
+  /**
+   * The remotes checked in a form carrying `remoteCheckboxInputs()`. Positions
+   * come from the input types, never counted by hand: the remote checkboxes
+   * are the form's first checkboxes, whatever fields, headings or notes come
+   * before them.
+   */
+  private checkedRemoteNames(
+    remoteNames: readonly string[],
+    inputs: readonly DialogInput[],
+    values: readonly string[]
+  ): string[] {
+    const checkboxes = inputs.flatMap((input, index) => (input.type === "checkbox" ? [index] : []));
+    return remoteNames.filter((_, i) => values[checkboxes[i] ?? -1] === "checked");
   }
   private pushOptionInputs(): DialogInput[] {
     return [
@@ -6501,7 +6532,7 @@ class GitGraphView {
     const checkboxes = indicesOfType("checkbox");
     const selects = indicesOfType("select");
     return {
-      remotes: remoteNames.filter((_, i) => values[checkboxes[i]] === "checked"),
+      remotes: this.checkedRemoteNames(remoteNames, inputs, values),
       noVerify: values[checkboxes.at(-1) ?? -1] === "checked",
       mode: values[selects[0] ?? -1] as GitPushBranchMode,
       /** The checkbox directly after the remotes, where a dialog has one. */
@@ -9719,6 +9750,15 @@ const actionErrorLabels = {
 } satisfies Partial<Record<GGL.ResponseMessage["command"], string>>;
 
 function handleActionResponse(msg: GGL.ResponseMessage) {
+  if (msg.command === "addTag" && msg.pushFailed) {
+    // The tag was created and only the push failed: refresh so the new tag
+    // shows, then report the push. Refresh first, as a hard refresh closes
+    // every open dialog, the error included.
+    gitGraph.refresh(true);
+    setStatusStrip("error", l10n.unableToPushTag);
+    showErrorDialog(l10n.unableToPushTag, msg.status, null);
+    return true;
+  }
   if (msg.command === "addWorktree") {
     gitGraph.finishCreateWorktree(msg.status);
     return true;
