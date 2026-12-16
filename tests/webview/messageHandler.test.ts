@@ -790,6 +790,166 @@ describe("registerMessageHandlers", () => {
     fs.rmSync(path.join(repo, "route-move.txt"));
   });
 
+  it("creates and pushes an annotated tag to the selected remote", async () => {
+    const localRepo = makeRepo();
+    const originBare = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-addtag-origin-"));
+    const backupBare = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-addtag-backup-"));
+    try {
+      cp.execFileSync("git", ["init", "--bare", "-b", "main", originBare]);
+      cp.execFileSync("git", ["init", "--bare", "-b", "main", backupBare]);
+      git(["remote", "add", "origin", originBare], localRepo);
+      git(["remote", "add", "backup", backupBare], localRepo);
+      git(["push", "origin", "main"], localRepo);
+      git(["push", "backup", "main"], localRepo);
+      const { handlers, posts, outputLines, telemetryEvents } = registerHandlersForTest(localRepo);
+
+      await handlers.get("addTag")?.({
+        command: "addTag",
+        repo: localRepo,
+        tagName: "v1.0.0",
+        commitHash: "HEAD",
+        lightweight: false,
+        message: "Release 1.0.0",
+        pushToRemotes: ["origin"]
+      });
+
+      expect(posts[posts.length - 1]).toEqual({ command: "addTag", status: null });
+      expect(telemetryEvents).toEqual([{ feature: "addTag", ok: true }]);
+      expect(
+        cp.execFileSync("git", ["cat-file", "-t", "v1.0.0"], { cwd: localRepo }).toString().trim()
+      ).toBe("tag");
+      expect(
+        cp.execFileSync("git", ["tag", "-l", "v1.0.0"], { cwd: originBare }).toString().trim()
+      ).toBe("v1.0.0");
+      expect(
+        cp.execFileSync("git", ["tag", "-l", "v1.0.0"], { cwd: backupBare }).toString().trim()
+      ).toBe("");
+      expect(outputLines.some((line) => line.includes("tag.addTag"))).toBe(true);
+      expect(
+        outputLines.some(
+          (line) => line.includes("tag.pushTag") && line.includes("refs/tags/v1.0.0")
+        )
+      ).toBe(true);
+    } finally {
+      fs.rmSync(localRepo, { recursive: true, force: true });
+      fs.rmSync(originBare, { recursive: true, force: true });
+      fs.rmSync(backupBare, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the local lightweight tag intact and flags pushFailed when pushing fails", async () => {
+    const localRepo = makeRepo();
+    const missingRemotePath = path.join(os.tmpdir(), "ggl-addtag-missing-remote-nonexistent");
+    try {
+      git(["remote", "add", "broken", missingRemotePath], localRepo);
+      const { handlers, posts, outputLines, telemetryEvents } = registerHandlersForTest(localRepo);
+
+      await handlers.get("addTag")?.({
+        command: "addTag",
+        repo: localRepo,
+        tagName: "v1.1.0-lw",
+        commitHash: "HEAD",
+        lightweight: true,
+        pushToRemotes: ["broken"]
+      });
+
+      const last = posts[posts.length - 1];
+      expect(last).toEqual({
+        command: "addTag",
+        status: expect.any(String),
+        pushFailed: true
+      });
+      expect((last as { status: string }).status.length).toBeGreaterThan(0);
+      expect(telemetryEvents).toEqual([{ feature: "addTag", ok: false }]);
+      expect(
+        cp.execFileSync("git", ["tag", "-l", "v1.1.0-lw"], { cwd: localRepo }).toString().trim()
+      ).toBe("v1.1.0-lw");
+      expect(
+        cp
+          .execFileSync("git", ["cat-file", "-t", "v1.1.0-lw"], { cwd: localRepo })
+          .toString()
+          .trim()
+      ).toBe("commit");
+      expect(outputLines.some((line) => line.includes("tag.addTag"))).toBe(true);
+      expect(outputLines.some((line) => line.includes("tag.pushTag"))).toBe(true);
+    } finally {
+      fs.rmSync(localRepo, { recursive: true, force: true });
+    }
+  });
+
+  it("stops without pushing when local addTag fails on a duplicate tag", async () => {
+    const localRepo = makeRepo();
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-addtag-dup-"));
+    try {
+      cp.execFileSync("git", ["init", "--bare", "-b", "main", bare]);
+      git(["remote", "add", "origin", bare], localRepo);
+      git(["push", "origin", "main"], localRepo);
+      git(["tag", "v1.2.0"], localRepo);
+      const { handlers, posts, outputLines, telemetryEvents } = registerHandlersForTest(localRepo);
+
+      await handlers.get("addTag")?.({
+        command: "addTag",
+        repo: localRepo,
+        tagName: "v1.2.0",
+        commitHash: "HEAD",
+        lightweight: true,
+        pushToRemotes: ["origin"]
+      });
+
+      const last = posts[posts.length - 1];
+      expect(last).toEqual({
+        command: "addTag",
+        status: expect.any(String)
+      });
+      expect("pushFailed" in last).toBe(false);
+      expect(telemetryEvents).toEqual([{ feature: "addTag", ok: false }]);
+      expect(cp.execFileSync("git", ["tag", "-l"], { cwd: bare }).toString().trim()).toBe("");
+      expect(outputLines.some((line) => line.includes("tag.pushTag"))).toBe(false);
+    } finally {
+      fs.rmSync(localRepo, { recursive: true, force: true });
+      fs.rmSync(bare, { recursive: true, force: true });
+    }
+  });
+
+  it("creates only locally without pushing when pushToRemotes is omitted or empty", async () => {
+    const localRepo = makeRepo();
+    try {
+      const { handlers, posts, outputLines, telemetryEvents } = registerHandlersForTest(localRepo);
+
+      await handlers.get("addTag")?.({
+        command: "addTag",
+        repo: localRepo,
+        tagName: "v1.3.0-omitted",
+        commitHash: "HEAD",
+        lightweight: true
+      });
+      await handlers.get("addTag")?.({
+        command: "addTag",
+        repo: localRepo,
+        tagName: "v1.3.1-empty",
+        commitHash: "HEAD",
+        lightweight: false,
+        message: "",
+        pushToRemotes: []
+      });
+
+      expect(posts).toEqual([
+        { command: "addTag", status: null },
+        { command: "addTag", status: null }
+      ]);
+      expect(telemetryEvents).toEqual([
+        { feature: "addTag", ok: true },
+        { feature: "addTag", ok: true }
+      ]);
+      expect(
+        cp.execFileSync("git", ["tag", "-l"], { cwd: localRepo }).toString().trim().split(/\r?\n/)
+      ).toEqual(["v1.3.0-omitted", "v1.3.1-empty"]);
+      expect(outputLines.some((line) => line.includes("tag.pushTag"))).toBe(false);
+    } finally {
+      fs.rmSync(localRepo, { recursive: true, force: true });
+    }
+  });
+
   it("pushes a tag to the selected remote and records the git command", async () => {
     const bare = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-push-bare-"));
     try {
