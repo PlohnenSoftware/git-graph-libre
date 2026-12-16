@@ -738,47 +738,34 @@ describe("registerMessageHandlers", () => {
   });
 
   it("routes nearestTag queries and echoes request id and repo", async () => {
-    const isolatedRepo = makeRepo();
+    const { handlers, posts, outputLines } = registerHandlersForTest();
+    const handler = handlers.get("nearestTag");
+    expect(handler).toBeDefined();
+
+    // An unknown commit still runs `git describe`, which fails, and answers null.
+    await handler?.({ command: "nearestTag", repo, commitHash: "0".repeat(40), requestId: 12 });
+    expect(posts.at(-1)).toEqual({ command: "nearestTag", requestId: 12, repo, tagName: null });
+    expect(outputLines.some((line) => line.includes("nearestTag.read"))).toBe(true);
+
+    // HEAD may already carry tags from earlier tests ("v-details"). `git
+    // describe` picks the newest annotated tag on a commit, so one dated in the
+    // future is the answer whichever of this file's tests ran before.
+    const hash = cp.execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo }).toString().trim();
+    cp.execFileSync("git", ["tag", "-a", "v-nearest-route", "-m", "route", hash], {
+      cwd: repo,
+      env: { ...process.env, GIT_COMMITTER_DATE: "2099-01-01T00:00:00Z" },
+      stdio: "pipe"
+    });
     try {
-      const hash = cp
-        .execFileSync("git", ["rev-parse", "HEAD"], { cwd: isolatedRepo })
-        .toString()
-        .trim();
-      const { handlers, posts, outputLines } = registerHandlersForTest(isolatedRepo);
-
-      const handler = handlers.get("nearestTag");
-      expect(handler).toBeDefined();
-      await handler?.({
-        command: "nearestTag",
-        repo: isolatedRepo,
-        commitHash: hash,
-        requestId: 12
-      });
-
-      expect(posts[posts.length - 1]).toEqual({
-        command: "nearestTag",
-        requestId: 12,
-        repo: isolatedRepo,
-        tagName: null
-      });
-      expect(outputLines.some((line) => line.includes("nearestTag.read"))).toBe(true);
-
-      git(["tag", "v1.2.3", hash], isolatedRepo);
-      await handler?.({
-        command: "nearestTag",
-        repo: isolatedRepo,
-        commitHash: hash,
-        requestId: 13
-      });
-
-      expect(posts[posts.length - 1]).toEqual({
+      await handler?.({ command: "nearestTag", repo, commitHash: hash, requestId: 13 });
+      expect(posts.at(-1)).toEqual({
         command: "nearestTag",
         requestId: 13,
-        repo: isolatedRepo,
-        tagName: "v1.2.3"
+        repo,
+        tagName: "v-nearest-route"
       });
     } finally {
-      fs.rmSync(isolatedRepo, { recursive: true, force: true });
+      git(["tag", "-d", "v-nearest-route"], repo);
     }
   });
 
