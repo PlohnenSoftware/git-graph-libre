@@ -14,6 +14,26 @@
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
+/// Configure a compact Tokio runtime before any async export runs.
+///
+/// Tokio's default multi-thread runtime spawns one worker thread per CPU core and allows up to 512
+/// blocking threads per VS Code window, multiplying thread stacks and allocator arenas across open
+/// windows (especially on Windows). One worker thread handles async promise bridging, and six
+/// blocking threads give concurrent graph, blame, diff, and statistics `spawn_blocking` calls
+/// comfortable headroom while keeping the idle thread pool small.
+#[napi_derive::module_init]
+fn init_runtime() {
+    if let Ok(rt) = napi::tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .max_blocking_threads(6)
+        .thread_keep_alive(std::time::Duration::from_secs(15))
+        .enable_all()
+        .build()
+    {
+        napi::bindgen_prelude::create_custom_tokio_runtime(rt);
+    }
+}
+
 mod diff_wire;
 
 use ggl_core::types::{LogOptions, RefReadOptions, SearchOptions};
