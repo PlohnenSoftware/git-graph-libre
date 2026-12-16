@@ -4,13 +4,13 @@ summary: >-
   `20598b2` (`origin/dev`, unchanged since `2026-11-28`). All `2026-12-05`
   candidates were taken as engine `1.0.34`. The `2026-12-16` review audited 4
   new `native/` commits (`2912c59`, `d3ec237`, `53d8bef`, `2dd15d2`): licensing
-  and all 9 Mission markers are clean; recommended selective takes are
-  `borrow_uncached()`, compact Tokio runtime, normalized `RepoManager` keys
-  (with GGL-appropriate LRU cap and `ConfigStamp`/`is_gone` kept), and tracking
-  an upstream gitoxide fix for Windows `map_copy_read_only` in `gix-commitgraph`
-  and `gix-index` (`gix-pack` is already fixed in GGL's `99660380`). Parallel
-  `line_counts` needs parity/attribute/gitlink hardening before adoption;
-  `submodule_tree` is unwired and skipped.
+  and all 9 Mission markers are clean. Taken the same day and released as
+  engine `2.0.0` in 1.12.3: `borrow_uncached()`, the compact Tokio runtime,
+  normalized `RepoManager` keys with an LRU cap of 16 (`ConfigStamp`/`is_gone`
+  kept), and a GGL-designed parallel `line_counts` with its parity suite. Still
+  open: an upstream gitoxide fix for Windows `map_copy_read_only` in
+  `gix-commitgraph` and `gix-index` (`gix-pack` is already fixed in GGL's
+  `99660380`). `submodule_tree` is unwired and skipped.
 ---
 
 # Upstream engine review, first pass (`2026-10-16`)
@@ -457,3 +457,37 @@ inspected all four non-Gerrit `native/` diffs (`2912c59`, `d3ec237`, `53d8bef`,
 `1.0.34` source and the local Cargo checkout of pinned `gitoxide` `99660380`.
 No Rust or TypeScript code was modified in this review; this note is
 uncommitted pending maintainer decision on which candidates to schedule.
+
+### Taken as engine `2.0.0` (`2026-12-16`, release 1.12.3)
+
+The same day the recommended pieces landed on `main`, each adapted by hand
+from the clean `native/` hunks with `Co-authored-by: neophack`, and the
+notices extended in `e0725709` (`engine/NOTICE.md`, `NOTICE.md`,
+`LICENSE.mit`):
+
+- `214f50cb`: `Repo::borrow_uncached()` for the metadata reads (config,
+  refs, stash, status, worktrees, reflog, remote names, single-revision
+  resolution); `OBJECT_CACHE_BYTES` stays 32 MiB for the heavy walks, as the
+  caveat above asked, and the 16 MiB pack delta-base cache moves to
+  `Repo::borrow_for_blame()`.
+- `8b07bd3e`: `normalize_repo_key()` and an LRU-bounded `RepoCache` with
+  `MAX_OPEN_REPOS = 16` (not upstream's 2), keeping `ConfigStamp` freshness
+  and `Repo::is_gone()` eviction.
+- `17dea66f`: a compact Tokio runtime in `#[napi_derive::module_init]`: 1
+  worker, 6 blocking threads (upstream: 4), 15 s keep-alive.
+- `070225d6` and `7c2af64c`: not upstream's `d3ec237` but a GGL design
+  that keeps all four invariants named in its row: entries collected during
+  the tree walk, batches of at least 8 counted on up to 8 scoped threads,
+  each with its own handle and diff resource cache, so `.gitattributes`,
+  gitlink type changes, `byte_lines` numstat parity and the header-first
+  `core.bigFileThreshold` check hold. A parity suite
+  (`engine/native/core/tests/line_counts_parallel.rs`) checks it against
+  `git diff --numstat`.
+
+Not taken: the `OBJECT_CACHE_BYTES` cut and the `status` thread cap
+(unmeasured), `53d8bef`'s vendored crates and `2dd15d2`. The release
+numbered the engine `2.0.0` (maintainer request, `2026-12-16`) so that
+Git Graph Libre's engine reads apart from upstream's `1.0.x`; see
+"Renames and relicensing since these notes were written". Measurements
+against the shipped `1.0.34` are in "Benchmarking two engine builds" and
+"Benchmarking the two backends".

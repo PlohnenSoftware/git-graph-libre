@@ -1,6 +1,10 @@
 ---
 summary: >-
-  Next (`2026-11-04`): release 1.10.0 "The Worktrees", released as v1.10.0 (`2026-11-08`) and now under History.
+  Now (`2026-12-16`): release 1.12.3 prepared on `main`, not tagged or
+  pushed: issues #81, #83, #84 and #85, opt-in Create Branch push targets,
+  grouped settings and Rust engine `2.0.0`; open before tagging, the Windows
+  `\\?\` main-worktree path. Earlier records follow, newest first. Next
+  (`2026-11-04`): release 1.10.0 "The Worktrees", released as v1.10.0 (`2026-11-08`) and now under History.
   It brings full Git worktree support, the to-tackle issues (#36, #37, #38,
   #41, #45, and #46 through `rbalet`'s PR #47, added `2026-11-05`) and the
   gix and Cargo refresh, in 28 slices. Their decisions Y1, Y3–Y24 are open;
@@ -10,6 +14,23 @@ always_read: true
 ---
 
 # Near-Term Work Order
+
+**Release 1.12.3 prepared (`2026-12-16`) on `main`, not tagged or pushed.**
+It ships issues #81 (in-place refresh after graph actions), #83 (Remove
+Worktree from the graph's right-click menus), #84 (opt-in push targets in Add
+Tag, PR #86) and #85 (opt-in auto-incremented tag names), opt-in push targets
+in Create Branch, grouped Extension settings with the Workflow Shortcuts
+section, and Rust engine `2.0.0`: the `2026-12-16` upstream takes (compact
+Tokio runtime, uncached metadata reads, normalized and LRU-bounded handles)
+plus parallel line counts, renumbered from `1.0.34` so it reads apart from
+upstream's `1.0.x` ("Renames and relicensing since these notes were
+written"). The maintainer chose the patch number, following 1.12.1 and
+1.12.2. Gate and measurements: "Windows test-suite findings (`2026-12-16`)"
+(Ongoing work), the version-advance entry in Current Architecture, and the
+`2026-12-16` runs in "Benchmarking the two backends" and "Benchmarking two
+engine builds". Open before tagging: the engine reports the main
+worktree's path as `\\?\C:\…` on Windows (pre-existing since W03), recorded
+in that findings section.
 
 **Release 1.12.1 (`2026-12-05`), tagged `v1.12.1` on `main` (push pending
 the maintainer).** It carries multi-merge (merge several branches or selected

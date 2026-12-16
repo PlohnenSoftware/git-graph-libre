@@ -50,8 +50,15 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * renames the way `git status` does for every `status.renames` spelling; a
  * `1.0.33` binary ignores the new options, reports symlinks missing, fails
  * the statistics of a commitless repository and miscounts such renames.
+ * `2.0.0` answers every read as `1.0.34` does, on the same Node-API surface;
+ * the major number marks Git Graph Libre's engine apart from the `1.0.x`
+ * engine of `vscode-git-graph-rs` it descends from. It is lighter and faster
+ * underneath (a compact Tokio runtime, metadata reads without the object
+ * cache, the pack cache only for blame, path-normalized handles capped at 16,
+ * and line counts in parallel), so a `1.0.34` binary still works, only less
+ * leanly; the exact check below keeps a stale local build from passing as it.
  */
-export const EXPECTED_ENGINE_VERSION = "1.0.34";
+export const EXPECTED_ENGINE_VERSION = "2.0.0";
 
 /**
  * The napi surface slice 16.3 uses. Extended read by read in later slices —

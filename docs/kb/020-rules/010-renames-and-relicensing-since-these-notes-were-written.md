@@ -3,8 +3,9 @@ summary: >-
   Reading note: the project was renamed from the MIT fork `neo-git-graph` to
   Git Graph Libre; `neo-git-graph.*` IDs are now `git-graph-libre.*`, AGPL
   from 1.0.0, Sonar key `git-graph-libre`; since `2026-11-28` the engine
-  crates are `ggl-*` and the addon is `git-graph-libre.node`; old notes are
-  kept as written.
+  crates are `ggl-*` and the addon is `git-graph-libre.node`; since
+  `2026-12-16` the engine is numbered from `2.0.0`, apart from upstream's
+  `1.0.x`; old notes are kept as written.
 always_read: true
 ---
 
@@ -31,3 +32,12 @@ apply these facts:
   `git-graph-libre.node` (napi `binaryName` `git-graph-libre`, the
   `ENGINE_BINARY_NAME` constant). Notes written before that date keep the
   old names.
+- Since `2026-12-16` (release 1.12.3) the engine's version is `2.0.0`,
+  after `1.0.34`. The major number is a lineage marker, not an API break: the
+  Node-API surface did not change. Until then Git Graph Libre's engine and
+  upstream `vscode-git-graph-rs`'s engine both counted `1.0.x` (upstream
+  was at `1.0.33` while ours was at `1.0.34`), so a bare "engine `1.0.33`"
+  could mean either. A `1.0.x` number in these notes is ours unless the note
+  says it is upstream's; from `2.0.0` on, a `1.0.x` engine is upstream's.
+  The rule for when to bump is unchanged ("Author Date through the engine,
+  and the status indicator").

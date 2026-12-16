@@ -416,7 +416,7 @@ dependencies = [
 
 [[package]]
 name = "ggl-blame"
-version = "1.0.34"
+version = "2.0.0"
 dependencies = [
  "gix-date",
  "gix-diff",
@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "ggl-core"
-version = "1.0.34"
+version = "2.0.0"
 dependencies = [
  "bstr",
  "encoding_rs",
@@ -446,14 +446,14 @@ dependencies = [
 
 [[package]]
 name = "ggl-diff"
-version = "1.0.34"
+version = "2.0.0"
 dependencies = [
  "wasm-bindgen",
 ]
 
 [[package]]
 name = "ggl-node"
-version = "1.0.34"
+version = "2.0.0"
 dependencies = [
  "ggl-core",
  "ggl-diff",

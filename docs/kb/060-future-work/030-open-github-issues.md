@@ -1,6 +1,8 @@
 ---
 summary: >-
-  Register of the six open GitHub issues, updated `2026-12-15` after auditing
+  Register of the six open GitHub issues, updated `2026-12-16`: #81, #83,
+  #84 and #85 are released in 1.12.3 (unpushed) and move to History once
+  GitHub closes them. Updated `2026-12-15` after auditing
   #81–#85 (and PR #86) and archiving closed #67–#69 (`v1.12.2`) to History.
   Decided to tackle (`2026-12-15`): #83 right-click worktree delete and #81
   non-destructive in-place refresh (universal UX), plus #84 push tag on
@@ -12,6 +14,14 @@ summary: >-
 ---
 
 # Open GitHub issues (`2026-11-04`)
+
+**Updated `2026-12-16`.** `#81`, `#83`, `#84` and `#85` are implemented on
+`main` and released in 1.12.3, prepared on `2026-12-16` and not yet pushed.
+They close on GitHub when `main` is pushed: `#84` through PR `#86`'s own
+commit `93dffeb7` (`Closes …#84`), and `#81`, `#83` and `#85` through the
+release commit's `Closes` lines, written after the release gate. Their
+subsections stay here until GitHub has closed them, then move to History
+with `git mv`, as for `#67`–`#69`. `#42` and `#82` stay on hold.
 
 **Updated `2026-12-15`.** Archived `#67`, `#68`, and `#69` (all closed
 `2026-12-13` via PRs `#79`, `#77`, `#76`, shipped in `v1.12.2`) to History

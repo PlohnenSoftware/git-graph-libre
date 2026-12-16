@@ -8,7 +8,9 @@ summary: >-
   `73502ed1`: identical output everywhere, 3–8 % faster on average, gix
   commit loads 30–35 % faster, blame 1.5–1.6× faster than `git blame`. Open
   findings: `load_commit_file` slower on large files, and `author_stats`
-  picking a different email between runs.
+  picking a different email between runs. The second run (`2026-12-16`,
+  Windows) compared the shipped `1.0.34` with `2.0.0`: identical output on
+  every export, `load_line_counts` 1.3–3.1× faster, peak RSS unchanged.
 ---
 
 # Benchmarking two engine builds (`2026-11-29`)
@@ -142,3 +144,43 @@ command above to regenerate them.
 - **`load_line_counts` for 421 paths across 40 commits** takes 850–877 ms
   and about 113 MiB on this repository, in both builds. That cost was
   already there before.
+
+## Second run: v1.12.2 `1.0.34` against `2.0.0` (`2026-12-16`)
+
+Run for release 1.12.3 on the maintainer's Windows 11 laptop (16 cores,
+Node `26.15.0`), idle, with the default 5 rounds. A is the
+`win32-x64-msvc` binary of the installed v1.12.2 extension (engine
+`1.0.34`, sha256 `a747ace4…`); B is the release build of the bumped tree
+(engine `2.0.0`, sha256 `c123d435…`), which adds the `2026-12-16`
+upstream takes and the parallel `line_counts` ("Upstream engine review,
+first pass"). Datasets: the fixture, this repository (2,005 commits) and
+git.git (83,281 commits, `HEAD` `2b8f67cf02`).
+
+- **Output.** Identical for every one of the 44 operations on all three
+  datasets; both builds export the same set. The read-only guard found both
+  real repositories' git directories unchanged.
+- **Speed.** Geometric mean of B/A: 0.96 on the fixture, 0.97 on this
+  repository, 0.95 on git.git. Clear gains only where `2.0.0` changed work:
+
+| Dataset | `load_line_counts` vs parent | `load_line_counts` 40 apart |
+| --- | ---: | ---: |
+| fixture | 2.16 → 1.95 ms (300 paths) | 7.34 → 5.70 ms (339 paths) |
+| this repository | 5.77 → 4.57 ms (127 paths) | 34.1 → 14.1 ms (62 paths) |
+| git.git | 6.67 → 3.67 ms (38 paths) | 29.6 → 9.52 ms (89 paths) |
+
+  On this repository `load_repo_info` and `load_refs` are about 12 %
+  faster. Two sub-millisecond rows read slower there: `compare_commits`
+  (40 apart) 4.33 → 5.09 ms and `load_index_file` 1.92 → 2.29 ms. Neither
+  repeats on git.git or the fixture, so they are worth one focused rerun
+  (`--only`) before anyone chases them.
+- **Blame** against `git blame --porcelain`, 0 mismatching lines in either
+  build: fixture 20,000 lines (138 ms Git, 66.2 ms B), this repository
+  11,280 lines (296 ms, 182 ms), git.git `diff.c` 7,853 lines (1,193 ms,
+  784 ms).
+- **Peak RSS** is unchanged within 1 MiB on every dataset (about 48 MiB
+  after the addon loads; peaks 120, 145 and 250 MiB). The benchmark runs one
+  process with one repository, so it cannot show what `2.0.0` saves: fewer
+  runtime threads per VS Code window, no 32 MiB object cache on handles that
+  only read metadata, and at most 16 open handles. `load_line_counts`
+  (62 paths) grew the peak less in B (6.5 against 10.1 MiB), so the per-thread
+  handles of the parallel counter do not cost memory there.

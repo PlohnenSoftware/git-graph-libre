@@ -3,7 +3,7 @@ summary: >-
   Layer map (`extension.ts`, `gitClient.ts`, queries, actions,
   `messageHandler.ts`, webview); Biome and SonarQube setup (`pnpm run
   sonar:scan`, no empty `SONAR_TOKEN=`); dated `sonar.projectVersion` advances
-  up to `1.12.2`; `ZAM` gate conditions; feature route.
+  up to `1.12.3`; `ZAM` gate conditions; feature route.
 ---
 
 # Current Architecture
@@ -321,6 +321,29 @@ The extension is already split into clean layers:
   `4f4d797e-6498-4c42-8b16-5bf613b6d77b`, window `PREVIOUS_VERSION 1.12.1`)
   returned **`OK`** with `new_violations` 0. `sonar.projectVersion` stays
   `1.12.2` until the next release opens its window.
+- On `2026-12-16` `package.json` and `sonar.projectVersion` advanced together
+  `1.12.2` → `1.12.3` for the `1.12.3` patch release (#81, #83, #84 and #85,
+  Create Branch push targets, grouped settings, engine `2.0.0`), the first
+  scans from the maintainer's Windows machine (scanner
+  `~/.local/opt/sonar-scanner`, run as `sonar-scanner.bat` through
+  `pnpm run sonar:scan`). The last analysis at `1.12.2`, on the finished
+  release code (`main` at `304223d5`), is task
+  `f327233c-d31c-4f4d-9a9c-16593a8496bb`, analysis
+  `325283de-3651-4f4c-9996-bb192d232898` (window `PREVIOUS_VERSION 1.12.1`):
+  quality gate **`OK`**, `new_coverage` 94.8 %,
+  `new_duplicated_lines_density` 0.0 %, 0 new hotspots, and `new_violations`
+  1 (S6582 in `tagAutoName.ts`, fixed before the advance so it would not
+  leave new code unfixed). Coverage came from a run with 60 s test timeouts
+  and `--coverage.reportOnFailure=true`, because the suite has known Windows
+  failures ("Windows test-suite findings", Ongoing work) and Vitest writes no
+  report when a test fails. The first analysis at `1.12.3`, on the release
+  tree, is task `d6ebc5f7-4ff9-49ee-9b0f-07efc7bdc5f4`, analysis
+  `ed327f4a-e976-4313-9b7c-f0bd0bae2b46` (window `PREVIOUS_VERSION 1.12.2`):
+  **`OK`**, `new_violations` 0, `new_coverage` 100.0 %,
+  `new_duplicated_lines_density` 0.0 %, 0 new hotspots, project-wide
+  maintainability issues 59 (limit 100), reliability and security 0.
+  `sonar.projectVersion` stays `1.12.3` until the next release opens its
+  window.
 - The project uses the maintainer's `ZAM` quality gate, and **not all of its
   conditions are scoped to new code**. As of `2026-07-29` it has six conditions:
   `new_duplicated_lines_density` at most `1` and `new_violations` at most `3` on

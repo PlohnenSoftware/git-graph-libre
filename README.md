@@ -141,26 +141,34 @@
 
 ## Performance
 
-Medians of 11 warm, alternating runs on `git.git` (82,443 commits, Git 2.56.1,
-one Linux machine; numbers vary by repository and hardware), measured through
-the extension's own backend seam comparing the Git CLI, the Rust engine shipped
-in v1.11.0 (`1.0.32`), and the v1.12.0 Rust engine (`1.0.33`):
+Medians of 11 warm, alternating runs on `git.git` (83,281 commits, Git
+2.56.1 for Windows, one Windows 11 laptop with an Intel Core i7-11800H; numbers
+vary by repository and hardware), measured through the extension's own backend
+seam comparing the Git CLI, the Rust engine shipped in v1.12.2 (`1.0.34`), and
+the v1.12.3 Rust engine (`2.0.0`):
 
-| Operation | Git CLI | Rust engine (1.11.0) | Rust engine (1.12.0) | 1.12.0 vs CLI |
+| Operation | Git CLI | Rust engine (1.12.2) | Rust engine (1.12.3) | 1.12.3 vs CLI |
 | --- | ---: | ---: | ---: | ---: |
-| Open graph (repo info + first 250 commits) | 623.6 ms | 568.8 ms | 528.6 ms | 1.2× |
-| Load more commits (1,000) | 63.9 ms | 47.0 ms | 44.1 ms | 1.4× |
-| Commit details (HEAD) | 7.25 ms | 1.41 ms | 1.23 ms | 5.9× |
-| Commit details (large, 338 files) | 34.9 ms | 29.4 ms | 25.0 ms | 1.4× |
-| Search all history (`"fix"`) | 520.2 ms | 522.5 ms | 465.7 ms | 1.1× |
-| Blame (`diff.c`, 7,860 lines) | 651.7 ms | n/a (Git CLI) | 432.6 ms | 1.5× |
-| Statistics (authors + activity) | — | not in 1.11.0 | 444.7 ms | — |
+| Open graph (repo info + first 250 commits) | 1,962.6 ms | 869.2 ms | 899.5 ms | 2.2× |
+| Load more commits (1,000) | 855.7 ms | 112.2 ms | 111.4 ms | 7.7× |
+| Commit details (HEAD) | 92.7 ms | 3.06 ms | 3.20 ms | 29.0× |
+| Commit details (large, 38 files) | 106.3 ms | 7.92 ms | 4.71 ms | 22.6× |
+| Compare two commits (40 apart) | 101.4 ms | 26.6 ms | 10.4 ms | 9.8× |
+| Search all history (`"fix"`) | 1,054.2 ms | 796.7 ms | 791.9 ms | 1.3× |
+| Blame (`diff.c`, 7,853 lines) | 1,304.2 ms | 835.8 ms | 815.6 ms | 1.6× |
+| Statistics (authors + activity) | — | 733.2 ms | 756.9 ms | — |
+
+Engine 2.0.0 answers every read exactly as `1.0.34` did; it counts changed
+lines in parallel, which is where a large commit's details and a comparison
+gain, and it starts far fewer threads per VS Code window. Starting a `git`
+process costs more on Windows than on Linux, so the gap to the Git CLI is
+wider here than on a Linux machine.
 
 The Rust engine handles supported reads in process and falls back to the Git
 CLI whenever a repository layout or option requires Git's own behavior (for
 example working-tree blame, `-w`/`-M`/`-C`, or shallow clones). Statistics is
 engine-only and has no CLI equivalent. Reproduce this table with
-`GGL_BENCH_REPO=/path/to/repo GGL_BENCH_BASELINE_ADDON=/path/to/git-graph.node pnpm run bench:backends`
+`GGL_BENCH_REPO=/path/to/repo GGL_BENCH_BASELINE_ADDON=/path/to/git-graph-libre.node pnpm run bench:backends`
 (omit `GGL_BENCH_BASELINE_ADDON` to compare only the current engine against the
 Git CLI).
 

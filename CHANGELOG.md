@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.3] - 2026-12-16
+
+Opt-in Workflow Shortcuts for pushing a new tag or branch and for naming the
+next tag, grouped Extension settings, worktree removal from the graph's
+right-click menus, and an in-place refresh after graph actions, on Rust engine
+2.0.0, which is leaner and counts changed lines in parallel.
+
 ### Added
 
 - **Grouped Extension settings and Workflow Shortcuts.** The Extension tab of
@@ -25,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (**Open Worktree**, **Switch Graph to Worktree**, **Remove Worktree…**),
   and right-clicking a branch held by another linked worktree offers
   **Remove Worktree…** directly alongside the existing worktree actions.
+  Thanks to @rbalet for the request
 
 - **Push targets in the Add Tag dialog**
   ([#84](https://github.com/PlohnenSoftware/git-graph-libre/issues/84),
@@ -33,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Remotes** group in **Add Tag**. The tag is always created locally first;
   any checked remotes are pushed afterward, and a push failure leaves the
   local tag intact, refreshes the graph, and reports **Unable to Push Tag**.
+  Thanks to @rbalet for the request and the pull request
+  ([#86](https://github.com/PlohnenSoftware/git-graph-libre/pull/86))
 
 - **Auto-increment tag name in the Add Tag dialog**
   ([#85](https://github.com/PlohnenSoftware/git-graph-libre/issues/85),
@@ -41,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`git describe --tags --abbrev=0`), increments its trailing number while
   skipping any tag name that already exists (for example `v1.2.3` to
   `v1.2.4` or `1.2.3.rc-1` to `1.2.3.rc-2`), and pre-selects the text so
-  typing replaces it immediately.
+  typing replaces it immediately. Thanks to @rbalet for the request
 
 - **Push targets in the Create Branch dialog**
   (`git-graph-libre.dialog.createBranch.showPushTargets`, default `false`).
@@ -60,7 +70,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   footer to a loading spinner — preserving scroll position and any
   still-visible expanded commit details, restoring the status strip when the
   commit list is unchanged, and revalidating remote tags only after actions
-  that can affect tags or remotes.
+  that can affect tags or remotes. Thanks to @rbalet for the request
+
+- **Rust engine 2.0.0: leaner and faster underneath.** Every read answers
+  exactly as engine `1.0.34` did, on the same Node-API surface; only the cost
+  changed. Each VS Code window now runs the engine on a compact Tokio runtime
+  (one worker, at most six blocking threads, 15 s keep-alive) instead of a
+  worker per core and up to 512 blocking threads. Metadata reads (config,
+  refs, stashes, status, worktrees, reflog, remote names) no longer allocate
+  the 32 MiB object cache, and the 16 MiB delta-base pack cache is reserved
+  for blame. Open repositories are keyed by a normalized path, so on Windows
+  two spellings of the same folder share one handle and close together, and at
+  most 16 stay open, the least recently used closing first. The `+N/−M` line
+  counts of a commit or comparison with many changed files are counted on up
+  to eight threads, with `git diff --numstat` parity kept for attributes,
+  submodule type changes, line endings and large files: on this project's
+  measurements a 40-commit comparison opens 2–2.6× faster. The engine is
+  numbered 2.0.0 to tell Git Graph Libre's engine apart from the `1.0.x`
+  engine of `vscode-git-graph-rs` it descends from; the runtime, uncached
+  reads and handle keys are adapted from that project's commit `2912c59`
+  (MIT, neophack).
 
 - **Dependencies.** Updated npm and Cargo dependencies.
 
@@ -1754,7 +1783,8 @@ system. Includes everything prepared for 1.5.1, which was never released.
 
 Initial release
 
-[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.2...HEAD
+[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.3...HEAD
+[1.12.3]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.2...v1.12.3
 [1.12.2]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.1...v1.12.2
 [1.12.1]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.0...v1.12.1
 [1.12.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.11.0...v1.12.0

@@ -4,7 +4,8 @@ summary: >-
   `GGL_BENCH_BASELINE_ADDON`, `didEngineServeRead()`); `vitest bench` is gone
   in Vitest 5; first synthetic results (`2026-09-23`) and three-arm README
   measurements (`2026-11-29`, Git CLI vs v1.11.0 `1.0.32` vs current `1.0.33`
-  on `git.git` and this repository).
+  on `git.git` and this repository), replaced in the README on `2026-12-16`
+  by Git CLI vs v1.12.2 `1.0.34` vs 1.12.3 `2.0.0` on Windows.
 ---
 
 # Benchmarking the two backends (`2026-09-23`)
@@ -121,3 +122,60 @@ GGL_BENCH_RUNS=11 pnpm run bench:backends
 `activityHeatmap`, so the harness timed them directly; the Statistics tab itself
 did not ship in v1.11.0, so `README.md` marks that v1.11.0 cell `not in 1.11.0`.
 v1.11.0 had no `loadBlame` export and served blame via the Git CLI.
+
+## Release 1.12.3: v1.12.2 `1.0.34` against `2.0.0`, on Windows (`2026-12-16`)
+
+Measured for release 1.12.3 on the maintainer's Windows 11 laptop (Intel Core
+i7-11800H, Git `2.56.1.windows.2`), idle, after the release gate. The
+baseline is the `win32-x64-msvc` binary of the installed v1.12.2 extension
+(engine `1.0.34`, sha256 `a747ace4…`); the current build is the release
+build of the bumped tree (engine `2.0.0`, `304223d5` plus the version bump).
+11 timed runs, arms alternating. `README.md` quotes the `git.git` table,
+replacing the `2026-11-29` Linux numbers. Windows `git` spawns cost far
+more than on Linux, so every "vs CLI" ratio here is larger than the Linux
+ones above; compare only within one table.
+
+```bash
+GGL_BENCH_REPO=<scratch>/git \
+GGL_BENCH_BASELINE_ADDON=<scratch>/baseline-1.0.34/git-graph-libre.node \
+GGL_BENCH_RUNS=11 GGL_BENCH_BLAME_FILE=diff.c pnpm run bench:backends
+```
+
+**`git.git` (83,281 commits, `HEAD` `2b8f67cf02`), quoted in `README.md`:**
+
+| Operation | Git CLI | v1.12.2 (`1.0.34`) | 1.12.3 (`2.0.0`) | Now vs 1.12.2 | Now vs CLI |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| view load (repo info + first 250) | 1,962.6 ms | 869.2 ms | 899.5 ms | 1.0× | 2.2× |
+| loadRepoInfo | 1,109.7 ms | 764.4 ms | 779.3 ms | 1.0× | 1.4× |
+| load more (1,000 commits) | 855.7 ms | 112.2 ms | 111.4 ms | 1.0× | 7.7× |
+| commit details (HEAD) | 92.7 ms | 3.06 ms | 3.20 ms | 1.0× | 29.0× |
+| commit details (large, 38 files) | 106.3 ms | 7.92 ms | 4.71 ms | 1.7× | 22.6× |
+| commit comparison (40 apart) | 101.4 ms | 26.6 ms | 10.4 ms | 2.6× | 9.8× |
+| search all history (`"fix"`) | 1,054.2 ms | 796.7 ms | 791.9 ms | 1.0× | 1.3× |
+| remote url | 36.4 ms | 0.43 ms | 0.32 ms | 1.3× | 114.4× |
+| blame (`diff.c`, 7,853 lines) | 1,304.2 ms | 835.8 ms | 815.6 ms | 1.0× | 1.6× |
+| statistics (authors + activity) | n/a | 733.2 ms | 756.9 ms | 1.0× | — |
+
+**This repository (2,005 commits, `HEAD` `304223d5cf`):**
+
+| Operation | Git CLI | v1.12.2 (`1.0.34`) | 1.12.3 (`2.0.0`) | Now vs 1.12.2 | Now vs CLI |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| view load (repo info + first 250) | 396.8 ms | 78.6 ms | 81.3 ms | 1.0× | 4.9× |
+| loadRepoInfo | 213.8 ms | 40.7 ms | 38.9 ms | 1.0× | 5.5× |
+| load more (1,000 commits) | 190.9 ms | 58.4 ms | 56.3 ms | 1.0× | 3.4× |
+| commit details (HEAD) | 199.5 ms | 11.6 ms | 8.63 ms | 1.3× | 23.1× |
+| commit details (large, 64 files) | 115.3 ms | 7.60 ms | 6.60 ms | 1.2× | 17.5× |
+| commit comparison (40 apart) | 105.2 ms | 35.4 ms | 17.3 ms | 2.0× | 6.1× |
+| search all history (`"fix"`) | 150.9 ms | 28.9 ms | 28.4 ms | 1.0× | 5.3× |
+| remote url | 36.0 ms | 0.44 ms | 0.35 ms | 1.3× | 103.3× |
+| blame (`src/webview/main.ts`) | 423.3 ms | 170.9 ms | 175.2 ms | 1.0× | 2.4× |
+| statistics (authors + activity) | n/a | 39.1 ms | 36.3 ms | 1.1× | — |
+
+The gains sit where `2.0.0` changed work: the parallel `line_counts` behind
+commit details and comparisons (1.2–2.6×), and the uncached handle behind
+`remote url`. Every other row is within run-to-run spread (the
+fastest–slowest ranges of the two engine arms overlap on each of them); the
+3 % slower view load on `git.git` is inside its 842–938 ms against 805–918 ms
+range. The `git.git` large-commit row picks a 38-file commit, where the
+`2026-11-29` run picked a 338-file one, because `HEAD` moved and the
+benchmark looks for the largest commit within its window.

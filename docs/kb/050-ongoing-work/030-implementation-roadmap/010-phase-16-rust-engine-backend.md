@@ -4,7 +4,9 @@ summary: >-
   Date and the status indicator in `1.8.1`, type changes and numstat parity in
   `1.9.0`; topo seeding, encoding and the `/changes/` remote-ref case
   integrated as engine `1.0.32` (`2026-11-08`, unreleased); the upstream gix
-  PR open. Wires
+  PR open. Since then engine `1.0.33` (1.12.0), `1.0.34` (1.12.2) and `2.0.0`
+  (1.12.3, `2026-12-16`, leaner runtime and caches, parallel line counts,
+  renumbered apart from upstream). Wires
   the `engine/` Rust addon into the hot reads with CLI fallback; goal and
   speed numbers.
 ---
@@ -21,7 +23,12 @@ route logging. On `2026-11-08` the Engine upstream integration (History
 work) brought topo seeding with the topo decline lifted, encoding-aware
 commit text, the `/changes/` remote-ref fix, bounded reads, gitlink content
 and ref-error reporting to `main` as engine `1.0.32`, unreleased. The
-upstream gix PR posting (D30) remains open.** The engine's source and its
+upstream gix PR posting (D30) remains open.** Later releases carried engine
+`1.0.33` (1.12.0: `ggl-blame`, the bounded pack cache), `1.0.34` (1.12.2:
+the `2026-11-28` upstream candidates, hidden branches) and `2.0.0` (1.12.3,
+`2026-12-16`: the `2026-12-16` upstream takes and parallel line counts,
+numbered `2.0.0` to read apart from upstream's `1.0.x`; see "Upstream engine
+review, first pass"). The engine's source and its
 52-commit history live on `rusty` under `engine/`; see "Evaluating the Rust
 engine of `vscode-git-graph-rs`" for what it is, what was excluded, and why it
 was not adopted wholesale. The extension reads it for the hot reads and falls
