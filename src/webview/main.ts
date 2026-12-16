@@ -103,6 +103,7 @@ import { escapeHtml, unescapeHtml } from "./utils/html";
 import { svgIcons } from "./utils/icons";
 import { extractIssueLinks } from "./utils/linkify";
 import { rewritePaletteLightnessChroma, toOklch } from "./utils/oklchColor";
+import { incrementTagName } from "./utils/tagAutoName";
 import { sendMessage, vscode } from "./utils/vscode";
 import {
   buildWorktreeListLabels,
@@ -781,6 +782,13 @@ class GitGraphView {
     refName: string;
     remoteNames: string[];
   } | null = null;
+  /** The Add Tag dialog awaiting its commit's nearest ancestor tag for auto-naming. */
+  private pendingAddTagDialog: {
+    requestId: number;
+    repo: string;
+    hash: string;
+    sourceElem: HTMLElement;
+  } | null = null;
 
   constructor(
     repos: GGL.GitRepoSet,
@@ -814,6 +822,7 @@ class GitGraphView {
       this.gitUpstreams = {};
       this.gitBranchWorktrees = new Map();
       this.gitDetachedWorktreeHeads = new Map();
+      this.pendingAddTagDialog = null;
       this.worktreePopup.close();
       this.worktreePopup.update([]);
       this.closeSettingsWidget();
@@ -1675,9 +1684,13 @@ class GitGraphView {
         if (node === message) break;
         if (!node.classList.contains("commitHeadDot")) node.remove();
       }
-      message.insertAdjacentHTML("beforebegin", this.renderCommitRefs(commit));
+      message.insertAdjacentHTML(
+        "beforebegin",
+        this.renderCommitRefs(commit) + this.renderWorktreeHeadRefs(commit)
+      );
       this.registerGitRefContextMenuListener(cell);
       this.registerGitRefActivationListeners(cell);
+      this.registerWorktreeHeadContextMenuListener(cell);
     });
   }
   /**
@@ -2795,6 +2808,9 @@ class GitGraphView {
         return true;
       case "repository.fetchTagsByDefault":
         this.config.fetchTagsByDefault = value;
+        return true;
+      case "dialog.addTag.autoIncrementName":
+        this.config.addTagAutoIncrementName = value;
         return true;
       case "dialog.addTag.showPushTargets":
         this.config.addTagShowPushTargets = value;
@@ -4145,6 +4161,7 @@ class GitGraphView {
     this.registerUncommittedActivationListeners();
     this.registerGitRefContextMenuListener();
     this.registerGitRefActivationListeners();
+    this.registerWorktreeHeadContextMenuListener();
     this.registerColumnHeaderMenuListener();
   }
   private registerCommitContextMenuListener() {
@@ -4665,11 +4682,52 @@ class GitGraphView {
       .join("<br>");
   }
   private showAddTagDialog(hash: string, sourceElem: HTMLElement) {
+    if (!this.config.addTagAutoIncrementName) {
+      this.pendingAddTagDialog = null;
+      this.openAddTagDialog(hash, sourceElem, "");
+      return;
+    }
+
+    // The suggested name depends on the commit's nearest reachable ancestor tag,
+    // so the dialog opens when that answer arrives (see loadNearestTag).
+    const requestId = this.createRequestId();
+    this.pendingAddTagDialog = { requestId, repo: this.currentRepo, hash, sourceElem };
+    sendMessage({
+      command: "nearestTag",
+      requestId,
+      repo: this.currentRepo,
+      commitHash: hash
+    });
+  }
+  /**
+   * Opens the Add Tag dialog with an incremented tag name derived from the
+   * commit's nearest ancestor tag, skipping any tag name that already exists.
+   */
+  public loadNearestTag(msg: Extract<GGL.ResponseMessage, { command: "nearestTag" }>) {
+    const pending = this.pendingAddTagDialog;
+    if (
+      pending?.requestId !== msg.requestId ||
+      pending.repo !== msg.repo ||
+      this.currentRepo !== msg.repo
+    ) {
+      return;
+    }
+    this.pendingAddTagDialog = null;
+    const suggestedName =
+      msg.tagName === null ? "" : incrementTagName(msg.tagName, new Set(this.gitTags));
+    this.openAddTagDialog(pending.hash, pending.sourceElem, suggestedName);
+  }
+  private openAddTagDialog(hash: string, sourceElem: HTMLElement, defaultName: string) {
     // Push targets are an opt-in Workflow Shortcut (`dialog.addTag.showPushTargets`):
     // off, or in a repository without remotes, the dialog stays strictly local.
     const remoteNames = this.config.addTagShowPushTargets ? this.getRemoteNames() : [];
     const inputs: DialogInput[] = [
-      { type: "text-ref" as const, name: l10n.dialogAddTagName, default: "" },
+      {
+        type: "text-ref" as const,
+        name: l10n.dialogAddTagName,
+        default: defaultName,
+        select: defaultName !== ""
+      },
       {
         type: "select" as const,
         name: l10n.dialogAddTagType,
@@ -5366,6 +5424,25 @@ class GitGraphView {
       root
     );
   }
+  private registerWorktreeHeadContextMenuListener(root: Document | Element = document) {
+    addListenerToClass(
+      "worktreeHeadRef",
+      "contextmenu",
+      (e: Event) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const sourceElem = closestHTMLElement(e.target, ".worktreeHeadRef");
+        const worktreePath = sourceElem?.dataset.worktreePath;
+        if (sourceElem === null || worktreePath === undefined) return;
+        const worktree = this.worktreeAtPath(worktreePath);
+        if (worktree === null) return;
+        showContextMenu(e as MouseEvent, this.buildWorktreeHeadContextMenu(worktree), sourceElem, {
+          title: l10n.worktreeHead.replace("{0}", () => worktreeFolderName(worktree.path))
+        });
+      },
+      root
+    );
+  }
   private buildGitRefContextMenu(sourceElem: HTMLElement, refName: string) {
     if (sourceElem.classList.contains("stash")) {
       const row = closestHTMLElement(sourceElem, ".stashGraphRow");
@@ -5704,11 +5781,18 @@ class GitGraphView {
   private openWorktreeAction(branchName: string) {
     const worktreePath = this.otherWorktreePath(branchName);
     if (worktreePath === null) return;
-
+    this.openWorktreeAtPathAction(worktreePath, branchName);
+  }
+  private openWorktreeAtPathAction(worktreePath: string, branchName?: string) {
+    const escapedPath = `<b><i>${escapeHtml(worktreePath)}</i></b>`;
+    const message =
+      branchName !== undefined
+        ? l10n.dialogOpenWorktreeMessage
+            .replace("{0}", () => `<b><i>${escapeHtml(branchName)}</i></b>`)
+            .replace("{1}", () => escapedPath)
+        : l10n.dialogOpenWorktreePathMessage.replace("{0}", () => escapedPath);
     showFormDialog(
-      l10n.dialogOpenWorktreeMessage
-        .replace("{0}", `<b><i>${escapeHtml(branchName)}</i></b>`)
-        .replace("{1}", `<b><i>${escapeHtml(worktreePath)}</i></b>`),
+      message,
       [],
       l10n.dialogOpenWorktreeSubmit,
       () =>
@@ -6471,6 +6555,7 @@ class GitGraphView {
     /** The remote that starts checked; `null` starts every remote unchecked. */
     defaultRemote: string | null = this.defaultPushRemoteName(remoteNames)
   ): DialogInput[] {
+    if (remoteNames.length === 0) return [];
     return [
       { type: "group" as const, name: l10n.dialogRemotes },
       ...remoteNames.map((remote) => ({
@@ -6869,7 +6954,7 @@ class GitGraphView {
         this.moveWorktreeAction(worktree);
         break;
       case "repair":
-        sendMessage({ command: "repairWorktree", ...base, newPath: null });
+        this.repairWorktreeAction(worktree);
         break;
       case "removeStale":
         this.removeWorktreeAction(worktree);
@@ -6989,17 +7074,67 @@ class GitGraphView {
       null
     );
   }
-  /** The branch's worktree gets the Lock, Unlock and Move items the popup's row offers (W23). */
-  /** Lock or Unlock, and Move, for the worktree that has the branch, when its folder exists. */
+  private repairWorktreeAction(worktree: GitWorktree) {
+    sendMessage({
+      command: "repairWorktree",
+      repo: this.currentRepo,
+      path: worktree.path,
+      newPath: null
+    });
+  }
+  /** The branch's worktree gets the Lock, Unlock, Move and Remove items the popup's row offers (W23, #83). */
+  /** Lock or Unlock, Move and Remove for the worktree that has the branch, when its folder exists. */
   private worktreeLifecycleItems(refName: string): ContextMenuItem[] {
     const holder = this.worktreePathsFor(refName)
       .map((path) => this.worktreeAtPath(path))
       .find((worktree): worktree is GitWorktree => worktree !== null && worktree.prunable === null);
     if (holder === undefined) return [];
-    return lifecycleRowActions(holder).map((action) => ({
+    return this.liveWorktreeLifecycleItems(holder);
+  }
+  private liveWorktreeLifecycleItems(worktree: GitWorktree): ContextMenuItem[] {
+    const items: ContextMenuItem[] = lifecycleRowActions(worktree).map((action) => ({
       title: this.worktreeLifecycleTitle(action),
-      onClick: () => this.handleWorktreeRowAction(action, holder)
+      onClick: () => this.handleWorktreeRowAction(action, worktree)
     }));
+    if (!worktree.isMain && !worktree.isCurrent) {
+      items.push({
+        title: l10n.removeWorktree + ELLIPSIS,
+        onClick: () => this.confirmRemoveWorktree(worktree)
+      });
+    }
+    return items;
+  }
+  private buildWorktreeHeadContextMenu(worktree: GitWorktree): ContextMenuElement[] {
+    const items: ContextMenuElement[] =
+      worktree.prunable !== null
+        ? [
+            {
+              title: l10n.removeStaleWorktree,
+              onClick: () => this.removeWorktreeAction(worktree)
+            },
+            {
+              title: l10n.repairWorktree + ELLIPSIS,
+              onClick: () => this.repairWorktreeAction(worktree)
+            }
+          ]
+        : [
+            ...(worktree.isCurrent
+              ? []
+              : [
+                  {
+                    title: l10n.openWorktree + ELLIPSIS,
+                    onClick: () => this.openWorktreeAtPathAction(worktree.path)
+                  }
+                ]),
+            ...this.liveWorktreeLifecycleItems(worktree)
+          ];
+    if (this.staleWorktrees().length > 0) {
+      items.push(null, {
+        title: l10n.pruneWorktrees + ELLIPSIS,
+        onClick: () => this.showPruneWorktreesDialog()
+      });
+    }
+    return items;
   }
   private worktreeLifecycleTitle(action: WorktreeRowAction): string {
     if (action === "lock") return l10n.worktreeLock + ELLIPSIS;
@@ -7072,14 +7207,7 @@ class GitGraphView {
         },
         {
           title: l10n.repairWorktree + ELLIPSIS,
-          onClick: () => {
-            sendMessage({
-              command: "repairWorktree",
-              repo: this.currentRepo,
-              path: holder.path,
-              newPath: null
-            });
-          }
+          onClick: () => this.repairWorktreeAction(holder)
         }
       );
     }
@@ -7585,7 +7713,7 @@ class GitGraphView {
       .map((worktree) => {
         const label = l10n.worktreeHead.replace("{0}", () => worktreeFolderName(worktree.path));
         return (
-          `<span class="worktreeHeadRef" title="${escapeHtml(worktree.path)}">` +
+          `<span class="worktreeHeadRef" data-worktree-path="${escapeHtml(worktree.path)}" title="${escapeHtml(worktree.path)}">` +
           `${svgIcons.closedFolder}${escapeHtml(label)}</span>`
         );
       })
@@ -9670,6 +9798,7 @@ const gitGraph = new GitGraphView(
     fetchTagsByDefault: viewState.fetchTagsByDefault,
     showTagRemotes: parseTagRemotesMode(viewState.showTagRemotes),
     worktreePathTemplate: normalizeWorktreePathTemplate(viewState.worktreePathTemplate),
+    addTagAutoIncrementName: viewState.addTagAutoIncrementName ?? false,
     addTagShowPushTargets: viewState.addTagShowPushTargets ?? false,
     mergeNoFastForward: viewState.mergeNoFastForward,
     pullBranchNoFastForward: viewState.pullBranchNoFastForward,
@@ -9823,6 +9952,7 @@ const responseHandlers: ResponseHandlerMap = {
       upstreamRemote: msg.upstreamRemote,
       pushRemote: msg.pushRemote
     }),
+  nearestTag: (msg) => gitGraph.loadNearestTag(msg),
   commitComparison: handleCommitComparisonResponse,
   commitDetails: handleCommitDetailsResponse,
   commitSignatures: (msg) =>
@@ -10720,6 +10850,10 @@ function bindFormDialogInputs(inputs: DialogInput[], textRefInput: number, actio
     if (dialogInput !== null) {
       if (dialogInput.value === "") dialog.className = "active noInput";
       dialogInput.focus();
+      const refInput = inputs[textRefInput];
+      if (refInput?.type === "text-ref" && refInput.select === true && dialogInput.value !== "") {
+        dialogInput.select();
+      }
       dialogInput.addEventListener("keyup", refreshActionState);
     }
   }

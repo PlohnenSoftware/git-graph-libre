@@ -201,7 +201,7 @@ describe("registerMessageHandlers", () => {
     };
   }
 
-  // registerAction is the chokepoint the whole action surface funnels through,
+  // runAction is the chokepoint the whole action surface funnels through,
   // so one call there instruments every context-menu item, dialog, and toolbar
   // action at once.
   it("records a feature event with the outcome for a successful action", async () => {
@@ -735,6 +735,38 @@ describe("registerMessageHandlers", () => {
       error: null
     });
     expect(outputLines.some((line) => line.includes("branchPushDefaults"))).toBe(true);
+  });
+
+  it("routes nearestTag queries and echoes request id and repo", async () => {
+    const { handlers, posts, outputLines } = registerHandlersForTest();
+    const handler = handlers.get("nearestTag");
+    expect(handler).toBeDefined();
+
+    // An unknown commit still runs `git describe`, which fails, and answers null.
+    await handler?.({ command: "nearestTag", repo, commitHash: "0".repeat(40), requestId: 12 });
+    expect(posts.at(-1)).toEqual({ command: "nearestTag", requestId: 12, repo, tagName: null });
+    expect(outputLines.some((line) => line.includes("nearestTag.read"))).toBe(true);
+
+    // HEAD may already carry tags from earlier tests ("v-details"). `git
+    // describe` picks the newest annotated tag on a commit, so one dated in the
+    // future is the answer whichever of this file's tests ran before.
+    const hash = cp.execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo }).toString().trim();
+    cp.execFileSync("git", ["tag", "-a", "v-nearest-route", "-m", "route", hash], {
+      cwd: repo,
+      env: { ...process.env, GIT_COMMITTER_DATE: "2099-01-01T00:00:00Z" },
+      stdio: "pipe"
+    });
+    try {
+      await handler?.({ command: "nearestTag", repo, commitHash: hash, requestId: 13 });
+      expect(posts.at(-1)).toEqual({
+        command: "nearestTag",
+        requestId: 13,
+        repo,
+        tagName: "v-nearest-route"
+      });
+    } finally {
+      git(["tag", "-d", "v-nearest-route"], repo);
+    }
   });
 
   it("routes uncommitted detail queries", async () => {

@@ -89,6 +89,8 @@
   "config.repository.worktreePathTemplate.title": "Szablon folderu worktree",
   "config.repository.worktreesOutsideWorkspace": "Pokazuj powiązane worktree spoza folderów obszaru roboczego na liście repozytoriów jako pozycje „poza obszarem roboczym”. Wybranie jednego dodaje go do listy i pozostaje on, dopóki Git go wymienia. Wyłącz, aby pokazywać tylko worktree w obszarze roboczym. Domyślnie włączone.",
   "config.repository.worktreesOutsideWorkspace.title": "Worktree poza obszarem roboczym",
+  "config.dialog.addTag.autoIncrementName": "Wstępnie wypełniaj nazwę w oknie Dodaj tag, zwiększając końcową liczbę najbliższego tagu przodka commita (na przykład z v1.2.3 na v1.2.4). Domyślnie wyłączone.",
+  "config.dialog.addTag.autoIncrementName.title": "Okno dodawania tagu: automatyczne zwiększanie nazwy",
   "config.dialog.addTag.showPushTargets": "Pokazuj opcjonalne pola wyboru zdalnych repozytoriów w oknie dodawania tagu, aby można było wypchnąć nowy tag od razu po jego utworzeniu. Zdalne repozytoria są początkowo niezaznaczone. Domyślnie wyłączone.",
   "config.dialog.addTag.showPushTargets.title": "Okno dodawania tagu: pokaż cele wypychania",
   "config.dialog.createBranch.checkout": "Domyślnie zaznaczaj opcję „Przełącz na utworzoną gałąź” w oknie tworzenia gałęzi. Domyślnie włączone.",
