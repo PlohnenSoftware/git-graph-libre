@@ -1,13 +1,16 @@
 ---
 summary: >-
-  Upstream engine audits through `4950e5b` (`origin/main`, `2026-12-05`) and
-  `20598b2` (`origin/dev`, unchanged since `2026-11-28`). All recommended
-  candidates — committed symlinks, empty/shallow statistics, status rename
-  config and RD paths, per-file diff cache clearing, poison-safe RepoManager
-  locks, Windows HOME/UNC config paths, the low-priority consistency fixes,
-  the stash/branch-filter test, and the `hideBranches` feature — were taken
-  as engine `1.0.34` on `2026-12-05`; only the longer-term dev-branch work
-  remains open, by design.
+  Upstream engine audits through `22fdc23` (`origin/main`, `2026-12-16`) and
+  `20598b2` (`origin/dev`, unchanged since `2026-11-28`). All `2026-12-05`
+  candidates were taken as engine `1.0.34`. The `2026-12-16` review audited 4
+  new `native/` commits (`2912c59`, `d3ec237`, `53d8bef`, `2dd15d2`): licensing
+  and all 9 Mission markers are clean; recommended selective takes are
+  `borrow_uncached()`, compact Tokio runtime, normalized `RepoManager` keys
+  (with GGL-appropriate LRU cap and `ConfigStamp`/`is_gone` kept), and tracking
+  an upstream gitoxide fix for Windows `map_copy_read_only` in `gix-commitgraph`
+  and `gix-index` (`gix-pack` is already fixed in GGL's `99660380`). Parallel
+  `line_counts` needs parity/attribute/gitlink hardening before adoption;
+  `submodule_tree` is unwired and skipped.
 ---
 
 # Upstream engine review, first pass (`2026-10-16`)
@@ -407,3 +410,50 @@ and SonarQube, which belong to the maintainer's pre-commit gate. The
 change is uncommitted for the maintainer, who commits it under the usual
 source-naming convention with `Co-authored-by` trailers for the upstream
 authors.
+
+## Follow-up review (`2026-12-16`)
+
+Reviewed GGL `main` at `a167a8e1` (engine `1.0.34`, `gix 0.91.0` at
+`99660380` from `GitoxideLabs/gitoxide` `main`) against a fresh bare fetch of
+`neophack/vscode-git-graph-rs`:
+
+- **`origin/main` at `22fdc23`** (`2026-12-15`, tags `v1.0.32` at `ed0787e`
+  and `v1.0.33` at `cc1d713`): 11 commits after `4950e5b`, 4 touching
+  `native/`: `2912c59`, `d3ec237`, `53d8bef`, and `2dd15d2` (all authored by
+  `neophack <pep3309531@163.com>`).
+- **`origin/dev` at `20598b2`** (`2026-11-24`): unchanged since the
+  `2026-11-28` review, so its longer-term table above still stands.
+
+No Rust or TypeScript code was modified by this review.
+
+**Licensing and Mission check:** the upstream root `LICENSE` is unchanged on
+both `origin/main` and `origin/dev`; `native/` remains MIT (`Copyright (c)
+2026 penghongxia`) with the standing Gerrit carve-out, and none of the 4 new
+commits touches a Gerrit path (`native/core/src/gerrit*`,
+`native/core/src/read/gerrit*`, `native/core/tests/gerrit*`). A filename-only
+grep (`git grep -l`) of both fetched trees for all nine Mission markers
+returned `0` matches. All four commits also touch restricted `src/` or `web/`
+paths (verified by top-level directory names only; those diffs were not read),
+so none may be merged whole; adapt only clean `native/` hunks by hand and
+extend `engine/NOTICE.md`, `NOTICE.md`, and `LICENSE.mit` (`neophack` date
+range to `2026-12-10`) when adopted. Upstream's workspace version moved to
+`1.0.33` (independent of GGL's `1.0.34`) and `53d8bef` upgraded upstream from
+`gix 0.87` to `gix 0.91`.
+
+### Audit of the four new `native/` commits
+
+| Source | Change | Verdict and GGL `1.0.34` evidence |
+| --- | --- | --- |
+| `2912c59` | Idle-memory & handle-footprint hardening: `Repo::borrow_uncached()`, `#[napi_derive::module_init]` compact Tokio runtime (`1` worker, `4` blocking threads, `15 s` keep-alive), `normalize_repo_key()` + LRU cap in `RepoManager`, `OBJECT_CACHE_BYTES` `32 MiB -> 1 MiB`, `status` `thread_limit = Some(2)` | **Recommended selectively (high value, low risk on the clean pieces).** Source verified against GGL `1.0.34`: (1) `engine/native/node/src/lib.rs` has no `#[napi_derive::module_init]` custom Tokio runtime, so every VS Code window spawns Tokio's default multi-thread runtime (1 worker/core + up to 512 blocking threads) for `spawn_blocking` at line 463 — adopting a bounded runtime cuts multi-window stack and arena overhead, especially on Windows. (2) `engine/native/core/src/repository.rs` has only `Repo::borrow()`, which installs both a 32 MiB object cache and a 16 MiB pack delta-base cache on every request handle, even for pure ref/config/stash/status/worktree/reflog reads (`config.rs`, `refs.rs`, `stash.rs`, `status.rs`, `worktrees.rs`, `reflog.rs`, `remote_names`). Adding `borrow_uncached()` for metadata reads (and restricting `PACK_CACHE_BYTES` to `blame` / heavy object reads, as `repository.rs:25` already notes *"Only blame benefits"*) is a clean win. (3) `RepoManager` currently keys an unbounded `HashMap<PathBuf, Arc<Repo>>` on raw paths, so different slash/case spellings on Windows duplicate handles and miss `close()`; adopt `normalize_repo_key()` while preserving GGL's `ConfigStamp` freshness and `Repo::is_gone()` vanished-worktree eviction. **Caveats — do not copy blindly:** upstream's `MAX_OPEN_REPOS = 2` is too small for multi-repo / linked-worktree workspaces (use a higher cap such as `8`–`16`, or measure), and do **not** cut `OBJECT_CACHE_BYTES` from `32 MiB` to `1 MiB` without benchmarking `ggl-blame` and 150k-commit `log/ranked.rs` walks first. Measure `status.rs` `thread_limit = Some(2)` against large working trees before capping. |
+| `53d8bef` | Windows commit-limit fix (`#19`): upgrade `gix` `0.87 -> 0.91` (picks up `GitoxideLabs/gitoxide#3044` for `gix-pack`) and vendor patched `gix-commitgraph` `0.43.0` + `gix-index` `0.59.0` under `third_party/` switching `map_copy_read_only(&file)` (`PAGE_WRITECOPY`) to plain read-only `map(&file)` | **Partially already fixed in GGL; remaining `gix-commitgraph`/`gix-index` gap confirmed — fix via upstream gitoxide rather than vendoring.** Verified directly in GGL's local Cargo checkout of pinned `gitoxide` `99660380`: (1) **`gix-pack` `0.78.0` is already fixed** (`gix-pack/src/lib.rs:77-80` uses `#[cfg(windows)] MmapOptions::new().map(&file)`), so packfiles (the 1.3 GB culprit) do not charge Windows commit limit in GGL. (2) **`gix-commitgraph/src/file/init.rs:233` and `gix-index/src/file/init.rs:100` still call `map_copy_read_only(&file)`**, so large monorepo indexes and commit-graphs still charge their size to the Windows commit limit per open window. Because GGL already tracks `GitoxideLabs/gitoxide` `branch = "main"` (and carries the D30 upstream-gix track), prefer checking gitoxide `main` / opening an upstream gitoxide PR mirroring `#3044`'s `#[cfg(windows)] map(&file)` rather than vendoring two entire crates under `third_party/`. (3) GGL already opens engine handles lazily (no eager `openRepository` call in `src/`) and already targets `gix 0.91`, so the `53d8bef` `native/` diff itself needs nothing ported. |
+| `d3ec237` | Parallel direct-blob `diff::line_counts` (`count_pairs` over up to 16 scoped threads + `blob_counts_by_id` bypassing `gix::diff::blob::Platform`) | **Defer / do not port as written.** Good speedup idea for large loose-object commits, but upstream's implementation has four regressions/gaps against GGL `1.0.34` (`engine/native/core/src/diff.rs`): (1) drops `gitlink_type_change` / `count_against_gitlink` (file ↔ submodule type changes); (2) bypasses `.gitattributes` per-path `binary` / `-diff` / `diff.<driver>.algorithm`; (3) reads the full blob (`find_object`) into memory before checking `large_file_threshold` instead of checking object headers first (GGL R02); and (4) must explicitly tokenize with `gix::diff::blob::sources::byte_lines` on `gix 0.91` to preserve numstat line-ending parity (D30b), and bound thread fan-out so it does not oversubscribe a compact Tokio blocking pool. Only adopt as a GGL-designed optimization if all four invariants are preserved and benchmarked. |
+| `2dd15d2` | New `native/core/src/submodule.rs` (`submodule_tree`, parallel submodule status walk) and `status::has_changes` early-exit helper | **Do not take.** GGL has no Submodule Management dialog (`src/` has no submodule UI surface) and its graph row requires exact `count_changes`, not a boolean dirty check. Revisit only if GGL adds a Submodule Management feature later. |
+
+Verification: bare-cloned `https://github.com/neophack/vscode-git-graph-rs.git`
+into the session scratch directory, confirmed unchanged `LICENSE` and `0/9`
+Mission marker matches on both `main` (`22fdc23`) and `dev` (`20598b2`),
+inspected all four non-Gerrit `native/` diffs (`2912c59`, `d3ec237`, `53d8bef`,
+`2dd15d2`) plus the `53d8bef` `third_party/` `MmapOptions` lines against GGL
+`1.0.34` source and the local Cargo checkout of pinned `gitoxide` `99660380`.
+No Rust or TypeScript code was modified in this review; this note is
+uncommitted pending maintainer decision on which candidates to schedule.
