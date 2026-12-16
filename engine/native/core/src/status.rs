@@ -82,7 +82,7 @@ fn scan(
     include_untracked: bool,
     renames: Renames,
 ) -> Result<BTreeMap<String, PathState>> {
-    let git = repo.borrow();
+    let git = repo.borrow_uncached();
     let mut states: BTreeMap<String, PathState> = BTreeMap::new();
 
     // A bare repository has no working tree, so nothing can be uncommitted in it.
@@ -367,7 +367,7 @@ pub fn scm_changes(repo: &Repo) -> Result<Vec<ScmChange>> {
 /// Cheaper than [`count_changes`] when only the yes/no answer is wanted, because it stops at the
 /// first finding.
 pub fn is_dirty(repo: &Repo) -> Result<bool> {
-    let git = repo.borrow();
+    let git = repo.borrow_uncached();
     git.is_dirty()
         .git_ctx("Could not read the working tree status")
 }

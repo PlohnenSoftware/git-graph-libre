@@ -144,6 +144,28 @@ in the ref scan on both backends, the checked-out branch excepted
 before: the replacement-object refusals, which this project's pinned gix
 applies natively, and every change outside `native/`.
 
+A fourth review (`2026-12-16`) audited the `native/` changes of upstream's
+commits `2912c59`, `d3ec237`, `53d8bef`, and `2dd15d2` (all authored by
+neophack, up to `2026-12-10`), without reading the restricted `src/` or
+`web/` layers those commits also touch. Selected memory- and handle-footprint
+hardening from `2912c59` was adapted by hand in commits naming `2912c59` with
+a `Co-authored-by: neophack` trailer: a compact Tokio runtime initialized via
+`#[napi_derive::module_init]` (`native/node/src/lib.rs`), uncached
+thread-local repository borrows (`Repo::borrow_uncached()` for
+ref/config/stash/status/worktree/reflog metadata reads, with the pack
+delta-base cache scoped to `Repo::borrow_for_blame()`), and normalized path
+keys (`normalize_repo_key()`) with a bounded LRU `RepoManager`
+(`native/core/src/repository.rs`, preserving `ConfigStamp` freshness and
+`Repo::is_gone()` vanished-worktree eviction). Left out: upstream's
+`MAX_OPEN_REPOS = 2` cap (raised to `16` for multi-repository and
+linked-worktree workspaces), shrinking `OBJECT_CACHE_BYTES` from `32 MiB` to
+`1 MiB` (kept at `32 MiB` pending large-repository benchmarks), the `status`
+`thread_limit` cap, the vendored `gix-commitgraph`/`gix-index` crates in
+`53d8bef` (`gix-pack` is already fixed in this project's pinned gitoxide; the
+remaining Windows `PAGE_WRITECOPY` maps are tracked for upstream gitoxide),
+the direct-blob `diff::line_counts` shortcut in `d3ec237`, and
+`submodule_tree` in `2dd15d2`.
+
 ## License
 
 The upstream engine is MIT licensed; this project's changes to it are

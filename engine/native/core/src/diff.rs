@@ -21,6 +21,14 @@ use crate::types::{GitFileChange, GitFileStatus, GitLineCounts, GitStatusFiles, 
 /// (`-M50%`), so the rename detection the view shows agrees with the command line.
 const RENAME_SIMILARITY: f32 = 0.5;
 
+/// Minimum number of blob/cache work items before [`line_counts`] fans out across worker threads.
+/// Below this threshold, counting stays on the caller's thread with zero thread-spawn overhead.
+const PARALLEL_MIN_ITEMS: usize = 8;
+
+/// Upper bound on worker threads spawned by [`line_counts`], keeping fan-out bounded even when
+/// multiple concurrent requests run on the blocking pool.
+const MAX_COUNT_THREADS: usize = 8;
+
 /// The rename pairing every diff here spells: git's `--find-renames` default at 50% similarity,
 /// empty files included. gix's `Rewrites::default` leaves `track_empty` off, which would miss
 /// the empty-file renames git pairs, so the spelling is written out once and shared.
@@ -213,7 +221,10 @@ fn collect_changes(
 ///
 /// The tree is walked again here (walking is cheap; it is the blob reads that cost), and only the
 /// requested paths are counted, so the caller can settle a viewport's worth of rows in a few
-/// milliseconds no matter how large the commit is.
+/// milliseconds no matter how large the commit is. Batches with at least [`PARALLEL_MIN_ITEMS`]
+/// blob/cache items fan out across up to [`MAX_COUNT_THREADS`] scoped worker threads, each with
+/// its own `gix` diff resource cache so `.gitattributes`, gitlink type changes, `byte_lines`
+/// line-ending parity, and header-first `core.bigFileThreshold` checks are preserved.
 pub fn line_counts(
     repo: &Repo,
     from: Option<&str>,
@@ -224,9 +235,57 @@ pub fn line_counts(
         return Ok(BTreeMap::new());
     }
 
+    let pending = collect_pending_line_counts(repo, from, to, paths)?;
+    if pending.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+
+    let work_items = pending
+        .iter()
+        .filter(|item| !matches!(item.work, LineCountWork::Settled(_)))
+        .count();
+
+    if work_items < PARALLEL_MIN_ITEMS {
+        let pairs = count_chunk(repo, &pending)?;
+        return Ok(pairs.into_iter().collect());
+    }
+
+    count_parallel(repo, &pending)
+}
+
+/// One matched diff entry collected during the tree walk, ready to be counted on any thread.
+struct PendingLineCount {
+    path: bstr::BString,
+    work: LineCountWork,
+}
+
+/// The counting work required for one matched entry in [`line_counts`].
+enum LineCountWork {
+    /// Pure gitlink changes settle during the tree walk without reading any blob.
+    Settled(Option<(u32, u32)>),
+    /// A type change between a gitlink and a regular file or symlink.
+    GitlinkTypeChange(GitlinkTypeChange),
+    /// A regular file or symlink addition, deletion, modification, or rewrite.
+    Blob {
+        old: Option<(gix::object::tree::EntryKind, gix::ObjectId)>,
+        new: Option<(gix::object::tree::EntryKind, gix::ObjectId)>,
+        /// Present when a rewrite changed the path, so `.gitattributes` on the source side
+        /// matches what `Change::diff` resolves.
+        old_path: Option<bstr::BString>,
+    },
+}
+
+/// Walk the diff between `from` (or `to`'s first parent) and `to`, collecting matched work items
+/// without reading blobs.
+fn collect_pending_line_counts(
+    repo: &Repo,
+    from: Option<&str>,
+    to: &str,
+    paths: &[String],
+) -> Result<Vec<PendingLineCount>> {
     let wanted: HashSet<&str> = paths.iter().map(String::as_str).collect();
-    let to_id = repo.resolve_commit(to)?;
     let git = repo.borrow();
+    let to_id = crate::repository::resolve_commit_in(&git, to)?;
     let to_tree = git
         .find_commit(to_id)
         .git_ctx("Could not read the commit")?
@@ -235,7 +294,7 @@ pub fn line_counts(
 
     let from_tree = match from {
         Some(rev) => {
-            let from_id = repo.resolve_commit(rev)?;
+            let from_id = crate::repository::resolve_commit_in(&git, rev)?;
             git.find_commit(from_id)
                 .git_ctx("Could not read the parent commit")?
                 .tree()
@@ -265,13 +324,7 @@ pub fn line_counts(
         options.track_rewrites(Some(rewrites()));
     });
 
-    // The resource cache holds the blob data the line counting reads, and is reused across every
-    // file of the diff rather than being rebuilt per file.
-    let mut cache = git
-        .diff_resource_cache_for_tree_diff()
-        .git_ctx("Could not prepare the diff")?;
-
-    let mut counted: BTreeMap<String, GitLineCounts> = BTreeMap::new();
+    let mut pending = Vec::new();
     let outcome = changes.for_each_to_obtain_tree(&to_tree, |change| {
         // `classify` holds the definition of a path the view lists as a file — in particular it
         // drops the directory-level tree rewrites, which must never settle a folder path here
@@ -282,44 +335,235 @@ pub fn line_counts(
         if !wanted.contains(change.location().to_str_lossy().as_ref()) {
             return Ok(std::ops::ControlFlow::Continue(()));
         }
-        let lines = if let Some(lines) = gitlink_counts(&change) {
-            Some(lines)
-        } else if let Some(type_change) = gitlink_type_change(&change) {
-            count_against_gitlink(&mut cache, &git.objects, change.location(), type_change)
-        } else {
-            change.diff(&mut cache).ok().and_then(count_lines)
-        };
-        let counts = GitLineCounts {
-            additions: lines.map(|(additions, _)| additions),
-            deletions: lines.map(|(_, deletions)| deletions),
-        };
-        counted.insert(change.location().to_string(), counts);
-        // The two blob buffers the counting just read stay in the cache otherwise, and a commit
-        // touching hundreds of files would hold every one of them inflated until the diff ends —
-        // which is exactly what gix's own diff statistics drop after each file. Keeping the
-        // allocation avoids regrowing the buffers for the next file.
-        cache.clear_resource_cache_keep_allocation();
+        pending.push(PendingLineCount {
+            path: change.location().to_owned(),
+            work: pending_work(&change),
+        });
         Ok(std::ops::ControlFlow::Continue(()))
     });
     outcome.map_err(|e| Error::git(format!("Could not diff the trees: {e}")))?;
 
+    Ok(pending)
+}
+
+/// Convert one tree change into detached work that any worker thread can count.
+fn pending_work(change: &gix::object::tree::diff::Change<'_, '_, '_>) -> LineCountWork {
+    use gix::object::tree::diff::Change;
+
+    if let Some(lines) = gitlink_counts(change) {
+        return LineCountWork::Settled(Some(lines));
+    }
+    if let Some(type_change) = gitlink_type_change(change) {
+        return LineCountWork::GitlinkTypeChange(type_change);
+    }
+    match change {
+        Change::Addition { entry_mode, id, .. } => LineCountWork::Blob {
+            old: None,
+            new: Some((entry_mode.kind(), id.detach())),
+            old_path: None,
+        },
+        Change::Deletion { entry_mode, id, .. } => LineCountWork::Blob {
+            old: Some((entry_mode.kind(), id.detach())),
+            new: None,
+            old_path: None,
+        },
+        Change::Modification {
+            previous_entry_mode,
+            previous_id,
+            entry_mode,
+            id,
+            ..
+        } => LineCountWork::Blob {
+            old: Some((previous_entry_mode.kind(), previous_id.detach())),
+            new: Some((entry_mode.kind(), id.detach())),
+            old_path: None,
+        },
+        Change::Rewrite {
+            source_location,
+            source_entry_mode,
+            source_id,
+            entry_mode,
+            id,
+            ..
+        } => LineCountWork::Blob {
+            old: Some((source_entry_mode.kind(), source_id.detach())),
+            new: Some((entry_mode.kind(), id.detach())),
+            old_path: Some(source_location.as_bstr().to_owned()),
+        },
+    }
+}
+
+/// Count a batch of pending entries in parallel across bounded scoped worker threads.
+fn count_parallel(
+    repo: &Repo,
+    pending: &[PendingLineCount],
+) -> Result<BTreeMap<String, GitLineCounts>> {
+    let threads = std::thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(4)
+        .clamp(2, MAX_COUNT_THREADS)
+        .min(pending.len());
+    let chunk_size = pending.len().div_ceil(threads).max(1);
+
+    let mut counted = BTreeMap::new();
+    let mut first_err: Option<Error> = None;
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = pending
+            .chunks(chunk_size)
+            .map(|chunk| scope.spawn(move || count_chunk(repo, chunk)))
+            .collect();
+
+        // Join every handle explicitly so a worker panic cannot trigger a scope unwind.
+        for handle in handles {
+            match handle.join() {
+                Ok(Ok(pairs)) => {
+                    if first_err.is_none() {
+                        counted.extend(pairs);
+                    }
+                }
+                Ok(Err(err)) => {
+                    first_err.get_or_insert(err);
+                }
+                Err(_) => {
+                    first_err.get_or_insert_with(|| Error::git("A diff worker thread panicked"));
+                }
+            }
+        }
+    });
+    if let Some(err) = first_err {
+        return Err(err);
+    }
     Ok(counted)
 }
 
-/// Count added and removed lines the way `git diff --numstat` does, keeping line endings.
+/// Count one chunk of pending entries on the current thread, reusing one `gix` resource cache
+/// across the whole chunk.
+fn count_chunk(repo: &Repo, chunk: &[PendingLineCount]) -> Result<Vec<(String, GitLineCounts)>> {
+    let needs_cache = chunk
+        .iter()
+        .any(|item| !matches!(item.work, LineCountWork::Settled(_)));
+    if !needs_cache {
+        return Ok(chunk
+            .iter()
+            .map(|item| {
+                let LineCountWork::Settled(lines) = item.work else {
+                    unreachable!("verified every item in this chunk is settled")
+                };
+                (item.path.to_string(), git_line_counts(lines))
+            })
+            .collect());
+    }
+
+    let git = repo.borrow();
+    // Each worker keeps its own resource cache, preserving `.gitattributes` rules, diff driver
+    // algorithms, and header-first `core.bigFileThreshold` checks across its chunk.
+    let mut cache = git
+        .diff_resource_cache_for_tree_diff()
+        .git_ctx("Could not prepare the diff")?;
+
+    let mut out = Vec::with_capacity(chunk.len());
+    for item in chunk {
+        let lines = match &item.work {
+            LineCountWork::Settled(lines) => *lines,
+            LineCountWork::GitlinkTypeChange(type_change) => {
+                let lines = count_against_gitlink(
+                    &mut cache,
+                    &git.objects,
+                    item.path.as_bstr(),
+                    *type_change,
+                );
+                cache.clear_resource_cache_keep_allocation();
+                lines
+            }
+            LineCountWork::Blob { old, new, old_path } => {
+                let old_path = old_path
+                    .as_ref()
+                    .map_or(item.path.as_bstr(), |p| p.as_bstr());
+                let lines = count_blob(
+                    &mut cache,
+                    &git.objects,
+                    old_path,
+                    item.path.as_bstr(),
+                    *old,
+                    *new,
+                );
+                // The two blob buffers the counting just read stay in the cache otherwise, and a
+                // commit touching hundreds of files would hold every one of them inflated until the
+                // diff ends — which is exactly what gix's own diff statistics drop after each file.
+                // Keeping the allocation avoids regrowing the buffers for the next file.
+                cache.clear_resource_cache_keep_allocation();
+                lines
+            }
+        };
+        out.push((item.path.to_string(), git_line_counts(lines)));
+    }
+    Ok(out)
+}
+
+fn git_line_counts(lines: Option<(u32, u32)>) -> GitLineCounts {
+    GitLineCounts {
+        additions: lines.map(|(additions, _)| additions),
+        deletions: lines.map(|(_, deletions)| deletions),
+    }
+}
+
+/// Set both sides of a blob change on `cache` (matching `gix`'s `set_resource_by_change`) and
+/// count its lines with numstat line-ending parity.
+fn count_blob(
+    cache: &mut gix::diff::blob::Platform,
+    objects: &impl gix::objs::FindObjectOrHeader,
+    old_path: &bstr::BStr,
+    new_path: &bstr::BStr,
+    old: Option<(gix::object::tree::EntryKind, gix::ObjectId)>,
+    new: Option<(gix::object::tree::EntryKind, gix::ObjectId)>,
+) -> Option<(u32, u32)> {
+    use gix::diff::blob::ResourceKind;
+
+    // When one side is absent (addition or deletion), pass the present side's `EntryKind` so
+    // `set_resource` records a missing resource with its path attributes intact, matching
+    // `gix::diff::blob::Platform::set_resource_by_change`.
+    let (old_id, old_kind, new_id, new_kind) = match (old, new) {
+        (Some((old_kind, old_id)), Some((new_kind, new_id))) => {
+            (Some(old_id), old_kind, Some(new_id), new_kind)
+        }
+        (None, Some((new_kind, new_id))) => (None, new_kind, Some(new_id), new_kind),
+        (Some((old_kind, old_id)), None) => (Some(old_id), old_kind, None, old_kind),
+        (None, None) => return None,
+    };
+
+    cache
+        .set_resource(
+            old_id,
+            old_kind,
+            old_path,
+            ResourceKind::OldOrSource,
+            objects,
+        )
+        .ok()?;
+    cache
+        .set_resource(
+            new_id,
+            new_kind,
+            new_path,
+            ResourceKind::NewOrDestination,
+            objects,
+        )
+        .ok()?;
+    count_prepared_lines(cache)
+}
+
+/// Count added and removed lines from a prepared `gix` resource cache the way `git diff --numstat`
+/// does, keeping line endings.
 ///
 /// Temporary shim: gix's `Platform::line_counts()` diffs lines with their LF/CRLF stripped, so a
 /// final line gaining its newline and a CRLF-to-LF conversion both count as no change. Diffing
 /// each side's `byte_lines` tokens instead keeps the terminators and matches git. Remove this once
 /// gix ships numstat-compatible counts (D30b) and switch back to `line_counts()`.
-fn count_lines(platform: gix::object::blob::diff::Platform<'_>) -> Option<(u32, u32)> {
+fn count_prepared_lines(cache: &mut gix::diff::blob::Platform) -> Option<(u32, u32)> {
     use gix::diff::blob::platform::prepare_diff::Operation;
 
-    platform
-        .resource_cache
-        .options
-        .skip_internal_diff_if_external_is_configured = false;
-    let prep = platform.resource_cache.prepare_diff().ok()?;
+    cache.options.skip_internal_diff_if_external_is_configured = false;
+    let prep = cache.prepare_diff().ok()?;
     match prep.operation {
         Operation::InternalDiff { algorithm, change } => {
             // `change.patch_input()` strips line terminators, as `line_counts()` does; tokenize the
@@ -373,6 +617,7 @@ fn gitlink_counts(change: &gix::object::tree::diff::Change<'_, '_, '_>) -> Optio
 
 /// A type change between a gitlink and a file or symlink: the gitlink's commit, and the blob on
 /// the other side with its kind and its side of the diff.
+#[derive(Clone, Copy)]
 struct GitlinkTypeChange {
     commit: gix::ObjectId,
     blob: gix::ObjectId,

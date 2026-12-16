@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! One ref's reflog, read in process the way `git log -g` reports it.
 //!
 //! The entries come from the reference store's forward log iterator, oldest
@@ -92,7 +94,7 @@ pub fn read_reflog(
     if requested.is_empty() || requested.starts_with('-') {
         return Err(decline("not a ref name the engine resolves"));
     }
-    let git = repo.borrow();
+    let git = repo.borrow_uncached();
     if has_replace_refs(&git)? {
         return Err(decline("the repository has replace refs"));
     }

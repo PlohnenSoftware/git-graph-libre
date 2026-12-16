@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Reading the stash.
 //!
 //! A stash is a commit that no branch points at, recorded in the reflog of `refs/stash`. The graph
@@ -18,7 +20,7 @@ use crate::types::GitStash;
 /// A repository with no stash has no `refs/stash` at all, which is not an error: it returns an
 /// empty list, and the view simply shows no stash rows.
 pub fn read_stashes(repo: &Repo) -> Result<Vec<GitStash>> {
-    let git = repo.borrow();
+    let git = repo.borrow_uncached();
     text::ensure_utf8_output(&git)?;
     let Ok(Some(reference)) = git.try_find_reference("refs/stash") else {
         return Ok(Vec::new());
