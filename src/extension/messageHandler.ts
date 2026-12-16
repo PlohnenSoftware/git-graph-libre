@@ -89,6 +89,7 @@ import { branchPushDefaults } from "@/backend/queries/branchPushDefaults";
 import { commitSignatures } from "@/backend/queries/commitSignatures";
 import { loadFileHistory } from "@/backend/queries/fileHistory";
 import { loadBranches } from "@/backend/queries/loadBranches";
+import { loadNearestTag } from "@/backend/queries/nearestTag";
 import { loadOperationState } from "@/backend/queries/operationState";
 import { predictRebaseConflicts } from "@/backend/queries/rebasePrediction";
 import { loadRebaseRange } from "@/backend/queries/rebaseRange";
@@ -513,6 +514,62 @@ function pickWorktreeFolder(): Promise<string | null> {
   );
 }
 
+/**
+ * Signals that pushing a newly created tag failed after local creation already
+ * succeeded, so `registerAction` keeps telemetry/logging unified while telling
+ * the webview to refresh the graph and show the push-error dialog.
+ */
+class TagPushAfterCreateError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TagPushAfterCreateError";
+  }
+}
+
+/** An action's reply: its outcome, plus `pushFailed` when only a new tag's push failed. */
+function buildActionResponse(
+  command: RequestMessage["command"],
+  status: string | null,
+  error: unknown
+): ResponseMessage {
+  if (error instanceof TagPushAfterCreateError) {
+    return { command, status, pushFailed: true } as ResponseMessage;
+  }
+  return { command, status } as ResponseMessage;
+}
+
+/**
+ * Add Tag, optionally pushing the new tag (issue #84, an opt-in Workflow
+ * Shortcut). The tag is created locally first; a failure there stops before
+ * any push and is reported as Add Tag's own error. Only then is it pushed with
+ * the same `pushTag` the Push Tag dialog uses, in the normal mode and with
+ * hooks run, and a failed push leaves the local tag in place.
+ */
+async function runAddTagAction(
+  git: ReturnType<GitClient["getInstance"]>,
+  msg: Extract<RequestMessage, { command: "addTag" }>,
+  record: GitCommandRecorder | undefined
+): Promise<void> {
+  await addTag(git, msg, record);
+  const pushToRemotes = msg.pushToRemotes ?? [];
+  if (pushToRemotes.length === 0) return;
+  try {
+    await pushTag(
+      git,
+      {
+        repo: msg.repo,
+        tagName: msg.tagName,
+        remotes: pushToRemotes,
+        mode: "normal",
+        noVerify: false
+      },
+      record
+    );
+  } catch (e: unknown) {
+    throw new TagPushAfterCreateError(e instanceof Error ? e.message : String(e));
+  }
+}
+
 export function registerMessageHandlers(
   bridge: WebviewBridge,
   deps: {
@@ -724,9 +781,11 @@ export function registerMessageHandlers(
   ) {
     bridge.onMessage(command, async (msg) => {
       let status: string | null = null;
+      let caught: unknown;
       try {
         await handler(msg);
       } catch (e: unknown) {
+        caught = e;
         status = e instanceof Error ? e.message : String(e);
       }
       // Every mutating action funnels through here, so this one call
@@ -735,7 +794,7 @@ export function registerMessageHandlers(
       // repository paths, branch names, and commit hashes.
       telemetry?.logFeature(command, status === null);
       if (status !== null) logApplication(command, "errorResponse");
-      bridge.post({ command, status } as ResponseMessage);
+      bridge.post(buildActionResponse(command, status, caught));
     });
   }
 
@@ -801,7 +860,9 @@ export function registerMessageHandlers(
   // --- Action handlers ---
 
   registerAction("addRemote", (msg) => addRemote(gitClient.getInstance(), msg, recordGitCommand));
-  registerAction("addTag", (msg) => addTag(gitClient.getInstance(), msg, recordGitCommand));
+  registerAction("addTag", (msg) =>
+    runAddTagAction(gitClient.getInstance(), msg, recordGitCommand)
+  );
   registerAction("deleteTag", (msg) => deleteTag(gitClient.getInstance(), msg, recordGitCommand));
   registerAction("pushTag", (msg) => pushTag(gitClient.getInstance(), msg, recordGitCommand));
   registerAction("pushAllTags", (msg) =>
@@ -1423,6 +1484,19 @@ export function registerMessageHandlers(
         branch: msg.branch,
         recordGitCommand
       }))
+    });
+  });
+
+  bridge.onMessage("nearestTag", async (msg) => {
+    bridge.post({
+      command: "nearestTag",
+      requestId: msg.requestId,
+      repo: msg.repo,
+      ...(await loadNearestTag(
+        gitClient.getInstance(),
+        { repo: msg.repo, commitHash: msg.commitHash },
+        recordGitCommand
+      ))
     });
   });
 

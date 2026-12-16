@@ -78,6 +78,11 @@ type TagDetailsResult = {
   error: GitQueryError | null;
 };
 
+type NearestTagResult = {
+  /** Nearest reachable ancestor tag of the requested commit, or null when none exists. */
+  tagName: string | null;
+};
+
 type UncommittedDetailsResult = {
   changes: GitUncommittedChanges | null;
   error: GitQueryError | null;
@@ -208,6 +213,12 @@ type QueryPayloads = {
     request: { repo: string; tagName: string };
     result: TagDetailsResult;
     response: TagDetailsResult;
+  };
+  nearestTag: {
+    request: { requestId: number; repo: string; commitHash: string };
+    result: NearestTagResult;
+    /** `repo` comes back so an answer for a repository no longer shown is dropped. */
+    response: { requestId: number; repo: string } & NearestTagResult;
   };
   uncommittedDetails: {
     request: { repo: string };
