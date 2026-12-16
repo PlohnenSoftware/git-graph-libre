@@ -167,6 +167,8 @@ describe("extension manifest", () => {
     ["git-graph-libre.repository.muteMergeCommits", false],
     ["git-graph-libre.repository.boldCheckedOutCommit", false],
     ["git-graph-libre.repository.fetchTagsByDefault", true],
+    ["git-graph-libre.dialog.addTag.autoIncrementName", false],
+    ["git-graph-libre.dialog.addTag.showPushTargets", false],
     ["git-graph-libre.dialog.merge.noFastForward", true],
     ["git-graph-libre.dialog.pullBranch.noFastForward", false],
     ["git-graph-libre.dialog.createBranch.checkout", true],

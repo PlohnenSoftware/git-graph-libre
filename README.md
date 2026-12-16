@@ -88,6 +88,10 @@
   workspace
 - **Tag actions**: Create, push, view details, and delete locally or on selected
   remotes; signed tags are marked with a verified badge in the graph
+  - In the graph's **Add Tag** dialog, check **Push to** for each remote
+    that should receive the new tag. Leave all boxes unchecked to create
+    it locally. If a push fails, the tag stays local and you can retry
+    with **Push Tag**.
   - Tags show whether remotes hold the same tag object. Set
     `repository.showTagRemotes` to `origin` (the default: only `origin`, when
     the repository has one), `all` (every remote) or `off` (never contact a
@@ -220,6 +224,8 @@ All settings use the `git-graph-libre` prefix.
 | `blame.heatScheme`                             | `"default"`     | Default color scheme for Blame hotspot coloring  |
 | `dateFormat`                                   | `"Date & Time"` | `"Date & Time"`, `"Date Only"`, or `"Relative"`  |
 | `dateType`                                     | `"Author Date"` | `"Author Date"` or `"Commit Date"`               |
+| `dialog.addTag.autoIncrementName`              | `false`         | Pre-fill the Add Tag name by incrementing the nearest ancestor tag's trailing number (opt-in) |
+| `dialog.addTag.showPushTargets`                | `false`         | Show optional remote push checkboxes in the Add Tag dialog (opt-in) |
 | `dialog.createBranch.checkout`                 | `true`          | Pre-check "Check out" in the create-branch dialog |
 | `dialog.createBranch.showPushTargets`          | `false`         | Show optional remote push targets and "Set upstream" in the create-branch dialog (opt-in) |
 | `dialog.merge.noFastForward`                   | `true`          | Pre-check "no fast-forward" in merge dialogs     |

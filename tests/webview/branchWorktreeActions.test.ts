@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { GitCommitNode, GitQueryError, GitRepoInfo, GitWorktree } from "@/backend/types";
@@ -676,15 +678,87 @@ describe("the worktree group in a branch's menu", () => {
     openRefContextMenu("head");
 
     const layout = contextMenuLayout();
-    expect(layout.slice(0, 4)).toEqual(["Open Worktree…", "Lock Worktree…", "Move Worktree…", "—"]);
+    expect(layout.slice(0, 5)).toEqual([
+      "Open Worktree…",
+      "Lock Worktree…",
+      "Move Worktree…",
+      "Remove Worktree…",
+      "—"
+    ]);
     // Pull is left out without drawing a divider in its place.
-    expect(layout.slice(4, 8)).toEqual([
+    expect(layout.slice(5, 9)).toEqual([
       "Create Worktree…",
       "Rename Branch…",
       "Push Branch…",
       "Delete Branch…"
     ]);
-    expect(layout.filter((item) => item.includes("Worktree"))).toHaveLength(4);
+    expect(layout.filter((item) => item.includes("Worktree"))).toHaveLength(5);
+  });
+
+  it("removes a clean live linked worktree via Remove Worktree… confirmation and worktreeChanges", async () => {
+    const vscodeMock = await bootWebview(WORKTREES_WITH_FEATURE);
+    openRefContextMenu("head");
+    clickContextMenuItem("Remove Worktree…");
+
+    expect(dialogText()).toContain(OTHER_WORKTREE);
+    expect(document.getElementById("dialogAction")?.textContent).toBe("Remove");
+    expect(vscodeMock.sentMessages.some((msg) => msg.command === "worktreeChanges")).toBe(false);
+    expect(removeWorktreeRequests(vscodeMock)).toHaveLength(0);
+
+    submitDialog();
+    expect(latestRequest(vscodeMock.sentMessages, "worktreeChanges").path).toBe(OTHER_WORKTREE);
+    expect(removeWorktreeRequests(vscodeMock)).toHaveLength(0);
+
+    answerChanges(vscodeMock, []);
+    expect(latestRequest(vscodeMock.sentMessages, "removeWorktree")).toMatchObject({
+      path: OTHER_WORKTREE,
+      force: false,
+      unlock: false
+    });
+  });
+
+  it("prompts for --force and unlocks locked worktrees when removing via Remove Worktree…", async () => {
+    const vscodeMock = await bootWebview([
+      worktree({}),
+      worktree({
+        path: OTHER_WORKTREE,
+        branch: "feature/menu",
+        isMain: false,
+        isCurrent: false,
+        locked: { reason: "on a usb stick" }
+      })
+    ]);
+    openRefContextMenu("head");
+    clickContextMenuItem("Remove Worktree…");
+
+    expect(dialogText()).toContain("on a usb stick");
+    expect(dialogText()).toContain("unlocked");
+    submitDialog();
+    answerChanges(vscodeMock, ["dirty.txt"]);
+
+    expect(removeWorktreeRequests(vscodeMock)).toHaveLength(0);
+    expect(dialogText()).toContain("dirty.txt");
+    submitDialog();
+
+    expect(latestRequest(vscodeMock.sentMessages, "removeWorktree")).toMatchObject({
+      path: OTHER_WORKTREE,
+      force: true,
+      unlock: true
+    });
+  });
+
+  it("does not offer Remove Worktree… when the main worktree holds the branch", async () => {
+    await bootWebview([
+      worktree({ path: OTHER_WORKTREE, branch: "main", isMain: false, isCurrent: true }),
+      worktree({ path: REPO, branch: "feature/menu", isMain: true, isCurrent: false })
+    ]);
+    openRefContextMenu("head");
+
+    const items = contextMenuItems();
+    expect(items).toContain("Open Worktree…");
+    expect(items).not.toContain("Remove Worktree…");
+    expect(items).not.toContain("Lock Worktree…");
+    expect(items).not.toContain("Move Worktree…");
   });
 
   it("separates Open Worktree from the actions of a remote branch whose local branch is held", async () => {

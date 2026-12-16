@@ -15,6 +15,7 @@ import {
   type CoauthorAgent,
   type ContributorEra
 } from "./contributors";
+import { type ExtensionSettingGroupId, groupExtensionSettings } from "./settingsGroups";
 import { escapeHtml } from "./utils/html";
 import { toOklch } from "./utils/oklchColor";
 
@@ -116,6 +117,14 @@ type SettingsLabels = {
   extensionGraphColorsChroma: string;
   exportExtensionSettings: string;
   importExtensionSettings: string;
+  extensionGroupGraphAppearance: string;
+  extensionGroupCommitsStagingDiff: string;
+  extensionGroupRepositoryBranchesWorktrees: string;
+  extensionGroupDialogs: string;
+  extensionGroupBlame: string;
+  extensionGroupWorkflowShortcuts: string;
+  extensionGroupWorkflowShortcutsDescription: string;
+  extensionGroupEngineTelemetryAdvanced: string;
 };
 
 export type SettingsWidgetModel = {
@@ -202,6 +211,12 @@ export function applyExtensionSettingsSearchFilter(
     const isMatch = matchesSearchText(searchText, tokens);
     row.hidden = !isMatch;
     if (isMatch) matched += 1;
+  }
+
+  for (const group of container.querySelectorAll<HTMLElement>(".settingsExtensionGroup")) {
+    const groupRows = group.querySelectorAll<HTMLElement>(".settingsExtensionRow");
+    const hasVisibleRow = Array.from(groupRows).some((row) => !row.hidden);
+    group.hidden = !hasVisibleRow;
   }
 
   const countElem = container.querySelector<HTMLElement>("#settingsExtensionSearchCount");
@@ -522,6 +537,43 @@ function renderExtensionSearchBar(
     </div>`;
 }
 
+function extensionGroupTitle(groupId: ExtensionSettingGroupId, labels: SettingsLabels): string {
+  const titles: Record<ExtensionSettingGroupId, string> = {
+    graphAppearance: labels.extensionGroupGraphAppearance,
+    commitsStagingDiff: labels.extensionGroupCommitsStagingDiff,
+    repositoryBranchesWorktrees: labels.extensionGroupRepositoryBranchesWorktrees,
+    dialogs: labels.extensionGroupDialogs,
+    blame: labels.extensionGroupBlame,
+    workflowShortcuts: labels.extensionGroupWorkflowShortcuts,
+    engineTelemetryAdvanced: labels.extensionGroupEngineTelemetryAdvanced
+  };
+  return titles[groupId];
+}
+
+function extensionGroupDescription(
+  groupId: ExtensionSettingGroupId,
+  labels: SettingsLabels
+): string {
+  return groupId === "workflowShortcuts" ? labels.extensionGroupWorkflowShortcutsDescription : "";
+}
+
+function renderExtensionSettingGroup(
+  groupId: ExtensionSettingGroupId,
+  rowsHtml: string,
+  labels: SettingsLabels,
+  hidden: boolean
+) {
+  const title = extensionGroupTitle(groupId, labels);
+  const description = extensionGroupDescription(groupId, labels);
+  const descriptionHtml =
+    description === "" ? "" : `<p class="settingsGroupDescription">${escapeHtml(description)}</p>`;
+  return `<section class="settingsSection settingsExtensionList settingsExtensionGroup" data-settings-group="${escapeHtml(groupId)}"${hidden ? " hidden" : ""}>
+      <h3>${escapeHtml(title)}</h3>
+      ${descriptionHtml}
+      ${rowsHtml}
+    </section>`;
+}
+
 function renderExtensionTab(model: SettingsWidgetModel) {
   const labels = model.labels;
   const query = model.extensionSearchQuery ?? "";
@@ -535,22 +587,28 @@ function renderExtensionTab(model: SettingsWidgetModel) {
 
   const tokens = tokenizeExtensionSearchQuery(query);
   let matchedCount = 0;
-  const rows = model.extensionSettings
-    .map((setting) => {
-      const searchText = buildExtensionSettingSearchText(setting);
-      const matched = matchesSearchText(searchText, tokens);
-      if (matched) matchedCount += 1;
-      return renderExtensionSettingRow(setting, labels, searchText, !matched);
+  const groupsHtml = groupExtensionSettings(model.extensionSettings)
+    .map((group) => {
+      let groupMatched = 0;
+      const rows = group.settings
+        .map((setting) => {
+          const searchText = buildExtensionSettingSearchText(setting);
+          const matched = matchesSearchText(searchText, tokens);
+          if (matched) {
+            matchedCount += 1;
+            groupMatched += 1;
+          }
+          return renderExtensionSettingRow(setting, labels, searchText, !matched);
+        })
+        .join("");
+      return renderExtensionSettingGroup(group.id, rows, labels, groupMatched === 0);
     })
     .join("");
   const showEmpty = tokens.length > 0 && model.extensionSettings.length > 0 && matchedCount === 0;
 
   return `${renderExtensionSearchBar(model, query, matchedCount, model.extensionSettings.length)}
-    <section class="settingsSection settingsExtensionList">
-      <h3>${escapeHtml(labels.extensionSettings)}</h3>
-      ${rows}
-      <div id="settingsExtensionSearchEmpty" class="settingsRowFull settingsExtensionSearchEmpty"${showEmpty ? "" : " hidden"}>${escapeHtml(labels.extensionSearchNoResults)}</div>
-    </section>`;
+    ${groupsHtml}
+    <div id="settingsExtensionSearchEmpty" class="settingsRowFull settingsExtensionSearchEmpty"${showEmpty ? "" : " hidden"}>${escapeHtml(labels.extensionSearchNoResults)}</div>`;
 }
 
 function renderExtensionSettingRow(

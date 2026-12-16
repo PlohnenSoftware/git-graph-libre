@@ -173,6 +173,22 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     settingsExtensionGraphColorsChroma: translate("settings.extensionGraphColorsChroma"),
     settingsExportExtensionSettings: translate("settings.exportExtensionSettings"),
     settingsImportExtensionSettings: translate("settings.importExtensionSettings"),
+    settingsExtensionGroupGraphAppearance: translate("settings.extensionGroup.graphAppearance"),
+    settingsExtensionGroupCommitsStagingDiff: translate(
+      "settings.extensionGroup.commitsStagingDiff"
+    ),
+    settingsExtensionGroupRepositoryBranchesWorktrees: translate(
+      "settings.extensionGroup.repositoryBranchesWorktrees"
+    ),
+    settingsExtensionGroupDialogs: translate("settings.extensionGroup.dialogs"),
+    settingsExtensionGroupBlame: translate("settings.extensionGroup.blame"),
+    settingsExtensionGroupWorkflowShortcuts: translate("settings.extensionGroup.workflowShortcuts"),
+    settingsExtensionGroupWorkflowShortcutsDescription: translate(
+      "settings.extensionGroup.workflowShortcutsDescription"
+    ),
+    settingsExtensionGroupEngineTelemetryAdvanced: translate(
+      "settings.extensionGroup.engineTelemetryAdvanced"
+    ),
 
     // Error messages
     unableToLoadGitGraph: translate("error.unableToLoadGitGraph"),
@@ -306,6 +322,7 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     worktreeMissing: translate("ui.worktreeMissing"),
     dialogOpenWorktreeMessage: translate("dialog.openWorktree.message"),
     dialogOpenWorktreeSubmit: translate("dialog.openWorktree.submit"),
+    dialogOpenWorktreePathMessage: translate("dialog.openWorktree.pathMessage"),
     dialogCheckoutRemoteTitle: translate("dialog.checkoutRemote.title"),
     dialogCheckoutRemoteExists: translate("dialog.checkoutRemote.exists"),
     dialogCheckoutRemoteTracks: translate("dialog.checkoutRemote.tracks"),
@@ -405,6 +422,7 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     worktreeSwitchGraph: translate("action.worktreeSwitchGraph"),
     worktreeCopyPath: translate("action.worktreeCopyPath"),
     worktreeRemove: translate("action.worktreeRemove"),
+    removeWorktree: translate("action.removeWorktree"),
     dialogRemoveWorktreeConfirm: translate("dialog.removeWorktree.confirm"),
     dialogRemoveWorktreeLockedNote: translate("dialog.removeWorktree.lockedNote"),
     statusCreatingWorktree: translate("status.creatingWorktree"),

@@ -366,10 +366,14 @@ describe("dialog styles", () => {
     expect(placeholder).toContain("var(--vscode-input-placeholderForeground");
     expect(focus).toContain("var(--vscode-focusBorder");
     expect(clear).toContain("background-color: var(--ngg-transparent);");
+    expect(css).toContain(".settingsExtensionGroup[hidden],");
     expect(css).toContain(".settingsExtensionRow[hidden],");
     expect(css).toContain(".settingsExtensionSearchClear[hidden],");
     expect(css).toContain(".settingsExtensionSearchCount[hidden],");
     expect(css).toContain(".settingsExtensionSearchEmpty[hidden] {");
+    const groupDesc = ruleFor(css, ".settingsGroupDescription");
+    expect(groupDesc).toContain("grid-column: 2;");
+    expect(groupDesc).toContain("var(--vscode-descriptionForeground, var(--ngg-neutral-icon))");
   });
 
   it("keeps the context menu on menu theme tokens with rounded grouping", () => {

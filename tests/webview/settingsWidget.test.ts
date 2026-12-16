@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { GitRepoConfig } from "@/backend/types";
 import type { ExtensionSetting, GitRepoState } from "@/types";
 import { COAUTHOR_AGENTS, CONTRIBUTOR_ERAS } from "@/webview/contributors";
+import {
+  classifyExtensionSetting,
+  EXTENSION_SETTING_GROUP_ORDER,
+  groupExtensionSettings,
+  WORKFLOW_SHORTCUT_CONFIG_KEYS
+} from "@/webview/settingsGroups";
 import { renderSettingsWidget, type SettingsWidgetModel } from "@/webview/settingsWidget";
 
 const repoState: GitRepoState = { columnWidths: null };
@@ -101,7 +109,16 @@ const labels: SettingsWidgetModel["labels"] = {
   extensionGraphColorsLightness: "Lightness",
   extensionGraphColorsChroma: "Chroma",
   exportExtensionSettings: "Export Extension Settings",
-  importExtensionSettings: "Import Extension Settings"
+  importExtensionSettings: "Import Extension Settings",
+  extensionGroupGraphAppearance: "Graph & Appearance",
+  extensionGroupCommitsStagingDiff: "Commits, Staging & Diff",
+  extensionGroupRepositoryBranchesWorktrees: "Repository, Branches & Worktrees",
+  extensionGroupDialogs: "Dialogs",
+  extensionGroupBlame: "Blame",
+  extensionGroupWorkflowShortcuts: "Workflow Shortcuts",
+  extensionGroupWorkflowShortcutsDescription:
+    "Optional click-saving shortcuts for experienced users. All off by default so Git Graph Libre stays simple and atomic out of the box.",
+  extensionGroupEngineTelemetryAdvanced: "Engine, Telemetry & Advanced"
 };
 
 function setting(partial: Partial<ExtensionSetting> & Pick<ExtensionSetting, "key" | "configKey">) {
@@ -357,5 +374,134 @@ describe("settings widget rendering", () => {
     expect(emptyHtml).toContain("Showing 0 of 2");
     expect(emptyHtml).not.toMatch(/id="settingsExtensionSearchEmpty"[^>]* hidden>/);
     expect(emptyHtml).toContain("No matching extension settings.");
+  });
+});
+
+describe("extension settings grouping", () => {
+  it("assigns every setting in package.json to exactly one group without dropping or duplicating any", () => {
+    const manifest = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as {
+      contributes?: { configuration?: { properties?: Record<string, unknown> } };
+    };
+    const manifestKeys = Object.keys(manifest.contributes?.configuration?.properties ?? {}).map(
+      (key) => key.replace(/^git-graph-libre\./, "")
+    );
+    expect(manifestKeys.length).toBeGreaterThan(0);
+
+    const manifestSettings = manifestKeys.map((configKey) =>
+      setting({ key: `git-graph-libre.${configKey}`, configKey })
+    );
+    const groups = groupExtensionSettings(manifestSettings);
+    expect(groups.map((group) => group.id)).toEqual([...EXTENSION_SETTING_GROUP_ORDER]);
+
+    const groupedKeys = groups.flatMap((group) => group.settings.map((item) => item.configKey));
+    expect(groupedKeys).toHaveLength(manifestKeys.length);
+    expect(new Set(groupedKeys)).toEqual(new Set(manifestKeys));
+  });
+
+  it("places showPullButton and pre-registered branch and tag shortcuts in Workflow Shortcuts", () => {
+    expect(WORKFLOW_SHORTCUT_CONFIG_KEYS).toEqual([
+      "showPullButton",
+      "dialog.createBranch.showPushTargets",
+      "dialog.addTag.showPushTargets",
+      "dialog.addTag.autoIncrementName"
+    ]);
+    for (const configKey of WORKFLOW_SHORTCUT_CONFIG_KEYS) {
+      expect(classifyExtensionSetting(configKey)).toBe("workflowShortcuts");
+    }
+    expect(classifyExtensionSetting("dialog.createBranch.showPushTargets")).toBe(
+      "workflowShortcuts"
+    );
+  });
+
+  it("routes unknown future setting keys to Engine, Telemetry & Advanced", () => {
+    expect(classifyExtensionSetting("unrecognizedFutureSetting")).toBe("engineTelemetryAdvanced");
+    expect(classifyExtensionSetting("toString")).toBe("engineTelemetryAdvanced");
+    expect(classifyExtensionSetting("blame.newOption")).toBe("blame");
+    expect(classifyExtensionSetting("dialog.newOption")).toBe("dialogs");
+  });
+
+  it("omits groups with zero matching settings", () => {
+    const groups = groupExtensionSettings([
+      setting({ key: "git-graph-libre.showPullButton", configKey: "showPullButton" })
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].id).toBe("workflowShortcuts");
+  });
+
+  it("renders grouped sections, places showPullButton and tag shortcuts under Workflow Shortcuts with its subtitle, and hides empty groups during search", () => {
+    const settingsList = [
+      setting({
+        key: "git-graph-libre.dateType",
+        configKey: "dateType",
+        title: "Date Type",
+        description: "Author or commit date"
+      }),
+      setting({
+        key: "git-graph-libre.showPullButton",
+        configKey: "showPullButton",
+        title: "Show Pull Button",
+        description: "Show a Pull button in the graph toolbar",
+        type: "boolean",
+        value: false,
+        defaultValue: false
+      }),
+      setting({
+        key: "git-graph-libre.dialog.createBranch.showPushTargets",
+        configKey: "dialog.createBranch.showPushTargets",
+        title: "Show Branch Push Targets",
+        type: "boolean",
+        value: false,
+        defaultValue: false
+      }),
+      setting({
+        key: "git-graph-libre.dialog.addTag.showPushTargets",
+        configKey: "dialog.addTag.showPushTargets",
+        title: "Show Push Targets",
+        type: "boolean",
+        value: false,
+        defaultValue: false
+      }),
+      setting({
+        key: "git-graph-libre.dialog.addTag.autoIncrementName",
+        configKey: "dialog.addTag.autoIncrementName",
+        title: "Auto-increment Tag Name",
+        type: "boolean",
+        value: false,
+        defaultValue: false
+      }),
+      setting({
+        key: "git-graph-libre.futureSetting",
+        configKey: "futureSetting",
+        title: "Future Setting"
+      })
+    ];
+
+    const html = render(settingsList);
+    expect(html).toContain('data-settings-group="graphAppearance"');
+    expect(html).toContain('data-settings-group="workflowShortcuts"');
+    expect(html).toContain('data-settings-group="engineTelemetryAdvanced"');
+    expect(html).not.toContain('data-settings-group="blame"');
+    expect(html).toContain("<h3>Workflow Shortcuts</h3>");
+    expect(html).toContain(
+      `<p class="settingsGroupDescription">${labels.extensionGroupWorkflowShortcutsDescription}</p>`
+    );
+
+    const shortcutsIndex = html.indexOf('data-settings-group="workflowShortcuts"');
+    const advancedIndex = html.indexOf('data-settings-group="engineTelemetryAdvanced"');
+    for (const key of [
+      "git-graph-libre.showPullButton",
+      "git-graph-libre.dialog.createBranch.showPushTargets",
+      "git-graph-libre.dialog.addTag.showPushTargets",
+      "git-graph-libre.dialog.addTag.autoIncrementName"
+    ]) {
+      const rowIndex = html.indexOf(`data-setting-key="${key}"`);
+      expect(rowIndex).toBeGreaterThan(shortcutsIndex);
+      expect(rowIndex).toBeLessThan(advancedIndex);
+    }
+
+    const filteredHtml = render(settingsList, false, "pull button");
+    expect(filteredHtml).toMatch(/data-settings-group="graphAppearance" hidden>/);
+    expect(filteredHtml).toMatch(/data-settings-group="workflowShortcuts">/);
+    expect(filteredHtml).toMatch(/data-settings-group="engineTelemetryAdvanced" hidden>/);
   });
 });

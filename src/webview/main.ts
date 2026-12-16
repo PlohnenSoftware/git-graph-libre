@@ -103,6 +103,7 @@ import { escapeHtml, unescapeHtml } from "./utils/html";
 import { svgIcons } from "./utils/icons";
 import { extractIssueLinks } from "./utils/linkify";
 import { rewritePaletteLightnessChroma, toOklch } from "./utils/oklchColor";
+import { incrementTagName } from "./utils/tagAutoName";
 import { sendMessage, vscode } from "./utils/vscode";
 import {
   buildWorktreeListLabels,
@@ -661,6 +662,25 @@ class GitGraphView {
   private moreCommitsAvailable: boolean = false;
   private showRemoteBranches: boolean = true;
   private expandedCommit: ExpandedCommit | null = null;
+  /**
+   * Branch/worktree/upstream metadata or repository view settings changed since
+   * the table was last rendered, so the next `loadCommits` must re-render even
+   * when the commit list itself is unchanged (for example, checking out another
+   * branch pointing at the same commit, or adding a worktree).
+   */
+  private pendingTableRender = false;
+  /**
+   * Set by post-action in-place refreshes when the open details are a
+   * comparison, whose sides can be refs or the working tree, so they are
+   * re-queried after the refreshed commit list lands.
+   */
+  private pendingExpandedDetailsRefresh = false;
+  /**
+   * Suppresses the scroll-into-view jump on the next details reply, the one an
+   * in-place refresh asked for, so the viewport stays put. Only a reply
+   * consumes it; a new click or closing the details clears it.
+   */
+  private suppressNextCommitDetailsScroll = false;
   private uncommittedView: {
     srcElem: HTMLElement | null;
     stagedOpen: boolean;
@@ -781,6 +801,13 @@ class GitGraphView {
     refName: string;
     remoteNames: string[];
   } | null = null;
+  /** The Add Tag dialog awaiting its commit's nearest ancestor tag for auto-naming. */
+  private pendingAddTagDialog: {
+    requestId: number;
+    repo: string;
+    hash: string;
+    sourceElem: HTMLElement;
+  } | null = null;
 
   constructor(
     repos: GGL.GitRepoSet,
@@ -814,6 +841,7 @@ class GitGraphView {
       this.gitUpstreams = {};
       this.gitBranchWorktrees = new Map();
       this.gitDetachedWorktreeHeads = new Map();
+      this.pendingAddTagDialog = null;
       this.worktreePopup.close();
       this.worktreePopup.update([]);
       this.closeSettingsWidget();
@@ -1256,6 +1284,7 @@ class GitGraphView {
   }: LoadedBranches) {
     if (!this.acceptLoadBranchesResponse(requestId)) return;
     if (errorReason !== null) {
+      this.pendingExpandedDetailsRefresh = false;
       this.renderShowError(l10n.unableToLoadGitGraph, errorReason);
       this.triggerLoadBranchesCallback(false, isRepo);
       return;
@@ -1263,6 +1292,7 @@ class GitGraphView {
     if (!isRepo) {
       // No guess at why: the error screen asks the host to rediscover, and the
       // startup screen then shows what Git and the engine actually observed.
+      this.pendingExpandedDetailsRefresh = false;
       this.renderShowError(l10n.unableToLoadGitGraph, null);
       this.triggerLoadBranchesCallback(false, isRepo);
       return;
@@ -1278,6 +1308,7 @@ class GitGraphView {
       return;
     }
 
+    this.pendingTableRender = true;
     this.gitBranches = branchOptions;
     this.gitBranchHead = branchHead;
     this.gitWorktrees = worktrees;
@@ -1436,6 +1467,7 @@ class GitGraphView {
     if (errorReason !== null) {
       this.pendingFocusCommitHash = null;
       this.revealProgress = null;
+      this.pendingExpandedDetailsRefresh = false;
       this.renderShowError(l10n.unableToLoadGitGraph, errorReason);
       this.triggerLoadCommitsCallback(false);
       return;
@@ -1450,13 +1482,11 @@ class GitGraphView {
     const page = this.withKnownSignatures(commits);
     if (
       !hard &&
+      !this.pendingTableRender &&
       this.isTableMounted() &&
       this.isCommitListUnchanged(page, commitHead, moreAvailable)
     ) {
-      this.refreshUncommittedChangesCommit(page);
-      this.triggerLoadCommitsCallback(false);
-      this.requestMissingSignatures();
-      this.requestRemoteTags();
+      this.finishUnchangedCommitLoad(page);
       return;
     }
 
@@ -1468,9 +1498,9 @@ class GitGraphView {
     // while this request runs, rather than "unavailable".
     this.requestRemoteTags();
     if (this.commits.length > 0 && this.commits[0].hash === "*") {
-      const match = /\((\d+)\)$/.exec(this.commits[0].message);
-      const count = match ? match[1] : "?";
-      this.commits[0].message = l10n.uncommittedChanges.replace("{0}", count);
+      const updated = { ...this.commits[0] };
+      this.localizeUncommittedCommitMessage(updated);
+      this.commits[0] = updated;
     }
     this.commitLookup = {};
     this.saveState();
@@ -1491,14 +1521,27 @@ class GitGraphView {
 
     if (this.expandedCommit !== null && !expandedCommitVisible) {
       this.expandedCommit = null;
+      this.pendingExpandedDetailsRefresh = false;
+      this.suppressNextCommitDetailsScroll = false;
       this.saveState();
     }
     this.render(activeFindHash);
+    this.flushPendingExpandedDetailsRefresh();
     this.revealPendingFocusCommit();
 
     this.triggerLoadCommitsCallback(true);
     this.fetchAvatars(avatarsNeeded);
     this.requestMissingSignatures();
+  }
+  private finishUnchangedCommitLoad(page: GitCommitNode[]) {
+    if (statusStripShows("loading", l10n.statusRefreshingGraph)) {
+      setStatusStrip("ready", l10n.statusReady);
+    }
+    this.refreshUncommittedChangesCommit(page);
+    this.flushPendingExpandedDetailsRefresh();
+    this.triggerLoadCommitsCallback(false);
+    this.requestMissingSignatures();
+    this.requestRemoteTags();
   }
   private forgetRemoteTags() {
     this.remoteTagsResult = null;
@@ -1641,11 +1684,11 @@ class GitGraphView {
     this.updateRebaseBanner();
     sendMessage({ command, repo: this.currentRepo });
   }
-  /** A banner control answered: success refreshes (and re-reads the state); failure re-arms the banner. */
+  /** A banner control answered: success refreshes in place (and re-reads the state); failure re-arms the banner. */
   public finishRebaseControl(status: GitCommandStatus, errorLabel: string) {
     this.rebaseControlBusy = false;
     if (status === null) {
-      this.refresh(true);
+      this.refreshAfterAction();
       return;
     }
     setStatusStrip("error", errorLabel);
@@ -1675,9 +1718,13 @@ class GitGraphView {
         if (node === message) break;
         if (!node.classList.contains("commitHeadDot")) node.remove();
       }
-      message.insertAdjacentHTML("beforebegin", this.renderCommitRefs(commit));
+      message.insertAdjacentHTML(
+        "beforebegin",
+        this.renderCommitRefs(commit) + this.renderWorktreeHeadRefs(commit)
+      );
       this.registerGitRefContextMenuListener(cell);
       this.registerGitRefActivationListeners(cell);
+      this.registerWorktreeHeadContextMenuListener(cell);
     });
   }
   /**
@@ -1790,12 +1837,21 @@ class GitGraphView {
     if (a === null || a === undefined || b === null || b === undefined) return false;
     return a.status === b.status && a.signer === b.signer && a.key === b.key;
   }
+  private localizeUncommittedCommitMessage(commit: GitCommitNode) {
+    if (commit.hash !== "*") return;
+    const match = /\((\d+)\)$/.exec(commit.message);
+    const count = match ? match[1] : "?";
+    commit.message = l10n.uncommittedChanges.replace("{0}", count);
+  }
   private refreshUncommittedChangesCommit(commits: GitCommitNode[]) {
     if (this.commits.length === 0 || this.commits[0].hash !== "*") return;
 
-    this.commits[0] = commits[0];
+    const updated = { ...commits[0] };
+    this.localizeUncommittedCommitMessage(updated);
+    this.commits[0] = updated;
     this.saveState();
     this.renderUncommitedChanges();
+    this.restoreUncommittedDetails();
   }
   private rebuildCommitIndexes() {
     let expandedCommitVisible = false;
@@ -1853,6 +1909,8 @@ class GitGraphView {
   public refresh(hard: boolean) {
     this.requestOperationState();
     if (hard) {
+      this.pendingExpandedDetailsRefresh = false;
+      this.suppressNextCommitDetailsScroll = false;
       this.revalidateRemoteTags();
       if (this.expandedCommit !== null) {
         this.expandedCommit = null;
@@ -1861,6 +1919,61 @@ class GitGraphView {
       this.renderShowLoading(l10n.statusRefreshingGraph);
     }
     this.requestLoadBranchesAndCommits(hard);
+  }
+  /**
+   * Non-destructive refresh after a successful mutating action (issue #81):
+   * dismisses the action-running dialog and any context menu, as the hard
+   * refresh did, pulses the status strip, and reloads branches, commits, and
+   * repo metadata in place without wiping the mounted table, graph, stash
+   * list, footer, scroll position, or still-visible expanded commit. Falls
+   * back to a hard refresh when the table is not mounted (such as recovering
+   * from an error screen). Remote tags are asked again only when the caller
+   * says the action can have changed them.
+   */
+  public refreshAfterAction(options: { revalidateRemoteTags?: boolean } = {}) {
+    if (!this.isTableMounted()) {
+      this.refresh(true);
+      return;
+    }
+    hideDialogAndContextMenu();
+    this.requestOperationState();
+    if (options.revalidateRemoteTags === true) this.revalidateRemoteTags();
+    this.pendingExpandedDetailsRefresh = this.isExpandedComparisonOpen();
+    setStatusStrip("loading", l10n.statusRefreshingGraph);
+    this.requestLoadBranchesAndCommits(false, false);
+  }
+  /**
+   * A commit's own details never change, but a comparison's sides can be
+   * refs (`HEAD`) or the working tree (`*`), so an open comparison is asked
+   * again after an action. The uncommitted-changes panel is not an
+   * `expandedCommit`; it re-queries itself whenever its row is refreshed.
+   */
+  private isExpandedComparisonOpen() {
+    return this.expandedCommit !== null && this.expandedCommit.comparison !== null;
+  }
+  private flushPendingExpandedDetailsRefresh() {
+    if (!this.pendingExpandedDetailsRefresh) return;
+    this.pendingExpandedDetailsRefresh = false;
+    if (this.expandedCommit === null) return;
+    this.suppressNextCommitDetailsScroll = true;
+    this.requestExpandedCommitDetails(this.expandedCommit);
+  }
+  private requestExpandedCommitDetails(expanded: ExpandedCommit) {
+    if (expanded.comparison !== null) {
+      sendMessage({
+        command: "commitComparison",
+        repo: this.currentRepo,
+        commitHash: expanded.hash,
+        baseRef: expanded.comparison.baseRef,
+        compareRef: expanded.comparison.compareRef
+      });
+      return;
+    }
+    sendMessage({
+      command: "commitDetails",
+      repo: this.currentRepo,
+      commitHash: expanded.hash
+    });
   }
 
   /* Requests */
@@ -1973,12 +2086,12 @@ class GitGraphView {
     });
     this.forceCliOnce = false;
   }
-  private requestLoadBranchesAndCommits(hard: boolean) {
+  private requestLoadBranchesAndCommits(hard: boolean, dismissDialogOnChange = !hard) {
     this.requestLoadRepoInfo();
     this.requestLoadBranches(hard, (branchChanges: boolean, isRepo: boolean) => {
       if (isRepo) {
         this.requestLoadCommits(hard, (commitChanges: boolean) => {
-          if (!hard && (branchChanges || commitChanges)) {
+          if (dismissDialogOnChange && (branchChanges || commitChanges)) {
             hideDialogAndContextMenu();
           }
         });
@@ -2796,6 +2909,12 @@ class GitGraphView {
       case "repository.fetchTagsByDefault":
         this.config.fetchTagsByDefault = value;
         return true;
+      case "dialog.addTag.autoIncrementName":
+        this.config.addTagAutoIncrementName = value;
+        return true;
+      case "dialog.addTag.showPushTargets":
+        this.config.addTagShowPushTargets = value;
+        return true;
       case "dialog.merge.noFastForward":
         this.config.mergeNoFastForward = value;
         return true;
@@ -3150,7 +3269,17 @@ class GitGraphView {
         extensionGraphColorsLightness: l10n.settingsExtensionGraphColorsLightness,
         extensionGraphColorsChroma: l10n.settingsExtensionGraphColorsChroma,
         exportExtensionSettings: l10n.settingsExportExtensionSettings,
-        importExtensionSettings: l10n.settingsImportExtensionSettings
+        importExtensionSettings: l10n.settingsImportExtensionSettings,
+        extensionGroupGraphAppearance: l10n.settingsExtensionGroupGraphAppearance,
+        extensionGroupCommitsStagingDiff: l10n.settingsExtensionGroupCommitsStagingDiff,
+        extensionGroupRepositoryBranchesWorktrees:
+          l10n.settingsExtensionGroupRepositoryBranchesWorktrees,
+        extensionGroupDialogs: l10n.settingsExtensionGroupDialogs,
+        extensionGroupBlame: l10n.settingsExtensionGroupBlame,
+        extensionGroupWorkflowShortcuts: l10n.settingsExtensionGroupWorkflowShortcuts,
+        extensionGroupWorkflowShortcutsDescription:
+          l10n.settingsExtensionGroupWorkflowShortcutsDescription,
+        extensionGroupEngineTelemetryAdvanced: l10n.settingsExtensionGroupEngineTelemetryAdvanced
       }
     });
     const restoredSearchInput =
@@ -4020,6 +4149,7 @@ class GitGraphView {
 
   public replaceRepoState(repo: string, state: GGL.GitRepoState) {
     this.gitRepos[repo] = state;
+    if (repo === this.currentRepo) this.pendingTableRender = true;
     this.syncRepoSettingsControls();
     this.saveState();
     this.renderSettingsWidget();
@@ -4027,6 +4157,9 @@ class GitGraphView {
 
   /* Renderers */
   private render(preferredFindHash: string | null = null) {
+    const preserveScroll = this.isTableMounted() && this.pendingFocusCommitHash === null;
+    const scrollX = preserveScroll ? window.scrollX : 0;
+    const scrollY = preserveScroll ? window.scrollY : 0;
     document.body.classList.remove("unableToLoad");
     setStatusStrip("ready", l10n.statusReady);
     this.recomputeFindMatches(preferredFindHash);
@@ -4034,6 +4167,9 @@ class GitGraphView {
     this.updateNoCommitsControls();
     this.renderTable();
     this.renderGraph();
+    if (preserveScroll && (scrollX !== 0 || scrollY !== 0)) {
+      window.scrollTo(scrollX, scrollY);
+    }
   }
   private renderGraph() {
     // The stash section (when present) sits in normal flow above the table
@@ -4109,6 +4245,7 @@ class GitGraphView {
     );
   }
   private renderTable() {
+    this.pendingTableRender = false;
     let html = this.renderTableHeader();
     const currentHash = this.getCurrentDisplayHash();
     const findMatchIndexes = new Set(this.findMatches);
@@ -4145,6 +4282,7 @@ class GitGraphView {
     this.registerUncommittedActivationListeners();
     this.registerGitRefContextMenuListener();
     this.registerGitRefActivationListeners();
+    this.registerWorktreeHeadContextMenuListener();
     this.registerColumnHeaderMenuListener();
   }
   private registerCommitContextMenuListener() {
@@ -4665,43 +4803,98 @@ class GitGraphView {
       .join("<br>");
   }
   private showAddTagDialog(hash: string, sourceElem: HTMLElement) {
+    if (!this.config.addTagAutoIncrementName) {
+      this.pendingAddTagDialog = null;
+      this.openAddTagDialog(hash, sourceElem, "");
+      return;
+    }
+
+    // The suggested name depends on the commit's nearest reachable ancestor tag,
+    // so the dialog opens when that answer arrives (see loadNearestTag).
+    const requestId = this.createRequestId();
+    this.pendingAddTagDialog = { requestId, repo: this.currentRepo, hash, sourceElem };
+    sendMessage({
+      command: "nearestTag",
+      requestId,
+      repo: this.currentRepo,
+      commitHash: hash
+    });
+  }
+  /**
+   * Opens the Add Tag dialog with an incremented tag name derived from the
+   * commit's nearest ancestor tag, skipping any tag name that already exists.
+   */
+  public loadNearestTag(msg: Extract<GGL.ResponseMessage, { command: "nearestTag" }>) {
+    const pending = this.pendingAddTagDialog;
+    if (
+      pending?.requestId !== msg.requestId ||
+      pending.repo !== msg.repo ||
+      this.currentRepo !== msg.repo
+    ) {
+      return;
+    }
+    this.pendingAddTagDialog = null;
+    const suggestedName =
+      msg.tagName === null ? "" : incrementTagName(msg.tagName, new Set(this.gitTags));
+    this.openAddTagDialog(pending.hash, pending.sourceElem, suggestedName);
+  }
+  private openAddTagDialog(hash: string, sourceElem: HTMLElement, defaultName: string) {
+    // Push targets are an opt-in Workflow Shortcut (`dialog.addTag.showPushTargets`):
+    // off, or in a repository without remotes, the dialog stays strictly local.
+    const remoteNames = this.config.addTagShowPushTargets ? this.getRemoteNames() : [];
+    const inputs: DialogInput[] = [
+      {
+        type: "text-ref" as const,
+        name: l10n.dialogAddTagName,
+        default: defaultName,
+        select: defaultName !== ""
+      },
+      {
+        type: "select" as const,
+        name: l10n.dialogAddTagType,
+        default: "annotated",
+        options: [
+          { name: l10n.dialogAddTagTypeAnnotated, value: "annotated" },
+          { name: l10n.dialogAddTagTypeLightweight, value: "lightweight" }
+        ]
+      },
+      {
+        type: "text" as const,
+        name: `${l10n.dialogAddTagMessage} (${l10n.dialogAddTagOptional})`,
+        default: "",
+        placeholder: null,
+        dependsOn: { input: 1, value: "annotated" }
+      },
+      {
+        type: "note" as const,
+        text: l10n.dialogAddTagLightweightNote,
+        dependsOn: { input: 1, value: "lightweight" }
+      },
+      // Every remote starts unchecked: pushing is an explicit choice per tag.
+      ...(remoteNames.length > 0 ? this.remoteCheckboxInputs(remoteNames, null) : [])
+    ];
     showFormDialog(
       l10n.dialogAddTagTitle.replace("{0}", `<b><i>${this.displayHash(hash)}</i></b>`),
-      [
-        { type: "text-ref" as const, name: l10n.dialogAddTagName, default: "" },
-        {
-          type: "select" as const,
-          name: l10n.dialogAddTagType,
-          default: "annotated",
-          options: [
-            { name: l10n.dialogAddTagTypeAnnotated, value: "annotated" },
-            { name: l10n.dialogAddTagTypeLightweight, value: "lightweight" }
-          ]
-        },
-        {
-          type: "text" as const,
-          name: `${l10n.dialogAddTagMessage} (${l10n.dialogAddTagOptional})`,
-          default: "",
-          placeholder: null,
-          dependsOn: { input: 1, value: "annotated" }
-        },
-        {
-          type: "note" as const,
-          text: l10n.dialogAddTagLightweightNote,
-          dependsOn: { input: 1, value: "lightweight" }
-        }
-      ],
+      inputs,
       l10n.dialogAddTagSubmit,
       (values) => {
-        const lightweight = values[1] === "lightweight";
+        // Each field is read by its input type, never by a hand-counted
+        // position, so the heading and remote rows cannot shift what is read.
+        const fieldValue = (type: DialogInput["type"]) =>
+          values[inputs.findIndex((input) => input.type === type)];
+        const pushToRemotes = this.checkedRemoteNames(remoteNames, inputs, values);
         const tag = {
           command: "addTag",
           repo: this.currentRepo,
-          tagName: values[0],
-          commitHash: hash
+          tagName: fieldValue("text-ref"),
+          commitHash: hash,
+          ...(pushToRemotes.length > 0 ? { pushToRemotes } : {})
         } as const;
-        if (lightweight) sendMessage({ ...tag, lightweight: true });
-        else sendMessage({ ...tag, lightweight: false, message: values[2] });
+        if (fieldValue("select") === "lightweight") sendMessage({ ...tag, lightweight: true });
+        else sendMessage({ ...tag, lightweight: false, message: fieldValue("text") });
+        // A push goes over the network, so it shows progress as Push Tag does;
+        // a local-only tag keeps the dialog's usual behavior.
+        if (pushToRemotes.length > 0) showActionRunningDialog(l10n.pushingTag);
       },
       sourceElem
     );
@@ -5398,6 +5591,25 @@ class GitGraphView {
       root
     );
   }
+  private registerWorktreeHeadContextMenuListener(root: Document | Element = document) {
+    addListenerToClass(
+      "worktreeHeadRef",
+      "contextmenu",
+      (e: Event) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const sourceElem = closestHTMLElement(e.target, ".worktreeHeadRef");
+        const worktreePath = sourceElem?.dataset.worktreePath;
+        if (sourceElem === null || worktreePath === undefined) return;
+        const worktree = this.worktreeAtPath(worktreePath);
+        if (worktree === null) return;
+        showContextMenu(e as MouseEvent, this.buildWorktreeHeadContextMenu(worktree), sourceElem, {
+          title: l10n.worktreeHead.replace("{0}", () => worktreeFolderName(worktree.path))
+        });
+      },
+      root
+    );
+  }
   private buildGitRefContextMenu(sourceElem: HTMLElement, refName: string) {
     if (sourceElem.classList.contains("stash")) {
       const row = closestHTMLElement(sourceElem, ".stashGraphRow");
@@ -5736,11 +5948,18 @@ class GitGraphView {
   private openWorktreeAction(branchName: string) {
     const worktreePath = this.otherWorktreePath(branchName);
     if (worktreePath === null) return;
-
+    this.openWorktreeAtPathAction(worktreePath, branchName);
+  }
+  private openWorktreeAtPathAction(worktreePath: string, branchName?: string) {
+    const escapedPath = `<b><i>${escapeHtml(worktreePath)}</i></b>`;
+    const message =
+      branchName !== undefined
+        ? l10n.dialogOpenWorktreeMessage
+            .replace("{0}", () => `<b><i>${escapeHtml(branchName)}</i></b>`)
+            .replace("{1}", () => escapedPath)
+        : l10n.dialogOpenWorktreePathMessage.replace("{0}", () => escapedPath);
     showFormDialog(
-      l10n.dialogOpenWorktreeMessage
-        .replace("{0}", `<b><i>${escapeHtml(branchName)}</i></b>`)
-        .replace("{1}", `<b><i>${escapeHtml(worktreePath)}</i></b>`),
+      message,
       [],
       l10n.dialogOpenWorktreeSubmit,
       () =>
@@ -5850,7 +6069,7 @@ class GitGraphView {
       return;
     }
 
-    this.refresh(true);
+    this.refreshAfterAction();
     // One-click choices, like every short list of actions (the styling
     // guide's rule, written after this dialog's first select form). Doing
     // nothing is the dialog's Cancel, so it is not a choice of its own; a
@@ -6500,17 +6719,35 @@ class GitGraphView {
    */
   private remoteCheckboxInputs(
     remoteNames: string[],
+    /** The remote that starts checked; `null` starts every remote unchecked. */
     defaultRemote: string | null = this.defaultPushRemoteName(remoteNames)
   ): DialogInput[] {
+    if (remoteNames.length === 0) return [];
     return [
       { type: "group" as const, name: l10n.dialogRemotes },
       ...remoteNames.map((remote) => ({
         type: "checkbox" as const,
+        // A checkbox's name is rendered as HTML, and a remote name may hold
+        // `<`, `&` or `$&`: escape it, through a replacer so `$` stays literal.
         name: l10n.dialogPushBranchRemote.replace("{0}", () => escapeHtml(remote)),
         value: defaultRemote !== null && remote === defaultRemote,
         grouped: true
       }))
     ];
+  }
+  /**
+   * The remotes checked in a form carrying `remoteCheckboxInputs()`. Positions
+   * come from the input types, never counted by hand: the remote checkboxes
+   * are the form's first checkboxes, whatever fields, headings or notes come
+   * before them.
+   */
+  private checkedRemoteNames(
+    remoteNames: readonly string[],
+    inputs: readonly DialogInput[],
+    values: readonly string[]
+  ): string[] {
+    const checkboxes = inputs.flatMap((input, index) => (input.type === "checkbox" ? [index] : []));
+    return remoteNames.filter((_, i) => values[checkboxes[i] ?? -1] === "checked");
   }
   private pushOptionInputs(): DialogInput[] {
     return [
@@ -6547,7 +6784,7 @@ class GitGraphView {
     const checkboxes = indicesOfType("checkbox");
     const selects = indicesOfType("select");
     return {
-      remotes: remoteNames.filter((_, i) => values[checkboxes[i]] === "checked"),
+      remotes: this.checkedRemoteNames(remoteNames, inputs, values),
       noVerify: values[checkboxes.at(-1) ?? -1] === "checked",
       mode: values[selects[0] ?? -1] as GitPushBranchMode,
       /** The checkbox directly after the remotes, where a dialog has one. */
@@ -6884,7 +7121,7 @@ class GitGraphView {
         this.moveWorktreeAction(worktree);
         break;
       case "repair":
-        sendMessage({ command: "repairWorktree", ...base, newPath: null });
+        this.repairWorktreeAction(worktree);
         break;
       case "removeStale":
         this.removeWorktreeAction(worktree);
@@ -7004,17 +7241,67 @@ class GitGraphView {
       null
     );
   }
-  /** The branch's worktree gets the Lock, Unlock and Move items the popup's row offers (W23). */
-  /** Lock or Unlock, and Move, for the worktree that has the branch, when its folder exists. */
+  private repairWorktreeAction(worktree: GitWorktree) {
+    sendMessage({
+      command: "repairWorktree",
+      repo: this.currentRepo,
+      path: worktree.path,
+      newPath: null
+    });
+  }
+  /** The branch's worktree gets the Lock, Unlock, Move and Remove items the popup's row offers (W23, #83). */
+  /** Lock or Unlock, Move and Remove for the worktree that has the branch, when its folder exists. */
   private worktreeLifecycleItems(refName: string): ContextMenuItem[] {
     const holder = this.worktreePathsFor(refName)
       .map((path) => this.worktreeAtPath(path))
       .find((worktree): worktree is GitWorktree => worktree !== null && worktree.prunable === null);
     if (holder === undefined) return [];
-    return lifecycleRowActions(holder).map((action) => ({
+    return this.liveWorktreeLifecycleItems(holder);
+  }
+  private liveWorktreeLifecycleItems(worktree: GitWorktree): ContextMenuItem[] {
+    const items: ContextMenuItem[] = lifecycleRowActions(worktree).map((action) => ({
       title: this.worktreeLifecycleTitle(action),
-      onClick: () => this.handleWorktreeRowAction(action, holder)
+      onClick: () => this.handleWorktreeRowAction(action, worktree)
     }));
+    if (!worktree.isMain && !worktree.isCurrent) {
+      items.push({
+        title: l10n.removeWorktree + ELLIPSIS,
+        onClick: () => this.confirmRemoveWorktree(worktree)
+      });
+    }
+    return items;
+  }
+  private buildWorktreeHeadContextMenu(worktree: GitWorktree): ContextMenuElement[] {
+    const items: ContextMenuElement[] =
+      worktree.prunable !== null
+        ? [
+            {
+              title: l10n.removeStaleWorktree,
+              onClick: () => this.removeWorktreeAction(worktree)
+            },
+            {
+              title: l10n.repairWorktree + ELLIPSIS,
+              onClick: () => this.repairWorktreeAction(worktree)
+            }
+          ]
+        : [
+            ...(worktree.isCurrent
+              ? []
+              : [
+                  {
+                    title: l10n.openWorktree + ELLIPSIS,
+                    onClick: () => this.openWorktreeAtPathAction(worktree.path)
+                  }
+                ]),
+            ...this.liveWorktreeLifecycleItems(worktree)
+          ];
+    if (this.staleWorktrees().length > 0) {
+      items.push(null, {
+        title: l10n.pruneWorktrees + ELLIPSIS,
+        onClick: () => this.showPruneWorktreesDialog()
+      });
+    }
+    return items;
   }
   private worktreeLifecycleTitle(action: WorktreeRowAction): string {
     if (action === "lock") return l10n.worktreeLock + ELLIPSIS;
@@ -7087,14 +7374,7 @@ class GitGraphView {
         },
         {
           title: l10n.repairWorktree + ELLIPSIS,
-          onClick: () => {
-            sendMessage({
-              command: "repairWorktree",
-              repo: this.currentRepo,
-              path: holder.path,
-              newPath: null
-            });
-          }
+          onClick: () => this.repairWorktreeAction(holder)
         }
       );
     }
@@ -7600,7 +7880,7 @@ class GitGraphView {
       .map((worktree) => {
         const label = l10n.worktreeHead.replace("{0}", () => worktreeFolderName(worktree.path));
         return (
-          `<span class="worktreeHeadRef" title="${escapeHtml(worktree.path)}">` +
+          `<span class="worktreeHeadRef" data-worktree-path="${escapeHtml(worktree.path)}" title="${escapeHtml(worktree.path)}">` +
           `${svgIcons.closedFolder}${escapeHtml(label)}</span>`
         );
       })
@@ -7937,11 +8217,20 @@ class GitGraphView {
     this.expandedCommit.id = Number.parseInt(id, 10);
     this.expandedCommit.srcElem = elem;
     this.saveState();
+    // Redrawing details that are already open never moves the viewport; only
+    // the reply to the click that opened them scrolls them into view.
     if (this.expandedCommit.commitDetails !== null && this.expandedCommit.fileTree !== null) {
-      this.showCommitDetails(this.expandedCommit.commitDetails, this.expandedCommit.fileTree);
+      this.showCommitDetails(
+        this.expandedCommit.commitDetails,
+        this.expandedCommit.fileTree,
+        false
+      );
       return;
     }
-    this.loadCommitDetails(elem);
+    // Still waiting for that reply: ask again with the same kind of request,
+    // keeping a comparison a comparison, and let the reply scroll as it would.
+    this.pendingExpandedDetailsRefresh = false;
+    this.requestExpandedCommitDetails(this.expandedCommit);
   }
   private registerStashGraphRowListeners() {
     addListenerToClass("stashGraphRow", "click", (e: Event) => {
@@ -7990,13 +8279,16 @@ class GitGraphView {
     return this.findAnyRowByHash(hash);
   }
   private renderUncommitedChanges() {
+    const row = document.getElementsByClassName("unsavedChanges")[0];
+    if (row === undefined) return;
     const date = getCommitDate(this.commits[0].date);
-    document.getElementsByClassName("unsavedChanges")[0].innerHTML =
+    row.innerHTML =
       `<td></td><td><b>${escapeHtml(this.commits[0].message)}</b></td>` +
       `<td title="${date.title}">${date.value}</td><td title="* <>">*</td><td title="*">*</td>` +
       `<td class="signatureCol">${this.renderCommitSignature(null)}</td>`;
   }
   private renderShowLoading(message = l10n.statusLoadingGraph) {
+    this.pendingTableRender = false;
     hideDialogAndContextMenu();
     document.body.classList.remove("unableToLoad");
     this.graph.clear();
@@ -8008,6 +8300,7 @@ class GitGraphView {
     this.clearStashSection();
   }
   private renderShowError(message: string, reason: string | null) {
+    this.pendingTableRender = false;
     hideDialogAndContextMenu();
     document.body.classList.add("unableToLoad");
     this.graph.clear();
@@ -8589,6 +8882,7 @@ class GitGraphView {
 
     this.hideCommitDetails();
     this.hideUncommittedDetails();
+    this.suppressNextCommitDetailsScroll = false;
     this.expandedCommit = {
       id: Number.parseInt(id, 10),
       hash: hash,
@@ -8635,6 +8929,7 @@ class GitGraphView {
 
     this.hideCommitDetails();
     this.hideUncommittedDetails();
+    this.suppressNextCommitDetailsScroll = false;
     this.expandedCommit = {
       id: Number.parseInt(id, 10),
       hash,
@@ -8664,6 +8959,8 @@ class GitGraphView {
         this.expandedCommit.srcElem.setAttribute("aria-selected", "false");
       }
       this.expandedCommit = null;
+      this.pendingExpandedDetailsRefresh = false;
+      this.suppressNextCommitDetailsScroll = false;
       this.saveState();
       this.renderGraph();
     }
@@ -8998,7 +9295,11 @@ class GitGraphView {
       action === "stageFiles" ? l10n.statusStagingFiles : l10n.statusUnstagingFiles
     );
   }
-  public showCommitDetails(commitDetails: GitCommitDetails, fileTree: GitFolder) {
+  public showCommitDetails(
+    commitDetails: GitCommitDetails,
+    fileTree: GitFolder,
+    scrollIntoView = true
+  ) {
     const expandedCommit = this.expandedCommit;
     const expandedRow = expandedCommit?.srcElem;
     if (
@@ -9039,22 +9340,12 @@ class GitGraphView {
 
     this.renderGraph();
 
-    const detailsHeight = this.getCommitDetailsRenderedHeight();
-    // The top bar and column headers overlay the top of the viewport, so the
-    // usable region starts below the sticky overlay.
-    const stickyOverlay = this.getStickyOverlayHeight();
-    if (this.config.autoCenterCommitDetailsView) {
-      window.scrollTo(
-        0,
-        newElem.offsetTop +
-          40 +
-          (detailsHeight + this.config.graphRowHeight) / 2 -
-          (window.innerHeight + stickyOverlay) / 2
-      );
-    } else if (newElem.offsetTop - stickyOverlay - 8 < window.pageYOffset) {
-      window.scrollTo(0, newElem.offsetTop - stickyOverlay - 8);
-    } else if (newElem.offsetTop + detailsHeight - window.innerHeight + 48 > window.pageYOffset) {
-      window.scrollTo(0, newElem.offsetTop + detailsHeight - window.innerHeight + 48);
+    // Only a reply consumes the suppression: a table rebuild that redraws the
+    // cached details in between must leave it for the reply it was set for.
+    if (scrollIntoView) {
+      const suppressed = this.suppressNextCommitDetailsScroll;
+      this.suppressNextCommitDetailsScroll = false;
+      if (!suppressed) this.scrollCommitDetailsIntoView(newElem);
     }
 
     document
@@ -9143,6 +9434,28 @@ class GitGraphView {
         sourceElem
       );
     });
+  }
+  private scrollCommitDetailsIntoView(detailsRow: HTMLElement) {
+    const detailsHeight = this.getCommitDetailsRenderedHeight();
+    // The top bar and column headers overlay the top of the viewport, so the
+    // usable region starts below the sticky overlay.
+    const stickyOverlay = this.getStickyOverlayHeight();
+    if (this.config.autoCenterCommitDetailsView) {
+      window.scrollTo(
+        0,
+        detailsRow.offsetTop +
+          40 +
+          (detailsHeight + this.config.graphRowHeight) / 2 -
+          (window.innerHeight + stickyOverlay) / 2
+      );
+    } else if (detailsRow.offsetTop - stickyOverlay - 8 < window.pageYOffset) {
+      window.scrollTo(0, detailsRow.offsetTop - stickyOverlay - 8);
+    } else if (
+      detailsRow.offsetTop + detailsHeight - window.innerHeight + 48 >
+      window.pageYOffset
+    ) {
+      window.scrollTo(0, detailsRow.offsetTop + detailsHeight - window.innerHeight + 48);
+    }
   }
 
   private getExpandedCommitFileChange(index: string | undefined): GitFileChange | null {
@@ -9685,6 +9998,8 @@ const gitGraph = new GitGraphView(
     fetchTagsByDefault: viewState.fetchTagsByDefault,
     showTagRemotes: parseTagRemotesMode(viewState.showTagRemotes),
     worktreePathTemplate: normalizeWorktreePathTemplate(viewState.worktreePathTemplate),
+    addTagAutoIncrementName: viewState.addTagAutoIncrementName ?? false,
+    addTagShowPushTargets: viewState.addTagShowPushTargets ?? false,
     mergeNoFastForward: viewState.mergeNoFastForward,
     pullBranchNoFastForward: viewState.pullBranchNoFastForward,
     createBranchCheckout: viewState.createBranchCheckout,
@@ -9763,6 +10078,26 @@ const actionErrorLabels = {
   updateBranchFromUpstream: l10n.unableToUpdateBranch
 } satisfies Partial<Record<GGL.ResponseMessage["command"], string>>;
 
+/**
+ * The actions that can create, delete, fetch, or push tags, or change the
+ * remotes: the only ones whose in-place refresh asks the remotes for their
+ * tags again (`git ls-remote` in the background). After any other action
+ * the snapshot stays, and only a shown tag it lacks or that moved is asked
+ * for, as on every refresh.
+ */
+const REMOTE_TAG_REVALIDATING_ACTIONS: ReadonlySet<GGL.ResponseMessage["command"]> = new Set([
+  "addTag",
+  "deleteTag",
+  "pushTag",
+  "pushAllTags",
+  "fetchRemotes",
+  "fetchTags",
+  "addRemote",
+  "editRemote",
+  "deleteRemote",
+  "pruneRemote"
+]);
+
 function handleCreateBranchResponse(
   msg: Extract<GGL.ResponseMessage, { command: "createBranch" }>
 ) {
@@ -9770,7 +10105,7 @@ function handleCreateBranchResponse(
     refreshGraphOrDisplayError(msg.status, l10n.unableToCreateBranch);
     return;
   }
-  gitGraph.refresh(true);
+  gitGraph.refreshAfterAction();
   if (msg.pushStatus !== undefined && msg.pushStatus !== null) {
     setStatusStrip("error", l10n.unableToPushBranch);
     showErrorDialog(l10n.unableToPushBranch, msg.pushStatus, null);
@@ -9778,6 +10113,15 @@ function handleCreateBranchResponse(
 }
 
 function handleActionResponse(msg: GGL.ResponseMessage) {
+  if (msg.command === "addTag" && msg.pushFailed) {
+    // The tag was created and only the push failed: refresh so the new tag
+    // shows, then report the push. Refresh first, as a hard refresh closes
+    // every open dialog, the error included.
+    gitGraph.refresh(true);
+    setStatusStrip("error", l10n.unableToPushTag);
+    showErrorDialog(l10n.unableToPushTag, msg.status, null);
+    return true;
+  }
   if (msg.command === "addWorktree") {
     gitGraph.finishCreateWorktree(msg.status);
     return true;
@@ -9816,7 +10160,11 @@ function handleActionResponse(msg: GGL.ResponseMessage) {
 
   const errorLabel = actionErrorLabels[msg.command as keyof typeof actionErrorLabels];
   if (errorLabel === undefined || !("status" in msg)) return false;
-  refreshGraphOrDisplayError(msg.status, errorLabel);
+  refreshGraphOrDisplayError(
+    msg.status,
+    errorLabel,
+    REMOTE_TAG_REVALIDATING_ACTIONS.has(msg.command)
+  );
   return true;
 }
 
@@ -9846,6 +10194,7 @@ const responseHandlers: ResponseHandlerMap = {
       upstreamRemote: msg.upstreamRemote,
       pushRemote: msg.pushRemote
     }),
+  nearestTag: (msg) => gitGraph.loadNearestTag(msg),
   commitComparison: handleCommitComparisonResponse,
   commitDetails: handleCommitDetailsResponse,
   commitSignatures: (msg) =>
@@ -10052,9 +10401,14 @@ function handleExtensionSettingsFileResponse(status: string | null, errorMessage
   setStatusStrip("error", errorMessage);
   showErrorDialog(errorMessage, status, null);
 }
-function refreshGraphOrDisplayError(status: GitCommandStatus, errorMessage: string) {
+
+function refreshGraphOrDisplayError(
+  status: GitCommandStatus,
+  errorMessage: string,
+  revalidateRemoteTags = false
+) {
   if (status === null) {
-    gitGraph.refresh(true);
+    gitGraph.refreshAfterAction({ revalidateRemoteTags });
   } else {
     setStatusStrip("error", errorMessage);
     showErrorDialog(errorMessage, status, null);
@@ -10743,6 +11097,10 @@ function bindFormDialogInputs(inputs: DialogInput[], textRefInput: number, actio
     if (dialogInput !== null) {
       if (dialogInput.value === "") dialog.className = "active noInput";
       dialogInput.focus();
+      const refInput = inputs[textRefInput];
+      if (refInput?.type === "text-ref" && refInput.select === true && dialogInput.value !== "") {
+        dialogInput.select();
+      }
       dialogInput.addEventListener("keyup", refreshActionState);
     }
   }
