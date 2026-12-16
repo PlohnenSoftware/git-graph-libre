@@ -31,6 +31,7 @@ const config: Config = {
   fetchTagsByDefault: true,
   showTagRemotes: "all",
   worktreePathTemplate: "",
+  addTagAutoIncrementName: false,
   mergeNoFastForward: true,
   pullBranchNoFastForward: false,
   createBranchCheckout: true,

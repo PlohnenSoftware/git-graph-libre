@@ -348,6 +348,7 @@ export type GitGraphViewState = {
   boldCheckedOutCommit: boolean;
   fetchTagsByDefault: boolean;
   showTagRemotes: TagRemotesMode;
+  addTagAutoIncrementName?: boolean;
   mergeNoFastForward: boolean;
   pullBranchNoFastForward: boolean;
   createBranchCheckout: boolean;

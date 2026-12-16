@@ -46,6 +46,7 @@ function makeConfig(): Config {
     showTagRemotes: () => "off",
     worktreePathTemplate: () => "",
     worktreesOutsideWorkspace: () => true,
+    addTagAutoIncrementName: () => true,
     mergeNoFastForward: () => false,
     pullBranchNoFastForward: () => true,
     createBranchCheckout: () => true,
@@ -122,6 +123,7 @@ describe("webview HTML", () => {
     expect(viewState.boldCheckedOutCommit).toBe(true);
     expect(viewState.fetchTagsByDefault).toBe(false);
     expect(viewState.showTagRemotes).toBe("off");
+    expect(viewState.addTagAutoIncrementName).toBe(true);
     expect(viewState.mergeNoFastForward).toBe(false);
     expect(viewState.pullBranchNoFastForward).toBe(true);
     expect(viewState.showPullButton).toBe(true);

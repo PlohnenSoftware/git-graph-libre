@@ -202,6 +202,7 @@ export const config = {
   worktreePathTemplate: (): string =>
     normalizeWorktreePathTemplate(getConfig<unknown>("repository.worktreePathTemplate", "")),
   worktreesOutsideWorkspace: (): boolean => getConfig("repository.worktreesOutsideWorkspace", true),
+  addTagAutoIncrementName: (): boolean => getConfig("dialog.addTag.autoIncrementName", false),
   mergeNoFastForward: (): boolean => getConfig("dialog.merge.noFastForward", true),
   pullBranchNoFastForward: (): boolean => getConfig("dialog.pullBranch.noFastForward", false),
   createBranchCheckout: (): boolean => getConfig("dialog.createBranch.checkout", true),

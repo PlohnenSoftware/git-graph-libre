@@ -36,6 +36,7 @@ declare global {
     fetchTagsByDefault: boolean;
     showTagRemotes: GGL.TagRemotesMode;
     worktreePathTemplate: string;
+    addTagAutoIncrementName: boolean;
     mergeNoFastForward: boolean;
     pullBranchNoFastForward: boolean;
     createBranchCheckout: boolean;

@@ -220,6 +220,7 @@ All settings use the `git-graph-libre` prefix.
 | `blame.heatScheme`                             | `"default"`     | Default color scheme for Blame hotspot coloring  |
 | `dateFormat`                                   | `"Date & Time"` | `"Date & Time"`, `"Date Only"`, or `"Relative"`  |
 | `dateType`                                     | `"Author Date"` | `"Author Date"` or `"Commit Date"`               |
+| `dialog.addTag.autoIncrementName`              | `false`         | Pre-fill the Add Tag name by incrementing the nearest ancestor tag's trailing number (opt-in) |
 | `dialog.createBranch.checkout`                 | `true`          | Pre-check "Check out" in the create-branch dialog |
 | `dialog.merge.noFastForward`                   | `true`          | Pre-check "no fast-forward" in merge dialogs     |
 | `dialog.pullBranch.noFastForward`              | `false`         | Pre-check "no fast-forward" in the pull dialog   |
