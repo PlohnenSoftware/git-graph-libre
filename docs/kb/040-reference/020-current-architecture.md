@@ -346,6 +346,20 @@ The extension is already split into clean layers:
   maintainability issues 59 (limit 100), reliability and security 0.
   `sonar.projectVersion` stays `1.12.3` until the next release opens its
   window.
+- On `2026-12-16`, after the `1.12.3` release commit, every open issue of
+  medium severity or above was cleared (maintainer request): `S3353` in
+  `promise.ts` (high), `S4624` ×2 and `S3358` in the rebase editor's
+  `protections.ts` and `view.ts`, `S3801` in `tagDetails.ts`, `S8782` in
+  `webviewPanel.test.ts`, and `zam_suppression_comments` in `rebaseRange.ts`,
+  which was kept, recorded and accepted ("Suppression comments on record").
+  The four `S3512` findings in the same render functions went too, as the
+  touched-file rule asks. The fixes are commit `9de54435`; the scan of that
+  tree, task
+  `9de8bac0-b5a0-45f5-9adf-b08a97926459`, analysis
+  `67b670b0-1721-4b05-9b05-a602eb889cc2` (window `PREVIOUS_VERSION 1.12.2`),
+  returned **`OK`**: `new_violations` 0, `new_coverage` 96.0 %,
+  `new_duplicated_lines_density` 0.0 %, 0 new hotspots, open issues 59 → 48,
+  none of them medium or above.
 - The project uses the maintainer's `ZAM` quality gate, and **not all of its
   conditions are scoped to new code**. As of `2026-07-29` it has six conditions:
   `new_duplicated_lines_density` at most `1` and `new_violations` at most `3` on
