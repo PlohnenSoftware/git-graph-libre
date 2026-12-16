@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 //! The repository's worktrees, as `git worktree list` reports them, read in process.
 //!
 //! The list is the main worktree followed by every linked one, sorted by path. Everything is read
@@ -44,7 +46,7 @@ fn decline(why: impl std::fmt::Display) -> Error {
 
 /// List the worktrees of the repository `repo` belongs to, main first.
 pub fn list_worktrees(repo: &Repo) -> Result<Vec<Worktree>> {
-    let git = repo.borrow();
+    let git = repo.borrow_uncached();
     let common = git.current_dir().join(git.common_dir());
     let common = fs::canonicalize(&common).map_err(|e| decline(format!("common dir: {e}")))?;
 
