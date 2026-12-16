@@ -170,6 +170,7 @@ describe("extension manifest", () => {
     ["git-graph-libre.dialog.merge.noFastForward", true],
     ["git-graph-libre.dialog.pullBranch.noFastForward", false],
     ["git-graph-libre.dialog.createBranch.checkout", true],
+    ["git-graph-libre.dialog.createBranch.showPushTargets", false],
     ["git-graph-libre.dialog.multiMerge.showLaneMode", false],
     ["git-graph-libre.restoreTabOnStartup", true],
     ["git-graph-libre.showPullButton", false]

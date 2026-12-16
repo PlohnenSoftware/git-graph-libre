@@ -91,6 +91,8 @@
   "config.repository.worktreesOutsideWorkspace.title": "Worktree poza obszarem roboczym",
   "config.dialog.createBranch.checkout": "Domyślnie zaznaczaj opcję „Przełącz na utworzoną gałąź” w oknie tworzenia gałęzi. Domyślnie włączone.",
   "config.dialog.createBranch.checkout.title": "Okno tworzenia gałęzi: przełączenie",
+  "config.dialog.createBranch.showPushTargets": "Pokazuj opcjonalne pola wyboru zdalnych celów wypychania oraz opcję „Ustaw upstream” w oknie tworzenia gałęzi. Wszystkie zdalne repozytoria są początkowo odznaczone. Domyślnie wyłączone.",
+  "config.dialog.createBranch.showPushTargets.title": "Okno tworzenia gałęzi: pokaż cele wypychania",
   "config.dialog.merge.noFastForward": "Domyślnie zaznaczaj opcję „Utwórz nowy commit nawet wtedy, gdy możliwy jest fast-forward” w oknach scalania. Domyślnie włączone.",
   "config.dialog.merge.noFastForward.title": "Okno scalania: bez fast-forward",
   "config.dialog.pullBranch.noFastForward": "Domyślnie zaznaczaj opcję „Utwórz nowy commit nawet wtedy, gdy możliwy jest fast-forward” w oknie pobierania gałęzi. Domyślnie wyłączone.",

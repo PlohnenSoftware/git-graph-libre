@@ -2805,6 +2805,9 @@ class GitGraphView {
       case "dialog.createBranch.checkout":
         this.config.createBranchCheckout = value;
         return true;
+      case "dialog.createBranch.showPushTargets":
+        this.config.createBranchShowPushTargets = value;
+        return true;
       case "dialog.multiMerge.showLaneMode":
         this.config.multiMergeShowLaneMode = value;
         return true;
@@ -9639,6 +9642,7 @@ const gitGraph = new GitGraphView(
     mergeNoFastForward: viewState.mergeNoFastForward,
     pullBranchNoFastForward: viewState.pullBranchNoFastForward,
     createBranchCheckout: viewState.createBranchCheckout,
+    createBranchShowPushTargets: viewState.createBranchShowPushTargets ?? false,
     multiMergeShowLaneMode: viewState.multiMergeShowLaneMode ?? false,
     onlyFollowFirstParent: viewState.onlyFollowFirstParent,
     showCurrentBranchByDefault: viewState.showCurrentBranchByDefault,

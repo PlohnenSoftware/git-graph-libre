@@ -34,6 +34,7 @@ const config: Config = {
   mergeNoFastForward: true,
   pullBranchNoFastForward: false,
   createBranchCheckout: true,
+  createBranchShowPushTargets: false,
   multiMergeShowLaneMode: false,
   onlyFollowFirstParent: false,
   showCurrentBranchByDefault: false,

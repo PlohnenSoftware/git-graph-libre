@@ -221,6 +221,7 @@ All settings use the `git-graph-libre` prefix.
 | `dateFormat`                                   | `"Date & Time"` | `"Date & Time"`, `"Date Only"`, or `"Relative"`  |
 | `dateType`                                     | `"Author Date"` | `"Author Date"` or `"Commit Date"`               |
 | `dialog.createBranch.checkout`                 | `true`          | Pre-check "Check out" in the create-branch dialog |
+| `dialog.createBranch.showPushTargets`          | `false`         | Show optional remote push targets and "Set upstream" in the create-branch dialog (opt-in) |
 | `dialog.merge.noFastForward`                   | `true`          | Pre-check "no fast-forward" in merge dialogs     |
 | `dialog.pullBranch.noFastForward`              | `false`         | Pre-check "no fast-forward" in the pull dialog   |
 | `dialog.multiMerge.showLaneMode`               | `false`         | Show single-lane mode as a 3rd option in multi-merge dialogs |

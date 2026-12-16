@@ -137,6 +137,14 @@ describe("configuration", () => {
     expect(config.createBranchCheckout()).toBe(false);
   });
 
+  it("hides create-branch push targets by default and honors an opt-in", async () => {
+    const { config } = await import("@/config");
+    expect(config.createBranchShowPushTargets()).toBe(false);
+
+    settings.set("git-graph-libre.dialog.createBranch.showPushTargets", true);
+    expect(config.createBranchShowPushTargets()).toBe(true);
+  });
+
   it("hides the multi-merge single-lane mode by default and honors an opt-in", async () => {
     const { config } = await import("@/config");
     expect(config.multiMergeShowLaneMode()).toBe(false);
@@ -374,6 +382,7 @@ describe("configuration", () => {
     { accessor: "mergeNoFastForward", expected: true },
     { accessor: "pullBranchNoFastForward", expected: false },
     { accessor: "createBranchCheckout", expected: true },
+    { accessor: "createBranchShowPushTargets", expected: false },
     { accessor: "multiMergeShowLaneMode", expected: false },
     { accessor: "onlyFollowFirstParent", expected: false },
     { accessor: "showCurrentBranchByDefault", expected: false },

@@ -91,6 +91,8 @@
   "config.repository.worktreesOutsideWorkspace.title": "Worktrees buiten de werkruimte",
   "config.dialog.createBranch.checkout": "In het branch-aanmaakdialoogvenster standaard \"Nieuwe branch uitchecken na het aanmaken\" aanvinken. Standaard ingeschakeld.",
   "config.dialog.createBranch.checkout.title": "Branch-dialoogvenster: uitchecken",
+  "config.dialog.createBranch.showPushTargets": "Optionele selectievakjes voor remote-pushdoelen en de optie \"Upstream instellen\" tonen in het branch-aanmaakdialoogvenster. Alle remotes staan standaard uitgevinkt. Standaard uitgeschakeld.",
+  "config.dialog.createBranch.showPushTargets.title": "Branch-dialoogvenster: pushdoelen tonen",
   "config.dialog.merge.noFastForward": "In merge-dialoogvensters standaard \"Maak een nieuwe commit, zelfs als fast-forward mogelijk is\" aanvinken. Standaard ingeschakeld.",
   "config.dialog.merge.noFastForward.title": "Merge-dialoogvenster: geen fast-forward",
   "config.dialog.pullBranch.noFastForward": "In het pull-branch-dialoogvenster standaard \"Maak een nieuwe commit, zelfs als fast-forward mogelijk is\" aanvinken. Standaard uitgeschakeld.",

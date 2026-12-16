@@ -83,6 +83,7 @@ export function buildWebviewHtml(opts: {
     worktreePathTemplate: config.worktreePathTemplate(),
     mergeNoFastForward: config.mergeNoFastForward(),
     createBranchCheckout: config.createBranchCheckout(),
+    createBranchShowPushTargets: config.createBranchShowPushTargets(),
     pullBranchNoFastForward: config.pullBranchNoFastForward(),
     multiMergeShowLaneMode: config.multiMergeShowLaneMode(),
     onlyFollowFirstParent: config.onlyFollowFirstParent(),

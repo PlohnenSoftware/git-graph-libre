@@ -91,6 +91,8 @@
   "config.repository.worktreesOutsideWorkspace.title": "工作区外的工作树",
   "config.dialog.createBranch.checkout": "在创建分支对话框中默认勾选“创建后切换到新分支”。默认开启。",
   "config.dialog.createBranch.checkout.title": "创建分支对话框：切换分支",
+  "config.dialog.createBranch.showPushTargets": "在创建分支对话框中显示可选的远程推送复选框和“设置上游”选项。所有远程仓库默认不勾选。默认关闭。",
+  "config.dialog.createBranch.showPushTargets.title": "创建分支对话框：显示推送目标",
   "config.dialog.merge.noFastForward": "在合并对话框中默认勾选“即使可以快进合并，也要创建新提交”。默认开启。",
   "config.dialog.merge.noFastForward.title": "合并对话框：不快进",
   "config.dialog.pullBranch.noFastForward": "在拉取分支对话框中默认勾选“即使可以快进合并，也要创建新提交”。默认关闭。",

@@ -730,6 +730,11 @@
           "default": true,
           "description": "%config.dialog.createBranch.checkout%"
         },
+        "git-graph-libre.dialog.createBranch.showPushTargets": {
+          "type": "boolean",
+          "default": false,
+          "description": "%config.dialog.createBranch.showPushTargets%"
+        },
         "git-graph-libre.dialog.merge.noFastForward": {
           "type": "boolean",
           "default": true,

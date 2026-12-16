@@ -205,6 +205,8 @@ export const config = {
   mergeNoFastForward: (): boolean => getConfig("dialog.merge.noFastForward", true),
   pullBranchNoFastForward: (): boolean => getConfig("dialog.pullBranch.noFastForward", false),
   createBranchCheckout: (): boolean => getConfig("dialog.createBranch.checkout", true),
+  createBranchShowPushTargets: (): boolean =>
+    getConfig("dialog.createBranch.showPushTargets", false),
   multiMergeShowLaneMode: (): boolean => getConfig("dialog.multiMerge.showLaneMode", false),
   onlyFollowFirstParent: (): boolean => getConfig("repository.onlyFollowFirstParent", false),
   showCurrentBranchByDefault: (): boolean => getConfig("showCurrentBranchByDefault", false),
