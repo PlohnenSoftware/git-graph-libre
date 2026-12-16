@@ -89,6 +89,7 @@ import { branchPushDefaults } from "@/backend/queries/branchPushDefaults";
 import { commitSignatures } from "@/backend/queries/commitSignatures";
 import { loadFileHistory } from "@/backend/queries/fileHistory";
 import { loadBranches } from "@/backend/queries/loadBranches";
+import { loadNearestTag } from "@/backend/queries/nearestTag";
 import { loadOperationState } from "@/backend/queries/operationState";
 import { predictRebaseConflicts } from "@/backend/queries/rebasePrediction";
 import { loadRebaseRange } from "@/backend/queries/rebaseRange";
@@ -1423,6 +1424,19 @@ export function registerMessageHandlers(
         branch: msg.branch,
         recordGitCommand
       }))
+    });
+  });
+
+  bridge.onMessage("nearestTag", async (msg) => {
+    bridge.post({
+      command: "nearestTag",
+      requestId: msg.requestId,
+      repo: msg.repo,
+      ...(await loadNearestTag(
+        gitClient.getInstance(),
+        { repo: msg.repo, commitHash: msg.commitHash },
+        recordGitCommand
+      ))
     });
   });
 

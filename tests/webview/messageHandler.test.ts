@@ -737,6 +737,51 @@ describe("registerMessageHandlers", () => {
     expect(outputLines.some((line) => line.includes("branchPushDefaults"))).toBe(true);
   });
 
+  it("routes nearestTag queries and echoes request id and repo", async () => {
+    const isolatedRepo = makeRepo();
+    try {
+      const hash = cp
+        .execFileSync("git", ["rev-parse", "HEAD"], { cwd: isolatedRepo })
+        .toString()
+        .trim();
+      const { handlers, posts, outputLines } = registerHandlersForTest(isolatedRepo);
+
+      const handler = handlers.get("nearestTag");
+      expect(handler).toBeDefined();
+      await handler?.({
+        command: "nearestTag",
+        repo: isolatedRepo,
+        commitHash: hash,
+        requestId: 12
+      });
+
+      expect(posts[posts.length - 1]).toEqual({
+        command: "nearestTag",
+        requestId: 12,
+        repo: isolatedRepo,
+        tagName: null
+      });
+      expect(outputLines.some((line) => line.includes("nearestTag.read"))).toBe(true);
+
+      git(["tag", "v1.2.3", hash], isolatedRepo);
+      await handler?.({
+        command: "nearestTag",
+        repo: isolatedRepo,
+        commitHash: hash,
+        requestId: 13
+      });
+
+      expect(posts[posts.length - 1]).toEqual({
+        command: "nearestTag",
+        requestId: 13,
+        repo: isolatedRepo,
+        tagName: "v1.2.3"
+      });
+    } finally {
+      fs.rmSync(isolatedRepo, { recursive: true, force: true });
+    }
+  });
+
   it("routes uncommitted detail queries", async () => {
     fs.writeFileSync(path.join(repo, "route-staged.txt"), "staged");
     fs.writeFileSync(path.join(repo, "f"), "route unstaged change");
