@@ -2796,6 +2796,9 @@ class GitGraphView {
       case "repository.fetchTagsByDefault":
         this.config.fetchTagsByDefault = value;
         return true;
+      case "dialog.addTag.showPushTargets":
+        this.config.addTagShowPushTargets = value;
+        return true;
       case "dialog.merge.noFastForward":
         this.config.mergeNoFastForward = value;
         return true;
@@ -9636,6 +9639,7 @@ const gitGraph = new GitGraphView(
     fetchTagsByDefault: viewState.fetchTagsByDefault,
     showTagRemotes: parseTagRemotesMode(viewState.showTagRemotes),
     worktreePathTemplate: normalizeWorktreePathTemplate(viewState.worktreePathTemplate),
+    addTagShowPushTargets: viewState.addTagShowPushTargets ?? false,
     mergeNoFastForward: viewState.mergeNoFastForward,
     pullBranchNoFastForward: viewState.pullBranchNoFastForward,
     createBranchCheckout: viewState.createBranchCheckout,

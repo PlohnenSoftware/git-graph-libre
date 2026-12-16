@@ -89,6 +89,8 @@
   "config.repository.worktreePathTemplate.title": "工作樹資料夾範本",
   "config.repository.worktreesOutsideWorkspace": "在存放庫下拉選單中，將位於工作區資料夾之外的連結工作樹顯示為「工作區外」項目。選取後會將其加入清單，只要 Git 仍列出它就會保留。關閉後僅顯示工作區內的工作樹。預設啟用。",
   "config.repository.worktreesOutsideWorkspace.title": "工作區外的工作樹",
+  "config.dialog.addTag.showPushTargets": "在新增標籤對話框中顯示選用的遠端推送核取方塊，以便在建立新標籤後立即將其推送至選取的遠端存放庫。遠端存放庫預設為未勾選。預設關閉。",
+  "config.dialog.addTag.showPushTargets.title": "新增標籤對話框：顯示推送目標",
   "config.dialog.createBranch.checkout": "在建立分支對話框中預設勾選「建立後切換到新分支」。預設開啟。",
   "config.dialog.createBranch.checkout.title": "建立分支對話框：切換分支",
   "config.dialog.merge.noFastForward": "在合併對話框中預設勾選「即使可以快進也建立新提交」。預設開啟。",

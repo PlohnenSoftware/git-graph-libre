@@ -137,6 +137,14 @@ describe("configuration", () => {
     expect(config.createBranchCheckout()).toBe(false);
   });
 
+  it("hides Add Tag remote push targets by default and honors an opt-in", async () => {
+    const { config } = await import("@/config");
+    expect(config.addTagShowPushTargets()).toBe(false);
+
+    settings.set("git-graph-libre.dialog.addTag.showPushTargets", true);
+    expect(config.addTagShowPushTargets()).toBe(true);
+  });
+
   it("hides the multi-merge single-lane mode by default and honors an opt-in", async () => {
     const { config } = await import("@/config");
     expect(config.multiMergeShowLaneMode()).toBe(false);
@@ -371,6 +379,7 @@ describe("configuration", () => {
     { accessor: "fetchTagsByDefault", expected: true },
     { accessor: "showTagRemotes", expected: "origin" },
     { accessor: "worktreesOutsideWorkspace", expected: true },
+    { accessor: "addTagShowPushTargets", expected: false },
     { accessor: "mergeNoFastForward", expected: true },
     { accessor: "pullBranchNoFastForward", expected: false },
     { accessor: "createBranchCheckout", expected: true },

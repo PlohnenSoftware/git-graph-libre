@@ -81,6 +81,7 @@ export function buildWebviewHtml(opts: {
     fetchTagsByDefault: config.fetchTagsByDefault(),
     showTagRemotes: config.showTagRemotes(),
     worktreePathTemplate: config.worktreePathTemplate(),
+    addTagShowPushTargets: config.addTagShowPushTargets(),
     mergeNoFastForward: config.mergeNoFastForward(),
     createBranchCheckout: config.createBranchCheckout(),
     pullBranchNoFastForward: config.pullBranchNoFastForward(),

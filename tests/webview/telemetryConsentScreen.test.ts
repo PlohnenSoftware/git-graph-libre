@@ -166,6 +166,7 @@ function makeConfig(consent: TelemetryConsent): Config {
     fetchTagsByDefault: () => false,
     showTagRemotes: () => "all",
     worktreePathTemplate: () => "",
+    addTagShowPushTargets: () => false,
     mergeNoFastForward: () => true,
     pullBranchNoFastForward: () => false,
     createBranchCheckout: () => true,
