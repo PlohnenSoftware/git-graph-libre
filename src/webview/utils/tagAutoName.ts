@@ -52,7 +52,7 @@ export function incrementTagName(baseTag: string, existingTags?: ReadonlySet<str
   for (let attempt = 0; attempt < MAX_TAG_INCREMENT_ATTEMPTS; attempt += 1) {
     digits = incrementDecimalDigits(digits);
     const candidate = `${prefix}${digits}`;
-    if (existingTags === undefined || !existingTags.has(candidate)) return candidate;
+    if (!existingTags?.has(candidate)) return candidate;
   }
   return "";
 }
