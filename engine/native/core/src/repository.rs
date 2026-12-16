@@ -18,18 +18,19 @@ use crate::error::{Error, Result, ResultExt};
 /// graph walk reads each of them at least twice (once to order, once to render), so a modest
 /// cache removes the second decompression entirely.
 const OBJECT_CACHE_BYTES: usize = 32 * 1024 * 1024;
-/// The most decompressed pack-delta base data one request handle retains.
+/// The most decompressed pack-delta base data one blame request handle retains.
 ///
-/// This is per request handle, unlike Git's single process-wide 96 MiB `core.deltaBaseCacheLimit`
-/// cache, and concurrent requests each hold their own, so it is kept well below Git's figure. The
-/// cache fills lazily on demand and is released when the handle drops. Only blame benefits, and
-/// it sits on the measured speed plateau: 4 MiB already matched 96 MiB.
+/// This is per blame request handle, unlike Git's single process-wide 96 MiB
+/// `core.deltaBaseCacheLimit` cache, and concurrent requests each hold their own, so it is kept
+/// well below Git's figure. The cache fills lazily on demand and is released when the handle
+/// drops. Only blame benefits, so it is installed only by [`Repo::borrow_for_blame`], sitting on
+/// the measured speed plateau: 4 MiB already matched 96 MiB.
 const PACK_CACHE_BYTES: usize = 16 * 1024 * 1024;
 
 /// An open repository, shareable across threads.
 ///
 /// `gix::Repository` is deliberately not `Sync` (it owns mutable caches), so the shared handle is
-/// the `ThreadSafeRepository` and each request materialises its own cheap thread-local view.
+/// the `ThreadSafeRepository` and each request materializes its own cheap thread-local view.
 pub struct Repo {
     inner: gix::ThreadSafeRepository,
     /// The worktree root, or the git directory for a bare repository.
@@ -41,8 +42,8 @@ pub struct Repo {
     linked: bool,
     /// The configuration files the handle was opened with, as they were then.
     config: ConfigStamp,
-    /// The pack delta-base cache size for each request handle, read from
-    /// `core.deltaBaseCacheLimit` at open like the rest of the configuration (see
+    /// The pack delta-base cache size for blame request handles ([`Repo::borrow_for_blame`]), read
+    /// from `core.deltaBaseCacheLimit` at open like the rest of the configuration (see
     /// [`Repo::config_is_current`]). Zero means no cache.
     pack_cache_bytes: usize,
 }
@@ -133,10 +134,26 @@ impl Repo {
         self.linked && !(self.root.join(".git").is_file() && self.git_dir.is_dir())
     }
 
-    /// A thread-local view of the repository, for use within a single request.
+    /// A thread-local view of the repository without object or pack delta-base caches.
+    ///
+    /// Use this for ref, config, stash, status, worktree, reflog, and single-revision reads that
+    /// do not repeatedly decompress objects.
+    pub fn borrow_uncached(&self) -> gix::Repository {
+        self.inner.to_thread_local()
+    }
+
+    /// A thread-local view of the repository with the per-handle object cache, for use within a
+    /// single request that reads objects repeatedly (graph walks, details, diffs, search, stats).
     pub fn borrow(&self) -> gix::Repository {
         let mut repo = self.inner.to_thread_local();
         repo.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
+        repo
+    }
+
+    /// A thread-local view of the repository with the pack delta-base cache installed, for blame
+    /// walks (the only workload that measurably benefits from it).
+    pub fn borrow_for_blame(&self) -> gix::Repository {
+        let mut repo = self.borrow();
         // `MemoryCappedHashmap` panics on a zero capacity, so no cache is installed for zero.
         let bytes = self.pack_cache_bytes;
         if bytes > 0 {
@@ -164,7 +181,7 @@ impl Repo {
 
     /// The names of the repository's remotes, in the order `git remote` lists them (alphabetical).
     pub fn remote_names(&self) -> Vec<String> {
-        let repo = self.borrow();
+        let repo = self.borrow_uncached();
         let mut names: Vec<String> = repo
             .remote_names()
             .into_iter()
@@ -176,7 +193,7 @@ impl Repo {
 
     /// Resolve a revision specification (`HEAD`, a branch name, a hash, `HEAD~2`, ...) to a commit.
     pub fn resolve_commit(&self, rev: &str) -> Result<gix::ObjectId> {
-        resolve_commit_in(&self.borrow(), rev)
+        resolve_commit_in(&self.borrow_uncached(), rev)
     }
 }
 
@@ -302,8 +319,8 @@ fn uses_reftable(git_dir: &Path) -> bool {
 /// Resolve a revision against an already-borrowed repository.
 ///
 /// Resolving a list of revisions goes through this rather than through [`Repo::resolve_commit`]:
-/// borrowing costs a fresh object cache and a config re-derivation, and a view of a repository with
-/// a few hundred tags resolves a few hundred revisions per load.
+/// borrowing materializes a fresh thread-local view and config re-derivation, and a view of a
+/// repository with a few hundred tags resolves a few hundred revisions per load.
 pub fn resolve_commit_in(repo: &gix::Repository, rev: &str) -> Result<gix::ObjectId> {
     // Most of what a view load resolves is already a full hash — the refs were just read, and
     // their targets are handed straight back here. Going through the revspec *parser* for those
@@ -479,8 +496,41 @@ mod pack_cache_tests {
 
 #[cfg(test)]
 mod repo_manager_tests {
-    use super::RepoManager;
+    use super::{Repo, RepoManager};
+    use std::path::Path;
+    use std::process::Command;
     use std::sync::Arc;
+
+    fn run_git(dir: &Path, args: &[&str]) {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("HOME", dir)
+            .env("USERPROFILE", dir)
+            .output()
+            .unwrap_or_else(|e| panic!("could not run `git {}`: {e}", args.join(" ")));
+        assert!(
+            output.status.success(),
+            "`git {}` failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    fn init_temp_repo() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("could not create a temporary directory");
+        run_git(dir.path(), &["init", "--quiet", "--initial-branch=main"]);
+        run_git(dir.path(), &["config", "user.name", "Test User"]);
+        run_git(dir.path(), &["config", "user.email", "test@example.com"]);
+        run_git(dir.path(), &["config", "commit.gpgsign", "false"]);
+        run_git(dir.path(), &["config", "gc.auto", "0"]);
+        std::fs::write(dir.path().join("a.txt"), "hello\n").unwrap();
+        run_git(dir.path(), &["add", "a.txt"]);
+        run_git(dir.path(), &["commit", "--quiet", "-m", "initial commit"]);
+        dir
+    }
 
     #[test]
     fn a_panicked_holder_does_not_poison_the_manager() {
@@ -504,5 +554,63 @@ mod repo_manager_tests {
         manager.close("/nonexistent/ggl-poison-test");
         manager.close_all();
         assert_eq!(manager.open_count(), 0);
+    }
+
+    #[test]
+    fn borrow_variants_all_read_the_repository_cleanly() {
+        let dir = init_temp_repo();
+        run_git(
+            dir.path(),
+            &["remote", "add", "origin", "https://example.com/repo.git"],
+        );
+        let repo = Repo::discover(dir.path()).expect("could not open temporary repository");
+
+        let uncached_head = repo
+            .borrow_uncached()
+            .head_id()
+            .expect("uncached borrow must resolve HEAD")
+            .detach();
+        let cached_head = repo
+            .borrow()
+            .head_id()
+            .expect("cached borrow must resolve HEAD")
+            .detach();
+        let blame_head = repo
+            .borrow_for_blame()
+            .head_id()
+            .expect("blame borrow must resolve HEAD")
+            .detach();
+        assert_eq!(uncached_head, cached_head);
+        assert_eq!(cached_head, blame_head);
+
+        assert_eq!(repo.remote_names(), vec!["origin"]);
+        assert_eq!(repo.resolve_commit("HEAD").unwrap(), uncached_head);
+
+        let cfg = crate::config::read_config(&repo).unwrap();
+        assert_eq!(cfg.remotes.len(), 1);
+        assert_eq!(
+            crate::config::remote_url(&repo, "origin").unwrap(),
+            Some("https://example.com/repo.git".to_string())
+        );
+
+        let refs = crate::refs::read_refs(&repo, &crate::types::RefReadOptions::default()).unwrap();
+        assert_eq!(refs.ref_data.head, Some(uncached_head.to_string()));
+        assert_eq!(refs.branches, vec!["main"]);
+
+        assert!(!crate::status::is_dirty(&repo).unwrap());
+        assert_eq!(crate::status::count_changes(&repo, true).unwrap(), 0);
+        assert!(crate::stash::read_stashes(&repo).unwrap().is_empty());
+        assert_eq!(crate::worktrees::list_worktrees(&repo).unwrap().len(), 1);
+        assert_eq!(
+            crate::reflog::read_reflog(&repo, "HEAD", 10, 0)
+                .unwrap()
+                .entries
+                .len(),
+            1
+        );
+
+        let blame = crate::blame::read_blame(&repo, "a.txt", "HEAD").unwrap();
+        assert_eq!(blame.state, crate::blame::BlameState::Lines);
+        assert_eq!(blame.total_lines, 1);
     }
 }

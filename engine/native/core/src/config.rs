@@ -19,7 +19,7 @@ use crate::types::{ConfigSnapshot, RemoteConfig};
 
 /// Read the configuration values the view shows.
 pub fn read_config(repo: &Repo) -> Result<ConfigSnapshot> {
-    let git = repo.borrow();
+    let git = repo.borrow_uncached();
     let config = git.config_snapshot();
 
     // A remote's fields can each be declared in a different config file (a URL locally, a push
@@ -69,7 +69,7 @@ pub fn remote_url(repo: &Repo, remote: &str) -> Result<Option<String>> {
             "Invalid remote name was provided: (empty)",
         ));
     }
-    let git = repo.borrow();
+    let git = repo.borrow_uncached();
     Ok(git
         .config_snapshot()
         .string(format!("remote.{remote}.url").as_str())
@@ -158,7 +158,7 @@ pub fn config_list(
     let path = match location {
         // `common_dir()` is the git dir outside a linked worktree, and the main repository's
         // directory inside one: Git reads `<common>/config`, never `worktrees/<id>/config`.
-        ConfigLocation::Local => repo.borrow().common_dir().join("config"),
+        ConfigLocation::Local => repo.borrow_uncached().common_dir().join("config"),
         ConfigLocation::Global => global_config_path()?,
     };
     if !path.is_file() {
