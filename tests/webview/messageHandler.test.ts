@@ -201,7 +201,7 @@ describe("registerMessageHandlers", () => {
     };
   }
 
-  // registerAction is the chokepoint the whole action surface funnels through,
+  // runAction is the chokepoint the whole action surface funnels through,
   // so one call there instruments every context-menu item, dialog, and toolbar
   // action at once.
   it("records a feature event with the outcome for a successful action", async () => {
@@ -788,6 +788,63 @@ describe("registerMessageHandlers", () => {
       cp.execFileSync("git", ["diff", "--cached", "--name-only"], { cwd: repo }).toString()
     ).not.toContain("route-move.txt");
     fs.rmSync(path.join(repo, "route-move.txt"));
+  });
+
+  it("creates and pushes just the new annotated tag to the selected remote", async () => {
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-add-tag-"));
+    try {
+      git(["init", "--bare", "-b", "main"], bare);
+      git(["remote", "add", "release", bare], repo);
+      const { handlers, posts, telemetryEvents } = registerHandlersForTest();
+      await handlers.get("addTag")?.({
+        command: "addTag",
+        repo,
+        tagName: "v-release",
+        commitHash: "HEAD",
+        lightweight: false,
+        message: "Release",
+        pushToRemotes: ["release"]
+      });
+
+      expect(cp.execFileSync("git", ["tag", "-l", "-n"], { cwd: bare }).toString().trim()).toMatch(
+        /^v-release\s+Release$/
+      );
+      expect(posts.at(-1)).toEqual({ command: "addTag", status: null });
+      expect(telemetryEvents).toEqual([
+        { feature: "addTag", ok: true },
+        { feature: "pushTag", ok: true }
+      ]);
+    } finally {
+      git(["remote", "remove", "release"], repo);
+      fs.rmSync(bare, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the lightweight tag on a failed push and never pushes a duplicate", async () => {
+    const { handlers, posts, telemetryEvents } = registerHandlersForTest();
+    const request = {
+      command: "addTag",
+      repo,
+      tagName: "v-local",
+      commitHash: "HEAD",
+      lightweight: true,
+      pushToRemotes: ["missing"]
+    } satisfies RequestMessage;
+    await handlers.get("addTag")?.(request);
+    expect(posts.at(-1)).toMatchObject({
+      command: "addTag",
+      status: null,
+      pushError: expect.any(String)
+    });
+    git(["show-ref", "--verify", "refs/tags/v-local"], repo);
+
+    await handlers.get("addTag")?.(request);
+    expect(posts.at(-1)).toEqual({ command: "addTag", status: expect.any(String) });
+    expect(telemetryEvents).toEqual([
+      { feature: "addTag", ok: true },
+      { feature: "pushTag", ok: false },
+      { feature: "addTag", ok: false }
+    ]);
   });
 
   it("pushes a tag to the selected remote and records the git command", async () => {

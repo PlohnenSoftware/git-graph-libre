@@ -3701,8 +3701,10 @@ describe("webview rendering", () => {
   });
 
   it("adds tags and checks out commits from the commit context menu", () => {
+    refreshWithRepoInfo(repoInfoWithRemote);
     openHeadCommitContextMenu();
     clickContextMenuItem("Add Tag");
+    expect(document.querySelector("#dialog .checkRow")?.textContent).toBe("Push to origin");
     setDialogInput("v2.0.0");
     const tagType = document.getElementById("dialogInput1") as HTMLSelectElement | null;
     if (tagType === null) throw new Error("Missing tag type input");
@@ -3756,9 +3758,52 @@ describe("webview rendering", () => {
     dismissDialog();
   });
 
-  it("allows an annotated tag without a message", () => {
+  it("offers unchecked push targets in Add Tag and submits only the chosen remote", () => {
+    refreshWithRepoInfo(repoInfoWithTwoRemotes);
     openHeadCommitContextMenu();
     clickContextMenuItem("Add Tag");
+    setDialogInput("v3.1.0");
+    const targets = Array.from(document.querySelectorAll<HTMLLabelElement>("#dialog .checkRow"));
+    expect(targets.map((label) => label.textContent)).toEqual([
+      "Push to origin",
+      "Push to upstream"
+    ]);
+    expect(document.querySelector("#dialog input:checked")).toBeNull();
+    targets[1].click();
+    submitDialog();
+
+    expect(vscodeMock.sentMessages.at(-1)).toEqual({
+      command: "addTag",
+      repo: REPO,
+      tagName: "v3.1.0",
+      commitHash: "abc123",
+      lightweight: false,
+      message: "",
+      pushToRemotes: ["upstream"]
+    });
+    dismissDialog();
+    refreshWithRepoInfo(repoInfoWithoutRemotes);
+  });
+
+  it("refreshes the graph and reports a push error when Add Tag succeeded locally", () => {
+    const previous = latestLoadRepoInfoRequest();
+    receive({ command: "addTag", status: null, pushError: "Remote rejected the tag" });
+    expect(latestLoadRepoInfoRequest().requestId).not.toBe(previous.requestId);
+    expect(document.querySelector("#dialog .dialogErrorText")?.textContent).toBe(
+      "Unable to Push Tag"
+    );
+    expect(document.querySelector("#dialog .errorReason")?.textContent).toBe(
+      "Remote rejected the tag"
+    );
+    dismissDialog();
+    refreshWithRepoInfo(repoInfoWithoutRemotes);
+  });
+
+  it("allows an annotated tag without a message", () => {
+    refreshWithRepoInfo(repoInfoWithoutRemotes);
+    openHeadCommitContextMenu();
+    clickContextMenuItem("Add Tag");
+    expect(document.querySelector("#dialog .dialogFormGroup, #dialog .checkRow")).toBeNull();
     setDialogInput("v3.0.0");
 
     const messageLabel = document.querySelector("#dialogInputRow2 td")?.textContent;

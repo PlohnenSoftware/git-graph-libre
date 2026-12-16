@@ -27,7 +27,7 @@ Client rules that must survive any refactor:
   before our sender is called. Never bypass it with a direct `fetch` from
   feature code.
 - **Three chokepoints** cover the feature surface, and telemetry calls must
-  not be scattered beyond them: `registerAction()` in
+  not be scattered beyond them: `runAction()` in
   `src/extension/messageHandler.ts` (all webview actions, outcome included),
   `register()` in `src/extension/commandManager.ts` (palette commands), and
   `createViewFeatureReporter()` in `src/telemetry/viewFeatures.ts`, called from
