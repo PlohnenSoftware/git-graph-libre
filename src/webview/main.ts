@@ -4706,26 +4706,72 @@ class GitGraphView {
       sourceElem
     );
   }
+  private createBranchDialogInputs(remoteNames: readonly string[]): DialogInput[] {
+    const inputs: DialogInput[] = [
+      { type: "text-ref", name: "", default: "" },
+      {
+        type: "checkbox",
+        name: l10n.dialogCreateBranchCheckout,
+        value: this.config.createBranchCheckout
+      }
+    ];
+    if (remoteNames.length === 0) return inputs;
+    return [
+      ...inputs,
+      ...this.remoteCheckboxInputs([...remoteNames], null),
+      {
+        type: "checkbox",
+        name: l10n.dialogPushBranchSetUpstream,
+        value: true
+      }
+    ];
+  }
+  private parseCreateBranchDialogValues(
+    remoteNames: readonly string[],
+    inputs: readonly DialogInput[],
+    values: readonly string[]
+  ) {
+    const refIndex = inputs.findIndex((input) => input.type === "text-ref");
+    const groupedCheckboxes = inputs.flatMap((input, index) =>
+      input.type === "checkbox" && input.grouped === true ? [index] : []
+    );
+    const plainCheckboxes = inputs.flatMap((input, index) =>
+      input.type === "checkbox" && input.grouped !== true ? [index] : []
+    );
+    const pushToRemotes = remoteNames.filter(
+      (_, index) => values[groupedCheckboxes[index] ?? -1] === "checked"
+    );
+    const setUpstreamIndex = plainCheckboxes[1];
+    return {
+      branchName: values[refIndex] ?? "",
+      checkout: values[plainCheckboxes[0] ?? -1] === "checked",
+      pushToRemotes,
+      setUpstream: setUpstreamIndex !== undefined && values[setUpstreamIndex] === "checked"
+    };
+  }
   private showCreateBranchDialog(hash: string, sourceElem: HTMLElement) {
+    const remoteNames = this.config.createBranchShowPushTargets ? this.getRemoteNames() : [];
+    const inputs = this.createBranchDialogInputs(remoteNames);
     showFormDialog(
       l10n.dialogCreateBranchTitle.replace("{0}", `<b><i>${this.displayHash(hash)}</i></b>`),
-      [
-        { type: "text-ref", name: "", default: "" },
-        {
-          type: "checkbox",
-          name: l10n.dialogCreateBranchCheckout,
-          value: this.config.createBranchCheckout
-        }
-      ],
+      inputs,
       l10n.dialogCreateBranchSubmit,
       (values) => {
-        sendMessage({
+        const { branchName, checkout, pushToRemotes, setUpstream } =
+          this.parseCreateBranchDialogValues(remoteNames, inputs, values);
+        const request: Extract<GGL.RequestMessage, { command: "createBranch" }> = {
           command: "createBranch",
           repo: this.currentRepo,
-          branchName: values[0],
+          branchName,
           commitHash: hash,
-          checkout: values[1] === "checked"
-        });
+          checkout
+        };
+        if (pushToRemotes.length > 0) {
+          request.pushToRemotes = pushToRemotes;
+          request.setUpstream = setUpstream;
+        }
+        sendMessage(request);
+        if (pushToRemotes.length > 0) showActionRunningDialog(l10n.statusCreatingBranch);
       },
       sourceElem
     );
@@ -6454,14 +6500,14 @@ class GitGraphView {
    */
   private remoteCheckboxInputs(
     remoteNames: string[],
-    defaultRemote = this.defaultPushRemoteName(remoteNames)
+    defaultRemote: string | null = this.defaultPushRemoteName(remoteNames)
   ): DialogInput[] {
     return [
       { type: "group" as const, name: l10n.dialogRemotes },
       ...remoteNames.map((remote) => ({
         type: "checkbox" as const,
-        name: l10n.dialogPushBranchRemote.replace("{0}", remote),
-        value: remote === defaultRemote,
+        name: l10n.dialogPushBranchRemote.replace("{0}", () => escapeHtml(remote)),
+        value: defaultRemote !== null && remote === defaultRemote,
         grouped: true
       }))
     ];
@@ -9666,7 +9712,6 @@ const actionErrorLabels = {
   checkoutCommit: l10n.unableToCheckoutCommit,
   cherrypickCommit: l10n.unableToCherryPick,
   cleanUntrackedFiles: l10n.unableToCleanUntracked,
-  createBranch: l10n.unableToCreateBranch,
   createPullRequest: l10n.unableToCreatePullRequest,
   deleteBranch: l10n.unableToDeleteBranch,
   pruneWorktrees: l10n.unableToPruneWorktrees,
@@ -9718,9 +9763,27 @@ const actionErrorLabels = {
   updateBranchFromUpstream: l10n.unableToUpdateBranch
 } satisfies Partial<Record<GGL.ResponseMessage["command"], string>>;
 
+function handleCreateBranchResponse(
+  msg: Extract<GGL.ResponseMessage, { command: "createBranch" }>
+) {
+  if (msg.status !== null) {
+    refreshGraphOrDisplayError(msg.status, l10n.unableToCreateBranch);
+    return;
+  }
+  gitGraph.refresh(true);
+  if (msg.pushStatus !== undefined && msg.pushStatus !== null) {
+    setStatusStrip("error", l10n.unableToPushBranch);
+    showErrorDialog(l10n.unableToPushBranch, msg.pushStatus, null);
+  }
+}
+
 function handleActionResponse(msg: GGL.ResponseMessage) {
   if (msg.command === "addWorktree") {
     gitGraph.finishCreateWorktree(msg.status);
+    return true;
+  }
+  if (msg.command === "createBranch") {
+    handleCreateBranchResponse(msg);
     return true;
   }
   if (msg.command === "importRepoConfig") {
