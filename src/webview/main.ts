@@ -1675,9 +1675,13 @@ class GitGraphView {
         if (node === message) break;
         if (!node.classList.contains("commitHeadDot")) node.remove();
       }
-      message.insertAdjacentHTML("beforebegin", this.renderCommitRefs(commit));
+      message.insertAdjacentHTML(
+        "beforebegin",
+        this.renderCommitRefs(commit) + this.renderWorktreeHeadRefs(commit)
+      );
       this.registerGitRefContextMenuListener(cell);
       this.registerGitRefActivationListeners(cell);
+      this.registerWorktreeHeadContextMenuListener(cell);
     });
   }
   /**
@@ -4142,6 +4146,7 @@ class GitGraphView {
     this.registerUncommittedActivationListeners();
     this.registerGitRefContextMenuListener();
     this.registerGitRefActivationListeners();
+    this.registerWorktreeHeadContextMenuListener();
     this.registerColumnHeaderMenuListener();
   }
   private registerCommitContextMenuListener() {
@@ -4662,43 +4667,50 @@ class GitGraphView {
       .join("<br>");
   }
   private showAddTagDialog(hash: string, sourceElem: HTMLElement) {
+    const remoteNames = this.getRemoteNames();
+    const inputs: DialogInput[] = [
+      { type: "text-ref", name: l10n.dialogAddTagName, default: "" },
+      {
+        type: "select",
+        name: l10n.dialogAddTagType,
+        default: "annotated",
+        options: [
+          { name: l10n.dialogAddTagTypeAnnotated, value: "annotated" },
+          { name: l10n.dialogAddTagTypeLightweight, value: "lightweight" }
+        ]
+      },
+      {
+        type: "text",
+        name: `${l10n.dialogAddTagMessage} (${l10n.dialogAddTagOptional})`,
+        default: "",
+        placeholder: null,
+        dependsOn: { input: 1, value: "annotated" }
+      },
+      {
+        type: "note",
+        text: l10n.dialogAddTagLightweightNote,
+        dependsOn: { input: 1, value: "lightweight" }
+      },
+      ...this.remoteCheckboxInputs(remoteNames, null)
+    ];
     showFormDialog(
       l10n.dialogAddTagTitle.replace("{0}", `<b><i>${this.displayHash(hash)}</i></b>`),
-      [
-        { type: "text-ref" as const, name: l10n.dialogAddTagName, default: "" },
-        {
-          type: "select" as const,
-          name: l10n.dialogAddTagType,
-          default: "annotated",
-          options: [
-            { name: l10n.dialogAddTagTypeAnnotated, value: "annotated" },
-            { name: l10n.dialogAddTagTypeLightweight, value: "lightweight" }
-          ]
-        },
-        {
-          type: "text" as const,
-          name: `${l10n.dialogAddTagMessage} (${l10n.dialogAddTagOptional})`,
-          default: "",
-          placeholder: null,
-          dependsOn: { input: 1, value: "annotated" }
-        },
-        {
-          type: "note" as const,
-          text: l10n.dialogAddTagLightweightNote,
-          dependsOn: { input: 1, value: "lightweight" }
-        }
-      ],
+      inputs,
       l10n.dialogAddTagSubmit,
       (values) => {
+        const targets = values.filter((_, index) => inputs[index].type === "checkbox");
+        const pushToRemotes = remoteNames.filter((_, index) => targets[index] === "checked");
         const lightweight = values[1] === "lightweight";
         const tag = {
           command: "addTag",
           repo: this.currentRepo,
           tagName: values[0],
-          commitHash: hash
+          commitHash: hash,
+          ...(pushToRemotes.length > 0 ? { pushToRemotes } : {})
         } as const;
         if (lightweight) sendMessage({ ...tag, lightweight: true });
         else sendMessage({ ...tag, lightweight: false, message: values[2] });
+        if (pushToRemotes.length > 0) showActionRunningDialog(l10n.pushingTag);
       },
       sourceElem
     );
@@ -5349,6 +5361,25 @@ class GitGraphView {
       root
     );
   }
+  private registerWorktreeHeadContextMenuListener(root: Document | Element = document) {
+    addListenerToClass(
+      "worktreeHeadRef",
+      "contextmenu",
+      (e: Event) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const sourceElem = closestHTMLElement(e.target, ".worktreeHeadRef");
+        const worktreePath = sourceElem?.dataset.worktreePath;
+        if (sourceElem === null || worktreePath === undefined) return;
+        const worktree = this.worktreeAtPath(worktreePath);
+        if (worktree === null) return;
+        showContextMenu(e as MouseEvent, this.buildWorktreeHeadContextMenu(worktree), sourceElem, {
+          title: l10n.worktreeHead.replace("{0}", () => worktreeFolderName(worktree.path))
+        });
+      },
+      root
+    );
+  }
   private buildGitRefContextMenu(sourceElem: HTMLElement, refName: string) {
     if (sourceElem.classList.contains("stash")) {
       const row = closestHTMLElement(sourceElem, ".stashGraphRow");
@@ -5687,11 +5718,18 @@ class GitGraphView {
   private openWorktreeAction(branchName: string) {
     const worktreePath = this.otherWorktreePath(branchName);
     if (worktreePath === null) return;
-
+    this.openWorktreeAtPathAction(worktreePath, branchName);
+  }
+  private openWorktreeAtPathAction(worktreePath: string, branchName?: string) {
+    const escapedPath = `<b><i>${escapeHtml(worktreePath)}</i></b>`;
+    const message =
+      branchName !== undefined
+        ? l10n.dialogOpenWorktreeMessage
+            .replace("{0}", () => `<b><i>${escapeHtml(branchName)}</i></b>`)
+            .replace("{1}", () => escapedPath)
+        : l10n.dialogOpenWorktreePathMessage.replace("{0}", () => escapedPath);
     showFormDialog(
-      l10n.dialogOpenWorktreeMessage
-        .replace("{0}", `<b><i>${escapeHtml(branchName)}</i></b>`)
-        .replace("{1}", `<b><i>${escapeHtml(worktreePath)}</i></b>`),
+      message,
       [],
       l10n.dialogOpenWorktreeSubmit,
       () =>
@@ -6451,13 +6489,14 @@ class GitGraphView {
    */
   private remoteCheckboxInputs(
     remoteNames: string[],
-    defaultRemote = this.defaultPushRemoteName(remoteNames)
+    defaultRemote: string | null = this.defaultPushRemoteName(remoteNames)
   ): DialogInput[] {
+    if (remoteNames.length === 0) return [];
     return [
       { type: "group" as const, name: l10n.dialogRemotes },
       ...remoteNames.map((remote) => ({
         type: "checkbox" as const,
-        name: l10n.dialogPushBranchRemote.replace("{0}", remote),
+        name: l10n.dialogPushBranchRemote.replace("{0}", () => escapeHtml(remote)),
         value: remote === defaultRemote,
         grouped: true
       }))
@@ -6835,7 +6874,7 @@ class GitGraphView {
         this.moveWorktreeAction(worktree);
         break;
       case "repair":
-        sendMessage({ command: "repairWorktree", ...base, newPath: null });
+        this.repairWorktreeAction(worktree);
         break;
       case "removeStale":
         this.removeWorktreeAction(worktree);
@@ -6955,17 +6994,67 @@ class GitGraphView {
       null
     );
   }
-  /** The branch's worktree gets the Lock, Unlock and Move items the popup's row offers (W23). */
-  /** Lock or Unlock, and Move, for the worktree that has the branch, when its folder exists. */
+  private repairWorktreeAction(worktree: GitWorktree) {
+    sendMessage({
+      command: "repairWorktree",
+      repo: this.currentRepo,
+      path: worktree.path,
+      newPath: null
+    });
+  }
+  /** The branch's worktree gets the Lock, Unlock, Move and Remove items the popup's row offers (W23, #83). */
+  /** Lock or Unlock, Move and Remove for the worktree that has the branch, when its folder exists. */
   private worktreeLifecycleItems(refName: string): ContextMenuItem[] {
     const holder = this.worktreePathsFor(refName)
       .map((path) => this.worktreeAtPath(path))
       .find((worktree): worktree is GitWorktree => worktree !== null && worktree.prunable === null);
     if (holder === undefined) return [];
-    return lifecycleRowActions(holder).map((action) => ({
+    return this.liveWorktreeLifecycleItems(holder);
+  }
+  private liveWorktreeLifecycleItems(worktree: GitWorktree): ContextMenuItem[] {
+    const items: ContextMenuItem[] = lifecycleRowActions(worktree).map((action) => ({
       title: this.worktreeLifecycleTitle(action),
-      onClick: () => this.handleWorktreeRowAction(action, holder)
+      onClick: () => this.handleWorktreeRowAction(action, worktree)
     }));
+    if (!worktree.isMain && !worktree.isCurrent) {
+      items.push({
+        title: l10n.removeWorktree + ELLIPSIS,
+        onClick: () => this.confirmRemoveWorktree(worktree)
+      });
+    }
+    return items;
+  }
+  private buildWorktreeHeadContextMenu(worktree: GitWorktree): ContextMenuElement[] {
+    const items: ContextMenuElement[] =
+      worktree.prunable !== null
+        ? [
+            {
+              title: l10n.removeStaleWorktree,
+              onClick: () => this.removeWorktreeAction(worktree)
+            },
+            {
+              title: l10n.repairWorktree + ELLIPSIS,
+              onClick: () => this.repairWorktreeAction(worktree)
+            }
+          ]
+        : [
+            ...(worktree.isCurrent
+              ? []
+              : [
+                  {
+                    title: l10n.openWorktree + ELLIPSIS,
+                    onClick: () => this.openWorktreeAtPathAction(worktree.path)
+                  }
+                ]),
+            ...this.liveWorktreeLifecycleItems(worktree)
+          ];
+    if (this.staleWorktrees().length > 0) {
+      items.push(null, {
+        title: l10n.pruneWorktrees + ELLIPSIS,
+        onClick: () => this.showPruneWorktreesDialog()
+      });
+    }
+    return items;
   }
   private worktreeLifecycleTitle(action: WorktreeRowAction): string {
     if (action === "lock") return l10n.worktreeLock + ELLIPSIS;
@@ -7038,14 +7127,7 @@ class GitGraphView {
         },
         {
           title: l10n.repairWorktree + ELLIPSIS,
-          onClick: () => {
-            sendMessage({
-              command: "repairWorktree",
-              repo: this.currentRepo,
-              path: holder.path,
-              newPath: null
-            });
-          }
+          onClick: () => this.repairWorktreeAction(holder)
         }
       );
     }
@@ -7551,7 +7633,7 @@ class GitGraphView {
       .map((worktree) => {
         const label = l10n.worktreeHead.replace("{0}", () => worktreeFolderName(worktree.path));
         return (
-          `<span class="worktreeHeadRef" title="${escapeHtml(worktree.path)}">` +
+          `<span class="worktreeHeadRef" data-worktree-path="${escapeHtml(worktree.path)}" title="${escapeHtml(worktree.path)}">` +
           `${svgIcons.closedFolder}${escapeHtml(label)}</span>`
         );
       })
@@ -9715,6 +9797,11 @@ const actionErrorLabels = {
 } satisfies Partial<Record<GGL.ResponseMessage["command"], string>>;
 
 function handleActionResponse(msg: GGL.ResponseMessage) {
+  if ("pushError" in msg) {
+    gitGraph.refresh(true);
+    refreshGraphOrDisplayError(msg.pushError, l10n.unableToPushTag);
+    return true;
+  }
   if (msg.command === "addWorktree") {
     gitGraph.finishCreateWorktree(msg.status);
     return true;
