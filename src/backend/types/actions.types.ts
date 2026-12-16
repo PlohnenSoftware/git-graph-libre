@@ -75,7 +75,13 @@ type ActionPayloads = {
   };
   cleanUntrackedFiles: { includeDirectories: boolean };
   createArchive: { ref: string };
-  createBranch: { commitHash: string; branchName: string; checkout?: boolean };
+  createBranch: {
+    commitHash: string;
+    branchName: string;
+    checkout?: boolean;
+    pushToRemotes?: string[];
+    setUpstream?: boolean;
+  };
   createPullRequest: {
     branchName: string;
     remoteName: string;
@@ -270,8 +276,15 @@ export type ActionRequest = {
   [K in keyof ActionPayloads]: { command: K; repo: string } & ActionPayloads[K];
 }[keyof ActionPayloads];
 
+type ActionResponseExtras = {
+  createBranch: { pushStatus?: GitCommandStatus };
+};
+
 export type ActionResponse = {
-  [K in keyof ActionPayloads]: { command: K; status: GitCommandStatus };
+  [K in keyof ActionPayloads]: {
+    command: K;
+    status: GitCommandStatus;
+  } & (K extends keyof ActionResponseExtras ? ActionResponseExtras[K] : unknown);
 }[keyof ActionPayloads];
 
 export type ActionPayload<T extends keyof ActionPayloads> = ActionPayloads[T];

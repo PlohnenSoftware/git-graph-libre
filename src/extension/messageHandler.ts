@@ -97,7 +97,7 @@ import { resolveRef } from "@/backend/queries/resolveRef";
 import { tagDetails } from "@/backend/queries/tagDetails";
 import { uncommittedDetails } from "@/backend/queries/uncommittedDetails";
 import { worktreeStatus } from "@/backend/queries/worktreeStatus";
-import type { GitFileChangeType, GitQueryError } from "@/backend/types";
+import type { GitCommandStatus, GitFileChangeType, GitQueryError } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
 import { formatGitCommandRecord } from "@/backend/utils/gitCommandLog";
 import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
@@ -513,6 +513,50 @@ function pickWorktreeFolder(): Promise<string | null> {
   );
 }
 
+/**
+ * Distinguishes a push failure after local branch creation succeeded so the
+ * webview can refresh the newly created local branch while reporting the push
+ * error separately through the single `registerAction` chokepoint.
+ */
+class CreateBranchPushError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "CreateBranchPushError";
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function createAndOptionallyPushBranch(
+  git: ReturnType<GitClient["getInstance"]>,
+  msg: Extract<RequestMessage, { command: "createBranch" }>,
+  recordGitCommand?: GitCommandRecorder
+): Promise<void> {
+  await createBranch(git, msg, recordGitCommand);
+  if (msg.pushToRemotes === undefined || msg.pushToRemotes.length === 0) return;
+  try {
+    await pushBranch(
+      git,
+      {
+        repo: msg.repo,
+        branchName: msg.branchName,
+        remotes: msg.pushToRemotes,
+        setUpstream: msg.setUpstream === true,
+        mode: "normal",
+        noVerify: false
+      },
+      recordGitCommand
+    );
+  } catch (error: unknown) {
+    throw new CreateBranchPushError(
+      errorMessage(error),
+      error instanceof Error ? { cause: error } : undefined
+    );
+  }
+}
+
 export function registerMessageHandlers(
   bridge: WebviewBridge,
   deps: {
@@ -723,19 +767,29 @@ export function registerMessageHandlers(
     handler: (msg: Extract<RequestMessage, { command: T }>) => Promise<void>
   ) {
     bridge.onMessage(command, async (msg) => {
-      let status: string | null = null;
+      let status: GitCommandStatus = null;
+      let pushStatus: string | undefined;
       try {
         await handler(msg);
       } catch (e: unknown) {
-        status = e instanceof Error ? e.message : String(e);
+        if (e instanceof CreateBranchPushError) {
+          pushStatus = e.message;
+        } else {
+          status = errorMessage(e);
+        }
       }
+      const failed = status !== null || pushStatus !== undefined;
       // Every mutating action funnels through here, so this one call
       // instruments the whole context-menu, dialog, and toolbar surface. Only
       // the command name and the outcome are sent — never `msg`, which carries
       // repository paths, branch names, and commit hashes.
-      telemetry?.logFeature(command, status === null);
-      if (status !== null) logApplication(command, "errorResponse");
-      bridge.post({ command, status } as ResponseMessage);
+      telemetry?.logFeature(command, !failed);
+      if (failed) logApplication(command, "errorResponse");
+      bridge.post(
+        (pushStatus === undefined
+          ? { command, status }
+          : { command, status, pushStatus }) as ResponseMessage
+      );
     });
   }
 
@@ -812,7 +866,7 @@ export function registerMessageHandlers(
   );
   registerAction("fetchTags", (msg) => fetchTags(gitClient.getInstance(), msg, recordGitCommand));
   registerAction("createBranch", (msg) =>
-    createBranch(gitClient.getInstance(), msg, recordGitCommand)
+    createAndOptionallyPushBranch(gitClient.getInstance(), msg, recordGitCommand)
   );
   registerAction("createPullRequest", async (msg) => {
     if (msg.pushBeforeCreate) {
