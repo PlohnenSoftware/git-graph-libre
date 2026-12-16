@@ -398,15 +398,19 @@ describe("extension settings grouping", () => {
     expect(new Set(groupedKeys)).toEqual(new Set(manifestKeys));
   });
 
-  it("places showPullButton and pre-registered tag shortcuts in Workflow Shortcuts", () => {
+  it("places showPullButton and pre-registered branch and tag shortcuts in Workflow Shortcuts", () => {
     expect(WORKFLOW_SHORTCUT_CONFIG_KEYS).toEqual([
       "showPullButton",
+      "dialog.createBranch.showPushTargets",
       "dialog.addTag.showPushTargets",
       "dialog.addTag.autoIncrementName"
     ]);
     for (const configKey of WORKFLOW_SHORTCUT_CONFIG_KEYS) {
       expect(classifyExtensionSetting(configKey)).toBe("workflowShortcuts");
     }
+    expect(classifyExtensionSetting("dialog.createBranch.showPushTargets")).toBe(
+      "workflowShortcuts"
+    );
   });
 
   it("routes unknown future setting keys to Engine, Telemetry & Advanced", () => {
@@ -437,6 +441,14 @@ describe("extension settings grouping", () => {
         configKey: "showPullButton",
         title: "Show Pull Button",
         description: "Show a Pull button in the graph toolbar",
+        type: "boolean",
+        value: false,
+        defaultValue: false
+      }),
+      setting({
+        key: "git-graph-libre.dialog.createBranch.showPushTargets",
+        configKey: "dialog.createBranch.showPushTargets",
+        title: "Show Branch Push Targets",
         type: "boolean",
         value: false,
         defaultValue: false
@@ -478,6 +490,7 @@ describe("extension settings grouping", () => {
     const advancedIndex = html.indexOf('data-settings-group="engineTelemetryAdvanced"');
     for (const key of [
       "git-graph-libre.showPullButton",
+      "git-graph-libre.dialog.createBranch.showPushTargets",
       "git-graph-libre.dialog.addTag.showPushTargets",
       "git-graph-libre.dialog.addTag.autoIncrementName"
     ]) {
