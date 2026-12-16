@@ -525,6 +525,7 @@ class TagPushAfterCreateError extends Error {
   }
 }
 
+/** An action's reply: its outcome, plus `pushFailed` when only a new tag's push failed. */
 function buildActionResponse(
   command: RequestMessage["command"],
   status: string | null,
@@ -536,6 +537,13 @@ function buildActionResponse(
   return { command, status } as ResponseMessage;
 }
 
+/**
+ * Add Tag, optionally pushing the new tag (issue #84, an opt-in Workflow
+ * Shortcut). The tag is created locally first; a failure there stops before
+ * any push and is reported as Add Tag's own error. Only then is it pushed with
+ * the same `pushTag` the Push Tag dialog uses, in the normal mode and with
+ * hooks run, and a failed push leaves the local tag in place.
+ */
 async function runAddTagAction(
   git: ReturnType<GitClient["getInstance"]>,
   msg: Extract<RequestMessage, { command: "addTag" }>,
