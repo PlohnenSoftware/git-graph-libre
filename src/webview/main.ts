@@ -669,14 +669,15 @@ class GitGraphView {
    */
   private pendingTableRender = false;
   /**
-   * Set by post-action in-place refreshes when the open commit details panel
-   * depends on mutable state (`"*"` or a comparison), so its details are
+   * Set by post-action in-place refreshes when the open details are a
+   * comparison, whose sides can be refs or the working tree, so they are
    * re-queried after the refreshed commit list lands.
    */
   private pendingExpandedDetailsRefresh = false;
   /**
-   * Suppresses the scroll-into-view jump on the next `showCommitDetails` reply
-   * triggered by an in-place refresh so the viewport stays put.
+   * Suppresses the scroll-into-view jump on the next details reply, the one an
+   * in-place refresh asked for, so the viewport stays put. Only a reply
+   * consumes it; a new click or closing the details clears it.
    */
   private suppressNextCommitDetailsScroll = false;
   private uncommittedView: {
@@ -1907,30 +1908,35 @@ class GitGraphView {
     this.requestLoadBranchesAndCommits(hard);
   }
   /**
-   * Non-destructive refresh after a successful mutating action: dismisses any
-   * action-running dialog, pulses the status strip, and reloads branches,
-   * commits, and repo metadata in place without wiping the mounted table,
-   * graph, scroll position, or still-visible expanded commit. Falls back to a
-   * hard refresh when the table is not mounted (such as recovering from an
-   * error screen).
+   * Non-destructive refresh after a successful mutating action (issue #81):
+   * dismisses the action-running dialog and any context menu, as the hard
+   * refresh did, pulses the status strip, and reloads branches, commits, and
+   * repo metadata in place without wiping the mounted table, graph, stash
+   * list, footer, scroll position, or still-visible expanded commit. Falls
+   * back to a hard refresh when the table is not mounted (such as recovering
+   * from an error screen). Remote tags are asked again only when the caller
+   * says the action can have changed them.
    */
   public refreshAfterAction(options: { revalidateRemoteTags?: boolean } = {}) {
     if (!this.isTableMounted()) {
       this.refresh(true);
       return;
     }
-    if (isDialogActive()) hideDialog();
+    hideDialogAndContextMenu();
     this.requestOperationState();
     if (options.revalidateRemoteTags === true) this.revalidateRemoteTags();
-    this.pendingExpandedDetailsRefresh = this.shouldRefreshExpandedCommitOnAction();
+    this.pendingExpandedDetailsRefresh = this.isExpandedComparisonOpen();
     setStatusStrip("loading", l10n.statusRefreshingGraph);
     this.requestLoadBranchesAndCommits(false, false);
   }
-  private shouldRefreshExpandedCommitOnAction() {
-    return (
-      this.expandedCommit !== null &&
-      (this.expandedCommit.hash === "*" || this.expandedCommit.comparison !== null)
-    );
+  /**
+   * A commit's own details never change, but a comparison's sides can be
+   * refs (`HEAD`) or the working tree (`*`), so an open comparison is asked
+   * again after an action. The uncommitted-changes panel is not an
+   * `expandedCommit`; it re-queries itself whenever its row is refreshed.
+   */
+  private isExpandedComparisonOpen() {
+    return this.expandedCommit !== null && this.expandedCommit.comparison !== null;
   }
   private flushPendingExpandedDetailsRefresh() {
     if (!this.pendingExpandedDetailsRefresh) return;
@@ -7990,6 +7996,8 @@ class GitGraphView {
     this.expandedCommit.id = Number.parseInt(id, 10);
     this.expandedCommit.srcElem = elem;
     this.saveState();
+    // Redrawing details that are already open never moves the viewport; only
+    // the reply to the click that opened them scrolls them into view.
     if (this.expandedCommit.commitDetails !== null && this.expandedCommit.fileTree !== null) {
       this.showCommitDetails(
         this.expandedCommit.commitDetails,
@@ -7998,8 +8006,9 @@ class GitGraphView {
       );
       return;
     }
+    // Still waiting for that reply: ask again with the same kind of request,
+    // keeping a comparison a comparison, and let the reply scroll as it would.
     this.pendingExpandedDetailsRefresh = false;
-    this.suppressNextCommitDetailsScroll = true;
     this.requestExpandedCommitDetails(this.expandedCommit);
   }
   private registerStashGraphRowListeners() {
@@ -9110,10 +9119,12 @@ class GitGraphView {
 
     this.renderGraph();
 
-    const shouldScroll = scrollIntoView && !this.suppressNextCommitDetailsScroll;
-    this.suppressNextCommitDetailsScroll = false;
-    if (shouldScroll) {
-      this.scrollCommitDetailsIntoView(newElem);
+    // Only a reply consumes the suppression: a table rebuild that redraws the
+    // cached details in between must leave it for the reply it was set for.
+    if (scrollIntoView) {
+      const suppressed = this.suppressNextCommitDetailsScroll;
+      this.suppressNextCommitDetailsScroll = false;
+      if (!suppressed) this.scrollCommitDetailsIntoView(newElem);
     }
 
     document
@@ -9844,6 +9855,26 @@ const actionErrorLabels = {
   updateBranchFromUpstream: l10n.unableToUpdateBranch
 } satisfies Partial<Record<GGL.ResponseMessage["command"], string>>;
 
+/**
+ * The actions that can create, delete, fetch, or push tags, or change the
+ * remotes: the only ones whose in-place refresh asks the remotes for their
+ * tags again (`git ls-remote` in the background). After any other action
+ * the snapshot stays, and only a shown tag it lacks or that moved is asked
+ * for, as on every refresh.
+ */
+const REMOTE_TAG_REVALIDATING_ACTIONS: ReadonlySet<GGL.ResponseMessage["command"]> = new Set([
+  "addTag",
+  "deleteTag",
+  "pushTag",
+  "pushAllTags",
+  "fetchRemotes",
+  "fetchTags",
+  "addRemote",
+  "editRemote",
+  "deleteRemote",
+  "pruneRemote"
+]);
+
 function handleActionResponse(msg: GGL.ResponseMessage) {
   if (msg.command === "addWorktree") {
     gitGraph.finishCreateWorktree(msg.status);
@@ -10119,23 +10150,6 @@ function handleExtensionSettingsFileResponse(status: string | null, errorMessage
   setStatusStrip("error", errorMessage);
   showErrorDialog(errorMessage, status, null);
 }
-/**
- * Mutating actions that can create, delete, fetch, or push tags or alter
- * remote configuration — the only post-action refreshes that need to
- * re-query remote tags (`git ls-remote`) in the background.
- */
-const REMOTE_TAG_REVALIDATING_ACTIONS: ReadonlySet<GGL.ResponseMessage["command"]> = new Set([
-  "addTag",
-  "deleteTag",
-  "pushTag",
-  "pushAllTags",
-  "fetchRemotes",
-  "fetchTags",
-  "addRemote",
-  "editRemote",
-  "deleteRemote",
-  "pruneRemote"
-]);
 
 function refreshGraphOrDisplayError(
   status: GitCommandStatus,

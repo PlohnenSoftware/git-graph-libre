@@ -121,6 +121,32 @@ const uncommittedNode: GitCommitNode = {
   refs: []
 };
 
+const newHeadCommit: GitCommitNode = {
+  hash: "fed98700",
+  parentHashes: ["abc12300"],
+  author: "Bob",
+  email: "bob@example.com",
+  date: 1_700_000_200,
+  message: "New head commit",
+  refs: [{ hash: "fed98700", name: "main", type: "head" }]
+};
+
+/** A refresh answer after `main` moved onto a new commit above the old head (a pull, a terminal commit). */
+function newHeadRefresh() {
+  return {
+    commits: [
+      newHeadCommit,
+      {
+        ...defaultCommits[0],
+        refs: [{ hash: "abc12300", name: "v1.0.0", type: "tag" as const }]
+      },
+      defaultCommits[1]
+    ],
+    commitHead: newHeadCommit.hash,
+    worktrees: [makeWorktree({ head: newHeadCommit.hash })]
+  };
+}
+
 const featureDetails: GitCommitDetails = {
   hash: "def45600",
   parents: [],
@@ -400,6 +426,13 @@ describe("non-destructive in-place refresh after mutations (issue #81)", () => {
     expect(
       document.querySelector('.gitRef.head[data-name="main"]')?.classList.contains("active")
     ).toBe(false);
+    // HEAD moved with the checkout: the graph marks the newly checked-out commit.
+    expect(
+      document.querySelector('tr.commit[data-hash="def45600"]')?.getAttribute("aria-current")
+    ).toBe("true");
+    expect(
+      document.querySelector('tr.commit[data-hash="abc12300"]')?.hasAttribute("aria-current")
+    ).toBe(false);
     // Unrelated expanded commit stays open without re-requesting commitDetails.
     expect(document.getElementById("commitDetails")?.textContent).toContain("Feature commit body");
     expect(countRequests(vscodeMock.sentMessages, "commitDetails")).toBe(detailsBefore);
@@ -408,6 +441,54 @@ describe("non-destructive in-place refresh after mutations (issue #81)", () => {
     expect(scrollToSpy).toHaveBeenCalledWith(0, 360);
     // Local checkout must not re-query remote tags.
     expect(countRequests(vscodeMock.sentMessages, "remoteTags")).toBe(remoteTagsBefore);
+  });
+
+  it("draws the commits a successful pullBranch brought in, in place, keeping the open commit and the scroll", async () => {
+    const { vscodeMock, scrollToSpy } = await bootWebview();
+
+    const featureRow = document.querySelector<HTMLElement>('tr.commit[data-hash="def45600"]');
+    featureRow?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    receive({ command: "commitDetails", commitDetails: featureDetails, error: null });
+    setWindowScroll(0, 120);
+    scrollToSpy.mockClear();
+    const remoteTagsBefore = countRequests(vscodeMock.sentMessages, "remoteTags");
+    const detailsBefore = countRequests(vscodeMock.sentMessages, "commitDetails");
+
+    receive({ command: "pullBranch", status: null });
+    expect(document.getElementById("loadingHeader")).toBeNull();
+    expect(document.querySelector('tr.commit[data-hash="abc12300"]')).not.toBeNull();
+
+    answerRefresh(vscodeMock.sentMessages, newHeadRefresh());
+
+    expect(document.getElementById("loadingHeader")).toBeNull();
+    expect(statusStripState()).toEqual({ state: "ready", text: STRINGS.statusReady });
+    expect(
+      document.querySelector('tr.commit[data-hash="fed98700"]')?.getAttribute("aria-current")
+    ).toBe("true");
+    expect(document.querySelectorAll("#commitTable tr.commit")).toHaveLength(3);
+    expect(document.getElementById("commitDetails")?.textContent).toContain("Feature commit body");
+    expect(countRequests(vscodeMock.sentMessages, "commitDetails")).toBe(detailsBefore);
+    expect(scrollToSpy).toHaveBeenCalledTimes(1);
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 120);
+    // A pull is not a tag or remote action, and no shown tag left the snapshot.
+    expect(countRequests(vscodeMock.sentMessages, "remoteTags")).toBe(remoteTagsBefore);
+  });
+
+  it("closes a context menu left open while the action ran, as the hard refresh did", async () => {
+    const { vscodeMock } = await bootWebview();
+    const contextMenu = document.getElementById("contextMenu");
+
+    document
+      .querySelector<HTMLElement>('tr.commit[data-hash="def45600"]')
+      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    expect(contextMenu?.classList.contains("active")).toBe(true);
+
+    receive({ command: "pushBranch", status: null });
+
+    expect(contextMenu?.classList.contains("active")).toBe(false);
+    expect(document.getElementById("loadingHeader")).toBeNull();
+    answerRefresh(vscodeMock.sentMessages);
+    expect(statusStripState()).toEqual({ state: "ready", text: STRINGS.statusReady });
   });
 
   it("re-renders the active branch badge in place when checking out another branch on the same commit", async () => {
@@ -554,6 +635,26 @@ describe("non-destructive in-place refresh after mutations (issue #81)", () => {
     answerRefresh(vscodeMock.sentMessages, { commits: commitsWithUncommitted });
     expect(statusStripState()).toEqual({ state: "ready", text: STRINGS.statusReady });
     expect(countRequests(vscodeMock.sentMessages, "uncommittedDetails")).toBe(detailsBefore + 1);
+
+    // The re-queried panel shows the file where the stage put it.
+    receive({
+      command: "uncommittedDetails",
+      changes: {
+        staged: [{ path: "work.txt", oldPath: null, stagedKind: "M", unstagedKind: null }],
+        unstaged: []
+      },
+      error: null
+    });
+    expect(
+      document.querySelector(
+        '.uncommittedPane[data-section="staged"] .uncommittedFile[data-filepath="work.txt"]'
+      )
+    ).not.toBeNull();
+    expect(
+      document.querySelector(
+        '.uncommittedPane[data-section="unstaged"] .uncommittedFile[data-filepath="work.txt"]'
+      )
+    ).toBeNull();
   });
 
   it("re-queries an open working-tree comparison after a mutation without wiping the table or scrolling", async () => {
@@ -586,6 +687,56 @@ describe("non-destructive in-place refresh after mutations (issue #81)", () => {
     });
     receive({ command: "commitComparison", commitDetails: featureDetails, error: null });
     expect(scrollToSpy).not.toHaveBeenCalled();
+  });
+
+  it("keeps a refreshed comparison from scrolling when the table is rebuilt again before its reply", async () => {
+    const { vscodeMock, scrollToSpy } = await bootWebview();
+
+    const featureRow = document.querySelector<HTMLElement>('tr.commit[data-hash="def45600"]');
+    featureRow?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    [...document.querySelectorAll<HTMLElement>("#contextMenu li")]
+      .find((item) => item.textContent === STRINGS.compareWithWorkingTree)
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    receive({ command: "commitComparison", commitDetails: featureDetails, error: null });
+
+    receive({ command: "resetFileToRevision", status: null });
+    answerRefresh(vscodeMock.sentMessages);
+    const comparisonsAfterAction = countRequests(vscodeMock.sentMessages, "commitComparison");
+    scrollToSpy.mockClear();
+
+    // A watcher refresh brings a new commit and redraws the table (and the
+    // cached comparison) before the re-queried comparison answers.
+    receive({ command: "refresh" });
+    answerRefresh(vscodeMock.sentMessages, newHeadRefresh());
+    expect(document.querySelector('tr.commit[data-hash="fed98700"]')).not.toBeNull();
+    expect(countRequests(vscodeMock.sentMessages, "commitComparison")).toBe(comparisonsAfterAction);
+
+    receive({ command: "commitComparison", commitDetails: featureDetails, error: null });
+    expect(document.getElementById("commitDetails")?.textContent).toContain("Feature commit body");
+    expect(scrollToSpy).not.toHaveBeenCalled();
+  });
+
+  it("still scrolls details into view on the reply to the click that opened them, after a rebuild in between", async () => {
+    const { vscodeMock, scrollToSpy } = await bootWebview();
+
+    document
+      .querySelector<HTMLElement>('tr.commit[data-hash="def45600"]')
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const detailsAfterClick = countRequests(vscodeMock.sentMessages, "commitDetails");
+
+    // The table is rebuilt before the details arrive: the restore asks again.
+    receive({ command: "refresh" });
+    answerRefresh(vscodeMock.sentMessages, newHeadRefresh());
+    expect(countRequests(vscodeMock.sentMessages, "commitDetails")).toBe(detailsAfterClick + 1);
+    expect(latestRequest(vscodeMock.sentMessages, "commitDetails")).toMatchObject({
+      repo: REPO,
+      commitHash: "def45600"
+    });
+    scrollToSpy.mockClear();
+
+    receive({ command: "commitDetails", commitDetails: featureDetails, error: null });
+    expect(document.getElementById("commitDetails")?.textContent).toContain("Feature commit body");
+    expect(scrollToSpy).toHaveBeenCalled();
   });
 
   it("keeps the Worktree Created choice dialog open while addWorktree refreshes in place", async () => {
