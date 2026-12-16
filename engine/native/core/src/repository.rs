@@ -381,18 +381,100 @@ impl Shallow {
     }
 }
 
+/// The most open repository handles [`RepoManager`] keeps resident at once.
+///
+/// Sized for multi-repository and linked-worktree workspaces without letting stale handles
+/// accumulate across long sessions; once full, inserting a new repository evicts the
+/// least-recently-used entry.
+const MAX_OPEN_REPOS: usize = 16;
+
+/// Normalize a repository path into a stable cache key.
+///
+/// Backslashes become forward slashes, redundant trailing slashes are stripped (while preserving
+/// root `/` and Windows drive roots like `C:/`), and Windows keys are ASCII-lowercased so
+/// equivalent spellings share one handle and match on [`RepoManager::close`].
+fn normalize_repo_key(path: &Path) -> String {
+    let mut key = path.to_string_lossy().replace('\\', "/");
+    while key.len() > 1 && key.ends_with('/') {
+        let is_drive_root =
+            key.len() == 3 && key.as_bytes()[0].is_ascii_alphabetic() && key.as_bytes()[1] == b':';
+        if is_drive_root {
+            break;
+        }
+        key.pop();
+    }
+    if cfg!(windows) {
+        key.make_ascii_lowercase();
+    }
+    key
+}
+
+struct RepoCache {
+    entries: HashMap<String, (Arc<Repo>, u64)>,
+    clock: u64,
+    max_open: usize,
+}
+
+impl Default for RepoCache {
+    fn default() -> Self {
+        Self::with_max_open(MAX_OPEN_REPOS)
+    }
+}
+
+impl RepoCache {
+    fn with_max_open(max_open: usize) -> Self {
+        Self {
+            entries: HashMap::new(),
+            clock: 0,
+            max_open: max_open.max(1),
+        }
+    }
+
+    fn next_tick(&mut self) -> u64 {
+        self.clock = self.clock.wrapping_add(1);
+        self.clock
+    }
+
+    /// Evict the least-recently-used entry until inserting a new key stays within `max_open`.
+    fn evict_if_full(&mut self, incoming_key: &str) {
+        if self.entries.contains_key(incoming_key) {
+            return;
+        }
+        while self.entries.len() >= self.max_open {
+            let Some(oldest_key) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, (_, last_used))| *last_used)
+                .map(|(key, _)| key.clone())
+            else {
+                break;
+            };
+            self.entries.remove(&oldest_key);
+        }
+    }
+}
+
 /// The set of repositories the extension has open.
 ///
-/// Repositories are keyed by the path the caller passed, so two views of the same repository share
-/// one handle and one warm object cache.
+/// Repositories are keyed by a normalized form of the path the caller passed (forward slashes, no
+/// redundant trailing slash, and ASCII-lowercased on Windows), so equivalent spellings share one
+/// handle and match on [`RepoManager::close`]. Capacity is bounded by [`MAX_OPEN_REPOS`] with
+/// least-recently-used eviction.
 #[derive(Default)]
 pub struct RepoManager {
-    repos: Mutex<HashMap<PathBuf, Arc<Repo>>>,
+    repos: Mutex<RepoCache>,
 }
 
 impl RepoManager {
     pub fn new() -> RepoManager {
         RepoManager::default()
+    }
+
+    #[cfg(test)]
+    fn with_max_open(max_open: usize) -> RepoManager {
+        RepoManager {
+            repos: Mutex::new(RepoCache::with_max_open(max_open)),
+        }
     }
 
     /// The process-wide manager. The extension host is one process per window, and the handles are
@@ -410,63 +492,78 @@ impl RepoManager {
     /// and is reported as not a repository, rather than being reopened: searching upwards from
     /// the missing folder could land on an unrelated enclosing repository.
     pub fn get(&self, path: impl AsRef<Path>) -> Result<Arc<Repo>> {
-        let key = path.as_ref().to_path_buf();
-        if let Some(repo) = self.cached(&key)? {
+        let path = path.as_ref();
+        let key = normalize_repo_key(path);
+        if let Some(repo) = self.cached(&key, path)? {
             return Ok(repo);
         }
         // Opening happens outside the lock: it touches the disk, and a slow open of one repository
         // must not block requests for the others.
-        let repo = Arc::new(Repo::discover(&key)?);
-        let mut repos = self.lock_repos();
-        match repos.get(&key) {
-            // Another thread opened a current handle while we were; keep the one that landed
-            // first so that callers never hold two current handles to the same repository.
-            Some(existing) if existing.config_is_current() => Ok(Arc::clone(existing)),
-            // First open, or replacing a stale handle. Requests still holding the old one finish
-            // on it; it is dropped with its last reference.
-            _ => {
-                repos.insert(key, Arc::clone(&repo));
-                Ok(repo)
+        let repo = Arc::new(Repo::discover(path)?);
+        let mut cache = self.lock_repos();
+        let next_tick = cache.clock.wrapping_add(1);
+        if let Some((existing, last_used)) = cache.entries.get_mut(&key) {
+            if !existing.is_gone() && existing.config_is_current() {
+                // Another thread opened a current handle while we were; keep the one that landed
+                // first so that callers never hold two current handles to the same repository.
+                *last_used = next_tick;
+                let existing = Arc::clone(existing);
+                cache.clock = next_tick;
+                return Ok(existing);
             }
         }
+        // First open, or replacing a stale handle. Requests still holding the old one finish
+        // on it; it is dropped with its last reference.
+        cache.evict_if_full(&key);
+        let tick = cache.next_tick();
+        cache.entries.insert(key, (Arc::clone(&repo), tick));
+        Ok(repo)
     }
 
     /// The cached handle for `key` when it is current. A vanished linked worktree is evicted and
     /// declined; any other stale handle is left for the caller to replace.
-    fn cached(&self, key: &Path) -> Result<Option<Arc<Repo>>> {
-        let mut repos = self.lock_repos();
-        let Some(repo) = repos.get(key) else {
+    fn cached(&self, key: &str, path: &Path) -> Result<Option<Arc<Repo>>> {
+        let mut cache = self.lock_repos();
+        let next_tick = cache.clock.wrapping_add(1);
+        let Some((repo, last_used)) = cache.entries.get_mut(key) else {
             return Ok(None);
         };
         if repo.is_gone() {
-            repos.remove(key);
+            cache.entries.remove(key);
             return Err(Error::not_a_repository(format!(
                 "{}: the linked worktree no longer exists",
-                key.display()
+                path.display()
             )));
         }
-        Ok(repo.config_is_current().then(|| Arc::clone(repo)))
+        if !repo.config_is_current() {
+            return Ok(None);
+        }
+        *last_used = next_tick;
+        let repo = Arc::clone(repo);
+        cache.clock = next_tick;
+        Ok(Some(repo))
     }
 
     /// Drop the handle for `path` (e.g. because the folder was removed from the workspace).
     pub fn close(&self, path: impl AsRef<Path>) {
-        self.lock_repos().remove(path.as_ref());
+        let key = normalize_repo_key(path.as_ref());
+        self.lock_repos().entries.remove(&key);
     }
 
     /// Drop every handle.
     pub fn close_all(&self) {
-        self.lock_repos().clear();
+        self.lock_repos().entries.clear();
     }
 
     pub fn open_count(&self) -> usize {
-        self.lock_repos().len()
+        self.lock_repos().entries.len()
     }
 
-    /// The handle map, recovered rather than refused when a holder panicked: the manager is
+    /// The handle cache, recovered rather than refused when a holder panicked: the manager is
     /// process-wide and outlives every request, so one panicking request must not poison the
-    /// whole extension host. The map is only ever inserted into or removed from under this
-    /// lock, so recovering it can at worst observe one of those finished whole.
-    fn lock_repos(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, Arc<Repo>>> {
+    /// whole extension host. The cache is only ever mutated under this lock, so recovering it can
+    /// at worst observe one of those mutations finished whole.
+    fn lock_repos(&self) -> std::sync::MutexGuard<'_, RepoCache> {
         self.repos
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -496,7 +593,7 @@ mod pack_cache_tests {
 
 #[cfg(test)]
 mod repo_manager_tests {
-    use super::{Repo, RepoManager};
+    use super::{normalize_repo_key, Repo, RepoManager};
     use std::path::Path;
     use std::process::Command;
     use std::sync::Arc;
@@ -612,5 +709,107 @@ mod repo_manager_tests {
         let blame = crate::blame::read_blame(&repo, "a.txt", "HEAD").unwrap();
         assert_eq!(blame.state, crate::blame::BlameState::Lines);
         assert_eq!(blame.total_lines, 1);
+    }
+
+    #[test]
+    fn normalizes_repo_keys_across_separators_trailing_slashes_and_roots() {
+        assert_eq!(
+            normalize_repo_key(Path::new("/home/user/repo")),
+            "/home/user/repo"
+        );
+        assert_eq!(
+            normalize_repo_key(Path::new("/home/user/repo/")),
+            "/home/user/repo"
+        );
+        assert_eq!(
+            normalize_repo_key(Path::new("/home/user/repo///")),
+            "/home/user/repo"
+        );
+        assert_eq!(normalize_repo_key(Path::new("/")), "/");
+        assert_eq!(normalize_repo_key(Path::new("///")), "/");
+        assert_eq!(normalize_repo_key(Path::new(r"a\b\c\")), "a/b/c");
+
+        let drive_expected = if cfg!(windows) { "c:/" } else { "C:/" };
+        assert_eq!(normalize_repo_key(Path::new(r"C:\")), drive_expected);
+        assert_eq!(normalize_repo_key(Path::new("C:/")), drive_expected);
+        assert_eq!(normalize_repo_key(Path::new(r"C:\\\")), drive_expected);
+        assert_eq!(normalize_repo_key(Path::new("C:///")), drive_expected);
+
+        let mixed_expected = if cfg!(windows) {
+            "c:/users/dev/repo"
+        } else {
+            "C:/Users/Dev/Repo"
+        };
+        assert_eq!(
+            normalize_repo_key(Path::new(r"C:\Users/Dev\Repo\")),
+            mixed_expected
+        );
+        assert_eq!(
+            normalize_repo_key(Path::new("C:/Users/Dev/Repo///")),
+            mixed_expected
+        );
+
+        #[cfg(windows)]
+        assert_eq!(
+            normalize_repo_key(Path::new(r"C:\Users\Dev\Repo")),
+            normalize_repo_key(Path::new("c:/users/dev/repo/"))
+        );
+    }
+
+    #[test]
+    fn equivalent_path_spellings_share_one_handle_and_close_cleanly() {
+        let dir = init_temp_repo();
+        let manager = RepoManager::new();
+
+        let raw = dir.path().to_string_lossy().into_owned();
+        let forward = raw.replace('\\', "/");
+        let trailing = format!("{forward}/");
+
+        let first = manager.get(dir.path()).unwrap();
+        let second = manager.get(&forward).unwrap();
+        let third = manager.get(&trailing).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+        assert!(Arc::ptr_eq(&first, &third));
+        assert_eq!(manager.open_count(), 1);
+
+        #[cfg(windows)]
+        {
+            let backslashes = forward.replace('/', "\\");
+            let upper = forward.to_ascii_uppercase();
+            assert!(Arc::ptr_eq(&first, &manager.get(&backslashes).unwrap()));
+            assert!(Arc::ptr_eq(&first, &manager.get(&upper).unwrap()));
+            assert_eq!(manager.open_count(), 1);
+        }
+
+        // Closing through a differently-spelled path still evicts the single cached handle.
+        manager.close(&trailing);
+        assert_eq!(manager.open_count(), 0);
+    }
+
+    #[test]
+    fn lru_evicts_least_recently_used_handle_when_at_capacity() {
+        let repo_a = init_temp_repo();
+        let repo_b = init_temp_repo();
+        let repo_c = init_temp_repo();
+        let manager = RepoManager::with_max_open(2);
+
+        let handle_a = manager.get(repo_a.path()).unwrap();
+        let handle_b = manager.get(repo_b.path()).unwrap();
+        assert_eq!(manager.open_count(), 2);
+
+        // Touch A so B becomes least-recently-used.
+        let handle_a_touched = manager.get(repo_a.path()).unwrap();
+        assert!(Arc::ptr_eq(&handle_a, &handle_a_touched));
+
+        // Opening C at capacity evicts B and keeps A and C resident.
+        let handle_c = manager.get(repo_c.path()).unwrap();
+        assert_eq!(manager.open_count(), 2);
+        assert!(Arc::ptr_eq(&handle_a, &manager.get(repo_a.path()).unwrap()));
+        assert!(Arc::ptr_eq(&handle_c, &manager.get(repo_c.path()).unwrap()));
+
+        // B was evicted, so requesting it opens a fresh handle while staying at capacity.
+        let handle_b_reopened = manager.get(repo_b.path()).unwrap();
+        assert!(!Arc::ptr_eq(&handle_b, &handle_b_reopened));
+        assert_eq!(manager.open_count(), 2);
     }
 }
