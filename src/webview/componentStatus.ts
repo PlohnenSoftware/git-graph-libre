@@ -160,7 +160,7 @@ function cancelClose(): void {
 
 /**
  * The popup lives on `body`, not inside the strip: the strip clips its
- * overflow so it can collapse to nothing when the graph scrolls.
+ * overflow and scrolls out of view when the graph moves.
  */
 function ensurePopup(): HTMLElement {
   const existing = document.getElementById(POPUP_ID);

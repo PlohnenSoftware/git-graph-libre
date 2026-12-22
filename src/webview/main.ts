@@ -7974,15 +7974,16 @@ class GitGraphView {
   }
   private renderStashSection() {
     // The stash list mounts inside #topBar, between the status strip and the
-    // toolbar. It folds away on scroll (CSS, `#topBar.scrolled`), so the
-    // toolbar and the table's column headers keep that space.
+    // toolbar. It scrolls out of view under #topBar's negative sticky top, so
+    // the toolbar and the table's column headers keep that space without
+    // changing the page height.
     //
-    // #topBar is measured into --ngg-sticky-top, which the sticky table
-    // header offsets itself by. A list that appears, disappears, or changes
-    // height therefore changes that offset, and the ResizeObserver on #topBar
-    // only reacts on a later frame — long enough for the header to visibly
-    // detach. Every path through here publishes the height synchronously
-    // instead, the same fix the find widget needed (Phase 12).
+    // #topBar's sticky offset and --ngg-sticky-top are computed from its
+    // height and #controls's offsetTop. A list that appears, disappears, or
+    // changes height therefore changes that offset, and the ResizeObserver on
+    // #topBar only reacts on a later frame — long enough for the header to
+    // visibly detach. Every path through here publishes the offset
+    // synchronously instead, the same fix the find widget needed (Phase 12).
     const slot = document.getElementById("stashListSlot");
     if (slot === null) return;
     const stashHtml = this.renderStashList();
@@ -8827,23 +8828,22 @@ class GitGraphView {
     });
   }
   private observeWebviewScroll() {
-    let active = window.scrollY > 0;
-    this.topBarElem.classList.toggle("scrolled", active);
     document.addEventListener("scroll", () => {
-      if (active !== window.scrollY > 0) {
-        active = window.scrollY > 0;
-        this.topBarElem.classList.toggle("scrolled", active);
-        // Publish in the same frame as the class change so the sticky table
-        // header and the top bar move together without a seam.
-        this.publishTopBarHeight();
-      }
       this.autoLoadMoreCommitsOnScroll();
     });
   }
+  private getTopBarFold() {
+    const strip = document.getElementById("statusStrip");
+    const pinnedStrip =
+      strip === null || strip.hidden || strip.dataset.state === "ready" ? 0 : strip.offsetHeight;
+    return Math.max(0, requireElement("controls").offsetTop - pinnedStrip);
+  }
   private publishTopBarHeight() {
+    const fold = this.getTopBarFold();
+    this.topBarElem.style.top = `${-fold}px`;
     document.documentElement.style.setProperty(
       "--ngg-sticky-top",
-      `${this.topBarElem.offsetHeight}px`
+      `${Math.max(0, this.topBarElem.offsetHeight - fold)}px`
     );
   }
   private observeTopBarHeight() {
@@ -8854,10 +8854,22 @@ class GitGraphView {
     } else {
       window.addEventListener("resize", () => this.publishTopBarHeight());
     }
+    // Pinning/unpinning the status strip does not change #topBar's height, so
+    // ResizeObserver will not fire when data-state changes.
+    const strip = document.getElementById("statusStrip");
+    if (strip !== null && typeof MutationObserver === "function") {
+      new MutationObserver(() => this.publishTopBarHeight()).observe(strip, {
+        attributes: true,
+        attributeFilter: ["data-state", "hidden"]
+      });
+    }
   }
   private getStickyOverlayHeight() {
     const colHeadersElem = document.getElementById("tableColHeaders");
-    return this.topBarElem.offsetHeight + (colHeadersElem?.clientHeight ?? 0);
+    return (
+      Math.max(0, this.topBarElem.offsetHeight - this.getTopBarFold()) +
+      (colHeadersElem?.clientHeight ?? 0)
+    );
   }
   private autoLoadMoreCommitsOnScroll() {
     if (!this.moreCommitsAvailable) return;
