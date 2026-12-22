@@ -403,12 +403,12 @@ describe("top bar sticky scroll offset", () => {
   });
 
   it("recomputes through ResizeObserver and when #statusStrip toggles hidden live", async () => {
-    let resizeCallback: (() => void) | null = null;
+    const resizeCallbacks: Array<() => void> = [];
     const observed: Element[] = [];
     const originalResizeObserver = globalThis.ResizeObserver;
     globalThis.ResizeObserver = class MockResizeObserver {
       constructor(cb: ResizeObserverCallback) {
-        resizeCallback = () => cb([], this);
+        resizeCallbacks.push(() => cb([], this));
       }
       observe(target: Element) {
         observed.push(target);
@@ -424,11 +424,12 @@ describe("top bar sticky scroll offset", () => {
       });
 
       expect(observed).toContain(topBar);
+      expect(resizeCallbacks).toHaveLength(1);
       expect(topBar.style.top).toBe("-144px");
       expect(stickyTopVar()).toBe("40px");
 
       setLayout(topBar, { offsetHeight: 210 });
-      resizeCallback?.();
+      for (const trigger of resizeCallbacks) trigger();
       expect(topBar.style.top).toBe("-144px");
       expect(stickyTopVar()).toBe("66px");
 
@@ -515,7 +516,8 @@ describe("top bar sticky scroll offset", () => {
     firstCommitRow.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     receive({
       command: "commitDetails",
-      commitDetails: sampleCommitDetails
+      commitDetails: sampleCommitDetails,
+      error: null
     });
     expect(scrollToSpy).toHaveBeenLastCalledWith(0, 600 - (40 + 31) - 8);
 
@@ -529,7 +531,8 @@ describe("top bar sticky scroll offset", () => {
     firstCommitRow.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     receive({
       command: "commitDetails",
-      commitDetails: sampleCommitDetails
+      commitDetails: sampleCommitDetails,
+      error: null
     });
     expect(scrollToSpy).toHaveBeenLastCalledWith(0, 600 - (64 + 31) - 8);
   });
