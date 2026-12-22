@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -9,7 +11,7 @@ import { createSimpleGit } from "@/backend/gitClient";
 import { WORKTREE_STATUS_CONCURRENCY, worktreeStatus } from "@/backend/queries/worktreeStatus";
 import { canonicalizePath } from "@/backend/utils/git";
 
-import { git, makeRepo } from "../helpers";
+import { git, gitPath, makeRepo, removeDir } from "../helpers";
 
 // `@/l10n` needs the `vscode` module, so the backend project gets the English
 // bundle in its place.
@@ -31,7 +33,8 @@ process.env.GIT_CONFIG_GLOBAL = path.join(configHome, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 afterEach(() => {
-  for (const dir of temporaryDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  // A read given up at its timeout leaves its Git process running for a moment.
+  for (const dir of temporaryDirs.splice(0)) removeDir(dir);
 });
 
 function tempDir(prefix: string): string {
@@ -52,7 +55,7 @@ function makeFixture() {
   const paths: Record<string, string> = {};
   for (const name of ["feat", "other", "spare", "extra", "more"]) {
     git(["branch", name], repo);
-    paths[name] = path.join(parent, name === "feat" ? "wt feat é" : `wt ${name}`);
+    paths[name] = gitPath(parent, name === "feat" ? "wt feat é" : `wt ${name}`);
     git(["worktree", "add", paths[name], name], repo);
   }
   return {
@@ -165,7 +168,8 @@ describe("worktreeStatus", () => {
     const result = await worktreeStatus(hanging, {
       repo,
       paths: [paths.feat, paths.other],
-      timeoutMs: 50
+      // Long enough for the real read beside it, which starts two Git processes.
+      timeoutMs: 2000
     });
 
     expect(result.statuses[paths.feat]?.state).toBe("unknown");

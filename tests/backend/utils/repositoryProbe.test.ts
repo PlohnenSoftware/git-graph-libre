@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { git } from "@tests/backend/helpers";
+import { git, gitPath } from "@tests/backend/helpers";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadEngineAddon } from "@/backend/engine/addon";
 import {
@@ -30,6 +32,9 @@ let badLink: string;
 let worktree: string;
 let submodule: string;
 let symlink: string;
+
+/** A directory as Git names it: links resolved, and forward slashes on Windows too. */
+const real = (directory: string) => gitPath(fs.realpathSync.native(directory));
 
 function initRepo(dir: string) {
   fs.mkdirSync(dir, { recursive: true });
@@ -295,11 +300,13 @@ describe("safeDirectoryEntry", () => {
     isolate(true);
     // Through the symlink too: Git names the resolved path, and that spelling
     // is what the user confirms and what is written.
-    expect(await safeDirectoryEntry(repo, GIT)).toBe(fs.realpathSync(repo));
-    expect(await safeDirectoryEntry(symlink, GIT)).toBe(fs.realpathSync(repo));
+    expect(await safeDirectoryEntry(repo, GIT)).toBe(real(repo));
+    expect(await safeDirectoryEntry(symlink, GIT)).toBe(real(repo));
   });
 
-  it("refuses a repository whose path holds a wildcard, writing nothing", async () => {
+  // Windows allows no `*` in a folder name, so no repository there can have one.
+  const itOffWindows = it.skipIf(process.platform === "win32");
+  itOffWindows("refuses a repository whose path holds a wildcard, writing nothing", async () => {
     const starred = path.join(root, "*");
     initRepo(starred);
     try {
@@ -321,7 +328,7 @@ describe("trustGitRepository", () => {
     isolate(true);
     await trustConfirmed(repo);
     const written = fs.readFileSync(globalConfig, "utf8");
-    expect(written).toContain(`directory = ${fs.realpathSync(repo)}`);
+    expect(written).toContain(`directory = ${real(repo)}`);
     expect(written).not.toContain("*");
     const after = await inspectRepository(repo, { gitPath: GIT, useEngine: false });
     expect(after.state).toBe("ready");
@@ -332,7 +339,7 @@ describe("trustGitRepository", () => {
     const before = await inspectRepository(symlink, { gitPath: GIT, useEngine: false });
     expect(before.state).toBe("untrusted");
     await trustConfirmed(symlink);
-    expect(fs.readFileSync(globalConfig, "utf8")).toContain(`directory = ${fs.realpathSync(repo)}`);
+    expect(fs.readFileSync(globalConfig, "utf8")).toContain(`directory = ${real(repo)}`);
     const after = await inspectRepository(symlink, { gitPath: GIT, useEngine: false });
     expect(after.state).toBe("ready");
   });
@@ -348,16 +355,14 @@ describe("trustGitRepository", () => {
 
   it("writes nothing when the confirmed entry is not the one the repository needs", async () => {
     isolate(true);
-    await expect(trustGitRepository(repo, GIT, fs.realpathSync(worktree))).rejects.toThrow(
+    await expect(trustGitRepository(repo, GIT, real(worktree))).rejects.toThrow(
       /changed after it was confirmed/
     );
     expect(fs.readFileSync(globalConfig, "utf8")).toBe("");
   });
 
   it("refuses to trust a repository that no longer needs it", async () => {
-    await expect(trustGitRepository(repo, GIT, fs.realpathSync(repo))).rejects.toThrow(
-      /no longer needs/
-    );
+    await expect(trustGitRepository(repo, GIT, real(repo))).rejects.toThrow(/no longer needs/);
   });
 });
 
@@ -378,8 +383,6 @@ describe("untrustedSiblingEntries (Y10)", () => {
     stranger = path.join(root, "stranger");
     initRepo(stranger);
   });
-
-  const real = (directory: string) => fs.realpathSync(directory);
 
   it("lists the other worktrees that need trust, sibling and nested, with the entry Git spells", async () => {
     isolate(true);

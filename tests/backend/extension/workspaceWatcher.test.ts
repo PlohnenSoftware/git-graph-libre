@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -21,7 +23,7 @@ vi.mock("vscode", () => ({
   Uri: { file: (p: string) => ({ fsPath: p }) }
 }));
 
-import { git } from "@tests/backend/helpers";
+import { git, gitPath } from "@tests/backend/helpers";
 import type { Config } from "@/config";
 import { createRepoManager } from "@/extension/repoManager";
 import { createRepoSearch } from "@/extension/workspaceSearch";
@@ -111,7 +113,7 @@ describe("createRepoWatcher discovery (real Git)", () => {
       initRepo(repo);
       fireCreate(repo);
       fireCreate(path.join(repo, ".git"));
-      await waitFor(() => known().includes(repo));
+      await waitFor(() => known().includes(gitPath(repo)));
       watcher.dispose();
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -129,7 +131,7 @@ describe("createRepoWatcher discovery (real Git)", () => {
       expect(fs.statSync(path.join(wt, ".git")).isFile()).toBe(true);
       fireCreate(wt);
       fireCreate(path.join(wt, ".git"));
-      await waitFor(() => known().includes(wt));
+      await waitFor(() => known().includes(gitPath(wt)));
       watcher.dispose();
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -147,7 +149,7 @@ describe("createRepoWatcher discovery (real Git)", () => {
       // Some watcher backends deliver a brand-new file as a change; the
       // discovery outcome must not depend on the channel.
       fireChange(path.join(wt, ".git"));
-      await waitFor(() => known().includes(wt));
+      await waitFor(() => known().includes(gitPath(wt)));
       watcher.dispose();
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -171,7 +173,7 @@ describe("createRepoWatcher discovery (real Git)", () => {
       fireCreate(sub);
       fireCreate(path.join(sub, ".git"));
       fireCreate(parent);
-      await waitFor(() => known().includes(sub));
+      await waitFor(() => known().includes(gitPath(sub)));
 
       fs.rmSync(sub, { recursive: true, force: true });
       fireDelete(sub);

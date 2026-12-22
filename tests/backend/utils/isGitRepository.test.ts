@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -84,7 +86,10 @@ describe("canonicalizePath", () => {
 
   it("drops trailing separators but keeps the filesystem root", async () => {
     expect(await canonicalizePath("/does/not/exist/")).toBe("/does/not/exist");
-    expect(await canonicalizePath("/")).toBe("/");
+    // Windows resolves "/" to the root of the current drive, whose one form is
+    // the bare drive however its root was spelled.
+    const drive = path.parse(process.cwd()).root.slice(0, 2).toLowerCase();
+    expect(await canonicalizePath("/")).toBe(process.platform === "win32" ? drive : "/");
   });
 
   it("keeps an unresolvable path as given", async () => {

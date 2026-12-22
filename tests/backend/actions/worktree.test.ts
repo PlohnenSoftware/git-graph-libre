@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -22,7 +24,7 @@ import { loadWorktrees } from "@/backend/queries/worktrees";
 import { canonicalizePath } from "@/backend/utils/git";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 
-import { git, makeRepo } from "../helpers";
+import { git, gitPath, makeRepo } from "../helpers";
 
 // `@/l10n` needs the `vscode` module, so the backend project gets the English
 // bundle in its place.
@@ -64,8 +66,8 @@ function makeFixture() {
   git(["branch", "feat"], repo);
   git(["branch", "other"], repo);
   const parent = tempDir("ngg-wt-");
-  const featPath = path.join(parent, "wt feat é");
-  const otherPath = path.join(parent, "wt other");
+  const featPath = gitPath(parent, "wt feat é");
+  const otherPath = gitPath(parent, "wt other");
   git(["worktree", "add", featPath, "feat"], repo);
   git(["worktree", "add", otherPath, "other"], repo);
   return {

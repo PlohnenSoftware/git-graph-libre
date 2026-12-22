@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { git } from "@tests/backend/helpers";
+import { git, gitPath } from "@tests/backend/helpers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { searchDirectoryForRepos } from "@/backend/utils/repoSearch";
 
@@ -34,10 +36,11 @@ function initRepo(dir: string) {
 }
 
 beforeAll(() => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-search-"));
-  repoA = path.join(tmpDir, "repo-a");
-  repoB = path.join(tmpDir, "nested", "repo-b");
-  nonRepoDir = path.join(tmpDir, "not-a-repo");
+  // The extension hands every directory over with forward slashes.
+  tmpDir = gitPath(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-search-")));
+  repoA = gitPath(tmpDir, "repo-a");
+  repoB = gitPath(tmpDir, "nested", "repo-b");
+  nonRepoDir = gitPath(tmpDir, "not-a-repo");
 
   initRepo(repoA);
   initRepo(repoB);
@@ -71,7 +74,7 @@ describe("searchDirectoryForRepos", () => {
   });
 
   it("skips subdirectory of a known repo", async () => {
-    const sub = path.join(repoA, "src");
+    const sub = gitPath(repoA, "src");
     fs.mkdirSync(sub);
     try {
       const result = await searchDirectoryForRepos(sub, 0, "git", [repoA]);
@@ -89,7 +92,7 @@ describe("searchDirectoryForRepos", () => {
   // or was reached without it — the subdirectory must still not be reported
   // as its own repository.
   it("does not report an unknown subdirectory of a repo as its own repo", async () => {
-    const sub = path.join(repoA, "cmd");
+    const sub = gitPath(repoA, "cmd");
     fs.mkdirSync(sub);
     try {
       const result = await searchDirectoryForRepos(sub, 0, "git", []);
@@ -100,7 +103,7 @@ describe("searchDirectoryForRepos", () => {
   });
 
   it("includes git submodules declared in .gitmodules", async () => {
-    const parentRepo = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-submodule-parent-"));
+    const parentRepo = gitPath(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-submodule-parent-")));
     const submoduleRepo = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-submodule-child-"));
 
     try {
@@ -112,10 +115,10 @@ describe("searchDirectoryForRepos", () => {
       );
 
       const result = await searchDirectoryForRepos(parentRepo, 0, "git", []);
-      expect(result).toEqual([parentRepo, path.join(parentRepo, "modules/child")]);
+      expect(result).toEqual([parentRepo, gitPath(parentRepo, "modules/child")]);
 
       const knownRepoResult = await searchDirectoryForRepos(parentRepo, 0, "git", [parentRepo]);
-      expect(knownRepoResult).toEqual([path.join(parentRepo, "modules/child")]);
+      expect(knownRepoResult).toEqual([gitPath(parentRepo, "modules/child")]);
     } finally {
       fs.rmSync(parentRepo, { recursive: true, force: true });
       fs.rmSync(submoduleRepo, { recursive: true, force: true });
@@ -127,11 +130,11 @@ describe("searchDirectoryForRepos", () => {
   // case-insensitive, a commented-out entry is not an entry, and a long run of
   // whitespace must not be pathological to parse.
   it("reads path entries the way git config does", async () => {
-    const parentRepo = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-submodule-parse-"));
+    const parentRepo = gitPath(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-submodule-parse-")));
 
     try {
       initRepo(parentRepo);
-      const realChild = path.join(parentRepo, "kept");
+      const realChild = gitPath(parentRepo, "kept");
       initRepo(realChild);
 
       fs.writeFileSync(

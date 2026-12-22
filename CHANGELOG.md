@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every dependency update raises the version of both the extension and the
   engine, so one engine version is always the same binary on a given platform.
 
+- **Tests on Windows.** 28 tests that failed only on Windows now pass there,
+  and the test suite allows for Windows' slower `git`. This concerns
+  contributors only.
+
 ### Fixed
 
 - **Flicker while scrolling the graph**

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -517,7 +519,7 @@ describe("runInteractiveRebase (real Git)", () => {
     ]);
     expect(result.outcome).toBe("paused-edit");
     const linkedGitDir = gitDirOf(worktree);
-    expect(linkedGitDir).toContain(`${path.sep}worktrees${path.sep}`);
+    expect(linkedGitDir).toContain("/worktrees/");
     expect(fs.existsSync(path.join(linkedGitDir, "rebase-merge"))).toBe(true);
     expect(fs.existsSync(path.join(fixture.dir, ".git", "rebase-merge"))).toBe(false);
     expect(fs.readdirSync(path.join(linkedGitDir, "ggl-rebase"))).toHaveLength(1);

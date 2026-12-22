@@ -1,14 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-
-import { simpleGit, type SimpleGit } from "simple-git";
+import { git, makeRepo } from "@tests/backend/helpers";
+import { type SimpleGit, simpleGit } from "simple-git";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
 import { commitDetails } from "@/backend/queries/commitDetails";
 import type { GitCommitDetails, QueryResult } from "@/backend/types";
-
-import { git, makeRepo } from "@tests/backend/helpers";
 
 let repo: string;
 let commitHash: string;
@@ -174,15 +173,15 @@ describe("commitDetails", () => {
   it("keeps file paths containing tabs in file changes and stats", async () => {
     const tabRepo = makeRepo();
     const relativePath = "dir/a\tb.txt";
+    const run = (args: string[], input = "") =>
+      cp.execFileSync("git", args, { cwd: tabRepo, input, encoding: "utf8" }).trim();
     try {
-      fs.mkdirSync(path.join(tabRepo, "dir"));
-      fs.writeFileSync(path.join(tabRepo, relativePath), "tabbed path");
-      git(["add", "."], tabRepo);
-      git(["commit", "-m", "add tabbed path"], tabRepo);
-      const hash = cp
-        .execFileSync("git", ["rev-parse", "HEAD"], { cwd: tabRepo })
-        .toString()
-        .trim();
+      // Built from Git objects, without a file: Windows allows no tab in a file
+      // name, but a commit made elsewhere can still hold one.
+      const blob = run(["hash-object", "-w", "--stdin"], "tabbed path");
+      const dir = run(["mktree", "-z"], `100644 blob ${blob}\ta\tb.txt\0`);
+      const tree = run(["mktree"], `${run(["ls-tree", "HEAD"])}\n040000 tree ${dir}\tdir\n`);
+      const hash = run(["commit-tree", tree, "-p", "HEAD", "-m", "add tabbed path"]);
 
       const result = await commitDetails(simpleGit(tabRepo), {
         commitHash: hash,
