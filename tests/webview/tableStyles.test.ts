@@ -23,18 +23,19 @@ describe("commit table styles", () => {
     expect(th).toContain("var(--vscode-panel-border");
   });
 
-  it("floats the top bar and collapses the ready status strip while scrolled", () => {
+  it("floats the top bar and pins the status strip only while busy or in error", () => {
     const topBar = css.match(/^#topBar \{[^}]+\}/m)?.[0] ?? "";
     expect(topBar).toContain("position: sticky;");
     expect(topBar).toContain("top: 0;");
     expect(topBar).toContain("var(--vscode-editor-background)");
 
-    const collapsed =
-      css.match(/^#topBar\.scrolled \.statusStrip\[data-state="ready"\] \{[^}]+\}/m)?.[0] ?? "";
-    expect(collapsed).toContain("height: 0;");
-    expect(collapsed).toContain("opacity: 0;");
-    // The sticky header offset snaps with the top bar height, so the strip
-    // must not animate its height out of sync.
+    const pinned = css.match(/^\.statusStrip:not\(\[data-state="ready"\]\) \{[^}]+\}/m)?.[0] ?? "";
+    expect(pinned).toContain("position: sticky;");
+    expect(pinned).toContain("top: 0;");
+    expect(pinned).toContain("z-index: 1;");
+    // The strip keeps its height and leaves the screen under #topBar's negative
+    // sticky top rather than collapsing via a scrolled class or transition.
+    expect(css).not.toMatch(/\.scrolled\b/);
     expect(css.match(/^\.statusStrip \{[^}]+\}/m)?.[0] ?? "").not.toContain("transition");
     expect(css).not.toContain("#scrollShadow");
   });
@@ -258,25 +259,18 @@ describe("commit table styles", () => {
     expect(css).not.toContain("accent-color");
   });
 
-  it("folds the stash list away on scroll while the toolbar and header hold", () => {
-    // The toolbar and the table's column headers must stay reachable at any
-    // scroll position; the stash list is reference, not navigation, so it
-    // folds once scrolled — the same treatment the readiness strip gets.
+  it("lets the stash list scroll away without collapsing its height", () => {
+    // The toolbar and the table's column headers stay reachable via #topBar's
+    // negative sticky top; the stash list keeps its height and scrolls out of
+    // view with the page rather than collapsing via a scrolled class.
     const topBar = css.match(/#topBar \{[^}]+\}/)?.[0] ?? "";
     expect(topBar).toContain("position: sticky;");
     expect(topBar).toContain("top: 0;");
-    const folded = css.match(/#topBar\.scrolled #stashListSlot \{[^}]+\}/)?.[0] ?? "";
-    expect(folded).toContain("height: 0;");
-    expect(folded).toContain("opacity: 0;");
-    // Without overflow the panel's own margins survive the collapse and leave
-    // a live band behind at height 0.
-    expect(folded).toContain("overflow: hidden;");
-    // The fold must not be animated: the sticky header offset is republished
-    // in the same frame as the class change, so a transition would drift.
+    expect(css).not.toMatch(/\.scrolled\b/);
+    // Nothing here may animate: #topBar and the sticky header move in one frame.
     const stashList = css.match(/#stashList \{[^}]+\}/)?.[0] ?? "";
     expect(stashList).not.toContain("transition");
-    expect(folded).not.toContain("transition");
-    // The column headers stay sticky, offset by the (now shorter) top bar.
+    // The column headers stay sticky, offset by the pinned part of the top bar.
     expect(css).toContain("top: var(--ngg-sticky-top, 0px);");
     // An empty slot must collapse, or it offsets the sticky table header.
     expect(css).toContain("#stashListSlot:empty");
