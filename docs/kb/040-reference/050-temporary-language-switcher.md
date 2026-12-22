@@ -18,8 +18,10 @@ button of the same name (`showOutput`, handled by `repositoryRecovery.ts`
 on the panel's bridge, so it works from either document): it opens the
 extension's output channel without taking focus from the tab (gated
 `OK`: tests `827`/`589`, coverage `1416` tests at `93.8%`, Sonar task
-`f8eb8d92-2e5a-4372-b4b0-dfac60dbb7e7` `OK` on all seven conditions). Four
-properties are deliberate and should survive any refactor:
+`f8eb8d92-2e5a-4372-b4b0-dfac60dbb7e7` `OK` on all seven conditions). When
+`git-graph-libre.showStatusStrip` is off, the strip is hidden and the hidden
+menu cannot be reached (maintainer, `2026-12-22`). Four properties are
+deliberate and should survive any refactor:
 
 - **It is English, always.** `HIDDEN_MENU_HEADER` and the language labels in
   `webviewLanguages.ts` are hardcoded English rather than localized. The menu

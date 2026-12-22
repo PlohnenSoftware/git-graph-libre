@@ -116,7 +116,9 @@
   unavailable)" means everything works through Git, only slower, and a hollow
   dot reading "Ready (Rust off)" means the `backend` setting has the engine
   switched off — shown so an accidental `git-cli` never looks like a healthy
-  engine
+  engine. Set `showStatusStrip` to `false` to hide the strip and view the
+  current status, version, and component details at the top of **Settings →
+  Extension** instead
 - **Multi-repo**: Work with multiple repositories and declared Git submodules in
   one workspace; reload the extension after changing `.gitmodules`
 - **Startup diagnostics and recovery**: See Git availability, repository
@@ -256,6 +258,7 @@ All settings use the `git-graph-libre` prefix.
 | `uncommittedChanges.fileViewMode`              | `"tree"`        | Staging panel shows changes as a `"tree"` or flat `"list"` |
 | `showCurrentBranchByDefault`                   | `false`         | Show only current branch on open                 |
 | `showStatusBarItem`                            | `true`          | Show status bar button                           |
+| `showStatusStrip`                              | `true`          | Show the status strip above the graph (off moves status, version, and component details into Settings → Extension) |
 | `restoreTabOnStartup`                          | `true`          | Reopen the graph tab when a window is restored   |
 | `showUncommittedChanges`                       | `true`          | Show uncommitted changes node                    |
 | `telemetry.enabled`                            | `"unset"`       | `unset` / `enabled` / `disabled` — see below     |
