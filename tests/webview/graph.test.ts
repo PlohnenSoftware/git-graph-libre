@@ -46,6 +46,7 @@ const config: Config = {
   stashDisplay: "both",
   showTags: true,
   showPullButton: false,
+  showStatusStrip: true,
   shortHashLength: 8
 };
 

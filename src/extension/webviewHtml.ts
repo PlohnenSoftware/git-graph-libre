@@ -98,6 +98,7 @@ export function buildWebviewHtml(opts: {
     stashDisplay: config.stashDisplay(),
     showTags: config.showTags(),
     showPullButton: config.showPullButton(),
+    showStatusStrip: config.showStatusStrip(),
     shortHashLength: config.shortHashLength(),
     language,
     languages
@@ -131,7 +132,7 @@ export function buildWebviewHtml(opts: {
     const statsTabAvailable = isStatsTabAvailable({ backend: config.backend });
     body = `<body style="${styleVars}">
 		<div id="topBar">
-		${buildWebviewStatusStrip(l10nStrings, extensionVersion, engine.state)}
+		${buildWebviewStatusStrip(l10nStrings, extensionVersion, engine.state, viewState.showStatusStrip)}
 		<div id="stashListSlot"></div>
 		${buildWebviewToolbar(l10nStrings, { statsTabAvailable, remotesControl: viewState.remotesControl })}
 		<div id="rebaseBannerSlot"></div>

@@ -127,6 +127,8 @@
   "config.showCurrentBranchByDefault.title": "默认显示当前分支",
   "config.showStatusBarItem": "显示状态栏项，单击时打开 Git 图形。",
   "config.showStatusBarItem.title": "显示状态栏项",
+  "config.showStatusStrip": "在图形上方显示状态条，包含当前状态、引擎警告和版本。关闭后，设置弹窗会在“扩展”选项卡中显示这些内容，且版本背后的隐藏菜单将不可用。默认开启。",
+  "config.showStatusStrip.title": "显示状态条",
   "config.restoreTabOnStartup": "当 Visual Studio Code 恢复曾打开 Git 图形选项卡的窗口时，像其他编辑器选项卡一样重新打开它。关闭后，窗口重新打开时会关闭之前保持打开的 Git 图形选项卡。",
   "config.restoreTabOnStartup.title": "启动时恢复选项卡",
   "config.showUncommittedChanges": "显示未提交的更改（在大型仓库上设置为 false 以减少加载时间）。",

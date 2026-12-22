@@ -848,6 +848,11 @@
           "default": true,
           "description": "%config.showStatusBarItem%"
         },
+        "git-graph-libre.showStatusStrip": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.showStatusStrip%"
+        },
         "git-graph-libre.restoreTabOnStartup": {
           "type": "boolean",
           "default": true,

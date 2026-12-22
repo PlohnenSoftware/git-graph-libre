@@ -45,7 +45,11 @@ import {
   renderCommitDetailsRowHtml
 } from "./commitDetailsView";
 import { findCommitIndexes, formatFindMatchCount } from "./commitFind";
-import { applyComponentStatus, initComponentStatus } from "./componentStatus";
+import {
+  applyComponentStatus,
+  closeComponentStatusPopup,
+  initComponentStatus
+} from "./componentStatus";
 import {
   bindDialogChecklistFilter,
   dialogChecklistDefaultValue,
@@ -702,6 +706,7 @@ class GitGraphView {
   private readonly remoteDropdown: Dropdown;
   private readonly showRemoteBranchesElem: HTMLInputElement;
   private readonly topBarElem: HTMLElement;
+  private readonly statusStripElem: HTMLElement;
   private readonly statusVersionElem: HTMLElement;
   /** Timestamp of the last right-click on the version, for the double-click. */
   private lastVersionContextMenu = 0;
@@ -915,8 +920,11 @@ class GitGraphView {
       );
     });
     this.topBarElem = requireElement("topBar");
+    this.statusStripElem = requireElement("statusStrip");
     this.statusVersionElem = requireElement("statusVersion");
+    this.updateStatusStripVisibility();
     this.statusVersionElem.addEventListener("contextmenu", (e) => {
+      if (!this.config.showStatusStrip || this.statusStripElem.hidden) return;
       // Always swallowed: the version is chrome, and the platform menu offers
       // nothing useful over it.
       e.preventDefault();
@@ -1243,6 +1251,15 @@ class GitGraphView {
     this.pullBtn.disabled = !state.visible || state.disabled;
     this.pullBtn.title = label;
     this.pullBtn.setAttribute("aria-label", label);
+  }
+
+  private updateStatusStripVisibility() {
+    const hidden = !this.config.showStatusStrip;
+    this.statusStripElem.hidden = hidden;
+    if (hidden) {
+      this.lastVersionContextMenu = 0;
+      closeComponentStatusPopup();
+    }
   }
 
   public setStatisticsAvailable(available: boolean) {
@@ -2821,6 +2838,7 @@ class GitGraphView {
     this.updateFilterDropdowns();
     this.updateRemotesControlVisibility();
     this.updatePullButtonState();
+    this.updateStatusStripVisibility();
 
     const repoFilterDefaultsChanged =
       beforeRemoteBranches !== this.getShowRemoteBranches() ||
@@ -2947,6 +2965,9 @@ class GitGraphView {
         return true;
       case "showPullButton":
         this.config.showPullButton = value;
+        return true;
+      case "showStatusStrip":
+        this.config.showStatusStrip = value;
         return true;
     }
     return false;
@@ -10013,6 +10034,7 @@ const gitGraph = new GitGraphView(
     stashDisplay: viewState.stashDisplay ?? "both",
     showTags: viewState.showTags,
     showPullButton: viewState.showPullButton ?? false,
+    showStatusStrip: viewState.showStatusStrip ?? true,
     shortHashLength: viewState.shortHashLength
   },
   restoredState && "gitRepos" in restoredState ? restoredState : null

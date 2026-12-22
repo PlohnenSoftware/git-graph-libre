@@ -265,11 +265,7 @@ export type EngineBackend = "auto" | "git-cli";
  * - `incompatible`: the binary lacks a function the extension calls.
  */
 export type EngineUnavailableReason =
-  | "unsupportedPlatform"
-  | "missing"
-  | "loadFailed"
-  | "versionMismatch"
-  | "incompatible";
+  "unsupportedPlatform" | "missing" | "loadFailed" | "versionMismatch" | "incompatible";
 
 /**
  * The Rust engine as the status strip reports it. `platform` names the build
@@ -307,13 +303,7 @@ export type GraphLoadDecline = "reflog" | "unreachableCommits" | "globPattern";
  * HEAD beyond the page, a shape it declined).
  */
 export type GraphLoadRoute =
-  | "engine"
-  | "setting"
-  | "forced"
-  | "unverified"
-  | "unavailable"
-  | "handedBack"
-  | GraphLoadDecline;
+  "engine" | "setting" | "forced" | "unverified" | "unavailable" | "handedBack" | GraphLoadDecline;
 
 /**
  * What the status indicator's popup lists. `git` is null when the binary was
@@ -366,6 +356,7 @@ export type GitGraphViewState = {
   /** The folder template for a new worktree; empty, or missing in older saved states, is the default. */
   worktreePathTemplate?: string;
   showPullButton?: boolean;
+  showStatusStrip?: boolean;
   showTags: boolean;
   includeReflog: boolean;
   includeUnreachableCommits: boolean;

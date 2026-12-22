@@ -127,6 +127,8 @@
   "config.showCurrentBranchByDefault.title": "Show Current Branch by Default",
   "config.showStatusBarItem": "Show a Status Bar item which opens Git Graph when clicked.",
   "config.showStatusBarItem.title": "Show Status Bar Item",
+  "config.showStatusStrip": "Show the status strip above the graph, with the current status, engine warnings and the version. When it is off, the Settings popup shows them instead, on its Extension tab, and the hidden menu behind the version is not available. Enabled by default.",
+  "config.showStatusStrip.title": "Show Status Strip",
   "config.restoreTabOnStartup": "Reopen the Git Graph tab when Visual Studio Code restores a window it was open in, like any other editor tab. When off, a Git Graph tab left open is closed as the window reopens.",
   "config.restoreTabOnStartup.title": "Restore Tab on Startup",
   "config.showUncommittedChanges": "Show uncommitted changes (set to false to decrease load time on large repositories).",

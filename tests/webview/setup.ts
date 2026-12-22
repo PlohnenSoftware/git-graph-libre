@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import { getWebviewLocalizedStrings } from "@/extension/webviewL10n";
 import { buildWebviewStatusStrip } from "@/extension/webviewStatusStrip";
 import { buildWebviewToolbar } from "@/extension/webviewToolbar";
@@ -28,7 +30,7 @@ export function setupHtml(viewState: GGL.GitGraphViewState) {
   const l10nStrings = getWebviewLocalizedStrings();
   document.body.innerHTML = `
     <div id="topBar">
-    ${buildWebviewStatusStrip(l10nStrings, "1.2.0", "active")}
+    ${buildWebviewStatusStrip(l10nStrings, "1.2.0", "active", viewState.showStatusStrip ?? true)}
     <div id="stashListSlot"></div>
     ${buildWebviewToolbar(l10nStrings, { remotesControl: viewState.remotesControl })}
     </div>

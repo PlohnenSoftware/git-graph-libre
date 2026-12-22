@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * The status indicator's popup: what is working, and through what.
  *
@@ -51,6 +53,7 @@ export function initComponentStatus(requestStatus: () => void): void {
   const summary = document.getElementById("statusSummary");
   if (summary === null) return;
   summary.addEventListener("mouseenter", () => {
+    if (isStatusStripHidden()) return;
     pointerOver = true;
     cancelClose();
     if (isPopupOpen() || openTimer !== null) return;
@@ -65,10 +68,14 @@ export function initComponentStatus(requestStatus: () => void): void {
   // the indicator keeps focus after the popup closes on leaving, so a later
   // click focuses nothing new.
   summary.addEventListener("click", () => {
+    if (isStatusStripHidden()) return;
     pointerOver = true;
     openNow(requestStatus);
   });
-  summary.addEventListener("focus", () => openNow(requestStatus));
+  summary.addEventListener("focus", () => {
+    if (isStatusStripHidden()) return;
+    openNow(requestStatus);
+  });
   // Clicking into the popup to select its text blurs the indicator; the
   // pointer is still over the popup then, and leaving it closes it later.
   summary.addEventListener("blur", () => {
@@ -85,6 +92,12 @@ export function applyComponentStatus(status: ComponentStatus): void {
   setEngineState(status.engine.state);
   const popup = document.getElementById(POPUP_ID);
   if (popup !== null && !popup.hidden) renderPopup(popup, status);
+}
+
+/** Close the hover popup and cancel any pending open/close timer. */
+export function closeComponentStatusPopup(): void {
+  pointerOver = false;
+  closePopup();
 }
 
 /** Test seam: the module keeps the last answer and its timers across calls. */
@@ -112,9 +125,14 @@ function openNow(requestStatus: () => void): void {
   openPopup();
 }
 
+function isStatusStripHidden(): boolean {
+  return document.getElementById("statusStrip")?.hidden === true;
+}
+
 function openPopup(): void {
   cancelOpen();
   cancelClose();
+  if (isStatusStripHidden()) return;
   const summary = document.getElementById("statusSummary");
   if (summary === null) return;
   const popup = ensurePopup();

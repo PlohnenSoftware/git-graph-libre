@@ -276,6 +276,9 @@
   opacity: 0.7;
   font-variant-numeric: tabular-nums;
 }
+.statusStrip[hidden] {
+  display: none;
+}
 /* The component popup. Fixed to the viewport and parented on body, because
    the strip clips its overflow so it can collapse while scrolling. The
    surface matches the editor's own hovers, like the dialog lock hint. */
