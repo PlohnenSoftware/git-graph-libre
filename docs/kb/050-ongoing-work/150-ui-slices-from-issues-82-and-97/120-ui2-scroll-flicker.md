@@ -8,7 +8,7 @@ summary: >-
 
 # UI2 — No flicker while scrolling
 
-Status: claimed by Gemini 4 Neon (agy) on 2026-12-22 22:38
+Status: done — awaiting integration
 
 Needs: —
 
@@ -143,4 +143,50 @@ files, all three typechecks, and these tests: `topBarScroll`, `tableStyles`,
 
 ## Report
 
-Not started.
+- **Agent / date:** Gemini 4 Neon (agy), 2026-12-22 22:46
+- **Branch and commits:** `fix/issue-82-scroll-flicker`
+  - `7124bcf4` G `docs(kb): claim slice UI2 (UI2)`
+  - `420927f5` G `fix(webview): scroll status strip and stash list out of view instead of folding (UI2)`
+  - `83f2a978` G `test(webview): cover top-bar sticky scroll offset and states (UI2)`
+  - `a2c7d4f4` G `docs(kb): update top-bar scroll notes for UI2 (UI2)`
+  - `d4891c4a` G `test(webview): fix typecheck issues in topBarScroll test (UI2)`
+  - this report commit: see `git log -1` on the branch
+- **Pull request:** #107, ready for review
+- **Files changed:**
+  - `src/webview/main.ts` (+31/−19)
+  - `media/toolbar.css` (+15/−26)
+  - `media/base.css` (+5/−4)
+  - `src/webview/componentStatus.ts` (+1/−1)
+  - `tests/webview/tableStyles.test.ts` (+15/−21)
+  - `tests/webview/topBarScroll.test.ts` (+539/−0, new)
+  - `docs/kb/040-reference/030-webview-ui-styling-guide.md` (+2/−1)
+  - `docs/kb/070-history/100-graph-and-stash-ui-slices.md` (+7/−1)
+  - `docs/kb/050-ongoing-work/150-ui-slices-from-issues-82-and-97/120-ui2-scroll-flicker.md` (status and report)
+- **Tests added or changed:**
+  - Updated 2 CSS regression tests in `tests/webview/tableStyles.test.ts` (`floats the top bar and pins the status strip only while busy or in error`, `lets the stash list scroll away without collapsing its height`): 32 before, 32 after.
+  - Added `tests/webview/topBarScroll.test.ts` (0 before, 8 after): negative sticky `top` and `--ngg-sticky-top` with ready strip + stashes (and rebase-banner height growth); `MutationObserver` recompute on `data-state` changes (`loading`, `action`, `error`, `ready`); busy strip without stashes (`top: 0px`); hidden `#statusStrip` (with and without stashes, busy/error still unpinned); absent `#statusStrip`; `ResizeObserver` and live `hidden` toggling; no `scrolled` class on scroll with commit auto-loading intact; pinned-only sticky overlay offset when opening commit details while scrolled.
+  - Total across the 6 targeted webview suites: 200 before, 208 after (all pass).
+- **Gates:**
+  - `node node_modules/@biomejs/biome/bin/biome check --config-path biome.strict.jsonc --error-on-warnings src/webview/main.ts src/webview/componentStatus.ts tests/webview/tableStyles.test.ts tests/webview/topBarScroll.test.ts`: pass (4 files, 0 warnings, 0 errors)
+  - `node node_modules/typescript/bin/tsc -p ./src --noEmit`: pass
+  - `node node_modules/typescript/bin/tsc -p ./src/webview --noEmit`: pass
+  - `node node_modules/typescript/bin/tsc -p ./tests --noEmit`: pass
+  - `node node_modules/vitest/vitest.mjs run --project webview tests/webview/topBarScroll.test.ts tests/webview/tableStyles.test.ts tests/webview/rendering.test.ts tests/webview/componentStatus.test.ts tests/webview/webviewStatusStrip.test.ts tests/webview/inPlaceRefresh.test.ts --maxWorkers=2 --testTimeout 60000`: pass (6 files, 208/208 tests)
+  - `node docs/kb/housekeeping.mjs --check`: pass
+  - `topBar.scrolled` search in `src/`, `media/`, `tests/`: 0 matches
+  - Full test suite / `pnpm run package` / browser scroll measurement: integrator; Sonar: integrator
+- **Acceptance:**
+  - Scrolling changes no height in the top bar and toggles no class on it: met (`observeWebviewScroll()` no longer toggles `scrolled`, both `#topBar.scrolled` CSS folding rules removed, verified by `tableStyles.test.ts` and `topBarScroll.test.ts`).
+  - At the top of the page, the view looks as it does today: met by code and CSS (element order and heights inside `#topBar` are unchanged; real-browser visual check awaits integrator).
+  - Scrolled, with a ready strip (strip and stash list off screen; toolbar, rebase banner, and column headers pinned with no gap/overlap): met by code and jsdom layout tests (`top = -controls.offsetTop`, `--ngg-sticky-top = topBar.offsetHeight - fold`, including rebase-banner height growth in `topBarScroll.test.ts`; browser check awaits integrator).
+  - Scrolled, with a busy or failed strip (strip visible at top, rows do not move when it appears or goes away): met by CSS (`.statusStrip:not([data-state="ready"])` pinned at `position: sticky; top: 0; z-index: 1`) and `topBarScroll.test.ts` (`MutationObserver` recomputes `top` and `--ngg-sticky-top` across `loading`/`action`/`error`/`ready` without changing `#topBar.offsetHeight`; browser check awaits integrator).
+  - Opening commit details while scrolled puts them right below the column headers: met (`getStickyOverlayHeight()` subtracts `getTopBarFold()`, tested in `topBarScroll.test.ts` for both ready and busy states with `autoCenterCommitDetailsView: false`).
+  - With `#statusStrip` hidden, all of this still works: met (`getTopBarFold()` treats `strip.hidden` and `strip === null` as `0`, `MutationObserver` also watches `hidden`, tested in `topBarScroll.test.ts` for hidden ready/busy/error with and without stashes and live hiding).
+  - Tests cover all listed cases with explicit jsdom heights: met (`tests/webview/topBarScroll.test.ts`, 8 tests; `tests/webview/tableStyles.test.ts`, 2 updated tests).
+  - Browser scroll measurement (0, 3, and 15 stashes, four gestures each): open for the integrator (no browser in slice run, per register).
+- **Deviations from the slice:**
+  - Checked `strip.hidden` alongside `strip === null || strip.dataset.state === "ready"` in `getTopBarFold()`, clamped `fold` and pinned height at `0` with `Math.max(0, ...)`, and watched `["data-state", "hidden"]` in the `MutationObserver` so UI3's live hide/show updates immediately even without `ResizeObserver`.
+  - Added the missing `SPDX-License-Identifier: AGPL-3.0-or-later AND MIT` header on line 1 of `media/base.css` (not shared with other slices) per the standing SPDX rule; left line 1 of `src/webview/componentStatus.ts` untouched to stay inside the shared-file boundary with UI3.
+- **Open questions / follow-ups:**
+  - Browser scroll measurement (0, 3, and 15 stashes, four gestures each) and manual VS Code checks (rebase banner, commit details, find row, keyboard focus into stash list while scrolled) remain for the integrator.
+  - `src/webview/componentStatus.ts` still lacks an `SPDX-License-Identifier: AGPL-3.0-or-later` header on line 1 (left for UI3, which owns the code changes in that shared file).
