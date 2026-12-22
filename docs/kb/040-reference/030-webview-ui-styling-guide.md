@@ -307,7 +307,8 @@ may not define the token):
   own span id so the two never show together). Busy and error keep their
   own look. Anything that pops out of the
   strip must be parented on `body` with `position: fixed`, because the strip
-  clips its overflow so it can collapse while the graph scrolls. The
+  clips its overflow and scrolls out of view under `#topBar`'s negative sticky
+  `top` when ready (staying pinned at `top: 0` while busy or in error). The
   component popup uses the editor hover tokens, like `.dialogLockHint`.
 - CSS regression coverage lives in `tests/webview/dialogStyles.test.ts` and
   `tests/webview/tableStyles.test.ts`; extend those when adding UI styles.
