@@ -397,7 +397,8 @@ pnpm run kb:index && pnpm run kb:check && pnpm run kb:graph
 
 A wave passes only when the SonarQube quality gate reads `OK`. A release may
 add gates of its own in its integrator file, such as a rebuild of every
-platform binary after a dependency refresh.
+platform binary after a dependency refresh. A dependency refresh also raises
+both versions, the extension's and the engine's (One version, one binary).
 
 Append one line to the overview's integration log: the date, the slices, the
 HEAD commit, the test counts, the coverage, the Sonar task id with the gate

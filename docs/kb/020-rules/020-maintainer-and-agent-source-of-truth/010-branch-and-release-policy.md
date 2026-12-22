@@ -84,6 +84,10 @@ Workflow rules:
   the final one, made after the gate passes, and its body carries
   `Closes PlohnenSoftware/git-graph-libre#<n>`, as `a109e9a` does. Earlier
   commits only say `Refs …#<n>`. See Closing issues from commits below.
+- **Every dependency update raises both versions (maintainer, `2026-12-22`).**
+  The extension and the Rust engine each go up by at least a patch, and one
+  version is always exactly one binary per operating system, byte for byte. See
+  One version, one binary below.
 - On `AI-dev`, include a commit trailer identifying the agent, for example
   `Co-Authored-By: Codex <codex@openai.com>`. When `main` is fast-forwarded for
   a release, retain the validated commits and their trailers unchanged.

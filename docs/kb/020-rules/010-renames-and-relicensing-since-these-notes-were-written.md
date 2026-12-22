@@ -39,5 +39,5 @@ apply these facts:
   was at `1.0.33` while ours was at `1.0.34`), so a bare "engine `1.0.33`"
   could mean either. A `1.0.x` number in these notes is ours unless the note
   says it is upstream's; from `2.0.0` on, a `1.0.x` engine is upstream's.
-  The rule for when to bump is unchanged ("Author Date through the engine,
-  and the status indicator").
+  When to bump: since `2026-12-22` every change to the binary takes a new
+  version (One version, one binary).

@@ -1,10 +1,10 @@
 ---
 summary: >-
   Done (`1.8.1`): engine `1.0.25` `useAuthorDate` lifts the Author Date
-  decline; rule: bump the engine version when TS relies on behavior an older
-  binary silently lacks; `loadCommitsDecline()` reasons; the status popup,
-  amber unavailable state, `[engine]` log line; response field `components`,
-  never `status`.
+  decline; why a new option needs a new engine version (the rule since
+  `2026-12-22` is One version, one binary); `loadCommitsDecline()` reasons; the
+  status popup, amber unavailable state, `[engine]` log line; response field
+  `components`, never `status`.
 ---
 
 # Author Date through the engine, and the status indicator (`2026-10-16`)
@@ -34,6 +34,10 @@ binary would accept `useAuthorDate` and answer with committer dates. Moving
 `engine/package.json`) to `1.0.25` together makes the loader refuse that
 binary into the CLI path instead. A payload *shape* change needs no bump —
 the strict payload guards already refuse it — but a new *option* does.
+
+*Stricter since `2026-12-22` (maintainer):* every change to the engine's binary
+takes a new version, so a payload shape change does too. See One version, one
+binary (Rules).
 
 **TypeScript.** The decline is gone and `buildLoadCommitsOptions` sends
 `useAuthorDate: dateType === "Author Date"`. The predicate became
