@@ -178,13 +178,19 @@ describe("commit table styles", () => {
     expect(css).toContain("background-color: var(--ngg-signed-ref);");
   });
 
-  it("gives a branch checked out elsewhere a worktree segment on badge tokens (W11)", () => {
+  it("gives a branch checked out elsewhere a worktree segment in the lane color (W11, #97)", () => {
     const badge = css.match(/^\.gitRefWorktreeBadge \{[^}]+\}/m)?.[0] ?? "";
     expect(badge).not.toBe("");
-    // Theme tokens first, OKLCH-backed tokens as the fallback, per the styling
-    // guide; no raw color literal may slip into the segment.
-    expect(badge).toContain("background-color: var(--vscode-badge-background, var(--ngg-accent));");
-    expect(badge).toContain("color: var(--vscode-badge-foreground, var(--ngg-accent-foreground));");
+    // Takes the lane color like the branch icon beside it, with a 1px oklab
+    // divider keeping the two squares apart; no editor badge tokens or raw
+    // color literals may slip into the segment.
+    expect(badge).toContain("background-color: var(--git-graph-color);");
+    expect(badge).toContain("color: var(--vscode-editor-background);");
+    expect(badge).not.toContain("--vscode-badge-background");
+    expect(badge).not.toContain("--vscode-badge-foreground");
+    expect(badge).toMatch(
+      /border-left:\s*1px solid\s+color-mix\(in oklab, var\(--vscode-editor-background\) 45%, var\(--git-graph-color\)\);/
+    );
     expect(badge).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
     // Built like the signed-tag badge: same box metrics, and the branch icon
     // gives up its right margin so the segment sits flush against it.
