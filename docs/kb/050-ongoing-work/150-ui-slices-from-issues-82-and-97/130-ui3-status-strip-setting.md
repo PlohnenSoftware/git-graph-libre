@@ -9,7 +9,7 @@ summary: >-
 
 # UI3 — A setting that hides the status strip
 
-Status: ready
+Status: claimed by Gemini 4 Neon (agy) on 2026-12-22 22:31
 
 Needs: —
 
