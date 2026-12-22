@@ -7,8 +7,10 @@ import type { ComponentStatus } from "@/types";
 import {
   applyComponentStatus,
   COMPONENT_STATUS_HOVER_DELAY_MS,
+  closeComponentStatusPopup,
   componentRows,
   initComponentStatus,
+  renderSettingsComponentStatus,
   resetComponentStatus
 } from "@/webview/componentStatus";
 import { readWebviewCss } from "./utils/webviewCss";
@@ -287,6 +289,59 @@ describe("status indicator popup", () => {
 
     expect(popup()?.querySelector("img")).toBeNull();
     expect(rowTexts()[0]).toEqual(["Git CLI", "Not working: <img src=x onerror=alert(1)>", "git"]);
+  });
+
+  it("refuses to open the popup or request status while the status strip is hidden", () => {
+    const strip = document.getElementById("statusStrip");
+    if (strip === null) throw new Error("no status strip");
+    strip.hidden = true;
+
+    summary().dispatchEvent(new MouseEvent("mouseenter"));
+    vi.advanceTimersByTime(COMPONENT_STATUS_HOVER_DELAY_MS * 2);
+    summary().dispatchEvent(new MouseEvent("click"));
+    summary().dispatchEvent(new FocusEvent("focus"));
+
+    expect(isOpen()).toBe(false);
+    expect(requestStatus).not.toHaveBeenCalled();
+  });
+
+  it("closes an open popup and cancels a pending hover timer via closeComponentStatusPopup", () => {
+    summary().dispatchEvent(new FocusEvent("focus"));
+    expect(isOpen()).toBe(true);
+
+    closeComponentStatusPopup();
+    expect(isOpen()).toBe(false);
+    expect(summary().hasAttribute("aria-describedby")).toBe(false);
+
+    summary().dispatchEvent(new MouseEvent("mouseenter"));
+    closeComponentStatusPopup();
+    vi.advanceTimersByTime(COMPONENT_STATUS_HOVER_DELAY_MS * 2);
+    expect(isOpen()).toBe(false);
+  });
+
+  it("renders and live-updates inline component details inside Settings, preserving the last status", () => {
+    const container = document.createElement("div");
+    container.id = "settingsComponentStatus";
+    document.body.appendChild(container);
+
+    renderSettingsComponentStatus();
+    expect(container.textContent).toContain("Checking…");
+    expect(container.querySelectorAll(".componentStatusLinks a")).toHaveLength(2);
+
+    applyComponentStatus({
+      ...UNAVAILABLE,
+      git: { state: "failed", path: "git", detail: "<img src=x onerror=alert(1)>" }
+    });
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain("Not working: <img src=x onerror=alert(1)>");
+    expect(container.textContent).toContain("Unavailable: the binary could not be loaded");
+    expect(container.querySelectorAll(".componentStatusLinks a")).toHaveLength(2);
+
+    // Re-rendering after a Settings DOM rebuild reuses the last known status.
+    container.innerHTML = "";
+    renderSettingsComponentStatus();
+    expect(container.textContent).not.toContain("Checking…");
+    expect(container.textContent).toContain("Not working: <img src=x onerror=alert(1)>");
   });
 });
 

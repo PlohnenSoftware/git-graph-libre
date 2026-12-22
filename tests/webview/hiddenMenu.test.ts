@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY } from "@/contextMenuVisibility";
 import type * as GGL from "@/types";
@@ -63,11 +65,22 @@ function rightClick(target: HTMLElement) {
   target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 }
 
-async function mount() {
-  setupHtml(viewStateFixture);
+const messageListeners: EventListenerOrEventListenerObject[] = [];
+
+async function mount(overrides: Partial<GGL.GitGraphViewState> = {}) {
+  setupHtml({ ...viewStateFixture, ...overrides });
   const mock = createVscodeMock(null);
-  vi.resetModules();
-  await import("@/webview/main");
+  const originalAdd = window.addEventListener.bind(window);
+  const addSpy = vi.spyOn(window, "addEventListener").mockImplementation((type, listener, opts) => {
+    if (type === "message" && listener !== null) messageListeners.push(listener);
+    return originalAdd(type, listener, opts);
+  });
+  try {
+    vi.resetModules();
+    await import("@/webview/main");
+  } finally {
+    addSpy.mockRestore();
+  }
   return {
     version: document.getElementById("statusVersion") as HTMLElement,
     menu: document.getElementById("contextMenu") as HTMLElement,
@@ -78,6 +91,12 @@ async function mount() {
 describe("hidden menu", () => {
   beforeEach(() => {
     vi.useRealTimers();
+  });
+
+  afterEach(() => {
+    for (const listener of messageListeners.splice(0)) {
+      window.removeEventListener("message", listener);
+    }
   });
 
   it("stays shut on a single right-click", async () => {
@@ -252,6 +271,44 @@ describe("hidden menu", () => {
     version.dispatchEvent(event);
 
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("cannot be opened when the status strip is off from the start", async () => {
+    const { version, menu } = await mount({ showStatusStrip: false });
+
+    expect(document.getElementById("statusStrip")?.hidden).toBe(true);
+    rightClick(version);
+    rightClick(version);
+
+    expect(menu.className).not.toContain("active");
+  });
+
+  it("cannot be opened after turning the status strip off live", async () => {
+    const { version, menu } = await mount({ showStatusStrip: true });
+
+    receive({
+      command: "updateExtensionSetting",
+      key: "git-graph-libre.showStatusStrip",
+      status: null,
+      settings: [
+        {
+          key: "git-graph-libre.showStatusStrip",
+          configKey: "showStatusStrip",
+          title: "Show Status Strip",
+          description: "Show status strip",
+          type: "boolean",
+          value: false,
+          defaultValue: true,
+          scope: "global"
+        }
+      ]
+    });
+
+    expect(document.getElementById("statusStrip")?.hidden).toBe(true);
+    rightClick(version);
+    rightClick(version);
+
+    expect(menu.className).not.toContain("active");
   });
 });
 

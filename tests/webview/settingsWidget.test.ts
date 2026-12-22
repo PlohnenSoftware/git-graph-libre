@@ -14,6 +14,8 @@ import {
   WORKFLOW_SHORTCUT_CONFIG_KEYS
 } from "@/webview/settingsGroups";
 import { renderSettingsWidget, type SettingsWidgetModel } from "@/webview/settingsWidget";
+import type { StatusStripSnapshot } from "@/webview/statusStrip";
+import { readWebviewCss } from "./utils/webviewCss";
 
 const repoState: GitRepoState = { columnWidths: null };
 const config: GitRepoConfig = {
@@ -139,7 +141,8 @@ function setting(partial: Partial<ExtensionSetting> & Pick<ExtensionSetting, "ke
 function render(
   extensionSettings: ExtensionSetting[] | null,
   hasLinkedWorktrees = false,
-  extensionSearchQuery = ""
+  extensionSearchQuery = "",
+  statusStrip?: StatusStripSnapshot
 ) {
   return renderSettingsWidget({
     repo: "/workspace/project",
@@ -158,6 +161,7 @@ function render(
     activeTab: "extension",
     extensionSettings,
     extensionSearchQuery,
+    statusStrip,
     labels
   });
 }
@@ -378,6 +382,78 @@ describe("settings widget rendering", () => {
     expect(emptyHtml).not.toMatch(/id="settingsExtensionSearchEmpty"[^>]* hidden>/);
     expect(emptyHtml).toContain("No matching extension settings.");
   });
+
+  it("omits the status section when the status strip is on", () => {
+    const html = render(null);
+    expect(html).not.toContain('id="settingsStatusSection"');
+    expect(html).not.toContain('id="settingsComponentStatus"');
+  });
+
+  it("shows the status section right below the search bar when loading and when loaded, and hides it when searching", () => {
+    const snapshot: StatusStripSnapshot = {
+      state: "ready",
+      engine: "unavailable",
+      message: "Ready",
+      versionText: "v1.12.3",
+      versionTitle: "Version 1.12.3"
+    };
+
+    // Also shown while extension settings are still loading.
+    const loadingHtml = render(null, false, "", snapshot);
+    const searchIdx = loadingHtml.indexOf('class="settingsExtensionSearchBar"');
+    const statusIdx = loadingHtml.indexOf('id="settingsStatusSection"');
+    const loadingHeadingIdx = loadingHtml.indexOf("<h3>Extension Settings</h3>");
+    expect(statusIdx).toBeGreaterThan(searchIdx);
+    expect(statusIdx).toBeLessThan(loadingHeadingIdx);
+    expect(loadingHtml).toContain('id="settingsStatusLine"');
+    expect(loadingHtml).toContain('id="settingsComponentStatus"');
+    expect(loadingHtml).toContain('data-engine="unavailable"');
+    expect(loadingHtml).toContain("v1.12.3");
+    expect(loadingHtml).not.toMatch(/id="settingsStatusSection"[^>]* hidden>/);
+    // No hover/focus/tabindex interaction on the section itself.
+    const sectionMarkup = loadingHtml.slice(statusIdx, loadingHeadingIdx);
+    expect(sectionMarkup).not.toContain("tabindex=");
+
+    // Hidden on render when a search query is active.
+    const filteredHtml = render(
+      [setting({ key: "git-graph-libre.showStatusStrip", configKey: "showStatusStrip" })],
+      false,
+      "status",
+      snapshot
+    );
+    expect(filteredHtml).toMatch(/id="settingsStatusSection"[^>]* hidden>/);
+
+    // CSS explicitly overrides `.settingsSection { display: grid }` when hidden.
+    const css = readWebviewCss();
+    expect(css).toContain(".settingsStatusSection[hidden]");
+  });
+
+  it("escapes version, status message, and labels in the Settings status section", () => {
+    const html = render(null, false, "", {
+      state: "error",
+      engine: "active",
+      message: 'Ready <script>alert("x")</script>',
+      versionText: "v1.2.0<img src=x onerror=alert(1)>",
+      versionTitle: 'Version "1.2.0"<b>bad</b>'
+    });
+
+    const host = document.createElement("div");
+    host.innerHTML = html;
+    const section = host.querySelector("#settingsStatusSection");
+    expect(section).not.toBeNull();
+    expect(section?.querySelector("script")).toBeNull();
+    expect(section?.querySelector("img")).toBeNull();
+    expect(section?.querySelector("b")).toBeNull();
+    expect(section?.querySelector("#settingsStatusText")?.textContent).toBe(
+      'Ready <script>alert("x")</script>'
+    );
+    expect(section?.querySelector("#settingsStatusVersion")?.textContent).toBe(
+      "v1.2.0<img src=x onerror=alert(1)>"
+    );
+    expect(section?.querySelector("#settingsStatusVersion")?.getAttribute("title")).toBe(
+      'Version "1.2.0"<b>bad</b>'
+    );
+  });
 });
 
 describe("extension settings grouping", () => {
@@ -414,6 +490,7 @@ describe("extension settings grouping", () => {
     expect(classifyExtensionSetting("dialog.createBranch.showPushTargets")).toBe(
       "workflowShortcuts"
     );
+    expect(classifyExtensionSetting("showStatusStrip")).toBe("graphAppearance");
   });
 
   it("routes unknown future setting keys to Engine, Telemetry & Advanced", () => {
