@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GitCommitDetails, GitCommitNode, GitRepoInfo } from "@/backend/types";
 import { DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY } from "@/contextMenuVisibility";
 import type * as GGL from "@/types";
+import { COMMIT_DETAILS_DEFAULT_HEIGHT } from "@/webview/commitDetailsView";
 import { setStatusStrip } from "@/webview/statusStrip";
 
 import { createVscodeMock, receive, setupHtml } from "./setup";
@@ -483,22 +484,12 @@ describe("top bar sticky scroll offset", () => {
     expect(loadCommitsAfter).toBe(loadCommitsBefore + 1);
   });
 
-  it("offsets opened commit details by only the pinned sticky height while scrolled", async () => {
-    const { scrollToSpy } = await bootTopBar({
-      stripHeight: 24,
-      controlsOffsetTop: 144,
-      topBarHeight: 184,
-      autoCenterCommitDetailsView: false
-    });
-
-    const colHeaders = requireTestElement("tableColHeaders");
-    setLayout(colHeaders, { clientHeight: 31 });
-
+  function mockCommitDetailsOffsetTop(value: number) {
     const originalOffsetTop = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop");
     Object.defineProperty(HTMLElement.prototype, "offsetTop", {
       configurable: true,
       get(this: HTMLElement) {
-        if (this.id === "commitDetails") return 600;
+        if (this.id === "commitDetails") return value;
         return originalOffsetTop?.get?.call(this) ?? 0;
       }
     });
@@ -507,9 +498,9 @@ describe("top bar sticky scroll offset", () => {
         Object.defineProperty(HTMLElement.prototype, "offsetTop", originalOffsetTop);
       }
     });
+  }
 
-    // Ready strip: pinned top bar is 40px + 31px column headers = 71px overlay.
-    setWindowScroll(700);
+  function openFirstCommitDetails(scrollToSpy: ReturnType<typeof vi.spyOn>) {
     scrollToSpy.mockClear();
     const firstCommitRow = document.querySelector<HTMLElement>("#commitTable tr.commit");
     if (firstCommitRow === null) throw new Error("Missing commit row");
@@ -519,21 +510,119 @@ describe("top bar sticky scroll offset", () => {
       commitDetails: sampleCommitDetails,
       error: null
     });
-    expect(scrollToSpy).toHaveBeenLastCalledWith(0, 600 - (40 + 31) - 8);
+    return firstCommitRow;
+  }
 
-    // Close details, turn strip busy (+24px pinned => 95px overlay), and re-open.
+  it("adds the top-bar fold when centering opened commit details", async () => {
+    const detailsOffsetTop = 600;
+    const colHeadersHeight = 31;
+    const stickyOverlay = 40 + colHeadersHeight;
+    const baseCenteredY =
+      detailsOffsetTop +
+      40 +
+      (COMMIT_DETAILS_DEFAULT_HEIGHT + defaultViewState.graphRowHeight) / 2 -
+      (800 + stickyOverlay) / 2;
+
+    // No stashes: fold is 24px (ready strip only).
+    const noStashes = await bootTopBar({
+      stripHeight: 24,
+      controlsOffsetTop: 24,
+      topBarHeight: 64,
+      autoCenterCommitDetailsView: true
+    });
+    setLayout(requireTestElement("tableColHeaders"), { clientHeight: colHeadersHeight });
+    mockCommitDetailsOffsetTop(detailsOffsetTop);
+    openFirstCommitDetails(noStashes.scrollToSpy);
+    expect(noStashes.scrollToSpy).toHaveBeenLastCalledWith(0, baseCenteredY + 24);
+
+    // With stashes (120px): fold is 144px (24px strip + 120px stash list).
+    const withStashes = await bootTopBar({
+      stripHeight: 24,
+      controlsOffsetTop: 144,
+      topBarHeight: 184,
+      autoCenterCommitDetailsView: true
+    });
+    setLayout(requireTestElement("tableColHeaders"), { clientHeight: colHeadersHeight });
+    mockCommitDetailsOffsetTop(detailsOffsetTop);
+    openFirstCommitDetails(withStashes.scrollToSpy);
+    expect(withStashes.scrollToSpy).toHaveBeenLastCalledWith(0, baseCenteredY + 144);
+  });
+
+  it("adds the top-bar fold when scrolling an above-viewport commit details row into view", async () => {
+    const detailsOffsetTop = 600;
+    const colHeadersHeight = 31;
+    const stickyOverlay = 40 + colHeadersHeight;
+    const baseTopY = detailsOffsetTop - stickyOverlay - 8;
+
+    // No stashes: fold is 24px.
+    const noStashes = await bootTopBar({
+      stripHeight: 24,
+      controlsOffsetTop: 24,
+      topBarHeight: 64,
+      autoCenterCommitDetailsView: false
+    });
+    setLayout(requireTestElement("tableColHeaders"), { clientHeight: colHeadersHeight });
+    mockCommitDetailsOffsetTop(detailsOffsetTop);
+    setWindowScroll(1000);
+    openFirstCommitDetails(noStashes.scrollToSpy);
+    expect(noStashes.scrollToSpy).toHaveBeenLastCalledWith(0, baseTopY + 24);
+
+    // With stashes (120px): fold is 144px.
+    const withStashes = await bootTopBar({
+      stripHeight: 24,
+      controlsOffsetTop: 144,
+      topBarHeight: 184,
+      autoCenterCommitDetailsView: false
+    });
+    setLayout(requireTestElement("tableColHeaders"), { clientHeight: colHeadersHeight });
+    mockCommitDetailsOffsetTop(detailsOffsetTop);
+    setWindowScroll(1000);
+    const firstCommitRow = openFirstCommitDetails(withStashes.scrollToSpy);
+    expect(withStashes.scrollToSpy).toHaveBeenLastCalledWith(0, baseTopY + 144);
+
+    // Close details, turn strip busy (fold shrinks by 24px to 120px, pinned
+    // sticky overlay grows by 24px to 95px), and re-open.
     firstCommitRow.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     setStatusStrip("loading", "Refreshing graph");
     await flushMicrotasks();
 
-    setWindowScroll(700);
-    scrollToSpy.mockClear();
-    firstCommitRow.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    receive({
-      command: "commitDetails",
-      commitDetails: sampleCommitDetails,
-      error: null
+    setWindowScroll(1000);
+    openFirstCommitDetails(withStashes.scrollToSpy);
+    expect(withStashes.scrollToSpy).toHaveBeenLastCalledWith(
+      0,
+      detailsOffsetTop + 120 - (64 + colHeadersHeight) - 8
+    );
+  });
+
+  it("adds the top-bar fold when scrolling a below-viewport commit details row into view", async () => {
+    const detailsOffsetTop = 700;
+    const colHeadersHeight = 31;
+    const baseBottomY = detailsOffsetTop + COMMIT_DETAILS_DEFAULT_HEIGHT - 800 + 48;
+
+    // No stashes: fold is 24px.
+    const noStashes = await bootTopBar({
+      stripHeight: 24,
+      controlsOffsetTop: 24,
+      topBarHeight: 64,
+      autoCenterCommitDetailsView: false
     });
-    expect(scrollToSpy).toHaveBeenLastCalledWith(0, 600 - (64 + 31) - 8);
+    setLayout(requireTestElement("tableColHeaders"), { clientHeight: colHeadersHeight });
+    mockCommitDetailsOffsetTop(detailsOffsetTop);
+    setWindowScroll(0);
+    openFirstCommitDetails(noStashes.scrollToSpy);
+    expect(noStashes.scrollToSpy).toHaveBeenLastCalledWith(0, baseBottomY + 24);
+
+    // With stashes (120px): fold is 144px.
+    const withStashes = await bootTopBar({
+      stripHeight: 24,
+      controlsOffsetTop: 144,
+      topBarHeight: 184,
+      autoCenterCommitDetailsView: false
+    });
+    setLayout(requireTestElement("tableColHeaders"), { clientHeight: colHeadersHeight });
+    mockCommitDetailsOffsetTop(detailsOffsetTop);
+    setWindowScroll(0);
+    openFirstCommitDetails(withStashes.scrollToSpy);
+    expect(withStashes.scrollToSpy).toHaveBeenLastCalledWith(0, baseBottomY + 144);
   });
 });
