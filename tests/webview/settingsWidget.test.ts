@@ -205,7 +205,9 @@ describe("settings widget rendering", () => {
       expect(html).toContain(`<li>${person}</li>`);
     }
     for (const agent of COAUTHOR_AGENTS) expect(html).toContain(agent.name);
-    expect(html).toContain("Anthropic · Opus 5, Opus 5.5, Sonnet 5, Sonnet 5.5, Haiku 5.5");
+    expect(html).toContain(
+      "Anthropic · Opus 5, Opus 5.5, Opus 5.6, Sonnet 5, Sonnet 5.5, Haiku 5.5"
+    );
   });
 
   it("renders the extension tab loading state", () => {
