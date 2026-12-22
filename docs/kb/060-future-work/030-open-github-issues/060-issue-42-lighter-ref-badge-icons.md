@@ -6,7 +6,9 @@ summary: >-
   extension is a mhutchie-lineage fork whose license forbids derivative works,
   so it is a visual target only; the difference shown is glyph weight, not
   badge layout. Recommended: ask what reads as bulky; if pursued, an opt-in
-  light style of our own, contrast-checked for any `graphColors`.
+  light style of our own, contrast-checked for any `graphColors`. Re-checked
+  `2026-12-22`: nothing new, and the maintainer confirmed the hold; a 12px icon
+  in the same square is noted as a cheap first step.
 ---
 
 # Issue #42: lighter ref badge icons
@@ -15,8 +17,9 @@ summary: >-
 "design(icon): lighter", opened `2026-10-28` by `rbalet`, label
 `enhancement`. No roadmap phase; it is webview styling under the Webview UI
 Styling Guide. **Decision (`2026-11-04`): on hold, in the backlog.** The
-maintainer parked it as a matter of taste. The assessment and options below are
-kept for when it is picked up again.
+maintainer parked it as a matter of taste, and confirmed the hold on
+`2026-12-22`. The assessment and options below are kept for when it is picked up
+again.
 
 ## The request
 
@@ -67,6 +70,21 @@ No comments yet.
 
 Verification for any variant: CSS regression tests, and a headless render in
 light and dark themes (Verifying webview visuals without a browser).
+
+## Re-check (`ace9f3cc`, `2026-12-22`)
+
+No comments since, and the badge rules cited above are unchanged. The
+recommendation stands: keep it on hold. Two notes for when it is picked up:
+
+- **A cheaper first step (agent).** Draw the same icons at 12px instead of 14px
+  inside the unchanged 18px square. That goes at the glyph weight, which is
+  where the model extension differs. It needs no setting and changes no color,
+  so the contrast ratio stays as it is. Rendered headless in Dark 2026, the
+  difference is modest, because the solid squares stay.
+- **Link to `#97`.** Since `v1.10.0` a branch checked out in another worktree
+  carries a second filled square, which adds to the weight this issue is
+  about. The unfilled variant tried for `#97` fell below 3:1 on some default
+  lanes, so a light style does need the contrast fallback described above.
 
 ## Open questions, for when it is picked up again
 

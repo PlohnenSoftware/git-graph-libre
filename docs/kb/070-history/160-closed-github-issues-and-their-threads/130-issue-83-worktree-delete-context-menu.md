@@ -1,16 +1,16 @@
 ---
 summary: >-
-  Decided (`2026-12-15`, to tackle — universal UX improvement, zero backend
-  changes); `rbalet`, `2026-12-14`, label `enhancement`: right-click to delete
-  a worktree left open by agents. Verified two real gaps: detached worktree
-  pills (`.worktreeHeadRef`, shown in screenshot) have no context menu at all
-  and fall through to the commit menu, and `branchWorktreeItems()` omits
-  `Remove Worktree…` for live linked worktrees (unlike the Worktrees popup).
+  Closed `2026-12-16` (`4115b8b3`, shipped in `v1.12.3`). `rbalet`,
+  `2026-12-14`, label `enhancement`: right-click to delete a worktree left open
+  by agents. Resolved for everyone, with no setting: detached worktree pills
+  (`.worktreeHeadRef`) open their own menu, and a branch held by another linked
+  worktree offers `Remove Worktree…`. Both use the existing confirmation flow.
 ---
 
 # Issue #83: delete worktree from graph right-click menu
 
-**Open.** [Issue #83](https://github.com/PlohnenSoftware/git-graph-libre/issues/83),
+**Closed on `2026-12-16`** (commit `4115b8b3`, shipped in `v1.12.3`; closed by
+the release commit `9838a517`). [Issue #83](https://github.com/PlohnenSoftware/git-graph-libre/issues/83),
 `feat(worktree): delete`, opened `2026-12-14` by `rbalet`, label `enhancement`.
 Follow-up to Phase 18 / Release 1.10.0 (`#37`, `#38`). **Decision (maintainer,
 `2026-12-15`): tackle as a universal UX improvement (default UX, no setting).**
@@ -29,7 +29,7 @@ Remove/Delete Worktree item anywhere in the menu.
 
 ## The thread
 
-No comments yet.
+No comments.
 
 ## Checked facts (`210aca0c`, `2026-12-15`)
 

@@ -3,11 +3,11 @@ summary: >-
   Record of the closed GitHub issues: the eight closed by `2026-11-04` (#2, #3,
   #7, #26, #30, #31, #32, #39), the six closed on `2026-11-06` (#36, #37, #38,
   #41, #45, #46), #40 resolved on `2026-12-05` with the opt-in toolbar Pull
-  button, and #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`. For each:
-  what it asked, the proposals in its thread, how it was resolved, with its
-  dates and closing commit, and where the work is recorded. Two loose ends
-  remain: #31's untested Flatpak and Snap installs, and #4's suggested Rebase
-  on remote branches.
+  button, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, and #81, #83,
+  #84, and #85 closed on `2026-12-16` in `v1.12.3`. For each: what it asked,
+  the proposals in its thread, how it was resolved, with its dates and closing
+  commit, and where the work is recorded. Two loose ends remain: #31's untested
+  Flatpak and Snap installs, and #4's suggested Rebase on remote branches.
 ---
 
 # Closed GitHub issues and their threads (`2026-11-04`)
@@ -245,3 +245,45 @@ unrelated commit row stayed highlighted as selected.
   row selection after branch checkout and commit context menus while preserving
   explicit multi-selection.
 - Record: [Issue #69: stale commit row selection survives branch double-click](160-closed-github-issues-and-their-threads/110-issue-69-wrong-selection-after-change.md).
+
+**Closed on `2026-12-16` (`v1.12.3`).** GitHub closed these four when the
+maintainer pushed `main`. Their subsections moved here on `2026-12-22`.
+
+**#81 — "feat: optimistic mutation"** (`rbalet`, `2026-12-14`, closed
+`2026-12-16`). Stop reloading the whole page after branch changes and other
+actions.
+
+- Thread: no comments.
+- Resolution: `32c8f689` and `06279aa5`, shipped in `v1.12.3`. The graph
+  refreshes in place after a successful action. Optimistic client-side Git
+  state was declined as unsafe.
+- Record: [Issue #81: optimistic mutation / full-page reload on actions](160-closed-github-issues-and-their-threads/120-issue-81-optimistic-mutation.md).
+
+**#83 — "feat(worktree): delete"** (`rbalet`, `2026-12-14`, closed
+`2026-12-16`). Delete a worktree that an agent left open from the graph's
+right-click menu.
+
+- Thread: no comments.
+- Resolution: `4115b8b3`, shipped in `v1.12.3`. Detached worktree pills open
+  their own menu, and a branch held by another linked worktree offers
+  `Remove Worktree…`.
+- Record: [Issue #83: delete worktree from graph right-click menu](160-closed-github-issues-and-their-threads/130-issue-83-worktree-delete-context-menu.md).
+
+**#84 — "feat(tag): push to remote"** (`rbalet`, `2026-12-14`, closed
+`2026-12-16`). Push a new tag to remotes directly from the Add Tag dialog.
+
+- Thread: no comments on the issue. The reporter opened PR #86 the same day
+  and closed it on `2026-12-16`, after the maintainer had explained the plan.
+- Resolution: PR #86's commit `93dffeb7` was merged unchanged and put behind
+  `dialog.addTag.showPushTargets` (`false`) by `f74eee3e`, shipped in
+  `v1.12.3`. GitHub shows the pull request as closed, not merged.
+- Record: [Issue #84: push tag to remote on creation (and PR #86)](160-closed-github-issues-and-their-threads/140-issue-84-push-tag-on-creation.md).
+
+**#85 — "feat(tag): auto name"** (`rbalet`, `2026-12-14`, closed
+`2026-12-16`). Pre-fill the name of a new tag by counting up from the previous
+one.
+
+- Thread: no comments.
+- Resolution: `a0932fca`, shipped in `v1.12.3` behind
+  `dialog.addTag.autoIncrementName` (`false`).
+- Record: [Issue #85: auto-increment tag name in Add Tag](160-closed-github-issues-and-their-threads/150-issue-85-tag-auto-name.md).
