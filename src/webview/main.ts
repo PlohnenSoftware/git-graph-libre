@@ -45,7 +45,12 @@ import {
   renderCommitDetailsRowHtml
 } from "./commitDetailsView";
 import { findCommitIndexes, formatFindMatchCount } from "./commitFind";
-import { applyComponentStatus, initComponentStatus } from "./componentStatus";
+import {
+  applyComponentStatus,
+  closeComponentStatusPopup,
+  initComponentStatus,
+  renderSettingsComponentStatus
+} from "./componentStatus";
 import {
   bindDialogChecklistFilter,
   dialogChecklistDefaultValue,
@@ -88,7 +93,7 @@ import {
   renderSettingsWidget,
   resolveRepoBooleanOverride
 } from "./settingsWidget";
-import { setStatusStrip, statusStripShows } from "./statusStrip";
+import { getStatusStripSnapshot, setStatusStrip, statusStripShows } from "./statusStrip";
 import { formatToolbarPullLabel, resolveToolbarPullState } from "./toolbarPull";
 import {
   getStagingDropAction,
@@ -702,6 +707,7 @@ class GitGraphView {
   private readonly remoteDropdown: Dropdown;
   private readonly showRemoteBranchesElem: HTMLInputElement;
   private readonly topBarElem: HTMLElement;
+  private readonly statusStripElem: HTMLElement;
   private readonly statusVersionElem: HTMLElement;
   /** Timestamp of the last right-click on the version, for the double-click. */
   private lastVersionContextMenu = 0;
@@ -729,6 +735,7 @@ class GitGraphView {
   private settingsWidgetTab: GGL.SettingsWidgetTab = "repository";
   private extensionSettings: GGL.ExtensionSetting[] | null = null;
   private extensionSettingsSearchQuery = "";
+  private settingsStatusSectionVisible = false;
   private findQuery = "";
   private findMatches: number[] = [];
   private activeFindMatchIndex = -1;
@@ -915,8 +922,11 @@ class GitGraphView {
       );
     });
     this.topBarElem = requireElement("topBar");
+    this.statusStripElem = requireElement("statusStrip");
     this.statusVersionElem = requireElement("statusVersion");
+    this.updateStatusStripVisibility();
     this.statusVersionElem.addEventListener("contextmenu", (e) => {
+      if (!this.config.showStatusStrip || this.statusStripElem.hidden) return;
       // Always swallowed: the version is chrome, and the platform menu offers
       // nothing useful over it.
       e.preventDefault();
@@ -1243,6 +1253,15 @@ class GitGraphView {
     this.pullBtn.disabled = !state.visible || state.disabled;
     this.pullBtn.title = label;
     this.pullBtn.setAttribute("aria-label", label);
+  }
+
+  private updateStatusStripVisibility() {
+    const hidden = !this.config.showStatusStrip;
+    this.statusStripElem.hidden = hidden;
+    if (hidden) {
+      this.lastVersionContextMenu = 0;
+      closeComponentStatusPopup();
+    }
   }
 
   public setStatisticsAvailable(available: boolean) {
@@ -2821,6 +2840,7 @@ class GitGraphView {
     this.updateFilterDropdowns();
     this.updateRemotesControlVisibility();
     this.updatePullButtonState();
+    this.updateStatusStripVisibility();
 
     const repoFilterDefaultsChanged =
       beforeRemoteBranches !== this.getShowRemoteBranches() ||
@@ -2947,6 +2967,9 @@ class GitGraphView {
         return true;
       case "showPullButton":
         this.config.showPullButton = value;
+        return true;
+      case "showStatusStrip":
+        this.config.showStatusStrip = value;
         return true;
     }
     return false;
@@ -3153,6 +3176,7 @@ class GitGraphView {
     this.settingsBtn.setAttribute("aria-pressed", shouldShow.toString());
 
     if (!shouldShow || repoState === null) {
+      this.settingsStatusSectionVisible = false;
       this.settingsWidgetBackingElem.hidden = true;
       this.settingsWidgetElem.hidden = true;
       this.settingsWidgetElem.classList.remove("active");
@@ -3181,6 +3205,7 @@ class GitGraphView {
       activeTab: this.settingsWidgetTab,
       extensionSettings: this.extensionSettings,
       extensionSearchQuery: this.extensionSettingsSearchQuery,
+      statusStrip: this.config.showStatusStrip ? undefined : getStatusStripSnapshot(),
       labels: {
         title: l10n.settings,
         close: l10n.settingsClose,
@@ -3279,9 +3304,13 @@ class GitGraphView {
         extensionGroupWorkflowShortcuts: l10n.settingsExtensionGroupWorkflowShortcuts,
         extensionGroupWorkflowShortcutsDescription:
           l10n.settingsExtensionGroupWorkflowShortcutsDescription,
-        extensionGroupEngineTelemetryAdvanced: l10n.settingsExtensionGroupEngineTelemetryAdvanced
+        extensionGroupEngineTelemetryAdvanced: l10n.settingsExtensionGroupEngineTelemetryAdvanced,
+        statusStrip: l10n.statusStrip,
+        statusEngineUnavailable: l10n.statusEngineUnavailable,
+        statusEngineOff: l10n.statusEngineOff
       }
     });
+    this.syncSettingsStatusSection();
     const restoredSearchInput =
       activeSearchInput !== null && this.settingsWidgetTab === "extension"
         ? this.settingsWidgetElem.querySelector<HTMLInputElement>("#settingsExtensionSearchInput")
@@ -3296,6 +3325,18 @@ class GitGraphView {
     }
     this.bindSettingsWidget();
     if (this.settingsWidgetTab === "extension") this.requestLoadExtensionSettings();
+  }
+
+  private syncSettingsStatusSection() {
+    const statusSectionVisible =
+      this.settingsWidgetTab === "extension" && !this.config.showStatusStrip;
+    if (!this.config.showStatusStrip) {
+      renderSettingsComponentStatus();
+    }
+    if (statusSectionVisible && !this.settingsStatusSectionVisible) {
+      sendMessage({ command: "componentStatus" });
+    }
+    this.settingsStatusSectionVisible = statusSectionVisible;
   }
 
   private bindSettingsWidget() {
@@ -7974,15 +8015,16 @@ class GitGraphView {
   }
   private renderStashSection() {
     // The stash list mounts inside #topBar, between the status strip and the
-    // toolbar. It folds away on scroll (CSS, `#topBar.scrolled`), so the
-    // toolbar and the table's column headers keep that space.
+    // toolbar. It scrolls out of view under #topBar's negative sticky top, so
+    // the toolbar and the table's column headers keep that space without
+    // changing the page height.
     //
-    // #topBar is measured into --ngg-sticky-top, which the sticky table
-    // header offsets itself by. A list that appears, disappears, or changes
-    // height therefore changes that offset, and the ResizeObserver on #topBar
-    // only reacts on a later frame — long enough for the header to visibly
-    // detach. Every path through here publishes the height synchronously
-    // instead, the same fix the find widget needed (Phase 12).
+    // #topBar's sticky offset and --ngg-sticky-top are computed from its
+    // height and #controls's offsetTop. A list that appears, disappears, or
+    // changes height therefore changes that offset, and the ResizeObserver on
+    // #topBar only reacts on a later frame — long enough for the header to
+    // visibly detach. Every path through here publishes the offset
+    // synchronously instead, the same fix the find widget needed (Phase 12).
     const slot = document.getElementById("stashListSlot");
     if (slot === null) return;
     const stashHtml = this.renderStashList();
@@ -8827,23 +8869,22 @@ class GitGraphView {
     });
   }
   private observeWebviewScroll() {
-    let active = window.scrollY > 0;
-    this.topBarElem.classList.toggle("scrolled", active);
     document.addEventListener("scroll", () => {
-      if (active !== window.scrollY > 0) {
-        active = window.scrollY > 0;
-        this.topBarElem.classList.toggle("scrolled", active);
-        // Publish in the same frame as the class change so the sticky table
-        // header and the top bar move together without a seam.
-        this.publishTopBarHeight();
-      }
       this.autoLoadMoreCommitsOnScroll();
     });
   }
+  private getTopBarFold() {
+    const strip = document.getElementById("statusStrip");
+    const pinnedStrip =
+      strip === null || strip.hidden || strip.dataset.state === "ready" ? 0 : strip.offsetHeight;
+    return Math.max(0, requireElement("controls").offsetTop - pinnedStrip);
+  }
   private publishTopBarHeight() {
+    const fold = this.getTopBarFold();
+    this.topBarElem.style.top = `${-fold}px`;
     document.documentElement.style.setProperty(
       "--ngg-sticky-top",
-      `${this.topBarElem.offsetHeight}px`
+      `${Math.max(0, this.topBarElem.offsetHeight - fold)}px`
     );
   }
   private observeTopBarHeight() {
@@ -8854,10 +8895,22 @@ class GitGraphView {
     } else {
       window.addEventListener("resize", () => this.publishTopBarHeight());
     }
+    // Pinning/unpinning the status strip does not change #topBar's height, so
+    // ResizeObserver will not fire when data-state changes.
+    const strip = document.getElementById("statusStrip");
+    if (strip !== null && typeof MutationObserver === "function") {
+      new MutationObserver(() => this.publishTopBarHeight()).observe(strip, {
+        attributes: true,
+        attributeFilter: ["data-state", "hidden"]
+      });
+    }
   }
   private getStickyOverlayHeight() {
     const colHeadersElem = document.getElementById("tableColHeaders");
-    return this.topBarElem.offsetHeight + (colHeadersElem?.clientHeight ?? 0);
+    return (
+      Math.max(0, this.topBarElem.offsetHeight - this.getTopBarFold()) +
+      (colHeadersElem?.clientHeight ?? 0)
+    );
   }
   private autoLoadMoreCommitsOnScroll() {
     if (!this.moreCommitsAvailable) return;
@@ -9440,21 +9493,22 @@ class GitGraphView {
     // The top bar and column headers overlay the top of the viewport, so the
     // usable region starts below the sticky overlay.
     const stickyOverlay = this.getStickyOverlayHeight();
+    // detailsRow.offsetTop is measured from the table, while the constants
+    // below assume #topBar folded down to its 40px toolbar. #topBar now keeps
+    // its full height, so add the scrollable fold to reach the row's position.
+    const detailsTop = detailsRow.offsetTop + this.getTopBarFold();
     if (this.config.autoCenterCommitDetailsView) {
       window.scrollTo(
         0,
-        detailsRow.offsetTop +
+        detailsTop +
           40 +
           (detailsHeight + this.config.graphRowHeight) / 2 -
           (window.innerHeight + stickyOverlay) / 2
       );
-    } else if (detailsRow.offsetTop - stickyOverlay - 8 < window.pageYOffset) {
-      window.scrollTo(0, detailsRow.offsetTop - stickyOverlay - 8);
-    } else if (
-      detailsRow.offsetTop + detailsHeight - window.innerHeight + 48 >
-      window.pageYOffset
-    ) {
-      window.scrollTo(0, detailsRow.offsetTop + detailsHeight - window.innerHeight + 48);
+    } else if (detailsTop - stickyOverlay - 8 < window.pageYOffset) {
+      window.scrollTo(0, detailsTop - stickyOverlay - 8);
+    } else if (detailsTop + detailsHeight - window.innerHeight + 48 > window.pageYOffset) {
+      window.scrollTo(0, detailsTop + detailsHeight - window.innerHeight + 48);
     }
   }
 
@@ -10013,6 +10067,7 @@ const gitGraph = new GitGraphView(
     stashDisplay: viewState.stashDisplay ?? "both",
     showTags: viewState.showTags,
     showPullButton: viewState.showPullButton ?? false,
+    showStatusStrip: viewState.showStatusStrip ?? true,
     shortHashLength: viewState.shortHashLength
   },
   restoredState && "gitRepos" in restoredState ? restoredState : null

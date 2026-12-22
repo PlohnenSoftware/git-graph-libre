@@ -61,6 +61,7 @@ function makeConfig(): Config {
     stashDisplay: () => "graph",
     showTags: () => true,
     showStatusBarItem: () => true,
+    showStatusStrip: () => true,
     restoreTabOnStartup: () => true,
     showUncommittedChanges: () => true,
     telemetryConsent: () => "enabled" as const,
@@ -131,6 +132,7 @@ describe("webview HTML", () => {
     expect(viewState.mergeNoFastForward).toBe(false);
     expect(viewState.pullBranchNoFastForward).toBe(true);
     expect(viewState.showPullButton).toBe(true);
+    expect(viewState.showStatusStrip).toBe(true);
     expect(viewState.remotesControl).toBe("checkbox");
     expect(viewState.shortHashLength).toBe(12);
     expect(result.html).toContain('id="pullBtn"');
@@ -165,6 +167,31 @@ describe("webview HTML", () => {
     expect(statusIndex).toBeGreaterThan(topBarIndex);
     expect(controlsIndex).toBeGreaterThan(statusIndex);
     expect(result.html).not.toContain("scrollShadow");
+  });
+
+  it("hides the status strip in HTML on first paint when showStatusStrip is off", () => {
+    const result = buildWebviewHtml({
+      webview: {
+        cspSource: "vscode-webview:",
+        asWebviewUri: (uri: vscode.Uri) => `webview://${uri.fsPath}` as unknown as vscode.Uri
+      } as unknown as vscode.Webview,
+      config: { ...makeConfig(), showStatusStrip: () => false },
+      extensionPath: "/extension",
+      extensionState: {
+        isAvatarStorageAvailable: () => true,
+        getLastActiveRepo: () => "/repo"
+      } as ExtensionState,
+      repoManager: {
+        getRepos: () => ({ "/repo": { columnWidths: null } }),
+        getLayout: () => ({ worktrees: {}, outside: [] })
+      } as unknown as RepoManager,
+      extensionVersion: "1.2.0"
+    });
+
+    const viewState = extractViewState(result.html);
+    expect(viewState.showStatusStrip).toBe(false);
+    const stripTag = result.html.match(/<section id="statusStrip"[^>]*>/)?.[0] ?? "";
+    expect(stripTag).toContain(" hidden>");
   });
 
   it("builds the startup screen, not a generic message, when no repository is open", () => {

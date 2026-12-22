@@ -297,6 +297,17 @@ may not define the token):
   stay identical: the manifest default for `git-graph-libre.graphColors` and
   `DEFAULT_GRAPH_COLORS` in `src/config.ts`. Earlier lightness values quoted in
   the dated slice notes below are historical.
+- **Status strip visibility (`git-graph-libre.showStatusStrip`, default `true`).**
+  Turning the setting off hides `#statusStrip` with the `hidden` attribute and
+  `.statusStrip[hidden] { display: none; }`, while `#statusStrip` always stays
+  in the document and keeps being updated so `setStatusStrip()`,
+  `statusStripShows()`, `setEngineState()`, and the Statistics button continue
+  to read and write it. While the strip is off, its live status line, extension
+  version, and inline component details (`renderComponentDetails()` with both
+  diagnostics and log links) render at the top of the Settings popup's
+  Extension tab (`#settingsStatusSection`, hidden while the extension search
+  has text) with no hover, focus, or right-click behavior, and neither the
+  Components popup nor the hidden menu can be opened.
 - **Status strip states.** `data-state` (ready, loading, action, error) and
   `data-engine` (active, off, unavailable) are independent.
   Ready-and-unavailable is amber and shows the "Rust engine unavailable"
@@ -307,7 +318,8 @@ may not define the token):
   own span id so the two never show together). Busy and error keep their
   own look. Anything that pops out of the
   strip must be parented on `body` with `position: fixed`, because the strip
-  clips its overflow so it can collapse while the graph scrolls. The
+  clips its overflow and scrolls out of view under `#topBar`'s negative sticky
+  `top` when ready (staying pinned at `top: 0` while busy or in error). The
   component popup uses the editor hover tokens, like `.dialogLockHint`.
 - CSS regression coverage lives in `tests/webview/dialogStyles.test.ts` and
   `tests/webview/tableStyles.test.ts`; extend those when adding UI styles.

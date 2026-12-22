@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later AND MIT */
 /* Page shell: document body, telemetry consent screen, and top bar. */
 
 /* Body */
@@ -50,10 +51,10 @@ body.unableToLoad p {
   outline: 1px solid var(--vscode-focusBorder, var(--ngg-accent));
   outline-offset: 2px;
 }
-/* Top bar: readiness strip + toolbar float above the scrolling graph. The
-   sticky table header offsets itself by --ngg-sticky-top (published from the
-   top bar height in the same frame as any state change), so both move as one
-   floating unit. */
+/* Top bar: status strip, stash list, toolbar, and rebase banner sit in flow at
+   the top of the graph. JS gives #topBar a negative sticky top equal to the
+   part that may scroll out of view, and publishes the remaining pinned height
+   into --ngg-sticky-top so the sticky table header meets it without a gap. */
 #topBar {
   position: sticky;
   top: 0;

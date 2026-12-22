@@ -216,6 +216,7 @@ export const config = {
   remotesControl: (): RemotesControlMode =>
     getStringUnionConfig("remotesControl", "checkbox", ["checkbox", "dropdown"]),
   showStatusBarItem: (): boolean => getConfig("showStatusBarItem", true),
+  showStatusStrip: (): boolean => getConfig("showStatusStrip", true),
   restoreTabOnStartup: (): boolean => getConfig("restoreTabOnStartup", true),
   showStashes: (): boolean => getConfig("repository.showStashes", true),
   stashDisplay: (): StashDisplay =>

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * The status indicator's popup: what is working, and through what.
  *
@@ -32,6 +34,7 @@ const CLOSE_DELAY_MS = 200;
 const EDGE_GAP_PX = 6;
 
 const POPUP_ID = "componentStatusPopup";
+const SETTINGS_DETAILS_ID = "settingsComponentStatus";
 
 type Tone = "ok" | "warning" | "error" | "neutral";
 type Row = { label: string; value: string; tone: Tone; detail?: string | null };
@@ -51,6 +54,7 @@ export function initComponentStatus(requestStatus: () => void): void {
   const summary = document.getElementById("statusSummary");
   if (summary === null) return;
   summary.addEventListener("mouseenter", () => {
+    if (isStatusStripHidden()) return;
     pointerOver = true;
     cancelClose();
     if (isPopupOpen() || openTimer !== null) return;
@@ -65,10 +69,14 @@ export function initComponentStatus(requestStatus: () => void): void {
   // the indicator keeps focus after the popup closes on leaving, so a later
   // click focuses nothing new.
   summary.addEventListener("click", () => {
+    if (isStatusStripHidden()) return;
     pointerOver = true;
     openNow(requestStatus);
   });
-  summary.addEventListener("focus", () => openNow(requestStatus));
+  summary.addEventListener("focus", () => {
+    if (isStatusStripHidden()) return;
+    openNow(requestStatus);
+  });
   // Clicking into the popup to select its text blurs the indicator; the
   // pointer is still over the popup then, and leaving it closes it later.
   summary.addEventListener("blur", () => {
@@ -79,12 +87,25 @@ export function initComponentStatus(requestStatus: () => void): void {
   });
 }
 
-/** Take a host answer: recolor the indicator, and refresh the popup if it is open. */
+/** Take a host answer: recolor the indicator, and refresh open surfaces. */
 export function applyComponentStatus(status: ComponentStatus): void {
   latestStatus = status;
   setEngineState(status.engine.state);
   const popup = document.getElementById(POPUP_ID);
   if (popup !== null && !popup.hidden) renderPopup(popup, status);
+  renderSettingsComponentStatus(status);
+}
+
+/** Fill the Settings popup's inline component details from the last known answer. */
+export function renderSettingsComponentStatus(status: ComponentStatus | null = latestStatus): void {
+  const container = document.getElementById(SETTINGS_DETAILS_ID);
+  if (container !== null) renderComponentDetails(container, status, true);
+}
+
+/** Close the hover popup and cancel any pending open/close timer. */
+export function closeComponentStatusPopup(): void {
+  pointerOver = false;
+  closePopup();
 }
 
 /** Test seam: the module keeps the last answer and its timers across calls. */
@@ -112,9 +133,14 @@ function openNow(requestStatus: () => void): void {
   openPopup();
 }
 
+function isStatusStripHidden(): boolean {
+  return document.getElementById("statusStrip")?.hidden === true;
+}
+
 function openPopup(): void {
   cancelOpen();
   cancelClose();
+  if (isStatusStripHidden()) return;
   const summary = document.getElementById("statusSummary");
   if (summary === null) return;
   const popup = ensurePopup();
@@ -160,7 +186,7 @@ function cancelClose(): void {
 
 /**
  * The popup lives on `body`, not inside the strip: the strip clips its
- * overflow so it can collapse to nothing when the graph scrolls.
+ * overflow and scrolls out of view when the graph moves.
  */
 function ensurePopup(): HTMLElement {
   const existing = document.getElementById(POPUP_ID);

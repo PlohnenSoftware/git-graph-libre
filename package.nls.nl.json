@@ -127,6 +127,8 @@
   "config.showCurrentBranchByDefault.title": "Standaard huidige branch weergeven",
   "config.showStatusBarItem": "Een item in de statusbalk weergeven dat Git Graph opent wanneer erop wordt geklikt.",
   "config.showStatusBarItem.title": "Statusbalkitem weergeven",
+  "config.showStatusStrip": "De statusstrook boven de grafiek weergeven met de huidige status, engine-waarschuwingen en de versie. Wanneer dit is uitgeschakeld, toont het pop-upvenster Instellingen deze op het tabblad Extensie en is het verborgen menu achter de versie niet beschikbaar. Standaard ingeschakeld.",
+  "config.showStatusStrip.title": "Statusstrook weergeven",
   "config.restoreTabOnStartup": "Het tabblad van Git Graph opnieuw openen wanneer Visual Studio Code een venster herstelt waarin het open was, net als elk ander editortabblad. Indien uitgeschakeld wordt een open gelaten tabblad van Git Graph gesloten zodra het venster opnieuw wordt geopend.",
   "config.restoreTabOnStartup.title": "Tabblad herstellen bij opstarten",
   "config.showUncommittedChanges": "Niet-gecommitte wijzigingen weergeven (zet dit op false om de laadtijd bij grote repository's te verkorten).",

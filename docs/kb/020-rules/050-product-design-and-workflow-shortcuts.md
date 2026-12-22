@@ -33,8 +33,9 @@ default experience simple, organized, obvious, predictable, and atomic.
 3. **Out of scope or parked.** Silent side effects that mutate repository state
    without explicit confirmation (`#39`, `#40`'s original auto-pull-on-fetch,
    `#68` Part 2), chrome changes that obscure diagnostic or degraded-engine
-   states (`#82` as proposed), and parallel icon/theme systems (`#42`) with
-   high ongoing visual maintenance.
+   states (`#82` as proposed; on `2026-12-22` the maintainer accepted it as a
+   setting that is on by default), and parallel icon/theme systems (`#42`)
+   with high ongoing visual maintenance.
 
 ## The four-question bar for a Workflow Shortcut
 

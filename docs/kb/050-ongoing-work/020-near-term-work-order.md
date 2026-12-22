@@ -1,9 +1,11 @@
 ---
 summary: >-
-  Now (`2026-12-16`): release 1.12.3 prepared on `main`, not tagged or
-  pushed: issues #81, #83, #84 and #85, opt-in Create Branch push targets,
-  grouped settings and Rust engine `2.0.0`; open before tagging, the Windows
-  `\\?\` main-worktree path. Earlier records follow, newest first. Next
+  Now (`2026-12-22`): four small UI slices, UI1 to UI4, from issues #82 and #97
+  and the staging arrows. Before it (`2026-12-16`): release 1.12.3 is published
+  as `v1.12.3`: issues #81,
+  #83, #84 and #85, opt-in Create Branch push targets, grouped settings and
+  Rust engine `2.0.0`; still open after it, the Windows `\\?\` main-worktree
+  path. Earlier records follow, newest first. Next
   (`2026-11-04`): release 1.10.0 "The Worktrees", released as v1.10.0 (`2026-11-08`) and now under History.
   It brings full Git worktree support, the to-tackle issues (#36, #37, #38,
   #41, #45, and #46 through `rbalet`'s PR #47, added `2026-11-05`) and the
@@ -15,7 +17,13 @@ always_read: true
 
 # Near-Term Work Order
 
-**Release 1.12.3 prepared (`2026-12-16`) on `main`, not tagged or pushed.**
+**Next (`2026-12-22`): four UI slices.** UI1 paints the worktree segment in the
+branch's color (#97), UI2 stops the flicker on scroll (#82), UI3 adds a setting
+that hides the status strip (#82), and UI4 points the staging arrows left and
+right. One agent each, handed off by pull request. Register: "UI slices from
+issues #82 and #97, and the staging arrows".
+
+**Release 1.12.3 (`2026-12-16`), tagged `v1.12.3`, pushed and published.**
 It ships issues #81 (in-place refresh after graph actions), #83 (Remove
 Worktree from the graph's right-click menus), #84 (opt-in push targets in Add
 Tag, PR #86) and #85 (opt-in auto-incremented tag names), opt-in push targets
@@ -28,7 +36,7 @@ written"). The maintainer chose the patch number, following 1.12.1 and
 1.12.2. Gate and measurements: "Windows test-suite findings (`2026-12-16`)"
 (Ongoing work), the version-advance entry in Current Architecture, and the
 `2026-12-16` runs in "Benchmarking the two backends" and "Benchmarking two
-engine builds". Open before tagging: the engine reports the main
+engine builds". Still open after the release: the engine reports the main
 worktree's path as `\\?\C:\…` on Windows (pre-existing since W03), recorded
 in that findings section.
 

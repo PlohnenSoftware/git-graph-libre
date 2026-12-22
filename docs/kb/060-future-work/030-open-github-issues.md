@@ -1,27 +1,28 @@
 ---
 summary: >-
-  Register of the six open GitHub issues, updated `2026-12-16`: #81, #83,
-  #84 and #85 are released in 1.12.3 (unpushed) and move to History once
-  GitHub closes them. Updated `2026-12-15` after auditing
-  #81–#85 (and PR #86) and archiving closed #67–#69 (`v1.12.2`) to History.
-  Decided to tackle (`2026-12-15`): #83 right-click worktree delete and #81
-  non-destructive in-place refresh (universal UX), plus #84 push tag on
-  creation (PR #86) and #85 auto-increment tag name as opt-in Workflow
-  Shortcuts (`default: false`, under a new Workflow Shortcuts section of
-  Extension settings). Parked on hold: #42 lighter ref badge icons and #82
-  hide status strip under settings. One subsection per open issue holds the
-  thread, the verified facts, and the recorded decision.
+  Register of the three open GitHub issues, updated `2026-12-22`. To tackle,
+  with slices ready: #97 worktree segment color (UI1), and #82, both the scroll
+  flicker reported in its thread (UI2) and a setting that hides the status
+  strip (UI3). On hold: #42 lighter ref badge icons. #81, #83, #84 and #85
+  closed in `v1.12.3` and moved to History. One subsection per open issue
+  holds the thread, the verified facts, and the recorded decision.
 ---
 
 # Open GitHub issues (`2026-11-04`)
 
-**Updated `2026-12-16`.** `#81`, `#83`, `#84` and `#85` are implemented on
-`main` and released in 1.12.3, prepared on `2026-12-16` and not yet pushed.
-They close on GitHub when `main` is pushed: `#84` through PR `#86`'s own
-commit `93dffeb7` (`Closes …#84`), and `#81`, `#83` and `#85` through the
-release commit's `Closes` lines, written after the release gate. Their
-subsections stay here until GitHub has closed them, then move to History
-with `git mv`, as for `#67`–`#69`. `#42` and `#82` stay on hold.
+**Updated `2026-12-22`.** Every issue was read again with `gh`. Three are
+open: `#97` (new, `2026-12-17`), `#82` (on hold, one new comment) and `#42` (on
+hold, nothing new). GitHub closed `#81`, `#83`, `#84` and `#85` on `2026-12-16`,
+when `main` was pushed for `v1.12.3`, and their subsections moved to History
+under Closed GitHub issues and their threads. The new comment on `#82` reports
+that the view flickers on scroll. It was reproduced, and it is a real bug,
+separate from the layout request. The maintainer decided all three the same
+day: fix `#97` and the flicker, add a setting for `#82`'s own request, and keep
+`#42` on hold. Nothing is implemented yet; the slices are in "UI slices from
+issues #82 and #97, and the staging arrows" (Ongoing work).
+
+**Updated `2026-12-16`.** `#81`, `#83`, `#84` and `#85` were implemented on
+`main` and released in 1.12.3. `#42` and `#82` stayed on hold.
 
 **Updated `2026-12-15`.** Archived `#67`, `#68`, and `#69` (all closed
 `2026-12-13` via PRs `#79`, `#77`, `#76`, shipped in `v1.12.2`) to History
@@ -93,51 +94,37 @@ copy their code, CSS, SVGs or strings; design and word our own, as License
 review of the graph and stash UI slices and the `vscode-git-graph-rs`
 licensing verdict under Licensing require.
 
-## To tackle — universal UX improvements (maintainer, `2026-12-15`)
+## To tackle (maintainer, `2026-12-22`)
 
-Default UX improvements with no opt-in setting needed (per Product Design and
-Workflow Shortcuts).
-
-| Issue | Opened by | Decision & direction (details in subsection) |
-| --- | --- | --- |
-| [#83](https://github.com/PlohnenSoftware/git-graph-libre/issues/83) delete worktree on right click | `rbalet`, `2026-12-14` | **To tackle (default UX).** Add right-click worktree menu on detached `.worktreeHeadRef` pills and add `Remove Worktree…` to `branchWorktreeItems()`, reusing `confirmRemoveWorktree()` (zero backend changes) |
-| [#81](https://github.com/PlohnenSoftware/git-graph-libre/issues/81) optimistic mutation | `rbalet`, `2026-12-14` | **To tackle (default UX; mechanism adjusted).** Decline client-side optimistic Git mutations; replace destructive `refresh(true)` (`renderShowLoading()`) after successful actions with a non-destructive in-place refresh (zero backend changes) |
-
-## To tackle — opt-in Workflow Shortcuts (maintainer, `2026-12-15`)
-
-Curated power-user shortcuts grouped under a new **Workflow Shortcuts** section
-in the Settings modal's Extension tab, all **`default: false`** so the default
-experience stays simple, obvious, and atomic for beginners (see Product Design
-and Workflow Shortcuts; `showPullButton` from `#40` moves into this group too).
-
-| Issue | Opened by | Decision & direction (details in subsection) |
-| --- | --- | --- |
-| [#84](https://github.com/PlohnenSoftware/git-graph-libre/issues/84) push tag to remote (+ [PR #86](https://github.com/PlohnenSoftware/git-graph-libre/pull/86)) | `rbalet`, `2026-12-14` | **To tackle (opt-in Workflow Shortcut, `default: false`).** Keep default Add Tag strictly local; expose PR #86's unchecked remote push checkboxes behind an opt-in setting (`dialog.addTag.showPushTargets`, `false`). Requires `rbalet` to check AGPL attestations on PR #86 and full local gate + SonarQube `OK` (PR #47 -> W26F pattern) |
-| [#85](https://github.com/PlohnenSoftware/git-graph-libre/issues/85) tag auto name | `rbalet`, `2026-12-14` | **To tackle (opt-in Workflow Shortcut, `default: false`).** Add `dialog.addTag.autoIncrementName` (`false`) resolving the target commit's nearest ancestor tag via `git describe --tags --abbrev=0 <hash>`, bumping its trailing integer, skipping existing tags in `gitTags`, and auto-selecting the pre-filled text |
+| Issue | Opened by | Has a point? | Decided direction (details in subsection) | Slice |
+| --- | --- | --- | --- | --- |
+| [#97](https://github.com/PlohnenSoftware/git-graph-libre/issues/97) worktree segment color | `rbalet`, `2026-12-17` | Yes, small | Paint the folder segment in the lane color, with a 1px divider, like the branch icon beside it and the "HEAD of worktree" pill. CSS only | UI1 |
+| [#82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82#issuecomment-7948965896) flicker on scroll (comment) | `sznorbert07`, `2026-12-22` | Yes, a real bug | Let the status strip and the stash list scroll out of view instead of folding them, so the top bar never changes height. For everyone, no setting | UI2 |
+| [#82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82) hide status strip under settings | `rbalet`, `2026-12-14` | Taste, with a tradeoff | A setting, on by default. Off hides the strip and shows status, version and component details inside the Settings popup. The hidden menu is lost then. No strip at the bottom | UI3 |
 
 ## Earlier completed triage batches
 
 All six issues from the `2026-11-04`/`2026-11-05` triage (#36, #37, #38, #41,
 #45 and #46) closed on `2026-11-06` in `v1.10.0`, #40 closed on `2026-12-05`
-in `v1.12.1`, and #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`. Their
-subsections, closing commits, and shipped slices are under History in Closed
-GitHub issues and their threads.
+in `v1.12.1`, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, and #81,
+#83, #84, and #85 closed on `2026-12-16` in `v1.12.3`. Their subsections,
+closing commits, and shipped slices are under History in Closed GitHub issues
+and their threads.
 
-## On hold: backlog (maintainer, `2026-11-04` and `2026-12-15`)
+## On hold: backlog (maintainer, `2026-11-04`, confirmed `2026-12-22`)
 
-Matters of taste or visual chrome with diagnostic tradeoffs, parked until the
-maintainer picks them up again. Their subsections keep the assessment and
-options for that day.
+A matter of taste, parked until the maintainer picks it up again. Its
+subsection keeps the assessment and options for that day.
 
 | Issue | Opened by | Has a point? | Recommended direction (details in subsection) |
 | --- | --- | --- | --- |
-| [#42](https://github.com/PlohnenSoftware/git-graph-libre/issues/42) lighter icons | `rbalet`, `2026-10-28` | Taste; partly | Parked (`2026-11-04`). Ask which part reads as bulky; if pursued, build an opt-in light badge style of our own, contrast-checked for any `graphColors` |
-| [#82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82) hide status strip under settings | `rbalet`, `2026-12-14` | Taste / tradeoff | Parked (`2026-12-15`). Strip already collapses on scroll when ready and carries degraded-engine cues (`Rust engine unavailable`, `Rust off`) plus Diagnostics/Log access; do not overload `#settingsBtn`. If revisited later, pair Settings-header version with a dedicated status-dot button beside `#settingsBtn` |
+| [#42](https://github.com/PlohnenSoftware/git-graph-libre/issues/42) lighter icons | `rbalet`, `2026-10-28` | Taste; partly | Parked (`2026-11-04`; re-checked `2026-12-22`, unchanged). Ask which part reads as bulky; if pursued, build an opt-in light badge style of our own, contrast-checked for any `graphColors` |
 
 Cross-issue links: #36 and #45 (closed) both wanted a per-branch upstream map.
-#37, #38, #45 (closed), and #83 meet where linked or detached worktrees appear
-in the graph. #68 (closed) followed #45 on the `existing === gitBranchHead`
-case while re-raising the silent auto-update rule from #39/#40/#45. #40
-(closed), #67 (closed), #84, and #85 together motivate grouping the Extension
-settings tab and introducing a dedicated **Workflow Shortcuts** section (all
-`default: false`).
+#37, #38, #45, #83 (closed), and #97 meet where linked or detached worktrees
+appear in the graph. #97 and #42 both concern the color and weight of ref
+badges. #68 (closed) followed #45 on the `existing === gitBranchHead` case
+while re-raising the silent auto-update rule from #39/#40/#45. #40, #67, #84,
+and #85 (all closed) together motivated the grouped Extension settings tab
+with its **Workflow Shortcuts** section (all `default: false`), shipped in
+`v1.12.3`.

@@ -55,6 +55,7 @@ const EXACT_GROUP_BY_CONFIG_KEY: Readonly<Record<string, ExtensionSettingGroupId
   "repository.boldCheckedOutCommit": "graphAppearance",
   "repository.onlyFollowFirstParent": "graphAppearance",
   showStatusBarItem: "graphAppearance",
+  showStatusStrip: "graphAppearance",
   restoreTabOnStartup: "graphAppearance",
   showUncommittedChanges: "graphAppearance",
   fetchAvatars: "graphAppearance",

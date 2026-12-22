@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { EngineComponentStatus } from "@/types";
 
 import type { LocalizedStrings } from "./webviewL10n";
@@ -24,7 +26,8 @@ function escapeHtml(value: string): string {
 export function buildWebviewStatusStrip(
   l10n: LocalizedStrings,
   version: string,
-  engine: EngineComponentStatus["state"]
+  engine: EngineComponentStatus["state"],
+  showStatusStrip = true
 ): string {
   const label = escapeHtml(l10n.statusStrip);
   const ready = escapeHtml(l10n.statusReady);
@@ -32,8 +35,9 @@ export function buildWebviewStatusStrip(
   const engineOffNote = escapeHtml(l10n.statusEngineOff);
   const versionLabel = escapeHtml(l10n.version);
   const escapedVersion = escapeHtml(version);
+  const hiddenAttr = showStatusStrip ? "" : " hidden";
 
-  return `<section id="statusStrip" class="statusStrip" role="status" aria-label="${label}" aria-live="polite" aria-atomic="true" aria-busy="false" data-state="ready" data-engine="${engine}">
+  return `<section id="statusStrip" class="statusStrip" role="status" aria-label="${label}" aria-live="polite" aria-atomic="true" aria-busy="false" data-state="ready" data-engine="${engine}"${hiddenAttr}>
     <span id="statusSummary" class="statusSummary" tabindex="0">
       <span id="statusIndicator" class="statusIndicator" aria-hidden="true"></span>
       <span id="statusText">${ready}</span>

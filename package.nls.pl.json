@@ -127,6 +127,8 @@
   "config.showCurrentBranchByDefault.title": "Domyślne pokazywanie bieżącej gałęzi",
   "config.showStatusBarItem": "Pokaż element paska stanu, który po kliknięciu otwiera Git Graph.",
   "config.showStatusBarItem.title": "Element paska stanu",
+  "config.showStatusStrip": "Pokazuj pasek statusu nad grafem z bieżącym stanem, ostrzeżeniami silnika i wersją. Po wyłączeniu okno Ustawienia pokazuje je zamiast tego na karcie Rozszerzenie, a ukryte menu pod wersją jest niedostępne. Domyślnie włączone.",
+  "config.showStatusStrip.title": "Pokazywanie paska statusu",
   "config.restoreTabOnStartup": "Ponownie otwieraj kartę Git Graph, gdy Visual Studio Code przywraca okno, w którym była otwarta, tak jak każdą inną kartę edytora. Po wyłączeniu pozostawiona otwarta karta Git Graph jest zamykana przy ponownym otwarciu okna.",
   "config.restoreTabOnStartup.title": "Przywracanie karty przy uruchomieniu",
   "config.showUncommittedChanges": "Pokaż niezatwierdzone zmiany (ustaw false, aby skrócić czas ładowania dużych repozytoriów).",

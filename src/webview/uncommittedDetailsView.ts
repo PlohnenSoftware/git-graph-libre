@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import type { GitUncommittedChanges, GitUncommittedFile } from "@/backend/types/git.types";
 import type { LocalizedStrings } from "@/extension/webviewL10n";
 import { octicon } from "@/octicons";
@@ -204,7 +205,8 @@ function renderUncommittedFileItem(
 ): string {
   const kind = section === "staged" ? file.stagedKind : file.unstagedKind;
   const moveLabel = section === "staged" ? l10n.actionUnstageFile : l10n.actionStageFile;
-  const icon = section === "staged" ? octicon("arrow-down") : octicon("arrow-up");
+  // Point at the pane the file moves to: Staged is on the left, Unstaged on the right.
+  const icon = section === "staged" ? octicon("arrow-right") : octicon("arrow-left");
   const encodedPath = encodeURIComponent(file.path);
   const title =
     file.oldPath === null

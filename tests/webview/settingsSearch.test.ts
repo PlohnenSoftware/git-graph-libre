@@ -525,4 +525,65 @@ describe("extension settings search UX in the settings modal", () => {
     expect(document.getElementById("settingsExtensionSearchCount")?.hidden).toBe(true);
     expect(visibleSettingKeys()).toHaveLength(4);
   });
+
+  it("hides the Settings status section while searching and restores it when cleared", () => {
+    openExtensionTab();
+
+    // Hide the status strip live so #settingsStatusSection appears on the Extension tab.
+    receive({
+      command: "updateExtensionSetting",
+      key: "git-graph-libre.showStatusStrip",
+      status: null,
+      settings: [
+        ...sampleSettings,
+        {
+          key: "git-graph-libre.showStatusStrip",
+          configKey: "showStatusStrip",
+          title: "Show Status Strip",
+          description: "Show status strip above the graph.",
+          type: "boolean",
+          value: false,
+          defaultValue: true,
+          scope: "global"
+        }
+      ]
+    } as unknown as GGL.ResponseMessage);
+
+    const statusSection = () => document.getElementById("settingsStatusSection");
+    expect(statusSection()).not.toBeNull();
+    expect(statusSection()?.hidden).toBe(false);
+
+    typeQuery("pull");
+    expect(statusSection()?.hidden).toBe(true);
+
+    document
+      .getElementById("settingsExtensionSearchClear")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(statusSection()?.hidden).toBe(false);
+
+    typeQuery("angular");
+    expect(statusSection()?.hidden).toBe(true);
+
+    searchInput().dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+    );
+    expect(statusSection()?.hidden).toBe(false);
+
+    // Restore default state for any subsequent tests sharing this module instance.
+    receive({
+      command: "updateExtensionSetting",
+      key: "git-graph-libre.showStatusStrip",
+      status: null,
+      settings: sampleSettings.concat({
+        key: "git-graph-libre.showStatusStrip",
+        configKey: "showStatusStrip",
+        title: "Show Status Strip",
+        description: "Show status strip above the graph.",
+        type: "boolean",
+        value: true,
+        defaultValue: true,
+        scope: "global"
+      })
+    } as unknown as GGL.ResponseMessage);
+  });
 });

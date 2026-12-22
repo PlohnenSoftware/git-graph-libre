@@ -29,7 +29,13 @@ headers** must stay reachable at any scroll position, while the stash list is
 reference rather than navigation and yields its band as soon as the user
 scrolls. An intermediate version kept it pinned; that was rejected. Note
 `overflow: hidden` is load-bearing in the fold — without it the panel's own
-margins survive `height: 0` and leave a live ~12px band behind.
+margins survive `height: 0` and leave a live ~12px band behind. *(Updated
+`2026-12-22`, UI2 / issue #82: collapsing `#topBar` to height `0` triggered
+browser scroll anchoring and flickered near the top. The same chrome-priority
+rule now holds without changing `#topBar`'s height: `#topBar` gets a negative
+sticky `top` so the ready strip and stash list scroll out of view with the page
+while a busy or error strip stays pinned at `top: 0`, and `--ngg-sticky-top`
+carries only the pinned height.)*
 
 That cost is now paid deliberately, and it is the thing to preserve.
 `#topBar` is measured by the `ResizeObserver` in `observeTopBarHeight()` and

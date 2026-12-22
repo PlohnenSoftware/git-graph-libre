@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import type { GitUncommittedChanges } from "@/backend/types";
 import type { LocalizedStrings } from "@/extension/webviewL10n";
@@ -89,10 +90,13 @@ describe("renderUncommittedDetailsRowHtml", () => {
 
     const stagedButton = document.querySelector('.uncommittedMoveFile[data-filepath="added.txt"]');
     expect(stagedButton?.getAttribute("title")).toBe("Unstage File");
-    expect(stagedButton?.querySelector("svg.octicon-arrow-down")).not.toBeNull();
+    expect(stagedButton?.querySelector("svg.octicon-arrow-right")).not.toBeNull();
+    expect(stagedButton?.querySelector("svg.octicon-arrow-down")).toBeNull();
     const unstagedButton = document.querySelector('.uncommittedMoveFile[data-filepath="work.txt"]');
     expect(unstagedButton?.getAttribute("title")).toBe("Stage File");
-    expect(unstagedButton?.querySelector("svg.octicon-arrow-up")).not.toBeNull();
+    expect(unstagedButton?.querySelector("svg.octicon-arrow-left")).not.toBeNull();
+    expect(unstagedButton?.querySelector("svg.octicon-arrow-up")).toBeNull();
+    expect(document.querySelector("svg.octicon-arrow-down, svg.octicon-arrow-up")).toBeNull();
   });
 
   it("shows rename origins in tooltips instead of the row text", () => {

@@ -1,15 +1,18 @@
 ---
 summary: >-
   Standing rules for a release worked by several agents, one slice each, and
-  integrated by a maintainer or one integrator. The agent protocol: read
-  first, claim one slice, work in the workspace the orchestrator prepared,
-  hard safety rules, coding rules, slice checks against integration gates,
-  small signed commits with `Refs` for issues, the report template, when to
-  stop. The integrator procedure: choosing agent and model cheapest first,
-  preparing and recycling worktrees (under `.ggl-wt/`, never `/tmp`),
-  integrating in dependency order, deleting integrated branches, wave gates,
-  the integration log, and the never-list. A release names its own
-  branches, ID prefix, decisions and integration branch in its own files.
+  integrated by a maintainer or one integrator. Each slice gets its own
+  worktree and branch, both from the commit that holds the slice files, and is
+  handed off by pull request, so that the generated release notes are complete
+  (maintainer, `2026-12-22`). The agent protocol: read first, claim one slice,
+  work in the workspace the orchestrator prepared, hard safety rules, coding
+  rules, slice checks against integration gates, small signed commits that name
+  the issue and the pull request, the report template, when to stop. The
+  integrator procedure: choosing agent and model cheapest first, preparing and
+  recycling worktrees (under `.ggl-wt/`, never `/tmp`), integrating in
+  dependency order, deleting integrated branches, wave gates, the integration
+  log, and the never-list. A release names its own branches, ID prefix,
+  decisions and integration branch in its own files.
 ---
 
 # Multi-agent releases
@@ -36,6 +39,16 @@ Origin: the 1.9.0 release's protocol and procedure, which the maintainer
 instructed on `2026-10-19`. Made standing by decision Y15 (b) of release 1.10.0,
 `2026-11-05`.
 
+**Slices are handed off by pull request (maintainer, `2026-12-22`).** The slice
+files are written and committed first. Then each slice goes to one agent, in a
+worktree and on a branch of its own, both created from that commit. The agent
+hands its work off as a pull request, and its commits name the pull request and
+the issue. The reason is the release notes: `publish.yml` lets GitHub generate
+them from the pull requests merged since the last tag, so work that lands
+without one is missing from them. This holds for every agent, whatever its tool
+or model. Until then slice agents never pushed, and the files of older releases
+still say so.
+
 ## Agent protocol
 
 Read this whole section before touching a slice, every session. Anything it
@@ -54,14 +67,16 @@ conflict, you stop and report.
 5. **Claim it.** In the slice file only, set
    `Status: claimed by <agent name> on <YYYY-MM-DD HH:MM>`. Never claim more
    than one slice, and never touch a slice another agent has claimed. Commit
-   the claim on its own at once.
+   the claim on its own at once, then push your branch and open the draft pull
+   request (section 6).
 
 ### 2. Workspace
 
 - **The orchestrator prepares your workspace.** Before dispatch it creates
   your branch from the integration branch and checks it out in a worktree
-  that the dispatch names. Don't create a branch or worktree of your own, and
-  don't rebase the one you are given.
+  that the dispatch names. One slice, one branch, one worktree: you share
+  neither with another agent. Don't create a branch or worktree of your own,
+  and don't rebase the one you are given.
 - First thing in the session, confirm the starting point:
 
   ```bash
@@ -80,8 +95,10 @@ conflict, you stop and report.
 
 Breaking one of these fails the slice, whatever else it achieved.
 
-1. **Never push, open a pull request, or comment on an issue.** The maintainer
-   integrates and publishes.
+1. **Push only your own slice branch, and open only its pull request**
+   (maintainer, `2026-12-22`). Never push another branch or a tag, never merge
+   or close a pull request, and never comment on an issue. The maintainer
+   merges and publishes.
 2. **Never commit without a signature.** Every commit shows `G` in
    `git log --format='%h %G? %s' -1`. If signing fails, leave the work
    uncommitted and stop. Never pass `--no-gpg-sign`, `-c commit.gpgsign=false`,
@@ -157,7 +174,7 @@ These come from this knowledge base's rules and apply to every slice.
 - If a gate fails outside the slice's area on a clean integration branch, it
   is pre-existing: record it and don't fix it. If your change causes it, fix it.
 
-### 6. Commits
+### 6. Commits and pull request
 
 - One branch per slice.
 - **Commit every change as soon as it is made**, however small (maintainer
@@ -166,16 +183,39 @@ These come from this knowledge base's rules and apply to every slice.
   small edits up for one commit at the end.
 - Message: `<type>(<area>): <what> (<ID>)`. The body says why, and what was
   checked.
-- **Issues.** A slice commit that works toward a GitHub issue names it in the
-  body as `Refs <owner>/<repo>#<n>`. A slice agent never writes a closing
-  keyword (`Closes`, `Fixes`, `Resolves` and their forms), even in a slice's
-  last commit. The integrator writes the closing line (see Closing issues
-  below and Closing issues from commits).
+- **Every commit names its issue and its pull request** (maintainer,
+  `2026-12-22`), in the body, one line each:
+
+  ```text
+  Refs <owner>/<repo>#<issue>
+  PR <owner>/<repo>#<pull request>
+  ```
+
+  The claim commit is older than the pull request, so it names the issue only.
+  A slice without an issue names the pull request only. A slice agent never
+  writes a closing keyword (`Closes`, `Fixes`, `Resolves` and their forms) in a
+  commit, even in the slice's last one. The closing line belongs in the pull
+  request's description, below.
 - End the message with `Co-Authored-By: <agent name> <address>` when your
   environment provides one.
 - Before handing back, verify the signatures:
   `git log --format='%h %G? %s' <integration-branch>..HEAD`. Every line starts
   with `G`.
+- **The pull request** (maintainer, `2026-12-22`):
+  1. Push the branch right after the claim commit and open a **draft** pull
+     request, so that every later commit can name it. Its base is the branch
+     the release names, or `main` if it names none.
+  2. The title becomes a line of the release notes. Write it for users, as
+     `<type>(<area>): <what>`, with `(#<issue>)` at the end if there is one. No
+     slice ID.
+  3. Fill in the repository's pull request template, and tick only what you
+     ran.
+  4. Write `Closes #<issue>` in the description if the slice file says that
+     this pull request completes the issue, and `Refs #<issue>` if not.
+  5. Once the report is committed and pushed, mark the pull request ready for
+     review. Never merge or close it. A pull request that is closed before its
+     commits land is missing from the release notes, as #86 is from
+     `v1.12.3`'s.
 
 ### 7. Report
 
@@ -188,6 +228,7 @@ When the work is done, append this to the end of your slice file, replacing the
 
 - **Agent / date:** <name and model>, <YYYY-MM-DD HH:MM>
 - **Branch and commits:** `<release-prefix>/<ID>` — `<hash> G <subject>` (one line each)
+- **Pull request:** #<n>, <draft, or ready for review>
 - **Files changed:** <list, with +/− line counts from `git diff --stat`>
 - **Tests added or changed:** <names; the count before and after>
 - **Gates:** <each check run, with its result>; Sonar: integrator
@@ -245,7 +286,10 @@ Agents don't branch on their own, because the integration branch moves on while
 they work. Prepare each starting point immediately before dispatch:
 
 1. In the main checkout, on the integration branch, make sure it is clean and
-   holds everything integrated so far. That is the newest base.
+   holds everything integrated so far, and the commit with the slice files.
+   That is the newest base. Every worktree starts from it, so every agent has
+   its instructions. If the remote does not have it yet, each pull request also
+   lists its commits until the maintainer pushes it.
 2. Create the slice branch there: `git branch <release-prefix>/<ID> <integration-branch>`.
 3. Check it out in a worktree. **Recycle a finished one** when it is free: its
    branch must be fully integrated (`git merge-base --is-ancestor <old branch> <integration-branch>`)
@@ -276,12 +320,19 @@ they run one after another, never in parallel.
 
 ### Integrating a slice
 
+**Land each pull request so that GitHub marks it merged**, because the release
+notes list only those: its commits must reach its base unchanged. The
+maintainer's merge on GitHub does that, and so does a local
+`git merge --no-ff` that the maintainer pushes. A rebase gives the commits new
+hashes, so push the rebased branch to its pull request (`--force-with-lease`)
+before it lands.
+
 For each slice marked `done — awaiting integration`, in dependency order:
 
 1. **Read its report.** Every acceptance item must be met with evidence, every
-   commit must show `G`, and `git diff --stat` must stay inside the *Touch*
-   list. If anything fails, set the slice back to `ready` with the reason added
-   under its report, and stop.
+   commit must show `G` and name its issue and pull request, and
+   `git diff --stat` must stay inside the *Touch* list. If anything fails, set
+   the slice back to `ready` with the reason added under its report, and stop.
 2. **Rebase it** onto the integration branch:
    `git -C ../ggl-<ID> rebase <integration-branch>`. Resolve conflicts only
    where both sides belong to slices. Never re-sign someone else's commit.
@@ -375,12 +426,13 @@ them, and the Settings tab's AI agents list had no Gemini.
 
 ### Closing issues
 
-When the slice that completes an issue is integrated and the gate passes on
-the result, the integrator writes `Closes <owner>/<repo>#<n>` into the commit
-that records that integration. The release's integrator file says which slice
-completes each issue. A slice deferred by its decision leaves its issue open:
-write no closing line for it, and record the gap. See Closing issues from
-commits.
+The pull request of the slice that completes an issue says `Closes #<n>` in its
+description, so the issue closes when it merges. When no pull request carries
+that line, the integrator writes `Closes <owner>/<repo>#<n>` into the commit
+that records the integration, after the gate has passed on the result. The
+release's files say which slice completes each issue. A slice deferred by its
+decision leaves its issue open: write no closing line for it, and record the
+gap. See Closing issues from commits.
 
 ### Never
 
@@ -388,6 +440,8 @@ commits.
   (see *Integrating a slice*, step 2): rebase or merge it;
 - push or publish without the maintainer, or tag a release before the
   maintainer says so;
+- merge a slice's pull request without the maintainer, or close one whose
+  commits are going to land;
 - integrate a slice whose decision is still open, or whose report is not
   `done — awaiting integration`;
 - fold a fix for another slice into the one being integrated: open a follow-up

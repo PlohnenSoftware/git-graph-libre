@@ -97,6 +97,14 @@ describe("configuration", () => {
     expect(config.worktreesOutsideWorkspace()).toBe(false);
   });
 
+  it("shows the status strip by default and honors an opt-out", async () => {
+    const { config } = await import("@/config");
+    expect(config.showStatusStrip()).toBe(true);
+
+    settings.set("git-graph-libre.showStatusStrip", false);
+    expect(config.showStatusStrip()).toBe(false);
+  });
+
   it("hides the toolbar pull button by default and honors an opt-in", async () => {
     const { config } = await import("@/config");
     expect(config.showPullButton()).toBe(false);
@@ -407,6 +415,7 @@ describe("configuration", () => {
     { accessor: "showRemoteBranches", expected: true },
     { accessor: "remotesControl", expected: "checkbox" },
     { accessor: "showStatusBarItem", expected: true },
+    { accessor: "showStatusStrip", expected: true },
     { accessor: "restoreTabOnStartup", expected: true },
     { accessor: "showStashes", expected: true },
     { accessor: "stashDisplay", expected: "both" },

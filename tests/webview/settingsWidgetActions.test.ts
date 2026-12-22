@@ -110,11 +110,14 @@ function latest<T extends GGL.RequestMessage["command"]>(command: T) {
   throw new Error(`Missing ${command} request`);
 }
 
-async function bootWithSettingsOpen(worktrees: GitWorktree[] = []) {
+async function bootWithSettingsOpen(
+  worktrees: GitWorktree[] = [],
+  viewStateOverrides: Partial<GGL.GitGraphViewState> = {}
+) {
   vi.resetModules();
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   vscodeMock = createVscodeMock();
-  setupHtml(structuredClone(viewState));
+  setupHtml({ ...structuredClone(viewState), ...viewStateOverrides });
   await import("@/webview/main");
   receive({
     command: "loadRepoInfo",
@@ -174,6 +177,10 @@ function openExtensionTab() {
     settings,
     status: null
   } as unknown as GGL.ResponseMessage);
+}
+
+function componentStatusRequests() {
+  return vscodeMock.sentMessages.filter((msg) => msg.command === "componentStatus");
 }
 
 function dialogIsOpen() {
@@ -342,5 +349,237 @@ describe("repository settings widget actions", () => {
     expect(document.getElementById("settingsContributorsPanel")?.hasAttribute("hidden")).toBe(
       false
     );
+  });
+
+  it("toggles showStatusStrip live in Settings, showing and removing the inline status section without reopening", async () => {
+    const activeStatus: GGL.ComponentStatus = {
+      git: { state: "ok", path: "git", version: "git version 2.51.0" },
+      engine: { state: "active", version: "2.0.0", platform: "linux-x64" },
+      graphLoad: "engine"
+    };
+    const makeStatusStripSetting = (value: boolean): GGL.ExtensionSetting => ({
+      key: "git-graph-libre.showStatusStrip",
+      configKey: "showStatusStrip",
+      title: "Show Status Strip",
+      description: "Show status strip above the graph.",
+      type: "boolean",
+      value,
+      defaultValue: true,
+      scope: "global"
+    });
+
+    await bootWithSettingsOpen();
+    click("settingsExtensionTab");
+    receive({
+      command: "loadExtensionSettings",
+      requestId: latest("loadExtensionSettings").requestId,
+      settings: [makeStatusStripSetting(true)],
+      status: null
+    } as unknown as GGL.ResponseMessage);
+
+    // Default: strip visible, no status section in Settings, no componentStatus requested.
+    expect(document.getElementById("statusStrip")?.hidden).toBe(false);
+    expect(document.getElementById("settingsStatusSection")).toBeNull();
+    expect(componentStatusRequests()).toHaveLength(0);
+
+    // Open the Components popup while the strip is on, then turn the strip off live.
+    document
+      .getElementById("statusSummary")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(document.getElementById("componentStatusPopup")?.hidden).toBe(false);
+    vscodeMock.clearMessages();
+
+    receive({
+      command: "updateExtensionSetting",
+      key: "git-graph-libre.showStatusStrip",
+      status: null,
+      settings: [makeStatusStripSetting(false)]
+    } as unknown as GGL.ResponseMessage);
+
+    // Strip hides at once, popup closes, status section appears right below the search bar.
+    expect(document.getElementById("statusStrip")?.hidden).toBe(true);
+    expect(document.getElementById("componentStatusPopup")?.hidden).toBe(true);
+    const panel = document.getElementById("settingsExtensionPanel");
+    const section = document.getElementById("settingsStatusSection");
+    expect(section).not.toBeNull();
+    expect(section?.hidden).toBe(false);
+    expect(panel?.children[0]?.classList.contains("settingsExtensionSearchBar")).toBe(true);
+    expect(panel?.children[1]?.id).toBe("settingsStatusSection");
+    expect(componentStatusRequests()).toHaveLength(1);
+
+    // Turning it back on reverses both immediately.
+    receive({
+      command: "updateExtensionSetting",
+      key: "git-graph-libre.showStatusStrip",
+      status: null,
+      settings: [makeStatusStripSetting(true)]
+    } as unknown as GGL.ResponseMessage);
+    expect(document.getElementById("statusStrip")?.hidden).toBe(false);
+    expect(document.getElementById("settingsStatusSection")).toBeNull();
+
+    // Deliver a component status while on, then turn off again: no "Checking…" flash.
+    receive({ command: "componentStatus", components: activeStatus });
+    vscodeMock.clearMessages();
+    receive({
+      command: "updateExtensionSetting",
+      key: "git-graph-libre.showStatusStrip",
+      status: null,
+      settings: [makeStatusStripSetting(false)]
+    } as unknown as GGL.ResponseMessage);
+    expect(document.getElementById("settingsComponentStatus")?.textContent).toContain(
+      "git version 2.51.0"
+    );
+    expect(document.getElementById("settingsComponentStatus")?.textContent).not.toContain(
+      "Checking…"
+    );
+  });
+
+  it("keeps the Settings status section live on refresh and engine updates, requests status once, and keeps statistics working", async () => {
+    await bootWithSettingsOpen([], { showStatusStrip: false });
+
+    // Strip is hidden from boot, and statistics button works identically.
+    expect(document.getElementById("statusStrip")?.hidden).toBe(true);
+    const statsBtn = document.getElementById("statisticsBtn") as HTMLButtonElement | null;
+    expect(statsBtn?.hidden).toBe(false);
+    expect(statsBtn?.disabled).toBe(false);
+    statsBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(vscodeMock.sentMessages).toContainEqual({ command: "showStatistics", repo: REPO });
+    vscodeMock.clearMessages();
+
+    // Switch to Extension tab before loadExtensionSettings arrives: section shows while loading
+    // and asks the host for componentStatus once.
+    click("settingsExtensionTab");
+    const loadSettingsRequestId = latest("loadExtensionSettings").requestId;
+    expect(document.getElementById("settingsStatusSection")).not.toBeNull();
+    expect(document.getElementById("settingsExtensionPanel")?.textContent).toContain(
+      "Loading extension settings..."
+    );
+    expect(componentStatusRequests()).toHaveLength(1);
+
+    // Host sends componentStatus; details and links render in place.
+    receive({
+      command: "componentStatus",
+      components: {
+        git: { state: "ok", path: "git", version: "git version 2.51.0" },
+        engine: { state: "active", version: "2.0.0", platform: "win32-x64" },
+        graphLoad: "engine"
+      }
+    });
+    expect(document.getElementById("settingsComponentStatus")?.textContent).toContain(
+      "Active, version 2.0.0 (win32-x64)"
+    );
+    const links = Array.from(
+      document.querySelectorAll<HTMLAnchorElement>(
+        "#settingsComponentStatus .componentStatusLinks a"
+      )
+    );
+    expect(links).toHaveLength(2);
+    vscodeMock.clearMessages();
+    links[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    links[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(vscodeMock.sentMessages).toEqual([
+      { command: "copyDiagnostics" },
+      { command: "openLogFile" }
+    ]);
+
+    // When loadExtensionSettings arrives and re-renders Settings, componentStatus is NOT requested
+    // a second time and the last known status stays filled (no "Checking…" flash).
+    vscodeMock.clearMessages();
+    receive({
+      command: "loadExtensionSettings",
+      requestId: loadSettingsRequestId,
+      settings: [
+        {
+          key: "git-graph-libre.showStatusStrip",
+          configKey: "showStatusStrip",
+          title: "Show Status Strip",
+          description: "Show status strip",
+          type: "boolean",
+          value: false,
+          defaultValue: true,
+          scope: "global"
+        }
+      ],
+      status: null
+    } as unknown as GGL.ResponseMessage);
+    expect(componentStatusRequests()).toHaveLength(0);
+    expect(document.getElementById("settingsComponentStatus")?.textContent).toContain(
+      "git version 2.51.0"
+    );
+    expect(document.getElementById("settingsComponentStatus")?.textContent).not.toContain(
+      "Checking…"
+    );
+
+    // No hover/click popup or right-click hidden menu on the inline status section.
+    const statusVersion = document.getElementById("settingsStatusVersion");
+    statusVersion?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    statusVersion?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    expect(document.getElementById("contextMenu")?.className).not.toContain("active");
+    document
+      .querySelector(".settingsStatusSummary")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(document.getElementById("componentStatusPopup")).toBeNull();
+
+    // A refresh updates the open Settings status line to "Refreshing graph" and back to "Ready".
+    click("refreshBtn");
+    expect(document.getElementById("settingsStatusLine")?.dataset.state).toBe("loading");
+    expect(document.getElementById("settingsStatusText")?.textContent).toBe("Refreshing graph");
+
+    receive({
+      command: "loadBranches",
+      requestId: (latest("loadBranches") as LoadBranchesRequest).requestId,
+      branches: ["main"],
+      head: "main",
+      hard: true,
+      isRepo: true,
+      error: null,
+      worktrees: [],
+      upstreams: {}
+    });
+    receive({
+      command: "loadCommits",
+      requestId: (latest("loadCommits") as LoadCommitsRequest).requestId,
+      commits,
+      head: "abc123",
+      moreCommitsAvailable: false,
+      hard: true,
+      error: null
+    } as unknown as GGL.ResponseMessage);
+    expect(document.getElementById("settingsStatusLine")?.dataset.state).toBe("ready");
+    expect(document.getElementById("settingsStatusText")?.textContent).toBe("Ready");
+
+    // Engine off and unavailable updates flow to the inline status line, details, and statisticsBtn.
+    receive({
+      command: "componentStatus",
+      components: {
+        git: { state: "ok", path: "git", version: "git version 2.51.0" },
+        engine: { state: "off" },
+        graphLoad: "setting"
+      }
+    });
+    expect(document.getElementById("settingsStatusLine")?.dataset.engine).toBe("off");
+    expect(document.getElementById("settingsComponentStatus")?.textContent).toContain(
+      "Off: the backend setting is git-cli"
+    );
+    expect(statsBtn?.hidden).toBe(true);
+
+    receive({
+      command: "componentStatus",
+      components: {
+        git: { state: "ok", path: "git", version: "git version 2.51.0" },
+        engine: {
+          state: "unavailable",
+          reason: "missing",
+          platform: "win32-x64",
+          detail: null
+        },
+        graphLoad: "unavailable"
+      }
+    });
+    expect(document.getElementById("settingsStatusLine")?.dataset.engine).toBe("unavailable");
+    expect(document.getElementById("settingsComponentStatus")?.textContent).toContain(
+      "Unavailable: not included in this installation (win32-x64)"
+    );
+    expect(statsBtn?.hidden).toBe(true);
   });
 });

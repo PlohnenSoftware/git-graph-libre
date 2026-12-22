@@ -1,16 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it } from "vitest";
 
 import { getWebviewLocalizedStrings } from "@/extension/webviewL10n";
 import { buildWebviewStatusStrip } from "@/extension/webviewStatusStrip";
 import type { EngineComponentStatus } from "@/types";
-import { setEngineState, setStatusStrip } from "@/webview/statusStrip";
+import { getStatusStripSnapshot, setEngineState, setStatusStrip } from "@/webview/statusStrip";
+import { readWebviewCss } from "./utils/webviewCss";
 
 function renderStatusStrip(
   strings = getWebviewLocalizedStrings(),
   version = "1.2.0",
-  engine: EngineComponentStatus["state"] = "active"
+  engine: EngineComponentStatus["state"] = "active",
+  showStatusStrip = true
 ) {
-  document.body.innerHTML = buildWebviewStatusStrip(strings, version, engine);
+  document.body.innerHTML = buildWebviewStatusStrip(strings, version, engine, showStatusStrip);
 }
 
 describe("webview status strip", () => {
@@ -124,5 +128,53 @@ describe("webview status strip", () => {
     expect(document.getElementById("statusText")?.textContent).toBe("Ready");
     setEngineState("off");
     expect(document.getElementById("statusStrip")?.dataset.engine).toBe("off");
+  });
+
+  it("hides the status strip in first-paint markup when showStatusStrip is false", () => {
+    renderStatusStrip(getWebviewLocalizedStrings(), "1.2.0", "active", true);
+    expect(document.getElementById("statusStrip")?.hidden).toBe(false);
+
+    renderStatusStrip(getWebviewLocalizedStrings(), "1.2.0", "unavailable", false);
+    const strip = document.getElementById("statusStrip");
+    expect(strip?.hidden).toBe(true);
+    expect(strip?.dataset.engine).toBe("unavailable");
+
+    const css = readWebviewCss();
+    const hiddenRule = css.match(/^\.statusStrip\[hidden\] \{[^}]+\}/m)?.[0] ?? "";
+    expect(hiddenRule).toContain("display: none;");
+  });
+
+  it("snapshots the strip state and mirrors live updates into Settings status elements", () => {
+    renderStatusStrip(getWebviewLocalizedStrings(), "1.2.0", "off", false);
+    const settingsLine = document.createElement("div");
+    settingsLine.id = "settingsStatusLine";
+    settingsLine.dataset.state = "ready";
+    settingsLine.dataset.engine = "off";
+    const settingsText = document.createElement("span");
+    settingsText.id = "settingsStatusText";
+    settingsLine.appendChild(settingsText);
+    document.body.appendChild(settingsLine);
+
+    expect(getStatusStripSnapshot()).toEqual({
+      state: "ready",
+      engine: "off",
+      message: "Ready",
+      versionText: "v1.2.0",
+      versionTitle: "Version 1.2.0"
+    });
+
+    setStatusStrip("loading", "Refreshing graph");
+    expect(settingsLine.dataset.state).toBe("loading");
+    expect(settingsLine.getAttribute("aria-busy")).toBe("true");
+    expect(settingsText.textContent).toBe("Refreshing graph");
+
+    setStatusStrip("error", "<img src=x onerror=alert(1)>");
+    expect(settingsLine.dataset.state).toBe("error");
+    expect(settingsLine.getAttribute("aria-busy")).toBe("false");
+    expect(settingsText.querySelector("img")).toBeNull();
+    expect(settingsText.textContent).toBe("<img src=x onerror=alert(1)>");
+
+    setEngineState("unavailable");
+    expect(settingsLine.dataset.engine).toBe("unavailable");
   });
 });

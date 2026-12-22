@@ -1,0 +1,177 @@
+---
+summary: >-
+  Started `2026-12-22`, after release 1.12.3: four small UI slices for headless
+  agents, each handed off by its own pull request. UI1: the worktree segment in
+  the branch's color (#97). UI2: no flicker on scroll (#82). UI3: a setting
+  that hides the status strip and shows its content in Settings (#82). UI4:
+  staging arrows that point left and right. Holds the maintainer's decisions,
+  the agent choice, the workspace and check commands on Windows, who edits
+  which shared file, the order of integration, and the log.
+---
+
+# UI slices from issues #82 and #97, and the staging arrows (`2026-12-22`)
+
+Status: slices written `2026-12-22`, ready to dispatch. Each slice file carries
+its own current state.
+
+Multi-agent releases (Rules) applies, including the hand-off by pull request.
+The background is in Issue #82 and Issue #97 (Future work, Open GitHub issues).
+
+## What differs from Multi-agent releases
+
+- **Base and target.** There is no integration branch. Every slice branch
+  starts from the `main` commit that adds this register, and every pull request
+  targets `main`. Until the maintainer pushes `main`, each pull request also
+  lists the knowledge base commits below yours. Say so in the description, and
+  don't try to remove them.
+- **Agent.** The maintainer chose headless `agy` (`2026-12-22`). It runs the
+  model set in its own settings, Gemini 4 Neon (Extra High). Sign your commits
+  `Co-Authored-By: Gemini 4 Neon (agy) <noreply@google.com>`, as earlier slices
+  did.
+- **Worktrees** are `C:/Users/msi/Desktop/.ggl-wt/ggl-ui1` to `ggl-ui4`. Their
+  `node_modules` is a junction to the main checkout's, so **never run `pnpm`
+  in them**: not `pnpm install`, `pnpm add`, `pnpm run` or `pnpm exec`. It could
+  reinstall the shared packages. Call the tools with `node`, as under Checks.
+  This replaces the `pnpm install` step of the protocol's Workspace section.
+- **Don't fetch and don't rebase.** All worktrees share one repository. The
+  base doesn't move while you work.
+- **`CHANGELOG.md` belongs to the integrator.** Four entries on the same line
+  would conflict. Propose yours in the pull request, under a heading
+  "Changelog entry", and leave the template's changelog box unticked.
+- **Knowledge base.** Edit only the files in your *Touch* list, and never a
+  `summary:`. That keeps the generated index, `docs/kb/README.md`, unchanged.
+- **License boxes.** They are the contributor's own statement, and these pull
+  requests go out under the maintainer's account. Leave them unticked and write
+  that they are for the maintainer. State the facts they need: that you worked
+  only from this repository and its knowledge base, or what else you used.
+
+## Decisions (maintainer, `2026-12-22`)
+
+| ID | Decision | Slice |
+| --- | --- | --- |
+| UD1 | `#97`: use the lane color with a 1px divider, form (a) of the memo | UI1 |
+| UD2 | `#82`, flicker: let the status strip and the stash list scroll out of view, option A of the memo | UI2 |
+| UD3 | `#82`, request: a setting that hides the status strip, **on by default**. When it is off, Settings shows status and version. The component details are shown there as part of the Settings popup, not as a popup of their own, and the hidden menu is lost | UI3 |
+| UD4 | `#82`: no strip at the bottom, "i dont like 2 status bars on lower part" | — |
+| UD5 | The arrows for staging and unstaging point left and right, not up and down | UI4 |
+| UD6 | `#42` (lighter icons) stays on hold. No slice touches the ref badge icons | — |
+
+Chosen while writing the slices, and open to change by the maintainer:
+
+- The setting is `git-graph-libre.showStatusStrip`, titled "Show Status Strip".
+  "Status strip" is what the changelog calls it. "Status bar" would read like
+  VS Code's own, which already has the setting `showStatusBarItem`.
+- Settings shows the status at the top of the **Extension** tab. The setting
+  itself is on that tab, so whoever turns it off sees at once where the status
+  went.
+- Each staging arrow points at the pane the file moves to. The panes always sit
+  side by side, Staged on the left.
+
+## Slices
+
+| ID | Work | Issue | Branch | Pull request title |
+| --- | --- | --- | --- | --- |
+| UI1 | Worktree segment in the branch's color | completes `#97` | `fix/issue-97-worktree-segment-color` | `fix(refs): show the worktree segment in the branch's color (#97)` |
+| UI2 | No flicker on scroll | part of `#82` | `fix/issue-82-scroll-flicker` | `fix(webview): stop the graph from flickering while scrolling (#82)` |
+| UI3 | Setting that hides the status strip | completes `#82` | `feat/issue-82-status-strip-setting` | `feat(settings): add a setting to hide the status strip and show its content in Settings (#82)` |
+| UI4 | Staging arrows left and right | none | `fix/staging-arrows-left-right` | `fix(staging): point the stage and unstage arrows left and right` |
+
+No slice needs another, so all four run at the same time from one base.
+
+## Shared files
+
+| File | UI1 | UI2 | UI3 |
+| --- | --- | --- | --- |
+| `tests/webview/tableStyles.test.ts` | only the W11 test (`:181`–`:197`) | only `:26`–`:40` and `:261`–`:283` | not at all |
+| `media/toolbar.css` | not at all | the folding rules and the comments about folding | one new rule, directly after `.statusVersion` |
+| `src/webview/main.ts` | not at all | only `observeWebviewScroll()` to `getStickyOverlayHeight()` (`:8829`–`:8861`) and the comment at `:7977` | everything about the setting, nothing in UI2's range |
+| `src/webview/componentStatus.ts` | not at all | only the comment above `ensurePopup()` | the code |
+| Webview UI Styling Guide | not at all | only the end of the bullet "Status strip states" | one new bullet directly above that one |
+
+UI4 shares no file with the others.
+
+**What UI2 and UI3 agree on.** `#statusStrip` always stays in the document and
+keeps being updated, because other code reads its state. UI3 hides it with the
+`hidden` attribute and `display: none`, so its `offsetHeight` is 0. UI2 has to
+work with that: a hidden strip adds no height, and it is never pinned.
+
+## Checks
+
+Run these in your worktree, with your own files. All of them pass on the base.
+
+```bash
+node node_modules/@biomejs/biome/bin/biome check --config-path biome.strict.jsonc --error-on-warnings <touched .ts and .json files>
+node node_modules/typescript/bin/tsc -p ./src --noEmit
+node node_modules/typescript/bin/tsc -p ./src/webview --noEmit
+node node_modules/typescript/bin/tsc -p ./tests --noEmit
+node node_modules/vitest/vitest.mjs run --project webview <test files> --testTimeout 60000
+node node_modules/vitest/vitest.mjs run --project backend <test files> --testTimeout 60000
+node scripts/check-l10n.js
+node docs/kb/housekeeping.mjs --check
+```
+
+- Biome does not check the CSS files. The tests do.
+- Don't run the whole test suite. 61 tests are known to fail on Windows
+  (Windows test-suite findings), and four full runs at once would overload the
+  machine. The integrator runs it.
+- You can't measure scrolling without a browser. The integrator does that, on
+  your branch.
+
+## Commits and pull request
+
+```text
+fix(refs): paint the worktree segment in the lane color (UI1)
+
+<why, and what was checked>
+
+Refs PlohnenSoftware/git-graph-libre#97
+PR PlohnenSoftware/git-graph-libre#<your pull request>
+
+Co-Authored-By: Gemini 4 Neon (agy) <noreply@google.com>
+```
+
+Open the pull request right after the claim commit:
+
+```bash
+git push -u origin <branch>
+gh pr create --draft --base main --head <branch> --title "<title from the table>" --body-file <file outside the repository>
+```
+
+When the report is pushed, update the description with `gh pr edit --body-file`
+and run `gh pr ready`.
+
+## Integration
+
+Order: UI1, UI4, UI2, UI3. UI3 comes last because its pull request closes
+`#82`, which UI2 is a part of. The integrator checks each pull request against
+the protocol, runs the full gate on the combined result, measures UI2 in a real
+browser, collects the four changelog entries, and reports to the maintainer,
+who merges.
+
+To check by hand in VS Code before the release:
+
+- scroll with and without stashes, with a rebase banner, with the find row
+  open, and with commit details open;
+- move keyboard focus into the stash list while scrolled;
+- turn the status strip off and on in Settings, with the Rust engine running
+  and with `backend` set to `git-cli`.
+
+## Found while preparing, in no slice
+
+Both wait for the maintainer.
+
+- **The Staged tree shows list bullets.** In the folder tree, the Staged pane
+  draws `•`, `○` and `■` in front of folders and indents them further than the
+  Unstaged pane does. The rules that reset the lists
+  (`#commitDetailsFilesBody ul` and the three after it,
+  `media/commit-details.css:289`–`:308`) name only the Unstaged pane's
+  container. It shows in the maintainer's screenshot of `2026-12-22`.
+- **"Rebase and merge" is turned off on GitHub.** Branch and release policy and
+  Closing issues from commits tell us to land pull requests with it, but the
+  repository now allows merge commits only (`allow_rebase_merge: false`, read
+  with `gh api` on `2026-12-22`). Either the setting or the two sections should
+  change.
+
+## Integration log
+
+Nothing integrated yet.

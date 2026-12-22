@@ -187,9 +187,10 @@
   height: 16px;
   fill: currentColor;
 }
-/* Readiness strip: collapses while scrolled unless it is busy or in error.
-   The collapse is intentionally not animated: the sticky table header offset
-   must match the top bar height in every frame, so height changes snap. */
+/* Readiness strip: keeps its height and scrolls out of view under #topBar's
+   negative sticky top when ready, and stays pinned at top: 0 while busy or
+   in error. Nothing here is animated: the top bar and the sticky table header
+   must move together in the same frame. */
 .statusStrip {
   display: flex;
   align-items: center;
@@ -206,10 +207,10 @@
      selection that means nothing. Matches the graph's column headers. */
   cursor: default;
 }
-#topBar.scrolled .statusStrip[data-state="ready"] {
-  height: 0;
-  opacity: 0;
-  border-bottom-width: 0;
+.statusStrip:not([data-state="ready"]) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 .statusIndicator {
@@ -244,8 +245,8 @@
   outline-offset: 2px;
 }
 /* Ready, but every read goes through the Git command line: said in words
-   beside "Ready", because the strip collapses away while scrolling and the
-   popup is one hover too far when the question is "why is this slow?".
+   beside "Ready", because the strip scrolls out of view and the popup is
+   one hover too far when the question is "why is this slow?".
    An engine that could not be loaded is amber — a degradation nobody
    chose. An engine switched off by the backend setting keeps the Ready
    green as a hollow ring — lit versus unlit, a choice rather than a
@@ -276,8 +277,11 @@
   opacity: 0.7;
   font-variant-numeric: tabular-nums;
 }
+.statusStrip[hidden] {
+  display: none;
+}
 /* The component popup. Fixed to the viewport and parented on body, because
-   the strip clips its overflow so it can collapse while scrolling. The
+   the strip clips its overflow and scrolls away with the page. The
    surface matches the editor's own hovers, like the dialog lock hint. */
 .componentStatusPopup {
   position: fixed;
@@ -393,22 +397,10 @@
 #stashListSlot:empty {
   display: none;
 }
-/* The list folds away once the view is scrolled, the same way the readiness
-   strip does: the toolbar and the table's column headers are what must stay
-   reachable at every scroll position, and the stash list is reference rather
-   than navigation. `overflow: hidden` is what makes the collapse complete —
-   it clips the panel and contains its margins, which would otherwise keep
-   ~12px of the band alive at height 0.
-
-   Like the status strip's collapse this is deliberately not animated: the
-   sticky table header offsets itself by the top bar's height, which is
-   republished in the same frame as the class change, so an animated height
-   would drift out of step with the header for the length of the transition. */
-#topBar.scrolled #stashListSlot {
-  height: 0;
-  opacity: 0;
-  overflow: hidden;
-}
+/* The list scrolls out of view under #topBar's negative sticky top rather than
+   collapsing to height 0: the toolbar and the table's column headers stay
+   reachable at every scroll position, while keeping #topBar's height constant
+   avoids scroll-anchoring flicker. */
 #stashList {
   box-sizing: border-box;
   max-width: min(920px, calc(100vw - 24px));

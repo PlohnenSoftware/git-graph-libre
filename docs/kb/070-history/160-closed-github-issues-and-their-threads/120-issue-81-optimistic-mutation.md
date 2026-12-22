@@ -1,18 +1,16 @@
 ---
 summary: >-
-  Decided (`2026-12-15`, to tackle — universal UX improvement, in-place refresh
-  rather than client-side optimistic Git state); `rbalet`, `2026-12-14`, label
-  `enhancement`: stop reloading the entire page on branch changes and similar
-  actions. Verified: `refreshGraphOrDisplayError()` in `src/webview/main.ts`
-  calls `gitGraph.refresh(true)`, which calls `renderShowLoading()` and wipes
-  the graph, table, footer, and stash slot to a loading spinner on every
-  mutation, while `RepoFileWatcher` already uses non-destructive
-  `refresh(false)`.
+  Closed `2026-12-16` (`32c8f689`, `06279aa5`, shipped in `v1.12.3`). `rbalet`,
+  `2026-12-14`, label `enhancement`: stop reloading the entire page on branch
+  changes and similar actions. Resolved for everyone, with no setting, by
+  refreshing the graph in place after a successful action. Client-side
+  optimistic Git state was declined as unsafe.
 ---
 
 # Issue #81: optimistic mutation / full-page reload on actions
 
-**Open.** [Issue #81](https://github.com/PlohnenSoftware/git-graph-libre/issues/81),
+**Closed on `2026-12-16`** (commits `32c8f689` and `06279aa5`, shipped in
+`v1.12.3`; closed by the release commit `9838a517`). [Issue #81](https://github.com/PlohnenSoftware/git-graph-libre/issues/81),
 `feat: optimistic mutation`, opened `2026-12-14` by `rbalet`, label
 `enhancement`. **Decision (maintainer, `2026-12-15`): tackle as a universal UX
 improvement (no setting) by replacing the destructive post-action loading wipe
@@ -32,7 +30,7 @@ pattern).
 
 ## The thread
 
-No comments yet.
+No comments.
 
 ## Checked facts (`210aca0c`, `2026-12-15`)
 

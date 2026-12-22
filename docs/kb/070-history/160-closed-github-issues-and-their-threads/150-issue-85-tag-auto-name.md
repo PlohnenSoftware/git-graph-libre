@@ -1,17 +1,17 @@
 ---
 summary: >-
-  Decided (`2026-12-15`, opt-in Workflow Shortcut behind a `default: false`
-  setting); `rbalet`, `2026-12-14`, label `enhancement`: pre-fill the Add Tag
-  name by incrementing the last numeric segment of the previous tag (`x.y.z` ->
-  `x.y.(z+1)`, `x.y.z.rc-h` -> `x.y.z.rc-(h+1)`). Verified: `this.gitTags` is
-  lexicographically sorted (`"v1.9.0" > "v1.10.0"`), so branch-accurate lookup
-  should use `git describe --tags --abbrev=0 <commitHash>` with collision
-  avoidance against `this.gitTags` and auto-selected input text.
+  Closed `2026-12-16` (`a0932fca`, shipped in `v1.12.3`). `rbalet`,
+  `2026-12-14`, label `enhancement`: pre-fill the Add Tag name by incrementing
+  the last number of the previous tag (`x.y.z` -> `x.y.(z+1)`, `x.y.z.rc-h` ->
+  `x.y.z.rc-(h+1)`). Resolved as the opt-in Workflow Shortcut
+  `dialog.addTag.autoIncrementName` (`false`), which starts from the commit's
+  nearest ancestor tag and skips names that already exist.
 ---
 
 # Issue #85: auto-increment tag name in Add Tag
 
-**Open.** [Issue #85](https://github.com/PlohnenSoftware/git-graph-libre/issues/85),
+**Closed on `2026-12-16`** (commit `a0932fca`, shipped in `v1.12.3`; closed by
+the release commit `9838a517`). [Issue #85](https://github.com/PlohnenSoftware/git-graph-libre/issues/85),
 `feat(tag): auto name`, opened `2026-12-14` by `rbalet`, label `enhancement`.
 **Decision (maintainer, `2026-12-15`): adopt as an opt-in Workflow Shortcut
 (`default: false`, under the new Workflow Shortcuts settings section, per
@@ -34,7 +34,7 @@ clean-room using Git Graph Libre's own patterns.
 
 ## The thread
 
-No comments yet.
+No comments.
 
 ## Checked facts (`210aca0c`, `2026-12-15`)
 

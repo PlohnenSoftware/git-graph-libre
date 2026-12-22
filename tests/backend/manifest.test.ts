@@ -175,6 +175,7 @@ describe("extension manifest", () => {
     ["git-graph-libre.dialog.createBranch.showPushTargets", false],
     ["git-graph-libre.dialog.multiMerge.showLaneMode", false],
     ["git-graph-libre.restoreTabOnStartup", true],
+    ["git-graph-libre.showStatusStrip", true],
     ["git-graph-libre.showPullButton", false]
   ])("contributes %s as a boolean defaulting to %s", (key, expectedDefault) => {
     const manifest = readManifest();

@@ -16,6 +16,7 @@ import {
   type ContributorEra
 } from "./contributors";
 import { type ExtensionSettingGroupId, groupExtensionSettings } from "./settingsGroups";
+import type { StatusStripSnapshot } from "./statusStrip";
 import { escapeHtml } from "./utils/html";
 import { toOklch } from "./utils/oklchColor";
 
@@ -125,6 +126,9 @@ type SettingsLabels = {
   extensionGroupWorkflowShortcuts: string;
   extensionGroupWorkflowShortcutsDescription: string;
   extensionGroupEngineTelemetryAdvanced: string;
+  statusStrip: string;
+  statusEngineUnavailable: string;
+  statusEngineOff: string;
 };
 
 export type SettingsWidgetModel = {
@@ -137,6 +141,7 @@ export type SettingsWidgetModel = {
   activeTab: SettingsWidgetTab;
   extensionSettings: ExtensionSetting[] | null;
   extensionSearchQuery?: string;
+  statusStrip?: StatusStripSnapshot;
   labels: SettingsLabels;
 };
 
@@ -231,6 +236,11 @@ export function applyExtensionSettingsSearchFilter(
   const emptyElem = container.querySelector<HTMLElement>("#settingsExtensionSearchEmpty");
   if (emptyElem !== null) {
     emptyElem.hidden = !(filtering && total > 0 && matched === 0);
+  }
+
+  const statusSection = container.querySelector<HTMLElement>("#settingsStatusSection");
+  if (statusSection !== null) {
+    statusSection.hidden = filtering;
   }
 
   return { matched, total, filtering };
@@ -574,18 +584,42 @@ function renderExtensionSettingGroup(
     </section>`;
 }
 
+function renderExtensionStatusSection(model: SettingsWidgetModel, hidden: boolean) {
+  const status = model.statusStrip;
+  if (status === undefined) return "";
+  const labels = model.labels;
+  const busy = status.state === "loading" || status.state === "action" ? "true" : "false";
+  return `<section id="settingsStatusSection" class="settingsSection settingsStatusSection" aria-label="${escapeHtml(labels.statusStrip)}"${hidden ? " hidden" : ""}>
+      <h3>${escapeHtml(labels.statusStrip)}</h3>
+      <div class="settingsStatusBody">
+        <div id="settingsStatusLine" class="settingsStatusLine" role="status" aria-live="polite" aria-atomic="true" aria-busy="${busy}" data-state="${escapeHtml(status.state)}" data-engine="${escapeHtml(status.engine)}">
+          <span class="settingsStatusSummary">
+            <span class="statusIndicator" aria-hidden="true"></span>
+            <span id="settingsStatusText">${escapeHtml(status.message)}</span>
+            <span id="settingsStatusEngineNote" class="statusEngineNote">${escapeHtml(labels.statusEngineUnavailable)}</span>
+            <span id="settingsStatusEngineOffNote" class="statusEngineNote">${escapeHtml(labels.statusEngineOff)}</span>
+          </span>
+          <span id="settingsStatusVersion" class="settingsStatusVersion" title="${escapeHtml(status.versionTitle)}">${escapeHtml(status.versionText)}</span>
+        </div>
+        <div id="settingsComponentStatus" class="settingsComponentStatus"></div>
+      </div>
+    </section>`;
+}
+
 function renderExtensionTab(model: SettingsWidgetModel) {
   const labels = model.labels;
   const query = model.extensionSearchQuery ?? "";
+  const tokens = tokenizeExtensionSearchQuery(query);
+  const statusSection = renderExtensionStatusSection(model, tokens.length > 0);
   if (model.extensionSettings === null) {
     return `${renderExtensionSearchBar(model, query, 0, 0)}
+    ${statusSection}
     <section class="settingsSection">
       <h3>${escapeHtml(labels.extensionSettings)}</h3>
       <div class="settingsRow settingsRowFull">${escapeHtml(labels.extensionSettingsLoading)}</div>
     </section>`;
   }
 
-  const tokens = tokenizeExtensionSearchQuery(query);
   let matchedCount = 0;
   const groupsHtml = groupExtensionSettings(model.extensionSettings)
     .map((group) => {
@@ -607,6 +641,7 @@ function renderExtensionTab(model: SettingsWidgetModel) {
   const showEmpty = tokens.length > 0 && model.extensionSettings.length > 0 && matchedCount === 0;
 
   return `${renderExtensionSearchBar(model, query, matchedCount, model.extensionSettings.length)}
+    ${statusSection}
     ${groupsHtml}
     <div id="settingsExtensionSearchEmpty" class="settingsRowFull settingsExtensionSearchEmpty"${showEmpty ? "" : " hidden"}>${escapeHtml(labels.extensionSearchNoResults)}</div>`;
 }

@@ -273,12 +273,84 @@
 .settingsExtensionSearchEmpty {
   padding: 8px 0;
 }
+.settingsStatusSection[hidden],
 .settingsExtensionGroup[hidden],
 .settingsExtensionRow[hidden],
 .settingsExtensionSearchClear[hidden],
 .settingsExtensionSearchCount[hidden],
 .settingsExtensionSearchEmpty[hidden] {
   display: none;
+}
+.settingsStatusBody {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 0;
+}
+.settingsStatusLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 24px;
+  color: var(--vscode-descriptionForeground, var(--ngg-neutral-icon));
+  font-size: 12px;
+  cursor: default;
+}
+.settingsStatusSummary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+.settingsStatusLine[data-state="loading"] .statusIndicator,
+.settingsStatusLine[data-state="action"] .statusIndicator {
+  background-color: var(--vscode-progressBar-background);
+  animation: statusStripPulse 1.2s ease-in-out infinite;
+}
+.settingsStatusLine[data-state="error"] {
+  color: var(--vscode-errorForeground, var(--ngg-error));
+}
+.settingsStatusLine[data-state="error"] .statusIndicator {
+  background-color: var(--vscode-errorForeground, var(--ngg-error));
+}
+.settingsStatusLine[data-state="ready"][data-engine="unavailable"] #settingsStatusEngineNote {
+  display: inline;
+}
+.settingsStatusLine[data-state="ready"][data-engine="off"] #settingsStatusEngineOffNote {
+  display: inline;
+}
+.settingsStatusLine[data-state="ready"][data-engine="unavailable"] .statusIndicator {
+  background-color: var(--vscode-editorWarning-foreground, var(--ngg-warning));
+}
+.settingsStatusLine[data-state="ready"][data-engine="off"] .statusIndicator {
+  background-color: var(--ngg-transparent);
+  border: 2px solid var(--vscode-testing-iconPassed, var(--ngg-success));
+  box-sizing: border-box;
+}
+.settingsStatusVersion {
+  margin-left: auto;
+  flex: 0 0 auto;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+.settingsComponentStatus {
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-panel-border, var(--ngg-neutral-border));
+  border-radius: 4px;
+  background-color: var(--vscode-sideBar-background, var(--ngg-neutral-overlay-subtle));
+  color: var(--vscode-editor-foreground);
+  font-size: 12px;
+  line-height: 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .settingsStatusLine[data-state="loading"] .statusIndicator,
+  .settingsStatusLine[data-state="action"] .statusIndicator {
+    animation: none;
+  }
 }
 .settingsExtensionList {
   align-items: start;
@@ -475,6 +547,7 @@
     grid-template-columns: 1fr;
   }
   .settingsSection h3,
+  .settingsStatusBody,
   .settingsGroupDescription,
   .settingsActions,
   .settingsExtensionRow,

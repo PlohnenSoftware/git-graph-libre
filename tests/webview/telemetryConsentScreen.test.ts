@@ -181,6 +181,7 @@ function makeConfig(consent: TelemetryConsent): Config {
     stashDisplay: () => "both",
     showTags: () => true,
     showStatusBarItem: () => true,
+    showStatusStrip: () => true,
     showUncommittedChanges: () => true,
     telemetryConsent: () => consent,
     tabIconColorTheme: () => "color",

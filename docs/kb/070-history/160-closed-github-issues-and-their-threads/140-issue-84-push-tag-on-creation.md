@@ -1,20 +1,19 @@
 ---
 summary: >-
-  Decided (`2026-12-15`, opt-in Workflow Shortcut behind a `default: false`
-  setting); `rbalet`, `2026-12-14`, label `enhancement`, with open PR #86
-  (`93dffeb7`): push a tag to selected remotes directly from Add Tag. Default
-  Add Tag stays strictly local (preserving beginner simplicity and symmetry
-  with Create Branch); enabling the Workflow Shortcuts toggle reveals unchecked
-  remote checkboxes in Add Tag. PR #86 needs AGPL checkboxes checked by
-  `rbalet` and a full local gate + SonarQube `OK` before merge (followed by
-  gating behind the setting, like PR #47 -> W26F).
+  Closed `2026-12-16` (PR #86's commit `93dffeb7`, gated by `f74eee3e`, shipped
+  in `v1.12.3`). `rbalet`, `2026-12-14`, label `enhancement`: push a tag to
+  selected remotes directly from Add Tag. The default dialog stays strictly
+  local; the opt-in Workflow Shortcut `dialog.addTag.showPushTargets` (`false`)
+  shows unchecked remote checkboxes. GitHub lists PR #86 as closed, not merged:
+  its author closed it hours before the commit reached `main`.
 ---
 
 # Issue #84: push tag to remote on creation (and PR #86)
 
-**Open.** [Issue #84](https://github.com/PlohnenSoftware/git-graph-libre/issues/84),
+**Closed on `2026-12-16`** (PR #86's commit `93dffeb7`, gated behind an opt-in
+setting by `f74eee3e`, shipped in `v1.12.3`). [Issue #84](https://github.com/PlohnenSoftware/git-graph-libre/issues/84),
 `feat(tag): push to remote`, opened `2026-12-14` by `rbalet`, label
-`enhancement`. Accompanied by open [PR #86](https://github.com/PlohnenSoftware/git-graph-libre/pull/86),
+`enhancement`. Accompanied by [PR #86](https://github.com/PlohnenSoftware/git-graph-libre/pull/86),
 `feat(tags): push to selected remotes when creating a tag`, opened 17 minutes
 later by `rbalet` (commit `93dffeb7`, `Closes PlohnenSoftware/git-graph-libre#84`,
 `Co-Authored-By: Codex <codex@openai.com>`). **Decision (maintainer,
@@ -41,6 +40,21 @@ code, CSS, or strings from that lineage.
 - No comments on `#84`.
 - Comment on PR `#86` (`rbalet`, `2026-12-14`): *"@zamkorus Please, let me know
   if such PR are welcomed or how you'd like me to help."*
+- Reply on PR `#86` (`zamkorus`, `2026-12-15`): pull requests are welcome, but
+  wait for alignment on the issue first; the push targets go behind an opt-in
+  Workflow Shortcuts setting; please tick the two open license boxes.
+- `rbalet` (`2026-12-16`) ticked both boxes at `13:47Z` and closed the pull
+  request at `13:48Z`: *"I'm closing my PR at the moment, as I believe you have
+  already good ideas of where you'd like to go"*.
+
+## How it landed (`2026-12-16`)
+
+The commit was merged unchanged (`a6014436`), after its author had confirmed
+all three license boxes, and `f74eee3e` put it behind
+`git-graph-libre.dialog.addTag.showPushTargets` (`false`). The pull request was
+already closed by then, and GitHub still lists it as closed, not merged, although
+the commit is on `main` and in `v1.12.3`. The commit's own `Closes` line closed
+the issue.
 
 ## Checked facts (`210aca0c`, `2026-12-15`)
 
