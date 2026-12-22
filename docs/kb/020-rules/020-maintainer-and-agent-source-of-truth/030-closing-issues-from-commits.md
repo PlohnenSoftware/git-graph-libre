@@ -4,8 +4,8 @@ summary: >-
   after the gate passes, whose body says `Closes
   PlohnenSoftware/git-graph-libre#<n>`, as `a109e9a` (PR #47, issue #46)
   does, so the issue closes when that commit reaches `main`. Earlier commits
-  only reference it (`Refs`); in a multi-agent release the integrator writes
-  the closing line.
+  only reference it (`Refs`); in a multi-agent release the description of the
+  pull request that completes the issue carries the closing line.
 always_read: true
 ---
 
@@ -49,11 +49,12 @@ How to write it:
   multi-agent delegation, that is the full gate up to SonarQube `OK`, and the
   closing line goes in the final commit of the issue's work. If the gate
   fails, or the work is handed back unfinished, no commit carries the line.
-- **Multi-agent releases.** Slice agents never write `Closes`. Their commits
-  use `Refs`. When the issue's last slice is integrated and the
-  integration gate passes, the integrator writes the closing line into the
-  commit that records that integration. The release's integrator procedure
-  says which slice completes each issue.
+- **Multi-agent releases.** Slice agents never write `Closes` in a commit.
+  Their commits use `Refs`. Since `2026-12-22` they hand off by pull request,
+  and the one that completes the issue says `Closes #<n>` in its description.
+  When no pull request carries the line, the integrator writes it into the
+  commit that records the integration, once the integration gate passes. The
+  release's files say which slice completes each issue.
 - **Pull requests.** A pull request that resolves an issue also says
   `Closes #<n>` in its description. GitHub then links the issue to the
   pull request before it merges, as PR #47 does. Outside contributors follow
