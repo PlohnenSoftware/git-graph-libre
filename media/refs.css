@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later AND MIT */
 /* Branch and tag ref labels, grouped remote aliases, and signed-tag badges. */
 
 /* Ref labels */
@@ -115,11 +116,11 @@
   fill: currentColor;
 }
 
-/* Checked out in another worktree (W11, decision Y4): a segment inside the
-   branch badge, built like the signed-tag badge above but on the editor's
-   badge colors, so "elsewhere" never reads as the signature green. Like the
-   signed tag, the branch icon gives up its right margin so the segment sits
-   flush against it. */
+/* Checked out in another worktree (W11, decision Y4, #97): a segment inside
+   the branch badge, built like the signed-tag badge above. It takes the lane
+   color like the branch icon beside it, with a 1px divider keeping the two
+   apart. Like the signed tag, the branch icon gives up its right margin so
+   the segment sits flush against it. */
 .gitRef.inWorktree > svg {
   margin-right: 0;
 }
@@ -134,8 +135,10 @@
   padding: 2px;
   border-radius: 0;
   vertical-align: top;
-  background-color: var(--vscode-badge-background, var(--ngg-accent));
-  color: var(--vscode-badge-foreground, var(--ngg-accent-foreground));
+  background-color: var(--git-graph-color);
+  color: var(--vscode-editor-background);
+  border-left: 1px solid
+    color-mix(in oklab, var(--vscode-editor-background) 45%, var(--git-graph-color));
 }
 .gitRefWorktreeBadge > svg {
   width: 14px;
