@@ -8,7 +8,7 @@ summary: >-
 
 # UI4 — Staging arrows left and right
 
-Status: claimed by Gemini 4 Neon (agy) on 2026-12-22 22:38
+Status: done — awaiting integration
 
 Needs: —
 
@@ -69,4 +69,24 @@ The commands are in the register, under Checks. Run Biome on both files, the
 
 ## Report
 
-Not started.
+- **Agent / date:** Gemini 4 Neon (agy), 2026-12-22 22:39
+- **Branch and commits:** `fix/staging-arrows-left-right`
+  - `96808f1b G docs(kb): claim UI4 staging arrows slice (UI4)`
+  - `5584b40e G fix(staging): point stage and unstage arrows left and right (UI4)`
+  - plus this report commit (its hash is not recorded here)
+- **Pull request:** #106, ready for review
+- **Files changed:** `src/webview/uncommittedDetailsView.ts` (+3/−1); `tests/webview/uncommittedDetailsView.test.ts` (+6/−2); `docs/kb/050-ongoing-work/150-ui-slices-from-issues-82-and-97/140-ui4-staging-arrows.md` (status and report only)
+- **Tests added or changed:** updated `renderUncommittedDetailsRowHtml > offers unstage on staged rows and stage on unstaged rows` in `tests/webview/uncommittedDetailsView.test.ts` to assert `svg.octicon-arrow-right` on staged rows, `svg.octicon-arrow-left` on unstaged rows, and the absence of `svg.octicon-arrow-down` and `svg.octicon-arrow-up`. No test added or removed; count before and after: 10 in `uncommittedDetailsView.test.ts` (46 across the 3 targeted webview test files).
+- **Gates:**
+  - `node node_modules/@biomejs/biome/bin/biome check --config-path biome.strict.jsonc --error-on-warnings src/webview/uncommittedDetailsView.ts tests/webview/uncommittedDetailsView.test.ts`: exit 0 (2 files checked, 0 errors/warnings; pre-existing schema version info `2.6.10` vs CLI `2.6.11`)
+  - `node node_modules/typescript/bin/tsc -p ./src/webview --noEmit`: exit 0
+  - `node node_modules/typescript/bin/tsc -p ./tests --noEmit`: exit 0
+  - `node node_modules/vitest/vitest.mjs run --project webview tests/webview/uncommittedDetailsView.test.ts tests/webview/uncommittedDetails.test.ts tests/webview/inPlaceRefresh.test.ts --testTimeout 60000 --maxWorkers=2`: exit 0 (3 test files passed, 46/46 tests passed)
+  - `node docs/kb/housekeeping.mjs --check`: exit 0
+  - l10n: n/a (no user-visible text changed); Rust arm: n/a (no `engine/**` change); full test suite / coverage: integrator; Sonar: integrator
+- **Acceptance:**
+  - A staged row shows a right arrow, and an unstaged row a left arrow: met (`renderUncommittedFileItem()` uses `octicon("arrow-right")` for staged rows and `octicon("arrow-left")` for unstaged rows, pinned by `tests/webview/uncommittedDetailsView.test.ts`, 10/10 passed).
+  - Clicking them stages and unstages as before: met (button class, `data-filepath`, `data-section`, `title`, and `aria-label` are unchanged; `tests/webview/uncommittedDetails.test.ts` and `tests/webview/inPlaceRefresh.test.ts` passed, 46/46 across the 3 files).
+  - No other icon changes: met (only `renderUncommittedFileItem()` changed in `src/webview/uncommittedDetailsView.ts`; all other `arrow-up` and `arrow-down` usages are untouched).
+- **Deviations from the slice:** Added `// SPDX-License-Identifier: AGPL-3.0-or-later` on line 1 of both touched `.ts` files per the standing *always read* SPDX license identifier rule (`050-spdx-license-identifiers.md`; both files were authored clean-room on `2026-09-07` in `f5c47409`). No other deviations.
+- **Open questions / follow-ups:** none.
