@@ -7,6 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A setting to hide the status strip**
+  ([#82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82),
+  `git-graph-libre.showStatusStrip`, default `true`). Turn it off to hide the
+  status strip above the graph. **Settings → Extension** then shows the live
+  status, the version and the component details, with both of their links, at
+  the top instead. With the strip off, engine warnings no longer show on the
+  graph, and the hidden menu behind the version is not available. Thanks to
+  @rbalet for the request
+
+### Changed
+
+- **Dependencies.** The Rust engine is `2.0.1`, built on a newer gitoxide
+  snapshot (`gix` and its sub-crates at `3a268c2`, from `9966038`), which
+  decompresses Git objects with `sirocco` in place of `zlib-rs`. The
+  development dependency `@vscode/test-cli` was updated. From this release on,
+  every dependency update raises the version of both the extension and the
+  engine, so one engine version is always the same binary on a given platform.
+
+### Fixed
+
+- **Flicker while scrolling the graph**
+  ([#82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82)).
+  Scrolling down from the top no longer makes the graph jump back and forth or
+  lose part of the scroll. The status strip and the stash list now move out of
+  view with the page instead of folding away, while a busy or failed status
+  stays in view. Commit details opened from the top of the graph are no longer
+  cut off when there are stashes. Thanks to @sznorbert07 for the report
+
+- **Worktree color on branch labels**
+  ([#97](https://github.com/PlohnenSoftware/git-graph-libre/issues/97)). The
+  folder segment on a branch checked out in another worktree now uses the
+  branch's color, set off by a thin divider, instead of the editor theme's
+  badge color. It matches the branch icon beside it and the detached worktree
+  pills. Thanks to @rbalet for the report
+
+- **Stage and unstage arrows.** The arrows on files in the uncommitted-changes
+  panel now point left and right, toward the pane the file moves to, instead of
+  up and down.
+
 ## [1.12.3] - 2026-12-16
 
 Opt-in Workflow Shortcuts for pushing a new tag or branch and for naming the
