@@ -1,7 +1,7 @@
 ---
 summary: >-
-  Adopted `2026-12-22` (maintainer), slice UI1; `rbalet`, `2026-12-17`, label
-  `bug`: the folder segment on a branch checked out in another worktree stays
+  Closed `2026-12-22` (`21728d25`, pull request #105, not released yet), slice
+  UI1. `rbalet`, `2026-12-17`, label `bug`: the folder segment on a branch checked out in another worktree stays
   blue instead of taking the branch's color. `.gitRefWorktreeBadge` is painted
   in the theme's badge color, while the branch icon beside it and the "HEAD of
   worktree" pill use the lane color. The fix, form (a): the lane color with a
@@ -11,7 +11,8 @@ summary: >-
 
 # Issue #97: worktree segment color on branch badges
 
-**Open; adopted, slice ready.** [Issue #97](https://github.com/PlohnenSoftware/git-graph-libre/issues/97),
+**Closed on `2026-12-22`** (pull request #105, merged in `21728d25`, not
+released yet). [Issue #97](https://github.com/PlohnenSoftware/git-graph-libre/issues/97),
 `style(worktree): color`, opened `2026-12-17` by `rbalet`, label `bug`.
 Follow-up to Phase 18 / Release 1.10.0 (W11, for `#37`).
 

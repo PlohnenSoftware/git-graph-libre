@@ -1,16 +1,19 @@
 ---
 summary: >-
-  Register of the three open GitHub issues, updated `2026-12-22`. To tackle,
-  with slices ready: #97 worktree segment color (UI1), and #82, both the scroll
-  flicker reported in its thread (UI2) and a setting that hides the status
-  strip (UI3). On hold: #42 lighter ref badge icons. #81, #83, #84 and #85
-  closed in `v1.12.3` and moved to History. One subsection per open issue
-  holds the thread, the verified facts, and the recorded decision.
+  Register of the open GitHub issues, updated `2026-12-22`. One is open: #42
+  lighter ref badge icons, on hold. #82 (status strip, scroll flicker) and #97
+  (worktree segment color) closed the same day and moved to History, as #81,
+  #83, #84 and #85 did after `v1.12.3`. One subsection per open issue holds the thread, the verified facts, and the recorded decision.
 ---
 
 # Open GitHub issues (`2026-11-04`)
 
-**Updated `2026-12-22`.** Every issue was read again with `gh`. Three are
+**Updated `2026-12-22`, after the merge.** The maintainer pushed `main` with
+the slices UI1 to UI3, and GitHub closed `#82` and `#97`. Their subsections
+moved to History under Closed GitHub issues and their threads. One issue is
+open: `#42` (on hold).
+
+**Updated `2026-12-22`.** Every issue was read again with `gh`. Three were
 open: `#97` (new, `2026-12-17`), `#82` (on hold, one new comment) and `#42` (on
 hold, nothing new). GitHub closed `#81`, `#83`, `#84` and `#85` on `2026-12-16`,
 when `main` was pushed for `v1.12.3`, and their subsections moved to History
@@ -18,8 +21,8 @@ under Closed GitHub issues and their threads. The new comment on `#82` reports
 that the view flickers on scroll. It was reproduced, and it is a real bug,
 separate from the layout request. The maintainer decided all three the same
 day: fix `#97` and the flicker, add a setting for `#82`'s own request, and keep
-`#42` on hold. Nothing is implemented yet; the slices are in "UI slices from
-issues #82 and #97, and the staging arrows" (Ongoing work).
+`#42` on hold. The slices are in "UI slices from issues #82 and #97, and
+the staging arrows" (Ongoing work).
 
 **Updated `2026-12-16`.** `#81`, `#83`, `#84` and `#85` were implemented on
 `main` and released in 1.12.3. `#42` and `#82` stayed on hold.
@@ -94,21 +97,13 @@ copy their code, CSS, SVGs or strings; design and word our own, as License
 review of the graph and stash UI slices and the `vscode-git-graph-rs`
 licensing verdict under Licensing require.
 
-## To tackle (maintainer, `2026-12-22`)
-
-| Issue | Opened by | Has a point? | Decided direction (details in subsection) | Slice |
-| --- | --- | --- | --- | --- |
-| [#97](https://github.com/PlohnenSoftware/git-graph-libre/issues/97) worktree segment color | `rbalet`, `2026-12-17` | Yes, small | Paint the folder segment in the lane color, with a 1px divider, like the branch icon beside it and the "HEAD of worktree" pill. CSS only | UI1 |
-| [#82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82#issuecomment-7948965896) flicker on scroll (comment) | `sznorbert07`, `2026-12-22` | Yes, a real bug | Let the status strip and the stash list scroll out of view instead of folding them, so the top bar never changes height. For everyone, no setting | UI2 |
-| [#82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82) hide status strip under settings | `rbalet`, `2026-12-14` | Taste, with a tradeoff | A setting, on by default. Off hides the strip and shows status, version and component details inside the Settings popup. The hidden menu is lost then. No strip at the bottom | UI3 |
-
 ## Earlier completed triage batches
 
 All six issues from the `2026-11-04`/`2026-11-05` triage (#36, #37, #38, #41,
 #45 and #46) closed on `2026-11-06` in `v1.10.0`, #40 closed on `2026-12-05`
-in `v1.12.1`, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, and #81,
-#83, #84, and #85 closed on `2026-12-16` in `v1.12.3`. Their subsections,
-closing commits, and shipped slices are under History in Closed GitHub issues
+in `v1.12.1`, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, #81, #83,
+#84, and #85 closed on `2026-12-16` in `v1.12.3`, and #82 and #97 closed on
+`2026-12-22`, not released yet. Their subsections, closing commits, and shipped slices are under History in Closed GitHub issues
 and their threads.
 
 ## On hold: backlog (maintainer, `2026-11-04`, confirmed `2026-12-22`)
@@ -121,7 +116,7 @@ subsection keeps the assessment and options for that day.
 | [#42](https://github.com/PlohnenSoftware/git-graph-libre/issues/42) lighter icons | `rbalet`, `2026-10-28` | Taste; partly | Parked (`2026-11-04`; re-checked `2026-12-22`, unchanged). Ask which part reads as bulky; if pursued, build an opt-in light badge style of our own, contrast-checked for any `graphColors` |
 
 Cross-issue links: #36 and #45 (closed) both wanted a per-branch upstream map.
-#37, #38, #45, #83 (closed), and #97 meet where linked or detached worktrees
+#37, #38, #45, #83 and #97 (all closed) meet where linked or detached worktrees
 appear in the graph. #97 and #42 both concern the color and weight of ref
 badges. #68 (closed) followed #45 on the `existing === gitBranchHead` case
 while re-raising the silent auto-update rule from #39/#40/#45. #40, #67, #84,

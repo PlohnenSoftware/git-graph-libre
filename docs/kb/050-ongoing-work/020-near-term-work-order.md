@@ -1,7 +1,8 @@
 ---
 summary: >-
   Now (`2026-12-22`): four small UI slices, UI1 to UI4, from issues #82 and #97
-  and the staging arrows. Before it (`2026-12-16`): release 1.12.3 is published
+  and the staging arrows, integrated with gix `3a268c2` and not released yet;
+  the tree is at 1.12.4 with engine `2.0.1`. Before it (`2026-12-16`): release 1.12.3 is published
   as `v1.12.3`: issues #81,
   #83, #84 and #85, opt-in Create Branch push targets, grouped settings and
   Rust engine `2.0.0`; still open after it, the Windows `\\?\` main-worktree
@@ -17,11 +18,16 @@ always_read: true
 
 # Near-Term Work Order
 
-**Next (`2026-12-22`): four UI slices.** UI1 paints the worktree segment in the
-branch's color (#97), UI2 stops the flicker on scroll (#82), UI3 adds a setting
-that hides the status strip (#82), and UI4 points the staging arrows left and
-right. One agent each, handed off by pull request. Register: "UI slices from
-issues #82 and #97, and the staging arrows".
+**Integrated (`2026-12-22`), not released yet: four UI slices.** UI1 paints the
+worktree segment in the branch's color (#97), UI2 stops the flicker on scroll
+(#82), UI3 adds a setting that hides the status strip (#82), and UI4 points the
+staging arrows left and right. One agent each, handed off by pull request, all
+in the merge `21728d25` with gix `3a268c2`. The dependency update raised the
+extension to 1.12.4 and the engine to `2.0.1` (One version, one binary).
+The maintainer pushed the merge the same evening, which closed #82 and #97 and
+marked the four pull requests merged. **Next:** the checks by hand in VS Code
+(listed in the register), the answer in the thread of #82, and the release.
+Register: "UI slices from issues #82 and #97, and the staging arrows".
 
 **Release 1.12.3 (`2026-12-16`), tagged `v1.12.3`, pushed and published.**
 It ships issues #81 (in-place refresh after graph actions), #83 (Remove

@@ -9,7 +9,7 @@ summary: >-
 
 # UI3 — A setting that hides the status strip
 
-Status: done — awaiting integration
+Status: integrated `21728d25`
 
 Needs: —
 

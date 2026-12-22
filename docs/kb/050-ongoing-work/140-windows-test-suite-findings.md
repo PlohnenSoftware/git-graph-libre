@@ -8,9 +8,11 @@ summary: >-
   regression. They are test-portability gaps (separators, `/tmp`, POSIX-only
   file names, file locks, CRLF, watcher timing) plus one product bug: the
   engine reports the main worktree's path as `\\?\C:\…` on Windows (since
-  W03), which also fails 7 Rust worktree parity tests, and `ggl-diff`'s
-  `powf`-based weights differ from V8 under the MSVC runtime. Recommended
-  fixes, `--no-fail-fast` for the Rust arm, and a Windows CI leg.
+  W03), which also fails 7 Rust worktree parity tests. One more Rust test
+  expects the rounding of Linux's `pow`; the product is right. Update
+  `2026-12-22`: 28 of the 61 pass after a first round of test changes, and the
+  maintainer then stopped that work. Recommended fixes, `--no-fail-fast` for
+  the Rust arm, and a Windows CI leg.
 ---
 
 # Windows test-suite findings (`2026-12-16`)
@@ -33,8 +35,10 @@ addon in `engine/native/win32-x64-msvc/`.
 - **With `--testTimeout=60000 --hookTimeout=60000`** (diagnosis only; the
   suite's own timeouts were not changed): 61 failed, 3,728 passed, 79
   skipped, in 20 files. `tests/backend/engine/remoteTagParity.test.ts` and
-  `tests/backend/queries/reflog.test.ts` set their own 10 s `beforeAll`
-  timeout, so they can still time out in a full run; both pass alone.
+  `tests/backend/queries/reflog.test.ts` can still time out in a full run, in
+  a `beforeAll` hook at 10 s; both pass alone. Vitest does not hand
+  `--hookTimeout` on to the projects in `vitest.config.ts` (corrected
+  `2026-12-22`; this note first said that the two files set the limit).
 - **Against v1.12.2.** The same 20 files, run with the same timeouts in a
   `git archive v1.12.2` export (with its locked dependencies and the
   `1.0.34` binary shipped in the installed v1.12.2 extension), fail the
@@ -72,14 +76,20 @@ reached `ggl-diff`, `ggl-node` or the doc tests. Run separately (`cargo test
 --workspace --exclude ggl-core --no-fail-fast`, then `-p ggl-core --doc`),
 they pass 93 tests and fail one: `ggl-diff`'s
 `heuristic_sequence_optimizations::tests::weight_tables_match_v8`, whose
-hash of `diff_weight` over 0..=130 (`424c9966…`) differs from V8's
-(`894a1dba…`); `Math.pow(x, 1.5)` alone and the threshold still match.
+hash of `diff_weight` over 0..=130 is `894a1dba…` instead of the expected
+`424c9966…`; `Math.pow(x, 1.5)` alone and the threshold still match.
 `diff_weight` uses `f64::powf`, which calls the platform's `pow`, and the
-MSVC runtime rounds some composite results differently from glibc and V8.
+MSVC runtime rounds some results differently from glibc.
 `engine/native/diff` is unchanged since v1.12.2, so this predates the
-release too. Effect: on Windows the GGL Diff tab's sequence heuristics can,
-in rare ties, weigh a split differently from VS Code. Fix: compute the
-weights with the ported V8 math (`v8_math.rs`) instead of `powf`.
+release too.
+
+**Corrected `2026-12-22`: only the test is tied to Linux, and the product needs
+no change.** This note first recommended computing the weights with the ported
+V8 math (`v8_math.rs`). That would not help, because V8 calls the platform's
+`pow` as well: `424c9966…` is V8's result on Linux, while Node 26 and VS Code
+Insiders on Windows give `1dbe347c…`. The three differ in the last bits only.
+No pair of inputs comes closer to the threshold than 0.000139, about 9.5
+million rounding steps, so the difference can't change a diff.
 
 ## The `\\?\` main-worktree path (product bug, open)
 
@@ -97,21 +107,45 @@ the list.
 Recommended slice: after canonicalizing, strip the verbatim prefix (`\\?\`
 to a drive path, `\\?\UNC\` to `\\`) and print forward slashes, as Git does,
 in one helper with unit tests for drive, UNC and already-plain paths; the 7
-Rust tests and the 4 TypeScript tests above are its acceptance. It changes
-engine output that TypeScript relies on, so it bumps the engine version
-(`2.0.1`).
+Rust tests and the 4 TypeScript tests above are its acceptance. It takes a new
+engine version, as every engine change does (One version, one binary).
+
+## Update (`2026-12-22`)
+
+The maintainer asked for the failing tests to be fixed, then stopped the work
+after the first round so that the time went to the quality gate. That round is
+committed:
+
+- **Limits.** `vitest.config.ts` allows 60 s for a test and for a hook, on
+  Windows only, so `pnpm run test` needs no flags there any more. In a full run
+  with coverage, 47 tests took longer than 5 s; the slowest took 11.4 s.
+- **28 of the 61 tests pass.** `gitPath()` in `tests/backend/helpers.ts` spells
+  an expected path as Git does. `removeDir()` tries again while a Git process
+  that is just ending still holds the folder. The file name with a tab is made
+  from Git objects, and the folder named `*` is left out on Windows.
+- **33 still fail:** `worktreeHandlers` 6, `commandManager` 9, the four tab
+  panels 12, `repoFileWatcher` 1, `remoteTags` 1, and the 4 that the engine bug
+  above causes (`engine/worktrees` 3, `messageHandlerTrustGate` 1).
+- **One test can fail on any system.** `blameParity`, "declines cleanly to CLI
+  for every unsupported flag, setting, and repository shape", blames
+  uncommitted text twice, and Git stamps such lines with the current second. It
+  failed in 2 of 3 full runs that evening, when the two reads fell on either
+  side of a full second. The engine takes no part in it.
+- **Rust.** On gitoxide `3a268c2`, `cargo test --workspace --no-fail-fast`
+  passes 360 tests and fails the same 8 as before.
 
 ## Follow-ups
 
 - Fix the `\\?\` path (above). Not done in 1.12.3: the release was prepared
   unattended, and the bug predates it.
-- Compute `ggl-diff`'s `diff_weight` with the V8 math port (above).
+- Make `weight_tables_match_v8` independent of the platform's `pow` (above).
 - Run the Rust arm with `cargo test --no-fail-fast` (or add the flag to
   `engine:test`), so one failing target cannot hide the crates after it.
-- Make the POSIX-only tests portable: `os.tmpdir()` instead of `/tmp`,
+- Make the remaining tests portable: `os.tmpdir()` instead of `/tmp`,
   separator-agnostic path assertions, platform guards for file names
   Windows forbids.
-- Calibrate real-Git test timeouts for Windows, or cut spawns per test,
-  instead of raising them globally.
+- Take the clock out of `blameParity` (above).
+- Cut the `git` starts per test. The limits for Windows are set since
+  `2026-12-22` (above).
 - Add a Windows leg running `pnpm run test` and `engine:test` to CI, so
   these do not wait for a release gate on a Windows machine.

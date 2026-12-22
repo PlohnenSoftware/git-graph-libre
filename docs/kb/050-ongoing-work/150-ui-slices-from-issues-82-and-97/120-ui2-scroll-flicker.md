@@ -8,7 +8,7 @@ summary: >-
 
 # UI2 — No flicker while scrolling
 
-Status: done — awaiting integration
+Status: integrated `21728d25`
 
 Needs: —
 

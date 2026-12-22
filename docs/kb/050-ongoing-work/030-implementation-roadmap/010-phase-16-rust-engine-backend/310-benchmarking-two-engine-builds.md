@@ -10,7 +10,9 @@ summary: >-
   findings: `load_commit_file` slower on large files, and `author_stats`
   picking a different email between runs. The second run (`2026-12-16`,
   Windows) compared the shipped `1.0.34` with `2.0.0`: identical output on
-  every export, `load_line_counts` 1.3–3.1× faster, peak RSS unchanged.
+  every export, `load_line_counts` 1.3–3.1× faster, peak RSS unchanged. The
+  third (`2026-12-22`, Windows) checked `2.0.1` on gix `3a268c2` against the
+  shipped `2.0.0`: identical output, about the same speed and memory.
 ---
 
 # Benchmarking two engine builds (`2026-11-29`)
@@ -184,3 +186,19 @@ git.git (83,281 commits, `HEAD` `2b8f67cf02`).
   only read metadata, and at most 16 open handles. `load_line_counts`
   (62 paths) grew the peak less in B (6.5 against 10.1 MiB), so the per-thread
   handles of the parallel counter do not cost memory there.
+
+## Third run: v1.12.3 `2.0.0` against `2.0.1` (`2026-12-22`)
+
+A check of the gix update from `9966038` to `3a268c2`, which also replaced
+`zlib-rs` with `sirocco`. Same laptop, 2 rounds of 3 timed runs. A is the binary
+of the installed v1.12.3 extension (sha256 `415fa5bd…`), B a local release build
+of `2.0.1` (sha256 `2302d419…`). Datasets: the fixture and this repository
+(2,040 commits).
+
+- **Output.** Identical for every one of the 44 operations on both. Blame
+  against `git blame --porcelain`: 0 mismatching lines out of 20,000 and 11,335.
+- **Speed.** Geometric mean of B/A: 0.91 on the fixture, 0.96 on this
+  repository. The few slower rows differ by 0.3 to 3 ms. CI cross-builds A on
+  Linux, while B was linked by MSVC on the laptop, so small differences either
+  way may come from the build and not from gix.
+- **Peak RSS** is the same within 0.2 MiB (121 and 147 MiB).

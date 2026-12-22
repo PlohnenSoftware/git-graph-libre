@@ -360,6 +360,21 @@ The extension is already split into clean layers:
   returned **`OK`**: `new_violations` 0, `new_coverage` 96.0 %,
   `new_duplicated_lines_density` 0.0 %, 0 new hotspots, open issues 59 → 48,
   none of them medium or above.
+- On `2026-12-22` `package.json` and `sonar.projectVersion` advanced together
+  `1.12.3` → `1.12.4`, because a dependency update raises the versions (One
+  version, one binary). The release itself is still open. The last analysis at
+  `1.12.3`, on the merge of the four UI slices with gix `3a268c2` (`21728d25`),
+  is task `e0f0eae8-2376-461c-b920-f5bf42f1c58f`, analysis
+  `7d449bbf-dab2-429f-a169-ff5b1a153333` (window `PREVIOUS_VERSION 1.12.2`), so
+  the slices were judged as new code: **`OK`**, `new_violations` 0,
+  `new_coverage` 94.9 %, `new_duplicated_lines_density` 0.0 %, 0 new hotspots.
+  The analysis at `1.12.4` with engine `2.0.1`, on the tree as committed, is
+  task `0a0bd6c0-0dd8-43a4-92ca-07dd7186f9c0`, analysis
+  `5540e33d-eed4-4795-8c4d-2c86ce374bce` (window `PREVIOUS_VERSION 1.12.3`):
+  **`OK`**, `new_violations` 0, `new_coverage` 100.0 %,
+  `new_duplicated_lines_density` 0.0 %, 0 new hotspots, 48 open issues as
+  before. Since that day `vitest.config.ts` sets the longer limits for Windows,
+  so the coverage run there needs only `--coverage.reportOnFailure=true`.
 - The project uses the maintainer's `ZAM` quality gate, and **not all of its
   conditions are scoped to new code**. As of `2026-07-29` it has six conditions:
   `new_duplicated_lines_density` at most `1` and `new_violations` at most `3` on

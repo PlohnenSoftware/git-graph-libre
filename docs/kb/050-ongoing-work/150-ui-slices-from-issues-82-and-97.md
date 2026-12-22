@@ -1,8 +1,8 @@
 ---
 summary: >-
-  Started `2026-12-22`, after release 1.12.3: four small UI slices for headless
-  agents, each handed off by its own pull request. UI1: the worktree segment in
-  the branch's color (#97). UI2: no flicker on scroll (#82). UI3: a setting
+  All four integrated `2026-12-22` (`21728d25`), not released yet: small UI
+  slices after release 1.12.3 for headless agents, each handed off by its own
+  pull request. UI1: the worktree segment in the branch's color (#97). UI2: no flicker on scroll (#82). UI3: a setting
   that hides the status strip and shows its content in Settings (#82). UI4:
   staging arrows that point left and right. Holds the maintainer's decisions,
   the agent choice, the workspace and check commands on Windows, who edits
@@ -11,11 +11,14 @@ summary: >-
 
 # UI slices from issues #82 and #97, and the staging arrows (`2026-12-22`)
 
-Status: slices written `2026-12-22`, ready to dispatch. Each slice file carries
-its own current state.
+Status: all four integrated `2026-12-22`, in the maintainer's merge `21728d25`.
+The maintainer pushed `main` the same evening, so GitHub marked the pull
+requests merged and closed `#82` and `#97`. Not released yet. Each slice file
+carries its own report.
 
 Multi-agent releases (Rules) applies, including the hand-off by pull request.
-The background is in Issue #82 and Issue #97 (Future work, Open GitHub issues).
+The background is in Issue #82 and Issue #97 (History, Closed GitHub issues and
+their threads).
 
 ## What differs from Multi-agent releases
 
@@ -69,12 +72,12 @@ Chosen while writing the slices, and open to change by the maintainer:
 
 ## Slices
 
-| ID | Work | Issue | Branch | Pull request title |
-| --- | --- | --- | --- | --- |
-| UI1 | Worktree segment in the branch's color | completes `#97` | `fix/issue-97-worktree-segment-color` | `fix(refs): show the worktree segment in the branch's color (#97)` |
-| UI2 | No flicker on scroll | part of `#82` | `fix/issue-82-scroll-flicker` | `fix(webview): stop the graph from flickering while scrolling (#82)` |
-| UI3 | Setting that hides the status strip | completes `#82` | `feat/issue-82-status-strip-setting` | `feat(settings): add a setting to hide the status strip and show its content in Settings (#82)` |
-| UI4 | Staging arrows left and right | none | `fix/staging-arrows-left-right` | `fix(staging): point the stage and unstage arrows left and right` |
+| ID | Work | Issue | Branch | Pull request title | State |
+| --- | --- | --- | --- | --- | --- |
+| UI1 | Worktree segment in the branch's color | completes `#97` | `fix/issue-97-worktree-segment-color` | `fix(refs): show the worktree segment in the branch's color (#97)` | #105 at `058fbe47`, integrated `21728d25` |
+| UI2 | No flicker on scroll | part of `#82` | `fix/issue-82-scroll-flicker` | `fix(webview): stop the graph from flickering while scrolling (#82)` | #107 at `47be5069`, integrated `21728d25` |
+| UI3 | Setting that hides the status strip | completes `#82` | `feat/issue-82-status-strip-setting` | `feat(settings): add a setting to hide the status strip and show its content in Settings (#82)` | #104 at `6d674130`, integrated `21728d25` |
+| UI4 | Staging arrows left and right | none | `fix/staging-arrows-left-right` | `fix(staging): point the stage and unstage arrows left and right` | #106 at `6226ce66`, integrated `21728d25` |
 
 No slice needs another, so all four run at the same time from one base.
 
@@ -174,4 +177,31 @@ Both wait for the maintainer.
 
 ## Integration log
 
-Nothing integrated yet.
+- `2026-12-22` — **UI1, UI2, UI3 and UI4 integrated** (`21728d25`, one signed
+  merge by the maintainer). Every slice commit is `G` and
+  names its pull request, except each branch's claim commit, which came before
+  the pull request existed. All changed files are inside the *Touch* lists. The
+  same merge brought three Dependabot updates: gix and gix-hash from `9966038`
+  to `3a268c2` (#103, #98) and `@vscode/test-cli` `0.0.16` (#100). Agents:
+  headless `agy` with Gemini 4 Neon (Extra High), one per slice, all four at
+  once. UI2 needed a second pass, because the integrator's browser check found
+  that commit details opened while scrolled landed too low, and were cut off
+  with 3 or more stashes. The correction also covers an older case that 1.12.3
+  has: details opened from the top of the page with stashes.
+- `2026-12-22` — **The four together in a real browser**, all as asked:
+  scrolling with 0, 3 and 15 stashes, with the strip on, off and switched while
+  scrolled; busy and failed states; the status section in Settings; the lane
+  colors in four themes; the staging arrows.
+- `2026-12-22` — **Gate on the result**, with the versions raised to 1.12.4 and
+  engine `2.0.1`: strict Biome clean on the 11 touched files, `pnpm run package`,
+  `l10n:check` and `kb:check` OK, `engine:fmt`, `engine:check` and `engine:lint`
+  clean. Full suite with coverage on Windows: 3,789 passed, 34 failed, 72
+  skipped in 270 files, 93.61 % of lines. 33 of the 34 are known Windows
+  failures and the other one depends on the clock; none comes from the slices or
+  from gix ("Windows test-suite findings"). Engine tests: 360 passed, the 8
+  known Windows failures. Engine `2.0.1` answers every call as the shipped
+  `2.0.0` does ("Benchmarking two engine builds"). SonarQube: **`OK`** twice, at
+  1.12.3 for the slices (task `e0f0eae8-2376-461c-b920-f5bf42f1c58f`, new
+  coverage 94.9 %, 0 new violations) and at 1.12.4 for the tree as committed
+  (task `0a0bd6c0-0dd8-43a4-92ca-07dd7186f9c0`, new coverage 100 %, 0 new
+  violations).

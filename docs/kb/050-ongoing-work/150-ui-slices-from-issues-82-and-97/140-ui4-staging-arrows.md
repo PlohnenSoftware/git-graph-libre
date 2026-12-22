@@ -8,7 +8,7 @@ summary: >-
 
 # UI4 — Staging arrows left and right
 
-Status: done — awaiting integration
+Status: integrated `21728d25`
 
 Needs: —
 

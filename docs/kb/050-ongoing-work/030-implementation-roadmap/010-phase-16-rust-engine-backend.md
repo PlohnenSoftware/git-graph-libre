@@ -6,9 +6,9 @@ summary: >-
   integrated as engine `1.0.32` (`2026-11-08`, unreleased); the upstream gix
   PR open. Since then engine `1.0.33` (1.12.0), `1.0.34` (1.12.2) and `2.0.0`
   (1.12.3, `2026-12-16`, leaner runtime and caches, parallel line counts,
-  renumbered apart from upstream). Wires
-  the `engine/` Rust addon into the hot reads with CLI fallback; goal and
-  speed numbers.
+  renumbered apart from upstream); `2.0.1` on `main` (`2026-12-22`, gix
+  `3a268c2`, unreleased). Wires the `engine/` Rust addon into the hot reads
+  with CLI fallback; goal and speed numbers.
 ---
 
 # Phase 16: Rust Engine Backend
@@ -28,7 +28,8 @@ upstream gix PR posting (D30) remains open.** Later releases carried engine
 the `2026-11-28` upstream candidates, hidden branches) and `2.0.0` (1.12.3,
 `2026-12-16`: the `2026-12-16` upstream takes and parallel line counts,
 numbered `2.0.0` to read apart from upstream's `1.0.x`; see "Upstream engine
-review, first pass"). The engine's source and its
+review, first pass"). `main` is at `2.0.1` since `2026-12-22` (gix `3a268c2`,
+unreleased). The engine's source and its
 52-commit history live on `rusty` under `engine/`; see "Evaluating the Rust
 engine of `vscode-git-graph-rs`" for what it is, what was excluded, and why it
 was not adopted wholesale. The extension reads it for the hot reads and falls

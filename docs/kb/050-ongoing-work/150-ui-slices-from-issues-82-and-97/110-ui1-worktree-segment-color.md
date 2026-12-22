@@ -7,7 +7,7 @@ summary: >-
 
 # UI1 — Worktree segment in the branch's color
 
-Status: done — awaiting integration
+Status: integrated `21728d25`
 
 Needs: —
 

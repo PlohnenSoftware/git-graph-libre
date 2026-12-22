@@ -3,8 +3,9 @@ summary: >-
   Record of the closed GitHub issues: the eight closed by `2026-11-04` (#2, #3,
   #7, #26, #30, #31, #32, #39), the six closed on `2026-11-06` (#36, #37, #38,
   #41, #45, #46), #40 resolved on `2026-12-05` with the opt-in toolbar Pull
-  button, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, and #81, #83,
-  #84, and #85 closed on `2026-12-16` in `v1.12.3`. For each: what it asked,
+  button, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, #81, #83, #84,
+  and #85 closed on `2026-12-16` in `v1.12.3`, and #82 and #97 closed on
+  `2026-12-22`, not released yet. For each: what it asked,
   the proposals in its thread, how it was resolved, with its dates and closing
   commit, and where the work is recorded. Two loose ends remain: #31's untested
   Flatpak and Snap installs, and #4's suggested Rebase on remote branches.
@@ -259,6 +260,20 @@ actions.
   state was declined as unsafe.
 - Record: [Issue #81: optimistic mutation / full-page reload on actions](160-closed-github-issues-and-their-threads/120-issue-81-optimistic-mutation.md).
 
+**#82 — "style(status): hide under settings"** (`rbalet`, `2026-12-14`, closed
+`2026-12-22`). Take the status strip away and show its content in Settings.
+
+- Thread: `sznorbert07` (`2026-12-22`) reported that the strip disappears on
+  scroll and makes the whole view flicker, and asked to keep it, to move it to
+  Settings or to the bottom, or to make it configurable.
+- Resolution: two pull requests, merged in `21728d25`, not released yet. #107
+  (`420927f5`, `14800a55`) stops the flicker for everyone: the strip and the
+  stash list scroll out of view instead of folding. #104 (`d1090efe`,
+  `d68bbb29`) adds `showStatusStrip` (`true`); off shows status, version and
+  component details in Settings → Extension.
+- Record: [Issue #82: hide status strip under settings](160-closed-github-issues-and-their-threads/125-issue-82-hide-status-under-settings.md),
+  with the answer for the thread, which the maintainer has yet to post.
+
 **#83 — "feat(worktree): delete"** (`rbalet`, `2026-12-14`, closed
 `2026-12-16`). Delete a worktree that an agent left open from the graph's
 right-click menu.
@@ -287,3 +302,12 @@ one.
 - Resolution: `a0932fca`, shipped in `v1.12.3` behind
   `dialog.addTag.autoIncrementName` (`false`).
 - Record: [Issue #85: auto-increment tag name in Add Tag](160-closed-github-issues-and-their-threads/150-issue-85-tag-auto-name.md).
+
+**#97 — "style(worktree): color"** (`rbalet`, `2026-12-17`, closed
+`2026-12-22`). The folder segment on a branch that is checked out in another
+worktree stays blue instead of taking the branch's color.
+
+- Thread: no comments.
+- Resolution: pull request #105 (`321eda92`), merged in `21728d25`, not
+  released yet. The segment uses the lane color with a 1px divider.
+- Record: [Issue #97: worktree segment color on branch badges](160-closed-github-issues-and-their-threads/160-issue-97-worktree-segment-color.md).

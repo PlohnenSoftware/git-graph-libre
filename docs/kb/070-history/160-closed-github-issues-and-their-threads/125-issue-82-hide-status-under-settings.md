@@ -1,6 +1,7 @@
 ---
 summary: >-
-  Decided `2026-12-22` (maintainer), slices UI2 and UI3: fix the scroll
+  Closed `2026-12-22` (`21728d25`, pull requests #107 and #104, not released
+  yet). Decided the same day (maintainer), slices UI2 and UI3: fix the scroll
   flicker for everyone by letting the status strip and the stash list scroll
   out of view, and add a setting, on by default, that hides the strip and
   shows status, version and component details in the Settings popup instead.
@@ -12,7 +13,8 @@ summary: >-
 
 # Issue #82: hide status strip under settings
 
-**Open; decided, two slices ready.** [Issue #82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82),
+**Closed on `2026-12-22`** (pull requests #107 and #104, merged in `21728d25`,
+not released yet). [Issue #82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82),
 `style(status): hide under settings`, opened `2026-12-14` by `rbalet`, label
 `enhancement`.
 
@@ -188,16 +190,18 @@ list folds the same way; pinning the stash list as well was rejected on
 
 ## Draft answer for the thread
 
-For the maintainer to edit and post. Nothing has been posted.
+For the maintainer to edit and post. Nothing has been posted. Reworded after
+both changes reached `main`, which closed the issue without an answer.
 
-> Thanks, both of you. Two changes are planned for the next release.
+> Thanks, both of you. Two changes are done and come with the next release.
 >
-> **The flicker is a bug, and it gets fixed for everyone.** When you scroll,
-> the status bar and the stash list fold away. That makes the page shorter,
-> which undoes part of your scroll and opens them again. From now on they
+> **The flicker was a bug, and it is fixed for everyone.** The status bar and
+> the stash list used to fold away when you scrolled. That made the page
+> shorter, which undid part of your scroll and opened them again. Now they
 > simply scroll out of view with the page, so nothing jumps.
 >
-> **A new setting hides the status bar.** It stays on by default. When you turn
+> **A new setting hides the status bar.** It is called "Show Status Strip"
+> (`git-graph-libre.showStatusStrip`) and stays on by default. When you turn
 > it off, the bar is gone, and Settings → Extension shows the status, the
 > version and the component details (Git, the Rust engine, and which of the two
 > loaded the graph) instead.
