@@ -362,7 +362,7 @@ The extension is already split into clean layers:
   none of them medium or above.
 - On `2026-12-22` `package.json` and `sonar.projectVersion` advanced together
   `1.12.3` → `1.12.4`, because a dependency update raises the versions (One
-  version, one binary). The release itself is still open. The last analysis at
+  version, one binary), and 1.12.4 is the next release. The last analysis at
   `1.12.3`, on the merge of the four UI slices with gix `3a268c2` (`21728d25`),
   is task `e0f0eae8-2376-461c-b920-f5bf42f1c58f`, analysis
   `7d449bbf-dab2-429f-a169-ff5b1a153333` (window `PREVIOUS_VERSION 1.12.2`), so
@@ -373,7 +373,10 @@ The extension is already split into clean layers:
   `5540e33d-eed4-4795-8c4d-2c86ce374bce` (window `PREVIOUS_VERSION 1.12.3`):
   **`OK`**, `new_violations` 0, `new_coverage` 100.0 %,
   `new_duplicated_lines_density` 0.0 %, 0 new hotspots, 48 open issues as
-  before. Since that day `vitest.config.ts` sets the longer limits for Windows,
+  before. The release tree of `2026-12-23` adds one credit to the Contributors
+  tab. Its scan, task `442580da-c4a1-42cb-8732-19499c88f532`, analysis
+  `73167849-ceb7-46d1-aeac-933beda39e1c`, returned **`OK`** with the same
+  numbers. Since that day `vitest.config.ts` sets the longer limits for Windows,
   so the coverage run there needs only `--coverage.reportOnFailure=true`.
 - The project uses the maintainer's `ZAM` quality gate, and **not all of its
   conditions are scoped to new code**. As of `2026-07-29` it has six conditions:

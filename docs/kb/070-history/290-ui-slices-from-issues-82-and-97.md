@@ -1,20 +1,21 @@
 ---
 summary: >-
-  All four integrated `2026-12-22` (`21728d25`), not released yet: small UI
-  slices after release 1.12.3 for headless agents, each handed off by its own
-  pull request. UI1: the worktree segment in the branch's color (#97). UI2: no flicker on scroll (#82). UI3: a setting
-  that hides the status strip and shows its content in Settings (#82). UI4:
-  staging arrows that point left and right. Holds the maintainer's decisions,
-  the agent choice, the workspace and check commands on Windows, who edits
-  which shared file, the order of integration, and the log.
+  Released in `v1.12.4` (`2026-12-23`), integrated the day before
+  (`21728d25`): four small UI slices by headless agents, each handed off by its
+  own pull request. UI1: the worktree segment in the branch's color (#97). UI2:
+  no flicker on scroll (#82). UI3: a setting that hides the status strip and
+  shows its content in Settings (#82). UI4: staging arrows that point left and
+  right. Holds the maintainer's decisions, the agent choice, the workspace and
+  check commands on Windows, who edits which shared file, the order of
+  integration, and the log.
 ---
 
 # UI slices from issues #82 and #97, and the staging arrows (`2026-12-22`)
 
-Status: all four integrated `2026-12-22`, in the maintainer's merge `21728d25`.
-The maintainer pushed `main` the same evening, so GitHub marked the pull
-requests merged and closed `#82` and `#97`. Not released yet. Each slice file
-carries its own report.
+Status: released in `v1.12.4` (`2026-12-23`). All four were integrated on
+`2026-12-22`, in the maintainer's merge `21728d25`. The maintainer pushed `main`
+the same evening, so GitHub marked the pull requests merged and closed `#82` and
+`#97`. Each slice file carries its own report.
 
 Multi-agent releases (Rules) applies, including the hand-off by pull request.
 The background is in Issue #82 and Issue #97 (History, Closed GitHub issues and
@@ -161,7 +162,7 @@ To check by hand in VS Code before the release:
 
 ## Found while preparing, in no slice
 
-Both wait for the maintainer.
+Both wait for the maintainer, and the Near-Term Work Order lists them.
 
 - **The Staged tree shows list bullets.** In the folder tree, the Staged pane
   draws `•`, `○` and `■` in front of folders and indents them further than the
@@ -205,3 +206,13 @@ Both wait for the maintainer.
   coverage 94.9 %, 0 new violations) and at 1.12.4 for the tree as committed
   (task `0a0bd6c0-0dd8-43a4-92ca-07dd7186f9c0`, new coverage 100 %, 0 new
   violations).
+- `2026-12-23` — **Released as 1.12.4, after a check in a real VS Code.** The
+  packaged VSIX ran in VS Code 1.151.1 with a throwaway profile, driven over the
+  DevTools port. Scrolled with 3 stashes, with commit details open, with the
+  find row open and with a stopped rebase; the strip switched off and on in
+  Settings, with the Rust engine and with `backend` set to `git-cli`. No gesture
+  jumped back or lost distance. The same measurement on the published 1.12.3
+  shows 4 jumps back per gesture and up to a third of the distance lost. This
+  covers the list under Integration, except for keyboard focus in the stash
+  list, which was only checked in a browser. Full suite: 3,790 passed, 33 failed
+  (all known on Windows), 72 skipped.

@@ -1,7 +1,7 @@
 ---
 summary: >-
-  Closed `2026-12-22` (`21728d25`, pull requests #107 and #104, not released
-  yet). Decided the same day (maintainer), slices UI2 and UI3: fix the scroll
+  Closed `2026-12-22` (`21728d25`, pull requests #107 and #104), shipped in
+  `v1.12.4`. Decided the same day (maintainer), slices UI2 and UI3: fix the scroll
   flicker for everyone by letting the status strip and the stash list scroll
   out of view, and add a setting, on by default, that hides the strip and
   shows status, version and component details in the Settings popup instead.
@@ -14,7 +14,7 @@ summary: >-
 # Issue #82: hide status strip under settings
 
 **Closed on `2026-12-22`** (pull requests #107 and #104, merged in `21728d25`,
-not released yet). [Issue #82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82),
+shipped in `v1.12.4`). [Issue #82](https://github.com/PlohnenSoftware/git-graph-libre/issues/82),
 `style(status): hide under settings`, opened `2026-12-14` by `rbalet`, label
 `enhancement`.
 
@@ -32,7 +32,7 @@ not released yet). [Issue #82](https://github.com/PlohnenSoftware/git-graph-libr
    end of this section. The maintainer posts it; agents never comment.
 
 The slices are in "UI slices from issues #82 and #97, and the staging arrows"
-(Ongoing work).
+(History).
 
 ## The request
 
@@ -190,10 +190,10 @@ list folds the same way; pinning the stash list as well was rejected on
 
 ## Draft answer for the thread
 
-For the maintainer to edit and post. Nothing has been posted. Reworded after
+For the maintainer to edit and post once 1.12.4 is out. Nothing has been posted. Reworded after
 both changes reached `main`, which closed the issue without an answer.
 
-> Thanks, both of you. Two changes are done and come with the next release.
+> Thanks, both of you. Version 1.12.4 brings two changes.
 >
 > **The flicker was a bug, and it is fixed for everyone.** The status bar and
 > the stash list used to fold away when you scrolled. That made the page

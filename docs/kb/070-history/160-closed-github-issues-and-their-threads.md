@@ -5,7 +5,7 @@ summary: >-
   #41, #45, #46), #40 resolved on `2026-12-05` with the opt-in toolbar Pull
   button, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, #81, #83, #84,
   and #85 closed on `2026-12-16` in `v1.12.3`, and #82 and #97 closed on
-  `2026-12-22`, not released yet. For each: what it asked,
+  `2026-12-22` and shipped in `v1.12.4`. For each: what it asked,
   the proposals in its thread, how it was resolved, with its dates and closing
   commit, and where the work is recorded. Two loose ends remain: #31's untested
   Flatpak and Snap installs, and #4's suggested Rebase on remote branches.
@@ -266,7 +266,7 @@ actions.
 - Thread: `sznorbert07` (`2026-12-22`) reported that the strip disappears on
   scroll and makes the whole view flicker, and asked to keep it, to move it to
   Settings or to the bottom, or to make it configurable.
-- Resolution: two pull requests, merged in `21728d25`, not released yet. #107
+- Resolution: two pull requests, merged in `21728d25`, in `v1.12.4`. #107
   (`420927f5`, `14800a55`) stops the flicker for everyone: the strip and the
   stash list scroll out of view instead of folding. #104 (`d1090efe`,
   `d68bbb29`) adds `showStatusStrip` (`true`); off shows status, version and

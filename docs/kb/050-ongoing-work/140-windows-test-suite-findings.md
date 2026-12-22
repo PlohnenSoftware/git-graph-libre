@@ -133,6 +133,15 @@ committed:
   side of a full second. The engine takes no part in it.
 - **Rust.** On gitoxide `3a268c2`, `cargo test --workspace --no-fail-fast`
   passes 360 tests and fails the same 8 as before.
+- **`pnpm run test:ext`** (`2026-12-23`, VS Code 1.151.1): 48 pass, 6 fail.
+  Three need a `/tmp` folder. Two are cleanup hooks that can't delete a folder
+  still in use, which also skips the rest of their suites. The last one would
+  fail on any system: `repoManager.test.ts` replaces the settings with an object
+  that lacks `backend()`, which the code has called since `82408a6d`
+  (`2026-10-17`). No workflow runs these tests, so it went unnoticed.
+- **Packaging.** `vsce package` calls `npm`, which this laptop doesn't have. An
+  `npm.cmd` that contains `@pnpm %*`, put first on the `PATH` for that one call,
+  is enough.
 
 ## Follow-ups
 
@@ -145,6 +154,8 @@ committed:
   separator-agnostic path assertions, platform guards for file names
   Windows forbids.
 - Take the clock out of `blameParity` (above).
+- Give the settings in `tests/extension/repoManager.test.ts` a `backend()`, and
+  run `test:ext` in CI (above).
 - Cut the `git` starts per test. The limits for Windows are set since
   `2026-12-22` (above).
 - Add a Windows leg running `pnpm run test` and `engine:test` to CI, so

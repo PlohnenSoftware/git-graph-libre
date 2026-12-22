@@ -22,7 +22,7 @@ that the view flickers on scroll. It was reproduced, and it is a real bug,
 separate from the layout request. The maintainer decided all three the same
 day: fix `#97` and the flicker, add a setting for `#82`'s own request, and keep
 `#42` on hold. The slices are in "UI slices from issues #82 and #97, and
-the staging arrows" (Ongoing work).
+the staging arrows" (History).
 
 **Updated `2026-12-16`.** `#81`, `#83`, `#84` and `#85` were implemented on
 `main` and released in 1.12.3. `#42` and `#82` stayed on hold.
@@ -103,8 +103,8 @@ All six issues from the `2026-11-04`/`2026-11-05` triage (#36, #37, #38, #41,
 #45 and #46) closed on `2026-11-06` in `v1.10.0`, #40 closed on `2026-12-05`
 in `v1.12.1`, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, #81, #83,
 #84, and #85 closed on `2026-12-16` in `v1.12.3`, and #82 and #97 closed on
-`2026-12-22`, not released yet. Their subsections, closing commits, and shipped slices are under History in Closed GitHub issues
-and their threads.
+`2026-12-22` and shipped in `v1.12.4`. Their subsections, closing commits, and
+shipped slices are under History in Closed GitHub issues and their threads.
 
 ## On hold: backlog (maintainer, `2026-11-04`, confirmed `2026-12-22`)
 

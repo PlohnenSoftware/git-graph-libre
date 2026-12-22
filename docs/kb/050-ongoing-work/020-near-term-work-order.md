@@ -1,12 +1,12 @@
 ---
 summary: >-
-  Now (`2026-12-22`): four small UI slices, UI1 to UI4, from issues #82 and #97
-  and the staging arrows, integrated with gix `3a268c2` and not released yet;
-  the tree is at 1.12.4 with engine `2.0.1`. Before it (`2026-12-16`): release 1.12.3 is published
-  as `v1.12.3`: issues #81,
-  #83, #84 and #85, opt-in Create Branch push targets, grouped settings and
-  Rust engine `2.0.0`; still open after it, the Windows `\\?\` main-worktree
-  path. Earlier records follow, newest first. Next
+  Now (`2026-12-23`): release 1.12.4 is prepared on `main` and tagged
+  `v1.12.4` locally, not pushed: the UI slices UI1 to UI4 (#82, #97, the staging
+  arrows) and Rust engine `2.0.1` on gix `3a268c2`; lists what stays open
+  after it. Before it (`2026-12-16`): release 1.12.3, published as
+  `v1.12.3`: issues #81, #83, #84 and #85, opt-in Create Branch push targets,
+  grouped settings and Rust engine `2.0.0`. Earlier records follow, newest
+  first. Next
   (`2026-11-04`): release 1.10.0 "The Worktrees", released as v1.10.0 (`2026-11-08`) and now under History.
   It brings full Git worktree support, the to-tackle issues (#36, #37, #38,
   #41, #45, and #46 through `rbalet`'s PR #47, added `2026-11-05`) and the
@@ -18,16 +18,37 @@ always_read: true
 
 # Near-Term Work Order
 
-**Integrated (`2026-12-22`), not released yet: four UI slices.** UI1 paints the
-worktree segment in the branch's color (#97), UI2 stops the flicker on scroll
-(#82), UI3 adds a setting that hides the status strip (#82), and UI4 points the
-staging arrows left and right. One agent each, handed off by pull request, all
-in the merge `21728d25` with gix `3a268c2`. The dependency update raised the
-extension to 1.12.4 and the engine to `2.0.1` (One version, one binary).
-The maintainer pushed the merge the same evening, which closed #82 and #97 and
-marked the four pull requests merged. **Next:** the checks by hand in VS Code
-(listed in the register), the answer in the thread of #82, and the release.
-Register: "UI slices from issues #82 and #97, and the staging arrows".
+**Release 1.12.4 prepared (`2026-12-23`) on `main`, tagged `v1.12.4` locally.
+Pushing is the maintainer's.** It ships the four UI slices of `2026-12-22`, one
+agent each and handed off by pull request, all in the merge `21728d25`: UI1
+paints the worktree segment in the branch's color (#97), UI2 stops the flicker
+on scroll (#82), UI3 adds a setting that hides the status strip (#82), and UI4
+points the staging arrows left and right. With them come gix `3a268c2` in engine
+`2.0.1` (One version, one binary) and 28 repaired tests on Windows. The
+maintainer pushed the merge on `2026-12-22`, which closed #82 and #97. Register:
+"UI slices from issues #82 and #97, and the staging arrows" (History). Gate: the
+`2026-12-22` entry in Current Architecture.
+
+To publish: push `main`, start a dry run with `gh workflow run publish.yml --ref
+main`, and push the tag when it is green. The dry run publishes nothing. It is
+worth the 20 minutes this time, because no workflow has built gix `3a268c2` and
+its new decompression code for macOS, ARM, musl or Windows yet, and a pushed
+release tag must not be moved. The tag then starts `publish.yml` again, which
+builds, checks and publishes to both registries.
+
+Still open after it, each waiting for the maintainer:
+
+- the answer in the thread of #82, drafted in "Issue #82: hide status strip
+  under settings" (History);
+- the engine's `\\?\C:\…` path for the main worktree on Windows (since W03;
+  "Windows test-suite findings"), a small fix that takes a new engine version;
+- the list bullets in the Staged folder tree, and "Rebase and merge", which our
+  rules ask for and GitHub has turned off (both in the register, "Found while
+  preparing, in no slice");
+- Dependabot can't update its own pull requests, and opens several for one
+  gitoxide update ("Dependabot and the branch ruleset", Reference);
+- the next gitoxide update: `1535906`, 199 commits ahead, several of them
+  breaking.
 
 **Release 1.12.3 (`2026-12-16`), tagged `v1.12.3`, pushed and published.**
 It ships issues #81 (in-place refresh after graph actions), #83 (Remove
@@ -42,9 +63,7 @@ written"). The maintainer chose the patch number, following 1.12.1 and
 1.12.2. Gate and measurements: "Windows test-suite findings (`2026-12-16`)"
 (Ongoing work), the version-advance entry in Current Architecture, and the
 `2026-12-16` runs in "Benchmarking the two backends" and "Benchmarking two
-engine builds". Still open after the release: the engine reports the main
-worktree's path as `\\?\C:\…` on Windows (pre-existing since W03), recorded
-in that findings section.
+engine builds".
 
 **Release 1.12.1 (`2026-12-05`), tagged `v1.12.1` on `main` (push pending
 the maintainer).** It carries multi-merge (merge several branches or selected
