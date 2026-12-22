@@ -48,7 +48,8 @@ import { findCommitIndexes, formatFindMatchCount } from "./commitFind";
 import {
   applyComponentStatus,
   closeComponentStatusPopup,
-  initComponentStatus
+  initComponentStatus,
+  renderSettingsComponentStatus
 } from "./componentStatus";
 import {
   bindDialogChecklistFilter,
@@ -92,7 +93,7 @@ import {
   renderSettingsWidget,
   resolveRepoBooleanOverride
 } from "./settingsWidget";
-import { setStatusStrip, statusStripShows } from "./statusStrip";
+import { getStatusStripSnapshot, setStatusStrip, statusStripShows } from "./statusStrip";
 import { formatToolbarPullLabel, resolveToolbarPullState } from "./toolbarPull";
 import {
   getStagingDropAction,
@@ -734,6 +735,7 @@ class GitGraphView {
   private settingsWidgetTab: GGL.SettingsWidgetTab = "repository";
   private extensionSettings: GGL.ExtensionSetting[] | null = null;
   private extensionSettingsSearchQuery = "";
+  private settingsStatusSectionVisible = false;
   private findQuery = "";
   private findMatches: number[] = [];
   private activeFindMatchIndex = -1;
@@ -3174,6 +3176,7 @@ class GitGraphView {
     this.settingsBtn.setAttribute("aria-pressed", shouldShow.toString());
 
     if (!shouldShow || repoState === null) {
+      this.settingsStatusSectionVisible = false;
       this.settingsWidgetBackingElem.hidden = true;
       this.settingsWidgetElem.hidden = true;
       this.settingsWidgetElem.classList.remove("active");
@@ -3202,6 +3205,7 @@ class GitGraphView {
       activeTab: this.settingsWidgetTab,
       extensionSettings: this.extensionSettings,
       extensionSearchQuery: this.extensionSettingsSearchQuery,
+      statusStrip: this.config.showStatusStrip ? undefined : getStatusStripSnapshot(),
       labels: {
         title: l10n.settings,
         close: l10n.settingsClose,
@@ -3300,9 +3304,13 @@ class GitGraphView {
         extensionGroupWorkflowShortcuts: l10n.settingsExtensionGroupWorkflowShortcuts,
         extensionGroupWorkflowShortcutsDescription:
           l10n.settingsExtensionGroupWorkflowShortcutsDescription,
-        extensionGroupEngineTelemetryAdvanced: l10n.settingsExtensionGroupEngineTelemetryAdvanced
+        extensionGroupEngineTelemetryAdvanced: l10n.settingsExtensionGroupEngineTelemetryAdvanced,
+        statusStrip: l10n.statusStrip,
+        statusEngineUnavailable: l10n.statusEngineUnavailable,
+        statusEngineOff: l10n.statusEngineOff
       }
     });
+    this.syncSettingsStatusSection();
     const restoredSearchInput =
       activeSearchInput !== null && this.settingsWidgetTab === "extension"
         ? this.settingsWidgetElem.querySelector<HTMLInputElement>("#settingsExtensionSearchInput")
@@ -3317,6 +3325,18 @@ class GitGraphView {
     }
     this.bindSettingsWidget();
     if (this.settingsWidgetTab === "extension") this.requestLoadExtensionSettings();
+  }
+
+  private syncSettingsStatusSection() {
+    const statusSectionVisible =
+      this.settingsWidgetTab === "extension" && !this.config.showStatusStrip;
+    if (!this.config.showStatusStrip) {
+      renderSettingsComponentStatus();
+    }
+    if (statusSectionVisible && !this.settingsStatusSectionVisible) {
+      sendMessage({ command: "componentStatus" });
+    }
+    this.settingsStatusSectionVisible = statusSectionVisible;
   }
 
   private bindSettingsWidget() {

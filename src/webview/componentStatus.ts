@@ -34,6 +34,7 @@ const CLOSE_DELAY_MS = 200;
 const EDGE_GAP_PX = 6;
 
 const POPUP_ID = "componentStatusPopup";
+const SETTINGS_DETAILS_ID = "settingsComponentStatus";
 
 type Tone = "ok" | "warning" | "error" | "neutral";
 type Row = { label: string; value: string; tone: Tone; detail?: string | null };
@@ -86,12 +87,19 @@ export function initComponentStatus(requestStatus: () => void): void {
   });
 }
 
-/** Take a host answer: recolor the indicator, and refresh the popup if it is open. */
+/** Take a host answer: recolor the indicator, and refresh open surfaces. */
 export function applyComponentStatus(status: ComponentStatus): void {
   latestStatus = status;
   setEngineState(status.engine.state);
   const popup = document.getElementById(POPUP_ID);
   if (popup !== null && !popup.hidden) renderPopup(popup, status);
+  renderSettingsComponentStatus(status);
+}
+
+/** Fill the Settings popup's inline component details from the last known answer. */
+export function renderSettingsComponentStatus(status: ComponentStatus | null = latestStatus): void {
+  const container = document.getElementById(SETTINGS_DETAILS_ID);
+  if (container !== null) renderComponentDetails(container, status, true);
 }
 
 /** Close the hover popup and cancel any pending open/close timer. */

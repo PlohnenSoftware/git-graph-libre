@@ -118,7 +118,10 @@ const labels: SettingsWidgetModel["labels"] = {
   extensionGroupWorkflowShortcuts: "Workflow Shortcuts",
   extensionGroupWorkflowShortcutsDescription:
     "Optional click-saving shortcuts for experienced users. All off by default so Git Graph Libre stays simple and atomic out of the box.",
-  extensionGroupEngineTelemetryAdvanced: "Engine, Telemetry & Advanced"
+  extensionGroupEngineTelemetryAdvanced: "Engine, Telemetry & Advanced",
+  statusStrip: "Git Graph status",
+  statusEngineUnavailable: "(Rust engine unavailable)",
+  statusEngineOff: "(Rust off)"
 };
 
 function setting(partial: Partial<ExtensionSetting> & Pick<ExtensionSetting, "key" | "configKey">) {
