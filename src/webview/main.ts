@@ -9452,21 +9452,22 @@ class GitGraphView {
     // The top bar and column headers overlay the top of the viewport, so the
     // usable region starts below the sticky overlay.
     const stickyOverlay = this.getStickyOverlayHeight();
+    // detailsRow.offsetTop is measured from the table, while the constants
+    // below assume #topBar folded down to its 40px toolbar. #topBar now keeps
+    // its full height, so add the scrollable fold to reach the row's position.
+    const detailsTop = detailsRow.offsetTop + this.getTopBarFold();
     if (this.config.autoCenterCommitDetailsView) {
       window.scrollTo(
         0,
-        detailsRow.offsetTop +
+        detailsTop +
           40 +
           (detailsHeight + this.config.graphRowHeight) / 2 -
           (window.innerHeight + stickyOverlay) / 2
       );
-    } else if (detailsRow.offsetTop - stickyOverlay - 8 < window.pageYOffset) {
-      window.scrollTo(0, detailsRow.offsetTop - stickyOverlay - 8);
-    } else if (
-      detailsRow.offsetTop + detailsHeight - window.innerHeight + 48 >
-      window.pageYOffset
-    ) {
-      window.scrollTo(0, detailsRow.offsetTop + detailsHeight - window.innerHeight + 48);
+    } else if (detailsTop - stickyOverlay - 8 < window.pageYOffset) {
+      window.scrollTo(0, detailsTop - stickyOverlay - 8);
+    } else if (detailsTop + detailsHeight - window.innerHeight + 48 > window.pageYOffset) {
+      window.scrollTo(0, detailsTop + detailsHeight - window.innerHeight + 48);
     }
   }
 
