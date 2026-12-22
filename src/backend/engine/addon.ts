@@ -57,8 +57,11 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * cache, the pack cache only for blame, path-normalized handles capped at 16,
  * and line counts in parallel), so a `1.0.34` binary still works, only less
  * leanly; the exact check below keeps a stale local build from passing as it.
+ * `2.0.1` answers every read as `2.0.0` does, built on a newer gitoxide that
+ * inflates objects with `sirocco` instead of `zlib-rs`. From here on, every
+ * change to the binary takes a new number, so one version is one binary.
  */
-export const EXPECTED_ENGINE_VERSION = "2.0.0";
+export const EXPECTED_ENGINE_VERSION = "2.0.1";
 
 /**
  * The napi surface slice 16.3 uses. Extended read by read in later slices —
@@ -307,13 +310,11 @@ type UnavailableStatus = Extract<EngineComponentStatus, { state: "unavailable" }
 
 /** What the one load attempt of the session found: the addon, or why there is none. */
 export type EngineLoad =
-  | { addon: EngineAddon; status: ActiveStatus }
-  | { addon: null; status: UnavailableStatus };
+  { addon: EngineAddon; status: ActiveStatus } | { addon: null; status: UnavailableStatus };
 
 /** One candidate file's outcome: accepted, or refused with a reason. */
 export type AddonAttempt =
-  | { addon: EngineAddon }
-  | { reason: EngineUnavailableReason; detail: string | null };
+  { addon: EngineAddon } | { reason: EngineUnavailableReason; detail: string | null };
 
 let cachedLoad: EngineLoad | undefined;
 

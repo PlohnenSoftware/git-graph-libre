@@ -5,7 +5,7 @@ resolver = "2"
 members = ["native/core", "native/node", "native/diff", "native/blame"]
 
 [workspace.package]
-version = "2.0.0"
+version = "2.0.1"
 edition = "2021"
 rust-version = "1.88"
 license = "AGPL-3.0-or-later AND MIT AND BSD-3-Clause"
@@ -65,7 +65,11 @@ opt-level = 3
 [profile.release.package.gix-commitgraph]
 opt-level = 3
 
-[profile.release.package.zlib-rs]
+# gitoxide's zlib codec, and the checksum it runs over every object it inflates.
+[profile.release.package.sirocco]
+opt-level = 3
+
+[profile.release.package.adler32furious]
 opt-level = 3
 
 [profile.release.package.hashbrown]
