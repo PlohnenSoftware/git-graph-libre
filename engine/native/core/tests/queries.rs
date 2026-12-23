@@ -6,8 +6,6 @@
 #[macro_use]
 mod common;
 
-use std::process::Command;
-
 use ggl_core::repository::Repo;
 use ggl_core::{config, details, diff, log, ErrorKind};
 
@@ -317,11 +315,10 @@ fn a_bare_repository_has_no_submodules_and_still_reads_objects() {
     let hash = repo.commit_file("a.txt", "1\n", "the subject\n\nand a body");
 
     let bare = tempfile::tempdir().expect("could not create a temporary directory");
-    let clone = Command::new("git")
+    let clone = common::fixture_git(repo.path())
         .args(["clone", "--quiet", "--bare"])
         .arg(repo.path())
         .arg(bare.path())
-        .env("GIT_CONFIG_NOSYSTEM", "1")
         .output()
         .expect("could not run `git clone --bare`");
     assert!(

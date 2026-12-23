@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! Fixture repositories, built with the `git` command line.
 //!
 //! Git is the reference implementation, so comparing against what git itself reports for the same
@@ -80,12 +82,10 @@ impl TestRepo {
 
     /// Run a git command in the repository, asserting that it succeeded.
     pub fn git(&self, args: &[&str]) -> String {
-        let output = Command::new("git")
+        let output = fixture_git(self.path())
             .args(args)
             .current_dir(self.path())
-            .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_TERMINAL_PROMPT", "0")
-            .env("HOME", self.path())
             .output()
             .unwrap_or_else(|e| panic!("could not run `git {}`: {e}", args.join(" ")));
         assert!(
@@ -100,12 +100,10 @@ impl TestRepo {
     /// Run a git command in `dir` (a linked worktree, say) with extra environment variables,
     /// asserting that it succeeded.
     pub fn git_in(&self, dir: &Path, args: &[&str], envs: &[(&str, &str)]) -> String {
-        let output = Command::new("git")
+        let output = fixture_git(self.path())
             .args(args)
             .current_dir(dir)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_TERMINAL_PROMPT", "0")
-            .env("HOME", self.path())
             .envs(envs.iter().copied())
             .output()
             .unwrap_or_else(|e| panic!("could not run `git {}`: {e}", args.join(" ")));
@@ -120,12 +118,10 @@ impl TestRepo {
 
     /// Run a git command with something on stdin, for the plumbing that reads objects there.
     pub fn git_stdin(&self, args: &[&str], input: &str) -> String {
-        let mut child = Command::new("git")
+        let mut child = fixture_git(self.path())
             .args(args)
             .current_dir(self.path())
-            .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_TERMINAL_PROMPT", "0")
-            .env("HOME", self.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -151,11 +147,9 @@ impl TestRepo {
 
     /// Run a git command and return its output whether or not it succeeded.
     pub fn git_allow_failure(&self, args: &[&str]) -> String {
-        let output = Command::new("git")
+        let output = fixture_git(self.path())
             .args(args)
             .current_dir(self.path())
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("HOME", self.path())
             .output()
             .unwrap_or_else(|e| panic!("could not run `git {}`: {e}", args.join(" ")));
         String::from_utf8_lossy(&output.stdout).into_owned()
@@ -182,11 +176,9 @@ impl TestRepo {
     fn commit_at(&mut self, message: &str) -> String {
         self.clock += 60;
         let date = format!("{} +0000", self.clock);
-        let output = Command::new("git")
+        let output = fixture_git(self.path())
             .args(["commit", "--quiet", "--allow-empty", "-m", message])
             .current_dir(self.path())
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("HOME", self.path())
             .env("GIT_AUTHOR_DATE", &date)
             .env("GIT_COMMITTER_DATE", &date)
             .output()
@@ -204,11 +196,9 @@ impl TestRepo {
         self.git(&["add", "-A"]);
         self.clock += 60;
         let date = format!("{} +0000", self.clock);
-        let output = Command::new("git")
+        let output = fixture_git(self.path())
             .args(["commit", "--quiet", "--allow-empty", "-m", message])
             .current_dir(self.path())
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("HOME", self.path())
             .env("GIT_AUTHOR_DATE", &date)
             .env("GIT_COMMITTER_DATE", &date)
             .env("GIT_AUTHOR_NAME", name)
@@ -254,6 +244,20 @@ impl TestRepo {
     pub fn update_ref(&self, name: &str, hash: &str) {
         self.git(&["update-ref", name, hash]);
     }
+}
+
+/// `git` for a fixture whose home directory is `home`, configured by nothing outside the fixture.
+///
+/// `GIT_CONFIG_GLOBAL` is dropped on purpose. The environment belongs to the whole process, so a
+/// test running at the same time may have pointed it at a file of its own, and `git` stops with
+/// "unknown error occurred while reading the configuration files" if that file goes away meanwhile.
+pub fn fixture_git(home: &Path) -> Command {
+    let mut command = Command::new("git");
+    command
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env_remove("GIT_CONFIG_GLOBAL")
+        .env("HOME", home);
+    command
 }
 
 /// Is `git` available? The fixtures cannot be built without it.
