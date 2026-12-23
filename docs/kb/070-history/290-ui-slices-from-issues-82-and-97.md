@@ -216,3 +216,8 @@ Both wait for the maintainer, and the Near-Term Work Order lists them.
   covers the list under Integration, except for keyboard focus in the stash
   list, which was only checked in a browser. Full suite: 3,790 passed, 33 failed
   (all known on Windows), 72 skipped.
+- `2026-12-23` — **gix moved to `1535906` before publishing**, after that check
+  ("Near-Term Work Order"). No slice was touched. Gate again: full suite with
+  coverage 3,790 passed, 33 failed (the same ones), 72 skipped in 270 files,
+  93.61 % of lines; engine tests 361 passed and the 8 known Windows failures;
+  SonarQube **`OK`** (task `1a0d2afe-5730-4900-bd65-5ff9994a61cc`).

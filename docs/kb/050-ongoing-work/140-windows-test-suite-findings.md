@@ -132,7 +132,8 @@ committed:
   failed in 2 of 3 full runs that evening, when the two reads fell on either
   side of a full second. The engine takes no part in it.
 - **Rust.** On gitoxide `3a268c2`, `cargo test --workspace --no-fail-fast`
-  passes 360 tests and fails the same 8 as before.
+  passes 360 tests and fails the same 8 as before. On `1535906`
+  (`2026-12-23`, one test more) it passes 361 and fails the same 8.
 - **`pnpm run test:ext`** (`2026-12-23`, VS Code 1.151.1): 48 pass, 6 fail.
   Three need a `/tmp` folder. Two are cleanup hooks that can't delete a folder
   still in use, which also skips the rest of their suites. The last one would
@@ -146,7 +147,9 @@ committed:
 ## Follow-ups
 
 - Fix the `\\?\` path (above). Not done in 1.12.3: the release was prepared
-  unattended, and the bug predates it.
+  unattended, and the bug predates it. Since gitoxide `12f7f4b5d`, which engine
+  `2.0.1` has, `gix::path::strip_verbatim_prefix_on_windows()` does the part for
+  drive paths.
 - Make `weight_tables_match_v8` independent of the platform's `pow` (above).
 - Run the Rust arm with `cargo test --no-fail-fast` (or add the flag to
   `engine:test`), so one failing target cannot hide the crates after it.

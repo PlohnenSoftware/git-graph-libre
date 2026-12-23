@@ -12,7 +12,9 @@ summary: >-
   Windows) compared the shipped `1.0.34` with `2.0.0`: identical output on
   every export, `load_line_counts` 1.3–3.1× faster, peak RSS unchanged. The
   third (`2026-12-22`, Windows) checked `2.0.1` on gix `3a268c2` against the
-  shipped `2.0.0`: identical output, about the same speed and memory.
+  shipped `2.0.0`: identical output, about the same speed and memory. The fourth
+  (`2026-12-23`) repeated it on gix `1535906`, which 1.12.4 ships: identical
+  again. Names the one changed answer that no dataset can show.
 ---
 
 # Benchmarking two engine builds (`2026-11-29`)
@@ -202,3 +204,31 @@ of `2.0.1` (sha256 `2302d419…`). Datasets: the fixture and this repository
   Linux, while B was linked by MSVC on the laptop, so small differences either
   way may come from the build and not from gix.
 - **Peak RSS** is the same within 0.2 MiB (121 and 147 MiB).
+
+## Fourth run: `2.0.0` against `2.0.1` on gix `1535906` (`2026-12-23`)
+
+The same check for the gix that 1.12.4 ships, 199 commits newer than the third
+run's. Same laptop, datasets and settings, the same A. B is the local release
+build with sha256 `639eef17…`. A third dataset is gitoxide itself (18,221
+commits, 1,754 merges), with 2 rounds of 1 timed run while other tests ran, so
+only its output counts.
+
+- **Output.** Identical for all 44 operations on the first two and for the 43
+  that apply to gitoxide. Blame against `git blame --porcelain`: 0 mismatching
+  lines out of 20,000, 11,335 and 17,151.
+- **Speed.** Geometric mean of B/A: 0.93 on the first two, no operation slower.
+  The same caution about the two linkers applies. The reads that walk all of
+  gitoxide's history were timed again on their own against the third run's build,
+  which differs only in gix: 0.97 to 1.01 times.
+- **Peak RSS** is the same within 1.3 MiB (121 and 122 MiB on the fixture, 146
+  MiB on this repository).
+
+**One answer did change, and no dataset can show it.** gitoxide `e5f3bb8d2`
+made an explicit request for untracked files win over
+`status.showUntrackedFiles=no`. In a small repository with that setting, one
+changed file and four untracked ones, `2.0.0` and the build of the third run
+count 1, while this build and the CLI path (`git status -u`) count 5. So a
+repository with this setting now gets the full walk for untracked files on every
+load, as it already did with the CLI backend. Commits and tags that end after
+their headers, and ignored folders, which gix also handles differently now, gave
+the same answers in all three builds.

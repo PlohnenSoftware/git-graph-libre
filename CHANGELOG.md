@@ -27,7 +27,7 @@ moves to, on Rust engine 2.0.1.
 ### Changed
 
 - **Dependencies.** The Rust engine is `2.0.1`, built on a newer gitoxide
-  snapshot (`gix` and its sub-crates at `3a268c2`, from `9966038`), which
+  snapshot (`gix` and its sub-crates at `1535906`, from `9966038`), which
   decompresses Git objects with `sirocco` in place of `zlib-rs`. The
   development dependency `@vscode/test-cli` was updated. From this release on,
   every dependency update raises the version of both the extension and the
@@ -57,6 +57,11 @@ moves to, on Rust engine 2.0.1.
 - **Stage and unstage arrows.** The arrows on files in the uncommitted-changes
   panel now point left and right, toward the pane the file moves to, instead of
   up and down.
+
+- **Number of uncommitted changes.** In repositories where Git's
+  `status.showUntrackedFiles` is `no`, the Rust engine left untracked files out
+  of the number on the *Uncommitted Changes* row. It now counts them, as the Git
+  CLI backend always did.
 
 ## [1.12.3] - 2026-12-16
 

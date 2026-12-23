@@ -376,8 +376,13 @@ The extension is already split into clean layers:
   before. The release tree of `2026-12-23` adds one credit to the Contributors
   tab. Its scan, task `442580da-c4a1-42cb-8732-19499c88f532`, analysis
   `73167849-ceb7-46d1-aeac-933beda39e1c`, returned **`OK`** with the same
-  numbers. Since that day `vitest.config.ts` sets the longer limits for Windows,
-  so the coverage run there needs only `--coverage.reportOnFailure=true`.
+  numbers. The tree that ships has gix `1535906`, a corrected test helper and one
+  more engine test. Its scan, task `1a0d2afe-5730-4900-bd65-5ff9994a61cc`,
+  analysis `6ad31dfc-5035-4efd-8a94-d2cceeb01098`, returned **`OK`**:
+  `new_violations` 0, `new_coverage` 100.0 %, `new_duplicated_lines_density`
+  0.0 %, 0 new hotspots, 48 open issues. Since that day `vitest.config.ts` sets
+  the longer limits for Windows, so the coverage run there needs only
+  `--coverage.reportOnFailure=true`.
 - The project uses the maintainer's `ZAM` quality gate, and **not all of its
   conditions are scoped to new code**. As of `2026-07-29` it has six conditions:
   `new_duplicated_lines_density` at most `1` and `new_violations` at most `3` on

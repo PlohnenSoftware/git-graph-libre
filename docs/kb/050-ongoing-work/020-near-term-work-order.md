@@ -2,7 +2,7 @@
 summary: >-
   Now (`2026-12-23`): release 1.12.4 is prepared on `main` and tagged
   `v1.12.4` locally, not pushed: the UI slices UI1 to UI4 (#82, #97, the staging
-  arrows) and Rust engine `2.0.1` on gix `3a268c2`; lists what stays open
+  arrows) and Rust engine `2.0.1` on gix `1535906`; lists what stays open
   after it. Before it (`2026-12-16`): release 1.12.3, published as
   `v1.12.3`: issues #81, #83, #84 and #85, opt-in Create Branch push targets,
   grouped settings and Rust engine `2.0.0`. Earlier records follow, newest
@@ -23,18 +23,31 @@ Pushing is the maintainer's.** It ships the four UI slices of `2026-12-22`, one
 agent each and handed off by pull request, all in the merge `21728d25`: UI1
 paints the worktree segment in the branch's color (#97), UI2 stops the flicker
 on scroll (#82), UI3 adds a setting that hides the status strip (#82), and UI4
-points the staging arrows left and right. With them come gix `3a268c2` in engine
+points the staging arrows left and right. With them come gix `1535906` in engine
 `2.0.1` (One version, one binary) and 28 repaired tests on Windows. The
 maintainer pushed the merge on `2026-12-22`, which closed #82 and #97. Register:
 "UI slices from issues #82 and #97, and the staging arrows" (History). Gate: the
 `2026-12-22` entry in Current Architecture.
 
+**gix moved again before publishing (`2026-12-23`).** On top of the first release
+commit, `646823bc`, the maintainer merged Dependabot's #99 and #102
+(`751dbc5a`, 199 gitoxide commits, only `engine/Cargo.lock` changes) and asked
+for a review, for fixes and for the tag to move. The numbers stay, because
+1.12.4 was never released (One version, one binary). The engine's source needed
+no change, and every operation returns what the published `2.0.0` returns
+("Benchmarking two engine builds"), with one exception. In repositories with
+`status.showUntrackedFiles=no` the engine now counts untracked files, as the CLI
+path always did; `git_parity.rs` pins it. The engine check on GitHub had failed
+on `646823bc`. That was a race between two tests and not gix, and it is fixed
+("Two environment facts recorded while doing this", History).
+
 To publish: push `main`, start a dry run with `gh workflow run publish.yml --ref
 main`, and push the tag when it is green. The dry run publishes nothing. It is
-worth the 20 minutes this time, because no workflow has built gix `3a268c2` and
-its new decompression code for macOS, ARM, musl or Windows yet, and a pushed
-release tag must not be moved. The tag then starts `publish.yml` again, which
-builds, checks and publishes to both registries.
+worth the 20 minutes this time, because no workflow has built gix `1535906` and
+its new decompression code for macOS, ARM, musl or Windows yet (`cargo check`
+passes for all six targets), and a pushed release tag must not be moved. The tag
+then starts `publish.yml` again, which builds, checks and publishes to both
+registries.
 
 Still open after it, each waiting for the maintainer:
 
@@ -42,13 +55,13 @@ Still open after it, each waiting for the maintainer:
   under settings" (History);
 - the engine's `\\?\C:\…` path for the main worktree on Windows (since W03;
   "Windows test-suite findings"), a small fix that takes a new engine version;
+- blame with the engine names the wrong commit for a few lines after a merge that
+  joins two renamed files ("Engine gaps", Blame view);
 - the list bullets in the Staged folder tree, and "Rebase and merge", which our
   rules ask for and GitHub has turned off (both in the register, "Found while
   preparing, in no slice");
-- Dependabot can't update its own pull requests, and opens several for one
-  gitoxide update ("Dependabot and the branch ruleset", Reference);
-- the next gitoxide update: `1535906`, 199 commits ahead, several of them
-  breaking.
+- Dependabot opens several pull requests for one gitoxide update ("Dependabot
+  and the branch ruleset", Reference).
 
 **Release 1.12.3 (`2026-12-16`), tagged `v1.12.3`, pushed and published.**
 It ships issues #81 (in-place refresh after graph actions), #83 (Remove

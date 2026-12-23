@@ -169,6 +169,20 @@ repository). Several real-world gaps remain around it:
     in Bloom-indexed repos (`messageHandler.ts` `46.7 ms` → ~`12–15 ms`) and
     also benefits future `gix` path-filtered log walks (`F3-07`).
 
+**Open since the start, found `2026-12-23`: lines that reach one commit through
+two file names.** After a merge that joins two renamed files into one, some lines
+come from `a.txt` and some from `b.txt` in the same older commit.
+`blame_suspect` (`engine/native/blame/src/file/function.rs`) takes the path of
+the commit's first hunk for all of them, so it applies the changes of one file to
+the lines of the other. To reproduce: commit `a.txt` and `b.txt` with 20 lines
+each, change line 5 of the first and line 12 of the second in one commit, rename
+each to `f.txt` on a branch of its own, and merge both with `f.txt` holding all
+40 lines. `git blame` and the engine then disagree on lines 5 and 12, in the
+published `2.0.0` as well. gix fixed the same mistake in `gix-blame` with
+`5913828f2`: it handles the hunks of one path at a time and puts the commit back
+into the queue for the others. Porting that takes a parity test with this history,
+a look at the speed, and a new engine version.
+
 ### Interactive Rebase (`F2-01–F2-10`)
 - `operationState.ts` reads `.git/rebase-merge` / `rebase-apply` files directly
   with Node `fs`, then spawns `git show -s` (stopped commit subject) and

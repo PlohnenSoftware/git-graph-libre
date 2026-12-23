@@ -2,10 +2,10 @@
 summary: >-
   Why Dependabot wrote "the branch … is protected" on pull requests #99, #101
   and #102 (`2026-12-22`): the ruleset `prot` covers every branch and blocks
-  force pushes, and that is how Dependabot updates a pull request. Nothing was
-  lost. Each gitoxide update also arrives as several pull requests with the
-  same lock file, so merging one is enough. Two fixes are proposed and wait for
-  the maintainer.
+  force pushes, and that is how Dependabot updates a pull request. Solved on
+  `2026-12-23`: the maintainer added Dependabot to the ruleset's bypass list.
+  Each gitoxide update still arrives as several pull requests with the same lock
+  file, so merging one is enough; a group that would fix this is proposed.
 ---
 
 # Dependabot and the branch ruleset (`2026-12-23`)
@@ -21,32 +21,30 @@ pushes, and lets only organization admins past. So Dependabot can open a pull
 request here, but it can't update or rebase one later.
 
 **What it wanted to do.** Its runs found a newer gitoxide commit, `1535906`,
-and tried to move the three pull requests from `3a268c2` to it. That is 199
-commits, several of them breaking. It was left out of 1.12.4 and is the next
-dependency update, which raises both versions again (One version, one binary).
+and tried to move the three pull requests from `3a268c2` to it, 199 commits
+further.
 
 **Nothing was lost.** All gitoxide crates come from one git revision, so #98,
-#99, #101, #102 and #103 held the same `engine/Cargo.lock`, byte for byte.
-Merging #98 and #103 brought in the whole update. `git merge-tree` shows that
-merging the other three would change no file, so they can be closed.
+#99, #101, #102 and #103 held the same `engine/Cargo.lock`, byte for byte, and
+merging #98 and #103 had brought in the whole update.
+
+**Solved.** The maintainer added Dependabot to the bypass list of `prot`
+(Settings → Rules → Rulesets, mode *Always*). With the next push to `main` it
+moved all three pull requests to `1535906` within three minutes. The maintainer
+merged #99 and #102 for 1.12.4 (`751dbc5a`). #101 holds the same lock file, so
+merging it as well would change nothing. The rules stay as they are for everyone
+else.
 
 ## Proposed, waiting for the maintainer
 
-1. **Let Dependabot update its own branches.** Settings → Rules → Rulesets →
-   `prot` → Bypass list → Dependabot. GitHub offers it there by name, and the
-   rules stay as they are for everyone else. The alternative is to exclude
-   `dependabot/**/*` from the ruleset, which lifts the rules on those branches
-   for everyone. A plain `dependabot/*` would not match, because `*` stops at a
-   slash.
-2. **One pull request per gitoxide update.** A group of its own in
-   `.github/dependabot.yml`, under `cargo`:
+**One pull request per gitoxide update.** A group of its own in
+`.github/dependabot.yml`, under `cargo`:
 
-   ```yaml
-   gix:
-     patterns: ["gix", "gix-*"]
-   ```
+```yaml
+gix:
+  patterns: ["gix", "gix-*"]
+```
 
-   The existing group `cargo-minor-patch` doesn't collect these crates, most
-   likely because it goes by version numbers and a git revision has none.
-
-Until then: merge one of the gitoxide pull requests and close the others.
+The existing group `cargo-minor-patch` doesn't collect these crates, most likely
+because it goes by version numbers and a git revision has none. Until then:
+merge one of the gitoxide pull requests and close the others.

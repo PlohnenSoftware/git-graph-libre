@@ -3,7 +3,8 @@ summary: >-
   Standing rule (`2026-12-22`): every update of npm or Cargo dependencies
   raises the version of both the extension and the Rust engine, by a patch at
   least and by more when other changes call for it. One version is exactly one
-  binary on each operating system, byte for byte. Lists the places that hold
+  binary on each operating system, byte for byte. Numbers that were never
+  released stay when another update comes in. Lists the places that hold
   the two numbers, and why every release needs a new engine version: macOS and
   Windows builds of unchanged source differ in a few bytes.
 always_read: true
@@ -29,8 +30,13 @@ current one.
 - **When.** Raise both right after the update, before anything is built for
   other people or released. Dependabot's pull requests don't touch the
   versions, so whoever merges them raises both, once for everything merged
-  together. The next update raises them again, even if the last numbers were
-  never released.
+  together.
+- **Numbers that were never released stay (maintainer, `2026-12-23`).** If
+  another update comes in before the tag has been pushed, both numbers stay and
+  the local tag moves to the new commit. Nobody else has a binary with that
+  number, so it still belongs to exactly one. Rebuild the local addon at once,
+  because the loader can't tell the old build from the new one. Once the tag has
+  been pushed, it never moves again and the next update raises both.
 - **By how much.** A patch for an update alone. If the release also holds
   changes that call for a larger step, the maintainer picks it at the release.
 - **The engine's number** is in four places, changed together: `version` under
