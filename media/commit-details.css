@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later AND MIT */
 /* Inline commit details panes and file list, row highlight states, and avatar and head-dot markers. */
 
 /* Commit Details View */
@@ -262,6 +263,23 @@ svg.commitDetailsComparisonSwapIcon {
 }
 .commitDetailsSummaryTop.withAvatar .commitDetailsSummaryKeyValues {
   padding-right: 10px;
+}
+/* A button that reads as an inline link in the summary text. */
+.commitDetailsParent {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--vscode-textLink-foreground, var(--ngg-accent));
+  font: inherit;
+  cursor: pointer;
+}
+.commitDetailsParent:hover {
+  color: var(--vscode-textLink-activeForeground, var(--ngg-accent));
+  text-decoration: underline;
+}
+.commitDetailsParent:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, var(--ngg-accent));
+  outline-offset: 1px;
 }
 .commitDetailsSummaryAvatar {
   width: 54px;
