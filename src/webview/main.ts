@@ -8880,18 +8880,28 @@ class GitGraphView {
       this.autoLoadMoreCommitsOnScroll();
     });
   }
+  // Heights come from getBoundingClientRect(), not offsetHeight/offsetTop: at a
+  // zoom such as 150% borders have fractional heights, and rounding them up
+  // leaves a gap between the bar and the column headers where the rows show.
   private getTopBarFold() {
     const strip = document.getElementById("statusStrip");
     const pinnedStrip =
-      strip === null || strip.hidden || strip.dataset.state === "ready" ? 0 : strip.offsetHeight;
-    return Math.max(0, requireElement("controls").offsetTop - pinnedStrip);
+      strip === null || strip.hidden || strip.dataset.state === "ready"
+        ? 0
+        : strip.getBoundingClientRect().height;
+    const controlsTop =
+      requireElement("controls").getBoundingClientRect().top -
+      this.topBarElem.getBoundingClientRect().top;
+    return Math.max(0, controlsTop - pinnedStrip);
+  }
+  private getPinnedTopBarHeight() {
+    return Math.max(0, this.topBarElem.getBoundingClientRect().height - this.getTopBarFold());
   }
   private publishTopBarHeight() {
-    const fold = this.getTopBarFold();
-    this.topBarElem.style.top = `${-fold}px`;
+    this.topBarElem.style.top = `${-this.getTopBarFold()}px`;
     document.documentElement.style.setProperty(
       "--ngg-sticky-top",
-      `${Math.max(0, this.topBarElem.offsetHeight - fold)}px`
+      `${this.getPinnedTopBarHeight()}px`
     );
   }
   private observeTopBarHeight() {
@@ -8914,10 +8924,7 @@ class GitGraphView {
   }
   private getStickyOverlayHeight() {
     const colHeadersElem = document.getElementById("tableColHeaders");
-    return (
-      Math.max(0, this.topBarElem.offsetHeight - this.getTopBarFold()) +
-      (colHeadersElem?.clientHeight ?? 0)
-    );
+    return this.getPinnedTopBarHeight() + (colHeadersElem?.clientHeight ?? 0);
   }
   private autoLoadMoreCommitsOnScroll() {
     if (!this.moreCommitsAvailable) return;

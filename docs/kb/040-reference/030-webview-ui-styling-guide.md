@@ -89,6 +89,14 @@ may not define the token):
   content doesn't show through. Prefer sticky over moving the scroll to a
   new body element when the container is re-rendered with `innerHTML`,
   which would reset that element's scroll position.
+- **Measure sticky offsets with `getBoundingClientRect()`, never
+  `offsetHeight` or `offsetTop`** (`2026-12-23`). Those two round to whole
+  pixels, while at 150% a 1px border is 0.667px high. `--ngg-sticky-top` was
+  rounded up that way, and the rows showed through a gap between the toolbar
+  and the column headers. To see such a gap in a browser, start Chrome with
+  `--force-device-scale-factor=1.5` and a window narrow enough to wrap the
+  toolbar; Playwright's `deviceScaleFactor` keeps borders at whole pixels and
+  hides it. `tests/webview/topBarScroll.test.ts` checks fractional heights.
 - **Every dialog opens with a `.dialogTitle` and shares one width floor.**
   All five content builders (`showConfirmationDialog`, `showFormDialog` via
   `renderDialogForm`, `showErrorDialog`, `showActionRunningDialog`, and the tag

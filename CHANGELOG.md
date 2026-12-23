@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Gap above the column headers.** At some zoom levels, such as 150%, a thin
+  line of the graph showed between the toolbar and the column headers while
+  scrolling. The two now meet without a gap
+
 ## [1.12.5] - 2026-12-23
 
 A clear message and a **Reload Window** button when a setting from an update can't
