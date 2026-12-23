@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.5] - 2026-12-23
+
+A clear message and a **Reload Window** button when a setting from an update can't
+be saved yet, on Rust engine 2.0.1.
+
 ### Changed
 
 - **Contributors.** The Contributors tab lists
