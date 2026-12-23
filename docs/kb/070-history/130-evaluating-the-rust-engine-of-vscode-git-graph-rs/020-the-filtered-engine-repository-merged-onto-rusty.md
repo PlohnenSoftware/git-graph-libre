@@ -57,7 +57,9 @@ excluded and why. `package.json`'s `contributors` gained all three; only
 is a work email with no handle to link. **Whether `penghongxia` and `neophack`
 are the same person is unresolved** — the former is the name on the upstream
 `LICENSE`, the latter owns the repository — so both are recorded exactly as
-the git history has them rather than merged on a guess.
+the git history has them rather than merged on a guess. (Resolved
+`2026-12-23` by the maintainer: they are one person, now credited once as
+`neophack (penghongxia)`.)
 
 No `CHANGELOG.md` entry: the engine ships nothing to users yet, and
 `.vscodeignore` is deny-all plus a whitelist, so `engine/` is already excluded

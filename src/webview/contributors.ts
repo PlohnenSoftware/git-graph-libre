@@ -50,7 +50,7 @@ export const CONTRIBUTOR_ERAS: readonly ContributorEra[] = [
   },
   {
     id: "engine",
-    people: ["penghongxia", "neophack", "unusuallman", "neo gg", "Kai Richardson"]
+    people: ["neophack (penghongxia)", "unusuallman", "neo gg", "Kai Richardson"]
   }
 ];
 

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Contributors.** The Contributors tab lists
+  [neophack](https://github.com/neophack) and penghongxia once, under neophack,
+  because they are the same person
+
 ### Fixed
 
 - **Changing a new setting right after an update.** If you only restarted the

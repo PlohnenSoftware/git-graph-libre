@@ -56,8 +56,7 @@ and two regression tests adapted by hand from its commit 1a3d623 (2026-12-04).
 Its webview and extension-host layers are NOT incorporated, are not MIT, and
 may not be; NOTICE.md records why:
 
-  penghongxia                      2026-08-22 to 2026-11-26
-  neophack                         2026-09-04 to 2026-12-10
+  neophack (penghongxia)           2026-08-22 to 2026-12-10
   unusuallman                      2026-09-04 to 2026-09-12
   neo gg                           2026-11-24 to 2026-11-24
   Kai Richardson                   2026-12-02 to 2026-12-02

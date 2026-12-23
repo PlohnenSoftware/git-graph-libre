@@ -38,6 +38,9 @@ author date of each commit are unchanged**. The engine's authors are:
     neophack      <pep3309531@163.com>
     unusuallman   <84268283+unusuallman@users.noreply.github.com>
 
+The first two are one person, whose main identity is now neophack
+(https://github.com/neophack). The rosters credit them once, under that name.
+
 ### Fixes adapted after the import
 
 Upstream kept fixing the engine after `f93e8b2`. Its commit `ff4aafe`
