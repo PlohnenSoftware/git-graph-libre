@@ -165,16 +165,17 @@ describe("inspectRepository with Git available", () => {
   });
 
   it("keeps a broken gitfile as access error with unknown presence", async () => {
-    const result = await inspectRepository(badLink, {
-      gitPath: GIT,
-      useEngine: true,
-      engineRoot: async () => {
-        throw new Error("engine exploded");
-      }
+    // Git answers for a broken gitfile itself ("not a git repository: <dir>"),
+    // so the engine is never asked. Only a sandbox where git cannot start
+    // reaches the engine here; the Git-missing case below covers that.
+    const engineRoot = vi.fn(async () => {
+      throw new Error("engine exploded");
     });
+    const result = await inspectRepository(badLink, { gitPath: GIT, useEngine: true, engineRoot });
     expect(result.state).toBe("error");
     expect(result.repository).toBeNull();
-    expect(result.engineDetail).toContain("engine exploded");
+    expect(result.detail).toContain("not a git repository");
+    expect(engineRoot).not.toHaveBeenCalled();
   });
 
   it("does not mistake a bare repository for a ready worktree", async () => {
@@ -219,6 +220,20 @@ describe("inspectRepository with the Git executable missing", () => {
     expect(result.state).toBe("gitUnavailable");
     expect(result.repository).toBe(false);
     expect(result.detectedBy).toBe("engine");
+  });
+
+  it("keeps a broken gitfile at unknown presence when the engine fails too", async () => {
+    const result = await inspectRepository(badLink, {
+      gitPath: MISSING_GIT,
+      useEngine: true,
+      engineRoot: async () => {
+        throw new Error("engine exploded");
+      }
+    });
+    expect(result.state).toBe("gitUnavailable");
+    expect(result.repository).toBeNull();
+    expect(result.detectedBy).toBe("engine");
+    expect(result.engineDetail).toContain("engine exploded");
   });
 
   it("never reads the engine's trust refusal as absence (W41)", async () => {
