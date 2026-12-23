@@ -1,12 +1,22 @@
 ---
 summary: >-
-  Register of the open GitHub issues, updated `2026-12-22`. One is open: #42
-  lighter ref badge icons, on hold. #82 (status strip, scroll flicker) and #97
-  (worktree segment color) closed the same day and moved to History, as #81,
-  #83, #84 and #85 did after `v1.12.3`. One subsection per open issue holds the thread, the verified facts, and the recorded decision.
+  Register of the open GitHub issues, updated `2026-12-24`. Four are open:
+  `#110` (clickable parent hashes in commit details, design proposal awaiting
+  maintainer reply), `#111` (commit details shrinks Description column, fixed
+  by PR `#112`), `#114` (fractional-zoom gap above column headers, fixed by
+  PR `#115`), and `#42` (lighter ref badge icons, on hold). One subsection per
+  open issue holds the thread, verified facts, and recorded decision.
 ---
 
 # Open GitHub issues (`2026-11-04`)
+
+**Updated `2026-12-24`.** Every open issue was audited with `gh issue list`
+and `gh issue view` against `main` (`78474f81`, v1.12.5). Four issues are
+open: three newly opened on `2026-12-23` by `sznorbert07` (`#110` enhancement
+with a working-prototype design proposal awaiting alignment, `#111` bug with
+linked PR `#112`, and `#114` bug with linked PR `#115`) plus `#42` (on hold,
+still no new comments). See the triage table below and the paired PR review in
+"Open pull requests review (`2026-12-24`)" (Ongoing work).
 
 **Updated `2026-12-22`, after the merge.** The maintainer pushed `main` with
 the slices UI1 to UI3, and GitHub closed `#82` and `#97`. Their subsections
@@ -106,6 +116,14 @@ in `v1.12.1`, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, #81, #83,
 `2026-12-22` and shipped in `v1.12.4`. Their subsections, closing commits, and
 shipped slices are under History in Closed GitHub issues and their threads.
 
+## Untriaged: opened `2026-12-23` (audited `2026-12-24`, awaiting maintainer)
+
+| Issue | Opened by | Kind & bucket | Linked PR | Worth implementing? (details in subsection) |
+| --- | --- | --- | --- | --- |
+| [#110](https://github.com/PlohnenSoftware/git-graph-libre/issues/110) clickable parent hashes in commit details | `sznorbert07`, `2026-12-23` | `enhancement` · Bucket 1 (universal, no setting) | Proposal ready; author asked before opening PR | **Yes — Accept proposal.** Reuses deep reveal, swaps details in place without flicker, no new setting. Omit optional context-menu submenu; verify stale-response guard, comparison exit, stash parents, and `prefers-reduced-motion`. |
+| [#111](https://github.com/PlohnenSoftware/git-graph-libre/issues/111) commit details shrinks Description column | `sznorbert07`, `2026-12-23` | `bug` · Bucket 1 (universal fix) | [PR #112](https://github.com/PlohnenSoftware/git-graph-libre/pull/112) | **Yes — High priority.** Affects default config (Signature hidden) after any column resize. Fixed cleanly by PR `#112` (ready to merge after full gate + SonarQube). |
+| [#114](https://github.com/PlohnenSoftware/git-graph-libre/issues/114) thin gap above column headers at fractional zoom | `sznorbert07`, `2026-12-23` | `bug` · Bucket 1 (universal fix) | [PR #115](https://github.com/PlohnenSoftware/git-graph-libre/pull/115) | **Yes — Medium-high priority.** Visible on Windows 150% scaling/zoom after UI2. Fixed cleanly by PR `#115` using `getBoundingClientRect()` (merge after `#112`, keeping both changelog/KB entries). |
+
 ## On hold: backlog (maintainer, `2026-11-04`, confirmed `2026-12-22`)
 
 A matter of taste, parked until the maintainer picks it up again. Its
@@ -113,7 +131,7 @@ subsection keeps the assessment and options for that day.
 
 | Issue | Opened by | Has a point? | Recommended direction (details in subsection) |
 | --- | --- | --- | --- |
-| [#42](https://github.com/PlohnenSoftware/git-graph-libre/issues/42) lighter icons | `rbalet`, `2026-10-28` | Taste; partly | Parked (`2026-11-04`; re-checked `2026-12-22`, unchanged). Ask which part reads as bulky; if pursued, build an opt-in light badge style of our own, contrast-checked for any `graphColors` |
+| [#42](https://github.com/PlohnenSoftware/git-graph-libre/issues/42) lighter icons | `rbalet`, `2026-10-28` | Taste; partly | Parked (`2026-11-04`; re-checked `2026-12-22` and `2026-12-24`, unchanged). Ask which part reads as bulky; if pursued, build an opt-in light badge style of our own, contrast-checked for any `graphColors` |
 
 Cross-issue links: #36 and #45 (closed) both wanted a per-branch upstream map.
 #37, #38, #45, #83 and #97 (all closed) meet where linked or detached worktrees
