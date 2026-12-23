@@ -607,6 +607,7 @@
   "diff.deletedIn": "Deleted in {0}",
   "detail.commit": "Commit: ",
   "detail.parents": "Parents: ",
+  "detail.showParent": "Show parent commit",
   "detail.author": "Author: ",
   "detail.authorDate": "Author Date: ",
   "detail.date": "Date: ",

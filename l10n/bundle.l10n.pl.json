@@ -607,6 +607,7 @@
   "diff.workingTree": "Kopia robocza",
   "detail.commit": "Commit: ",
   "detail.parents": "Rodzice: ",
+  "detail.showParent": "Pokaż commit nadrzędny",
   "detail.author": "Autor: ",
   "detail.authorDate": "Data autora: ",
   "detail.date": "Data: ",
