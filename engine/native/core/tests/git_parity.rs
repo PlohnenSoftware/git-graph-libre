@@ -195,6 +195,23 @@ fn a_file_removed_from_the_index_but_kept_on_disk_is_two_changes() {
 }
 
 #[test]
+fn untracked_files_count_even_where_git_is_configured_to_hide_them() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    repo.commit_file("a.txt", "1\n", "one");
+    repo.write("a.txt", "2\n");
+    repo.write("dir/new.txt", "new\n");
+    repo.git(&["config", "status.showUntrackedFiles", "no"]);
+
+    let engine = open(&repo);
+    // The CLI path runs `git status -u`, which overrides the setting. gix let the setting win
+    // until gitoxide `e5f3bb8d2`, so the row said 1 here with the engine and 2 without it.
+    assert_eq!(porcelain_lines(&repo), 2);
+    assert_eq!(status::count_changes(&engine, true).unwrap(), 2);
+    assert_eq!(status::count_changes(&engine, false).unwrap(), 1);
+}
+
+#[test]
 fn a_staged_rename_counts_as_git_status_lists_it() {
     require_git!();
     let mut repo = TestRepo::new();
