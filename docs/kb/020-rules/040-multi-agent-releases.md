@@ -4,7 +4,9 @@ summary: >-
   integrated by a maintainer or one integrator. Each slice gets its own
   worktree and branch, both from the commit that holds the slice files, and is
   handed off by pull request, so that the generated release notes are complete
-  (maintainer, `2026-12-22`). The agent protocol: read first, claim one slice,
+  (maintainer, `2026-12-22`). The agent that submits a pull request also writes
+  its changelog entry and docs, not the integrator (maintainer, `2026-12-23`).
+  The agent protocol: read first, claim one slice,
   work in the workspace the orchestrator prepared, hard safety rules, coding
   rules, slice checks against integration gates, small signed commits that name
   the issue and the pull request, the report template, when to stop. The
@@ -48,6 +50,10 @@ them from the pull requests merged since the last tag, so work that lands
 without one is missing from them. This holds for every agent, whatever its tool
 or model. Until then slice agents never pushed, and the files of older releases
 still say so.
+
+**Whoever submits the pull request writes its changelog entry and docs
+(maintainer, `2026-12-23`).** That is the slice's agent, not the integrator. See
+"Commits and pull request" in the agent protocol.
 
 ## Agent protocol
 
@@ -105,7 +111,8 @@ Breaking one of these fails the slice, whatever else it achieved.
    or `--no-verify`.
 3. **Stay inside the slice's *Touch* list.** Its test files, and the
    `## Report` section and `Status:` line of its own slice file, are always
-   allowed. Anything else means you stop and report.
+   allowed. So are `CHANGELOG.md` and the docs that describe the change, because
+   they are part of the slice (section 6). Anything else means you stop and report.
 4. **Never weaken a check to pass it.** Don't skip, disable or loosen a test or
    an assertion. Don't add a suppression comment or a lint exclusion. Don't
    raise a threshold. Don't edit lint, Sonar, test-runner, compiler or CI
@@ -201,6 +208,16 @@ These come from this knowledge base's rules and apply to every slice.
 - Before handing back, verify the signatures:
   `git log --format='%h %G? %s' <integration-branch>..HEAD`. Every line starts
   with `G`.
+- **Changelog and docs are yours, not the integrator's** (maintainer,
+  `2026-12-23`). Before the pull request is marked ready, it contains:
+  - an entry under `[Unreleased]` in `CHANGELOG.md`, written for users, if they
+    can notice the change. If they can't, say so in the pull request;
+  - every doc that the change makes incomplete or wrong: `README.md` (a new
+    setting goes into its configuration table) and the knowledge base sections
+    about the changed behavior, with `pnpm run kb:index` run afterwards.
+
+  The overview, the decisions file and the integration log stay the
+  integrator's.
 - **The pull request** (maintainer, `2026-12-22`):
   1. Push the branch right after the claim commit and open a **draft** pull
      request, so that every later commit can name it. Its base is the branch
@@ -209,7 +226,8 @@ These come from this knowledge base's rules and apply to every slice.
      `<type>(<area>): <what>`, with `(#<issue>)` at the end if there is one. No
      slice ID.
   3. Fill in the repository's pull request template, and tick only what you
-     ran.
+     ran. If you work on behalf of the maintainer, Zamkorus, tick the license
+     agreements too, as "Branch and release policy" describes.
   4. Write `Closes #<issue>` in the description if the slice file says that
      this pull request completes the issue, and `Refs #<issue>` if not.
   5. Once the report is committed and pushed, mark the pull request ready for
@@ -229,6 +247,7 @@ When the work is done, append this to the end of your slice file, replacing the
 - **Agent / date:** <name and model>, <YYYY-MM-DD HH:MM>
 - **Branch and commits:** `<release-prefix>/<ID>` — `<hash> G <subject>` (one line each)
 - **Pull request:** #<n>, <draft, or ready for review>
+- **Changelog and docs:** <the entry and the files updated, or why none>
 - **Files changed:** <list, with +/− line counts from `git diff --stat`>
 - **Tests added or changed:** <names; the count before and after>
 - **Gates:** <each check run, with its result>; Sonar: integrator
@@ -331,11 +350,14 @@ For each slice marked `done — awaiting integration`, in dependency order:
 
 1. **Read its report.** Every acceptance item must be met with evidence, every
    commit must show `G` and name its issue and pull request, and
-   `git diff --stat` must stay inside the *Touch* list. If anything fails, set
-   the slice back to `ready` with the reason added under its report, and stop.
+   `git diff --stat` must stay inside the *Touch* list, plus changelog and docs.
+   Check that the changelog entry and the docs are there and correct. If anything
+   fails, set the slice back to `ready` with the reason added under its report,
+   and stop. Don't write a missing entry yourself: the slice's agent does.
 2. **Rebase it** onto the integration branch:
    `git -C ../ggl-<ID> rebase <integration-branch>`. Resolve conflicts only
-   where both sides belong to slices. Never re-sign someone else's commit.
+   where both sides belong to slices. In `CHANGELOG.md` keep both entries, and
+   rebuild `docs/kb/README.md` with `pnpm run kb:index`. Never re-sign someone else's commit.
    When a rebase conflicts in too many commits to resolve one by one, **merge
    instead**: in the slice worktree, `git merge <integration-branch>` (one
    signed merge commit that resolves the conflicts once, an agent may do it),

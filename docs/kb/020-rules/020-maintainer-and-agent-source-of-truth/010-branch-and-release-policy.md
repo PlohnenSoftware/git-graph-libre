@@ -3,7 +3,8 @@ summary: >-
   Standing rules: release by fast-forwarding `main` to `AI-dev`; session-start
   reading order; workflow (direct requests in the local checkout, never a new
   worktree; rebase not merge, signing, strict Biome, OKLCH, American English,
-  gate order up to SonarQube `OK`, Rust arm on `engine/**`); handoff rules.
+  gate order up to SonarQube `OK`, Rust arm on `engine/**`; agents working for
+  the maintainer tick the license boxes in pull requests); handoff rules.
 always_read: true
 ---
 
@@ -84,6 +85,16 @@ Workflow rules:
   the final one, made after the gate passes, and its body carries
   `Closes PlohnenSoftware/git-graph-libre#<n>`, as `a109e9a` does. Earlier
   commits only say `Refs …#<n>`. See Closing issues from commits below.
+- **Agents working for the maintainer tick the license boxes (maintainer,
+  `2026-12-23`).** An agent that opens a pull request on behalf of the main
+  maintainer, Zamkorus (`zamkorus` on GitHub), ticks the AGPL agreements in the
+  template's *License* section for them: both boxes under *All contributions*,
+  and those of the one section that fits. It deletes the other section. The
+  maintainer has agreed to these terms in advance, but the statements still have
+  to be true. So check where the code comes from first, list third-party code
+  with its source and license, and if a statement doesn't hold or you can't
+  tell, leave its box empty and tell the maintainer. This covers only work for
+  Zamkorus. An agent working for anyone else leaves the boxes to that person.
 - **Every dependency update raises both versions (maintainer, `2026-12-22`).**
   The extension and the Rust engine each go up by at least a patch, and one
   version is always exactly one binary per operating system, byte for byte. See
