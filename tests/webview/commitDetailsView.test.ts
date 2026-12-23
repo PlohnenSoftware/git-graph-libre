@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitCommitDetails, GitCommitNode, GitFileChange, GitRepoInfo } from "@/backend/types";
 import { DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY } from "@/contextMenuVisibility";
@@ -76,6 +77,7 @@ function renderSummaryHost(
 ): HTMLTableRowElement {
   const host = document.createElement("tr");
   host.innerHTML = renderCommitDetailsRowHtml({
+    contentColumnCount: 5,
     commitDetails: details,
     fileTree: generateGitFileTree(details.fileChanges),
     fileView: { mode: "tree" },
@@ -106,6 +108,7 @@ describe("commit details view rendering", () => {
     const fileTree = generateGitFileTree(commitDetails.fileChanges);
     const host = document.createElement("tr");
     const html = renderCommitDetailsRowHtml({
+      contentColumnCount: 5,
       commitDetails,
       fileTree,
       fileView: { mode: "tree" },
@@ -278,6 +281,7 @@ describe("commit details view rendering", () => {
     const host = document.createElement("tr");
 
     host.innerHTML = renderCommitDetailsRowHtml({
+      contentColumnCount: 5,
       commitDetails,
       fileTree,
       fileView: { mode: "tree" },

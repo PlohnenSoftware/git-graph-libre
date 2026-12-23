@@ -143,6 +143,8 @@ const COLUMN_HIDE_CLASSES: Record<HideableColumn, string> = {
   commit: "hideCommitCol",
   signature: "hideSignatureCol"
 };
+/** The graph and description columns, which can't be hidden. */
+const FIXED_COLUMN_COUNT = 2;
 const COLUMN_VISIBILITY_STATE_VERSION = 1;
 const SIGNATURE_COLUMN_DEFAULT_WIDTH = 64;
 const SIGNATURE_COLUMN_SETTING_KEY = "git-graph-libre.columns.signature";
@@ -4286,7 +4288,7 @@ class GitGraphView {
   }
   private renderNoCommitsRow() {
     return (
-      `<tr class="noCommitsRow"><td colspan="6"><div class="noCommitsView">${svgIcons.noCommits}` +
+      `<tr class="noCommitsRow"><td colspan="${this.visibleColumnCount()}"><div class="noCommitsView">${svgIcons.noCommits}` +
       `<div class="noCommitsHeading">${l10n.noCommits}</div>` +
       `<div class="noCommitsHint">${l10n.createFirstCommit}</div>` +
       `</div></td></tr>`
@@ -4314,7 +4316,7 @@ class GitGraphView {
       // skipped; the dedicated view never replaces a rendered row.
       html += this.isNoCommitsRepository()
         ? this.renderNoCommitsRow()
-        : `<tr class="emptyGraphRow"><td colspan="6">${l10n.emptyGraph}</td></tr>`;
+        : `<tr class="emptyGraphRow"><td colspan="${this.visibleColumnCount()}">${l10n.emptyGraph}</td></tr>`;
     }
     this.tableElem.innerHTML = `<table>${html}</table>`;
     this.renderStashSection();
@@ -8648,6 +8650,14 @@ class GitGraphView {
     }
     this.tableElem.className = classes.join(" ");
   }
+  /**
+   * Hidden columns are `display: none` and take no slot in the table, so a row
+   * that spans them too adds an empty column, which takes width from the
+   * description column in the fixed layout.
+   */
+  private visibleColumnCount() {
+    return FIXED_COLUMN_COUNT + HIDEABLE_COLUMNS.length - this.hiddenColumns.size;
+  }
   private toggleColumnVisibility(column: HideableColumn) {
     const wasHidden = this.hiddenColumns.has(column);
     if (wasHidden) {
@@ -9102,6 +9112,7 @@ class GitGraphView {
     newElem.classList.toggle("summaryCollapsed", !view.stagedOpen);
     newElem.classList.toggle("filesCollapsed", !view.unstagedOpen);
     newElem.innerHTML = renderUncommittedDetailsRowHtml({
+      contentColumnCount: this.visibleColumnCount() - 1,
       changes,
       l10n,
       sections: {
@@ -9384,6 +9395,7 @@ class GitGraphView {
     this.applyCommitDetailsSectionClasses(newElem);
     this.applyCommitDetailsHeight(newElem);
     newElem.innerHTML = renderCommitDetailsRowHtml({
+      contentColumnCount: this.visibleColumnCount() - 1,
       commitDetails,
       fileTree,
       avatars: this.avatars,

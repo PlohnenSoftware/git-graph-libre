@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 import type { GitCommitDetails, GitFileChange } from "@/backend/types";
 import type { LocalizedStrings } from "@/extension/webviewL10n";
 import { octicon } from "@/octicons";
@@ -8,6 +9,8 @@ import { svgIcons } from "./utils/icons";
 import { linkifyText } from "./utils/linkify";
 
 type RenderCommitDetailsOptions = {
+  /** Visible columns the panel spans: every shown column except the graph one. */
+  contentColumnCount: number;
   commitDetails: GitCommitDetails;
   fileTree: GitFolder;
   fileView?: CommitDetailsFileViewOptions;
@@ -63,12 +66,13 @@ export function renderCommitDetailsRowHtml({
   l10n,
   sections,
   issueLinking,
-  comparison
+  comparison,
+  contentColumnCount
 }: RenderCommitDetailsOptions): string {
   const resolvedFileView = fileView ?? defaultCommitDetailsFileView;
   const resolvedComparison = comparison ?? null;
   return [
-    '<td></td><td colspan="5">',
+    `<td></td><td colspan="${contentColumnCount}">`,
     renderCommitDetailsSummary(
       commitDetails,
       avatars,

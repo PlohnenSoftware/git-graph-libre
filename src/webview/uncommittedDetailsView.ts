@@ -24,6 +24,8 @@ export type UncommittedDetailsSectionState = {
 };
 
 type RenderUncommittedDetailsOptions = {
+  /** Visible columns the panel spans: every shown column except the graph one. */
+  contentColumnCount: number;
   changes: GitUncommittedChanges;
   l10n: LocalizedStrings;
   sections: UncommittedDetailsSectionState;
@@ -62,7 +64,8 @@ export function renderUncommittedDetailsRowHtml({
   sections,
   detailsHeight,
   compactFolders,
-  fileViewMode
+  fileViewMode,
+  contentColumnCount
 }: RenderUncommittedDetailsOptions): string {
   const collapsed = sections.collapsedFolders ?? { staged: [], unstaged: [] };
   const tree = (section: UncommittedSection) => ({
@@ -71,7 +74,7 @@ export function renderUncommittedDetailsRowHtml({
     flat: fileViewMode === "list"
   });
   return [
-    '<td></td><td colspan="5">',
+    `<td></td><td colspan="${contentColumnCount}">`,
     renderUncommittedPane("staged", changes.staged, l10n, sections.stagedOpen, tree("staged")),
     renderUncommittedPane(
       "unstaged",

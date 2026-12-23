@@ -89,6 +89,14 @@ may not define the token):
   content doesn't show through. Prefer sticky over moving the scroll to a
   new body element when the container is re-rendered with `innerHTML`,
   which would reset that element's scroll position.
+- **A full-width row in the commit table spans only the shown columns**
+  (`2026-12-23`). Hidden columns are `display: none` and take no slot, so a
+  fixed `colspan` that counts them adds an empty column. In the fixed layout
+  (after a column was resized) that column takes an equal share of the
+  Description column's width. Use `visibleColumnCount()` in
+  `src/webview/main.ts` for such a row, never a number.
+  `tests/webview/hiddenColumnSpan.test.ts` checks the details panels and the
+  empty-table rows.
 - **Every dialog opens with a `.dialogTitle` and shares one width floor.**
   All five content builders (`showConfirmationDialog`, `showFormDialog` via
   `renderDialogForm`, `showErrorDialog`, `showActionRunningDialog`, and the tag

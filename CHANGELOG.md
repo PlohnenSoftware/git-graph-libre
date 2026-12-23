@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Column widths when commit details open.** With a column hidden, as Signature
+  is by default, and resized columns, opening a commit's details or the
+  uncommitted changes shrank the Description column and left an empty strip on
+  the right. The columns now keep their widths
+
 ## [1.12.5] - 2026-12-23
 
 A clear message and a **Reload Window** button when a setting from an update can't
