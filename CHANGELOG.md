@@ -1860,7 +1860,8 @@ system. Includes everything prepared for 1.5.1, which was never released.
 
 Initial release
 
-[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.4...HEAD
+[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.5...HEAD
+[1.12.5]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.4...v1.12.5
 [1.12.4]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.3...v1.12.4
 [1.12.3]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.2...v1.12.3
 [1.12.2]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.1...v1.12.2
