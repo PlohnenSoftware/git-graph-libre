@@ -78,6 +78,7 @@ function interceptRaw(
 }
 
 const isStatus = (args: string[]) => args.includes("status");
+const isList = (args: string[]) => args[0] === "worktree" && args[1] === "list";
 
 describe("worktreeStatus", () => {
   it("marks a worktree with changes dirty, and one without changes clean", async () => {
@@ -92,6 +93,23 @@ describe("worktreeStatus", () => {
 
     expect(result.statuses[paths.feat]).toEqual({ state: "dirty", count: 2, truncated: false });
     expect(result.statuses[paths.other]).toEqual({ state: "clean", count: 0, truncated: false });
+  });
+
+  it("lists the worktrees once, however many it reads", async () => {
+    const { repo, paths, client } = makeFixture();
+    const calls: string[][] = [];
+    const spy = interceptRaw(client, (args, real) => {
+      calls.push(args);
+      return real();
+    });
+
+    const result = await worktreeStatus(spy, { repo, paths: Object.values(paths) });
+
+    expect(Object.values(result.statuses).map(({ state }) => state)).toEqual(
+      Array.from({ length: 5 }, () => "clean")
+    );
+    expect(calls.filter(isList)).toHaveLength(1);
+    expect(calls.filter(isStatus)).toHaveLength(5);
   });
 
   it("counts at most the path limit and says when there are more", async () => {
@@ -168,7 +186,7 @@ describe("worktreeStatus", () => {
     const result = await worktreeStatus(hanging, {
       repo,
       paths: [paths.feat, paths.other],
-      // Long enough for the real read beside it, which starts two Git processes.
+      // Long enough for the real read beside it.
       timeoutMs: 2000
     });
 
