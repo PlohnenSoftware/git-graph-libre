@@ -6,8 +6,8 @@ summary: >-
   its source, its pinned crates, the build profile, the compiler or the build
   scripts. Unchanged, it keeps its number. Numbers that were never
   released stay when another update comes in. Lists the places that hold
-  the two numbers, and the open gap: Windows and macOS builds of unchanged
-  source still differ in some bytes.
+  the two numbers. Build times and random IDs that the linker writes don't
+  count as a change.
 always_read: true
 ---
 
@@ -29,7 +29,9 @@ current one.
 **An unchanged engine keeps its number (maintainer, `2026-12-23`).** If the
 engine's source and its pinned crates are the same, it is the same engine, so
 its version stays. An update of npm packages alone raises only the extension's
-version. This replaces "both" above for such updates.
+version. A new number is for changes that can affect what the engine does, not
+for the fingerprints a linker leaves. This replaces "both" and "byte for byte"
+above.
 
 ## How to follow it
 
@@ -79,15 +81,13 @@ extension 1.12.4), and open to change by the maintainer:
   version. The older guidance in "Author Date through the engine, and the
   status indicator" asked for one only when the TypeScript relies on new
   behavior.
-- **Open gap: the same number is not yet the same bytes on Windows and macOS.**
-  The release workflow builds all six binaries again each time, and only the
-  Linux ones come out the same from unchanged source. On macOS and Windows the
-  linker writes a random ID or the time into the file ("Experiment: one Linux
-  binary for both C libraries"). Checked again on `2026-12-23`: two release
-  builds of the unchanged `2.0.1` on one Windows computer differed. The code is
-  meant to be the same, but the hashes are not. Shipping the published binaries
-  again, or making these builds reproducible, would close the gap. Until then,
-  tell two such builds apart by the extension's version.
+- **Linker fingerprints don't count (maintainer, `2026-12-23`).** Every release
+  builds all six binaries again, and that stays so. From unchanged source the
+  Linux ones come out identical. On Windows, three builds on one computer
+  differed in 20 of 6.6 million bytes: the build time in four places and the
+  random ID of the debug information, no machine code. macOS gets a random ID as
+  well ("Experiment: one Linux binary for both C libraries"). So compare hashes
+  of two such builds only on Linux.
 - **Local development builds are exempt.** They change with every compile and
   stay on the machine that made them.
 - **GitHub Actions updates don't count.** Nothing from them ships.
