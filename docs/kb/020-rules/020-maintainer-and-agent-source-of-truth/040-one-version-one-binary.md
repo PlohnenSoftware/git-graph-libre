@@ -1,12 +1,13 @@
 ---
 summary: >-
-  Standing rule (`2026-12-22`): every update of npm or Cargo dependencies
-  raises the version of both the extension and the Rust engine, by a patch at
-  least and by more when other changes call for it. One version is exactly one
-  binary on each operating system, byte for byte. Numbers that were never
+  Standing rule (`2026-12-22`, engine part changed `2026-12-23`): every
+  dependency update raises the extension's version, by a patch at least. The Rust
+  engine's version rises only when something that goes into the engine changes:
+  its source, its pinned crates, the build profile, the compiler or the build
+  scripts. Unchanged, it keeps its number. Numbers that were never
   released stay when another update comes in. Lists the places that hold
-  the two numbers, and why every release needs a new engine version: macOS and
-  Windows builds of unchanged source differ in a few bytes.
+  the two numbers, and the open gap: Windows and macOS builds of unchanged
+  source still differ in some bytes.
 always_read: true
 ---
 
@@ -25,18 +26,24 @@ does not say which of the two it means. The loader can't tell them apart
 either. It compares the number only, so an old local build passes as the
 current one.
 
+**An unchanged engine keeps its number (maintainer, `2026-12-23`).** If the
+engine's source and its pinned crates are the same, it is the same engine, so
+its version stays. An update of npm packages alone raises only the extension's
+version. This replaces "both" above for such updates.
+
 ## How to follow it
 
-- **When.** Raise both right after the update, before anything is built for
+- **When.** Raise the extension for every update, and the engine too if
+  something that goes into it changed. Do it right after the update, before anything is built for
   other people or released. Dependabot's pull requests don't touch the
-  versions, so whoever merges them raises both, once for everything merged
+  versions, so whoever merges them raises them, once for everything merged
   together.
 - **Numbers that were never released stay (maintainer, `2026-12-23`).** If
   another update comes in before the tag has been pushed, both numbers stay and
   the local tag moves to the new commit. Nobody else has a binary with that
   number, so it still belongs to exactly one. Rebuild the local addon at once,
   because the loader can't tell the old build from the new one. Once the tag has
-  been pushed, it never moves again and the next update raises both.
+  been pushed, it never moves again and the next update raises the numbers.
 - **By how much.** A patch for an update alone. If the release also holds
   changes that call for a larger step, the maintainer picks it at the release.
 - **The engine's number** is in four places, changed together: `version` under
@@ -50,15 +57,15 @@ current one.
   `package.json` and `sonar.projectVersion` in `sonar-project.properties`. The
   second one starts a new window for new code. So scan the finished work under
   the old number first, then again under the new one.
-- **The changelog** names the new engine version in its entry about the
-  dependencies.
+- **The changelog** names the new engine version, if there is one, in its entry
+  about the dependencies.
 
 `tests/backend/engine/addon.test.ts` and `engine/scripts/verify-vsix.mjs` check
 that the engine's numbers agree with each other. Nothing checks that they were
-raised. To see whether they have to be, compare with the last release:
+raised. To see whether the engine's has to be, compare with the last release:
 
 ```bash
-git diff --stat "$(git describe --tags --abbrev=0 --match 'v[0-9]*')" -- engine rust-toolchain.toml pnpm-lock.yaml
+git diff --stat "$(git describe --tags --abbrev=0 --match 'v[0-9]*')" -- engine rust-toolchain.toml
 ```
 
 ## What follows from it
@@ -72,13 +79,15 @@ extension 1.12.4), and open to change by the maintainer:
   version. The older guidance in "Author Date through the engine, and the
   status indicator" asked for one only when the TypeScript relies on new
   behavior.
-- **Every release needs a new engine version**, even if nothing in the engine
-  changed. The release workflow always builds all six binaries, and only the
-  Linux ones come out the same when unchanged source is built again. On macOS
-  and Windows the linker writes a random ID or the time into the file
-  ("Experiment: one Linux binary for both C libraries"). Shipping the published
-  binaries again, or making those builds reproducible, would lift this. Neither
-  exists today.
+- **Open gap: the same number is not yet the same bytes on Windows and macOS.**
+  The release workflow builds all six binaries again each time, and only the
+  Linux ones come out the same from unchanged source. On macOS and Windows the
+  linker writes a random ID or the time into the file ("Experiment: one Linux
+  binary for both C libraries"). Checked again on `2026-12-23`: two release
+  builds of the unchanged `2.0.1` on one Windows computer differed. The code is
+  meant to be the same, but the hashes are not. Shipping the published binaries
+  again, or making these builds reproducible, would close the gap. Until then,
+  tell two such builds apart by the extension's version.
 - **Local development builds are exempt.** They change with every compile and
   stay on the machine that made them.
 - **GitHub Actions updates don't count.** Nothing from them ships.

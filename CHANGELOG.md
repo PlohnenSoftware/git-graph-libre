@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Contributors.** The Contributors tab lists
   [neophack](https://github.com/neophack) and penghongxia once, under neophack,
   because they are the same person
+- **Dependencies.** Updated development tools, among them TypeScript 7.1.2 and
+  `@primer/octicons` 19.44.0. The Rust engine stays at `2.0.1`
 
 ### Fixed
 

@@ -1,7 +1,7 @@
 {
   "name": "git-graph-libre",
   "displayName": "%displayName%",
-  "version": "1.12.4",
+  "version": "1.12.5",
   "description": "%description%",
   "categories": [
     "SCM Providers",

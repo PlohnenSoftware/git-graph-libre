@@ -95,10 +95,10 @@ Workflow rules:
   with its source and license, and if a statement doesn't hold or you can't
   tell, leave its box empty and tell the maintainer. This covers only work for
   Zamkorus. An agent working for anyone else leaves the boxes to that person.
-- **Every dependency update raises both versions (maintainer, `2026-12-22`).**
-  The extension and the Rust engine each go up by at least a patch, and one
-  version is always exactly one binary per operating system, byte for byte. See
-  One version, one binary below.
+- **Every dependency update raises the extension's version, and the engine's if
+  the engine changed (maintainer, `2026-12-22`, `2026-12-23`).** Each goes up by
+  at least a patch. An engine with the same source and pinned crates keeps its
+  number. See One version, one binary below.
 - On `AI-dev`, include a commit trailer identifying the agent, for example
   `Co-Authored-By: Codex <codex@openai.com>`. When `main` is fast-forwarded for
   a release, retain the validated commits and their trailers unchanged.

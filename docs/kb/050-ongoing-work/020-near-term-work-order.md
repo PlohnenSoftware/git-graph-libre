@@ -20,7 +20,9 @@ always_read: true
 
 **On `main` after 1.12.4 (`2026-12-23`):** a setting that an update added can't
 be saved until the window is reloaded; the graph now says so and offers **Reload
-Window** ("Settings reach the webview twice", Current Architecture).
+Window** ("Settings reach the webview twice", Current Architecture). Updated
+development dependencies raise the version to 1.12.5, not released yet. The
+engine is unchanged and stays `2.0.1` (One version, one binary).
 
 **Release 1.12.4 (`2026-12-23`), tagged `v1.12.4`, pushed and published.** It ships the four UI slices of `2026-12-22`, one
 agent each and handed off by pull request, all in the merge `21728d25`: UI1
