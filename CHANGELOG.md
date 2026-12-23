@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Changing a new setting right after an update.** If you only restarted the
+  extensions after updating, saving a setting that the update added could fail
+  with "is not a registered configuration". The message now says that the window
+  has to be reloaded, and has a **Reload Window** button. The same goes for
+  importing settings
+
 ## [1.12.4] - 2026-12-23
 
 A setting to hide the status strip, no more flicker while scrolling, worktree

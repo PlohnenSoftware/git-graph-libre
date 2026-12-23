@@ -9,6 +9,7 @@ import {
   ConfigurationTarget,
   clipboardWrites,
   configurationGlobalValues,
+  configurationUpdateErrors,
   configurationUpdates,
   createdTerminals,
   executedCommands,
@@ -21,6 +22,7 @@ import {
   shownSaveDialogs,
   shownTextDocuments,
   shownWarningMessages,
+  unregisteredConfigurationKeys,
   warningMessageResults
 } from "@tests/webview/__mocks__/vscode";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1861,6 +1863,47 @@ describe("registerMessageHandlers", () => {
       importedKeys: ["git-graph-libre.graph.rowHeight"],
       skippedKeys: ["git-graph-libre.unknown"]
     });
+  });
+
+  it("asks for a window reload when VS Code doesn't know the setting yet", async () => {
+    resetVscodeMock();
+    const key = "git-graph-libre.showStatusStrip";
+    unregisteredConfigurationKeys.add(key);
+    const { handlers, posts } = registerHandlersForTest();
+    const update = { command: "updateExtensionSetting", key, value: false, global: true } as const;
+
+    await handlers.get("updateExtensionSetting")?.(update);
+    expect(posts.at(-1)).toMatchObject({
+      command: "updateExtensionSetting",
+      status: expect.any(String),
+      reloadRequired: true
+    });
+
+    const importPath = path.join(repo, "import-before-reload.json");
+    fs.writeFileSync(
+      importPath,
+      JSON.stringify({
+        kind: "git-graph-libre.extension-settings",
+        version: 1,
+        settings: { [key]: false }
+      })
+    );
+    openDialogResults.push([{ fsPath: importPath }]);
+    warningMessageResults.push("Apply Settings");
+    await handlers.get("importExtensionSettings")?.({ command: "importExtensionSettings" });
+    expect(posts.at(-1)).toMatchObject({
+      command: "importExtensionSettings",
+      status: expect.any(String),
+      reloadRequired: true
+    });
+
+    unregisteredConfigurationKeys.clear();
+    configurationUpdateErrors.push(new Error("disk full"));
+    await handlers.get("updateExtensionSetting")?.(update);
+    expect(posts.at(-1)).toMatchObject({ status: "disk full", reloadRequired: false });
+
+    await handlers.get("reloadWindow")?.({ command: "reloadWindow" });
+    expect(executedCommands).toContainEqual(["workbench.action.reloadWindow"]);
   });
 
   it("reports extension settings failures from an unreadable manifest path", async () => {

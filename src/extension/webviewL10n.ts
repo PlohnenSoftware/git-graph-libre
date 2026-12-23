@@ -231,6 +231,8 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     unableToExportRepoConfig: translate("error.unableToExportRepoConfig"),
     unableToLoadExtensionSettings: translate("error.unableToLoadExtensionSettings"),
     unableToUpdateExtensionSetting: translate("error.unableToUpdateExtensionSetting"),
+    settingNeedsWindowReload: translate("error.settingNeedsWindowReload"),
+    reloadWindow: translate("action.reloadWindow"),
     unableToExportExtensionSettings: translate("error.unableToExportExtensionSettings"),
     unableToFetchBranch: translate("error.unableToFetchBranch"),
     unableToImportRepoConfig: translate("error.unableToImportRepoConfig"),

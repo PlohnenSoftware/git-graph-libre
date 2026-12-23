@@ -562,6 +562,12 @@ export type ResponseUpdateExtensionSetting = {
   key: string;
   status: string | null;
   settings: ExtensionSetting[];
+  /** The window has to be reloaded before VS Code accepts the setting. */
+  reloadRequired?: boolean;
+};
+
+export type RequestReloadWindow = {
+  command: "reloadWindow";
 };
 
 export type RequestExportExtensionSettings = {
@@ -582,6 +588,8 @@ export type ResponseImportExtensionSettings = {
   settings: ExtensionSetting[];
   importedKeys: string[];
   skippedKeys: string[];
+  /** The window has to be reloaded before VS Code accepts the setting. */
+  reloadRequired?: boolean;
 };
 
 export type ResponseRefresh = {
@@ -732,6 +740,7 @@ export type RequestMessage =
   | RequestImportRepoConfig
   | RequestLoadExtensionSettings
   | RequestUpdateExtensionSetting
+  | RequestReloadWindow
   | RequestExportExtensionSettings
   | RequestImportExtensionSettings
   | RequestComponentStatus

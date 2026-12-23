@@ -5,9 +5,11 @@ import * as path from "node:path";
 
 import {
   configurationGlobalValues,
+  configurationUpdateErrors,
   openDialogResults,
   resetVscodeMock,
   setConfigurationValue,
+  unregisteredConfigurationKeys,
   env as vscodeEnv,
   warningMessageResults
 } from "@tests/webview/__mocks__/vscode";
@@ -17,6 +19,7 @@ import {
   applyExtensionSettings,
   explicitExtensionSettings,
   loadExtensionSettings,
+  SettingNotRegisteredError,
   sanitizeImportedExtensionSettings,
   updateExtensionSetting
 } from "@/extension/extensionSettings";
@@ -151,6 +154,40 @@ describe("extension settings helpers", () => {
     await expect(
       updateExtensionSetting(extensionPath, "git-graph-libre.unknown", true)
     ).rejects.toThrow("Unknown setting");
+  });
+
+  it("names a setting that this window doesn't know yet", async () => {
+    const key = "git-graph-libre.showStatusStrip";
+    unregisteredConfigurationKeys.add(key);
+
+    await expect(updateExtensionSetting(extensionPath, key, false)).rejects.toBeInstanceOf(
+      SettingNotRegisteredError
+    );
+    await expect(applyExtensionSettings({ [key]: false })).rejects.toBeInstanceOf(
+      SettingNotRegisteredError
+    );
+  });
+
+  it("recognizes VS Code's message when only the window's list is old", async () => {
+    const key = "git-graph-libre.showStatusStrip";
+    configurationUpdateErrors.push(
+      new Error(
+        `Unable to write to User Settings because ${key} is not a registered configuration.`
+      )
+    );
+
+    await expect(updateExtensionSetting(extensionPath, key, false)).rejects.toBeInstanceOf(
+      SettingNotRegisteredError
+    );
+  });
+
+  it("passes on every other write error unchanged", async () => {
+    const failure = new Error("Unable to write into user settings. Please open the file.");
+    configurationUpdateErrors.push(failure);
+
+    await expect(
+      updateExtensionSetting(extensionPath, "git-graph-libre.showStatusStrip", false)
+    ).rejects.toBe(failure);
   });
 
   it("accepts valid imported values and skips invalid values by manifest type", () => {

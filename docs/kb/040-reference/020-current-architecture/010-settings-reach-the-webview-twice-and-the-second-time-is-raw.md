@@ -3,7 +3,8 @@ summary: >-
   Standing rule: boot reads validated `config` accessors but settings-hub
   echoes apply raw values, so change both ends; the `b225076` context-menu
   crash fix; the `onDidChangeConfiguration` whitelist; `pnpm run test` does
-  not typecheck.
+  not typecheck; a setting added by an update can't be saved until the window
+  is reloaded.
 ---
 
 # Settings reach the webview twice, and the second time is raw (`2026-09-05`)
@@ -50,7 +51,7 @@ they are left for a slice that touches them:
   assigns the number as given. Hub writes are clamped by
   `sanitizeSettingValue`, so only a hand-edited `settings.json` reaches this.
 
-Two things worth knowing when a setting "does nothing":
+Three things worth knowing when a setting "does nothing":
 
 - **`vscode.workspace.onDidChangeConfiguration` in `src/extension.ts` is a
   whitelist**, not a catch-all — it reacts only to `showStatusBarItem`,
@@ -58,6 +59,15 @@ Two things worth knowing when a setting "does nothing":
   `git-graph-libre.*` key reaches an open graph **only** through the settings
   hub's echo, or on the next window/graph open. Editing one in VS Code's own
   settings UI does not update a graph that is already open.
+- **A setting that an update added may need a window reload** (seen
+  `2026-12-23` with `showStatusStrip`, 1.12.3 to 1.12.4 in VS Code Insiders
+  1.152). After "Restart Extensions" the new version ran and listed the setting,
+  but VS Code refused to save it: "… is not a registered configuration". The
+  likely cause is that the window kept the old version's settings list.
+  `writeGlobalSetting()` in `src/extension/extensionSettings.ts` turns this into
+  `SettingNotRegisteredError`. It goes by the missing default value, because VS
+  Code translates its message. The graph then offers **Reload Window**, for a
+  single setting and for an import. Not tried in a real VS Code yet.
 - **`pnpm run test` does not typecheck.** Vitest transpiles, so a shared type
   change that breaks a fixture or a typed mock passes `test` and fails
   `package`. Run `typecheck` before believing a green vitest run.

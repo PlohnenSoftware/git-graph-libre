@@ -501,6 +501,8 @@
   "error.unableToExportRepoConfig": "无法导出仓库配置",
   "error.unableToLoadExtensionSettings": "无法加载扩展设置",
   "error.unableToUpdateExtensionSetting": "无法更新扩展设置",
+  "error.settingNeedsWindowReload": "此窗口仍在使用更新前的设置列表。请重新加载窗口以完成更新，然后重试。",
+  "action.reloadWindow": "重新加载窗口",
   "error.unableToExportExtensionSettings": "无法导出扩展设置",
   "error.unableToFetchBranch": "无法抓取分支",
   "error.unableToImportRepoConfig": "无法导入仓库配置",

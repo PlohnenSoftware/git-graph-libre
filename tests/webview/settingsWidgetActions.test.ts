@@ -325,6 +325,37 @@ describe("repository settings widget actions", () => {
     ]);
   });
 
+  it("offers to reload the window when VS Code doesn't know the setting yet", async () => {
+    const key = "git-graph-libre.repository.showTags";
+    const box = () =>
+      document.querySelector<HTMLInputElement>(
+        `.settingsExtensionRow[data-setting-key="${key}"] .settingsExtensionInput`
+      );
+    await bootWithSettingsOpen();
+    openExtensionTab();
+    box()?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(box()?.checked).toBe(false);
+    vscodeMock.clearMessages();
+
+    receive({
+      command: "updateExtensionSetting",
+      key,
+      status: "raw message from VS Code",
+      settings: [],
+      reloadRequired: true
+    });
+
+    const dialog = document.getElementById("dialog");
+    expect(dialog?.querySelector(".errorReason")?.textContent).toContain("Reload the window");
+    expect(dialog?.textContent).not.toContain("raw message");
+    // Nothing was saved, so the checkbox shows the stored value again.
+    expect(box()?.checked).toBe(true);
+
+    click("dialogAction");
+    expect(vscodeMock.sentMessages).toEqual([{ command: "reloadWindow" }]);
+    expect(dialog?.classList.contains("active")).toBe(false);
+  });
+
   it("reaches the contributors tab with the arrow keys and wraps back", async () => {
     await bootWithSettingsOpen();
     const press = (id: string, key: string) =>

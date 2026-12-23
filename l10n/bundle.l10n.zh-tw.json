@@ -501,6 +501,8 @@
   "error.unableToExportRepoConfig": "無法匯出存放庫設定",
   "error.unableToLoadExtensionSettings": "無法載入擴充功能設定",
   "error.unableToUpdateExtensionSetting": "無法更新擴充功能設定",
+  "error.settingNeedsWindowReload": "此視窗仍在使用更新前的設定清單。請重新載入視窗以完成更新，然後再試一次。",
+  "action.reloadWindow": "重新載入視窗",
   "error.unableToExportExtensionSettings": "無法匯出擴充功能設定",
   "error.unableToFetchBranch": "無法擷取分支",
   "error.unableToImportRepoConfig": "無法匯入存放庫設定",

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -54,6 +56,14 @@ export const Uri = {
 };
 
 export const executedCommands: unknown[][] = [];
+/** Settings this window doesn't know, as after an update without a reload. */
+export const unregisteredConfigurationKeys = new Set<string>();
+/** Errors for the next configuration writes, oldest first. */
+export const configurationUpdateErrors: Error[] = [];
+const manifestPath = path.resolve(__dirname, "../../../package.json");
+const manifestSettings: Record<string, { default?: unknown }> = JSON.parse(
+  fs.readFileSync(manifestPath, "utf8")
+).contributes.configuration.properties;
 type MockUri = {
   fsPath?: string;
   path?: string;
@@ -175,14 +185,24 @@ export const workspace = {
     inspect: <T>(key: string) => {
       const fullKey = configurationKey(section, key);
       return {
+        defaultValue: unregisteredConfigurationKeys.has(fullKey)
+          ? undefined
+          : (manifestSettings[fullKey]?.default as T | undefined),
         globalValue: configurationGlobalValues.get(fullKey) as T | undefined,
         workspaceValue: configurationWorkspaceValues.get(fullKey) as T | undefined,
         workspaceFolderValue: configurationWorkspaceFolderValues.get(fullKey) as T | undefined
       };
     },
     update: async (key: string, value: unknown, target: unknown) => {
-      configurationUpdates.push({ section, key, value, target });
       const fullKey = configurationKey(section, key);
+      if (unregisteredConfigurationKeys.has(fullKey)) {
+        throw new Error(
+          `Unable to write to User Settings because ${fullKey} is not a registered configuration.`
+        );
+      }
+      const failure = configurationUpdateErrors.shift();
+      if (failure !== undefined) throw failure;
+      configurationUpdates.push({ section, key, value, target });
       if (target === ConfigurationTarget.WorkspaceFolder) {
         setMapValue(configurationWorkspaceFolderValues, fullKey, value);
       } else if (target === ConfigurationTarget.Workspace) {
@@ -272,6 +292,8 @@ export function resetVscodeMock() {
   configurationWorkspaceValues.clear();
   configurationWorkspaceFolderValues.clear();
   configurationUpdates.splice(0);
+  configurationUpdateErrors.splice(0);
+  unregisteredConfigurationKeys.clear();
   createdTerminals.splice(0);
 }
 

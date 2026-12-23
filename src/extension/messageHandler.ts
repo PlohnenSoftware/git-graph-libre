@@ -134,7 +134,11 @@ import { openBlameTab as openGglBlameTab } from "./blameTab/blameTabPanel";
 import { buildComponentStatus } from "./componentStatus";
 import { openDiffTab as openGglDiffTab } from "./diffTab/diffTabPanel";
 import { createEngineDiffTabSource, isDiffTabAvailable } from "./diffTab/engineSource";
-import { loadExtensionSettings, updateExtensionSetting } from "./extensionSettings";
+import {
+  loadExtensionSettings,
+  SettingNotRegisteredError,
+  updateExtensionSetting
+} from "./extensionSettings";
 import { exportExtensionSettingsFile, importExtensionSettingsFile } from "./extensionSettingsFile";
 import { buildPullRequestUrl } from "./pullRequest";
 import { createReflogSource } from "./reflogTab/reflogData";
@@ -1674,13 +1678,25 @@ export function registerMessageHandlers(
   bridge.onMessage("updateExtensionSetting", async (msg) => {
     let status: string | null = null;
     let settings: ExtensionSetting[] = [];
+    let reloadRequired = false;
     try {
       settings = await updateExtensionSetting(extensionPath, msg.key, msg.value, getLanguage?.());
     } catch (error: unknown) {
       status = error instanceof Error ? error.message : String(error);
       settings = safeLoadExtensionSettings();
+      reloadRequired = error instanceof SettingNotRegisteredError;
     }
-    bridge.post({ command: "updateExtensionSetting", key: msg.key, status, settings });
+    bridge.post({
+      command: "updateExtensionSetting",
+      key: msg.key,
+      status,
+      settings,
+      reloadRequired
+    });
+  });
+
+  bridge.onMessage("reloadWindow", async () => {
+    await vscode.commands.executeCommand("workbench.action.reloadWindow");
   });
 
   bridge.onMessage("exportExtensionSettings", async () => {
@@ -1699,6 +1715,7 @@ export function registerMessageHandlers(
     let settings: ExtensionSetting[] = [];
     let importedKeys: string[] = [];
     let skippedKeys: string[] = [];
+    let reloadRequired = false;
     try {
       const result = await importExtensionSettingsFile(extensionPath, getLanguage?.());
       settings = result.settings;
@@ -1707,13 +1724,15 @@ export function registerMessageHandlers(
     } catch (error: unknown) {
       status = error instanceof Error ? error.message : String(error);
       settings = safeLoadExtensionSettings();
+      reloadRequired = error instanceof SettingNotRegisteredError;
     }
     bridge.post({
       command: "importExtensionSettings",
       status,
       settings,
       importedKeys,
-      skippedKeys
+      skippedKeys,
+      reloadRequired
     });
   });
 

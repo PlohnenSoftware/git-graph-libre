@@ -501,6 +501,8 @@
   "error.unableToExportRepoConfig": "Kan repository-configuratie niet exporteren",
   "error.unableToLoadExtensionSettings": "Kan extensie-instellingen niet laden",
   "error.unableToUpdateExtensionSetting": "Kan extensie-instelling niet bijwerken",
+  "error.settingNeedsWindowReload": "Dit venster gebruikt nog de lijst met instellingen van vóór de update. Laad het venster opnieuw om de update te voltooien en probeer het daarna nog eens.",
+  "action.reloadWindow": "Venster opnieuw laden",
   "error.unableToExportExtensionSettings": "Kan extensie-instellingen niet exporteren",
   "error.unableToFetchBranch": "Kan branch niet fetchen",
   "error.unableToImportRepoConfig": "Kan repository-configuratie niet importeren",

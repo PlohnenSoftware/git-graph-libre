@@ -1,7 +1,7 @@
 ---
 summary: >-
-  Now (`2026-12-23`): release 1.12.4 is prepared on `main` and tagged
-  `v1.12.4` locally, not pushed: the UI slices UI1 to UI4 (#82, #97, the staging
+  Now (`2026-12-23`): release 1.12.4 is published as `v1.12.4`; on `main` after
+  it, a reload prompt for settings that an update added. 1.12.4 holds the UI slices UI1 to UI4 (#82, #97, the staging
   arrows) and Rust engine `2.0.1` on gix `1535906`; lists what stays open
   after it. Before it (`2026-12-16`): release 1.12.3, published as
   `v1.12.3`: issues #81, #83, #84 and #85, opt-in Create Branch push targets,
@@ -18,8 +18,11 @@ always_read: true
 
 # Near-Term Work Order
 
-**Release 1.12.4 prepared (`2026-12-23`) on `main`, tagged `v1.12.4` locally.
-Pushing is the maintainer's.** It ships the four UI slices of `2026-12-22`, one
+**On `main` after 1.12.4 (`2026-12-23`):** a setting that an update added can't
+be saved until the window is reloaded; the graph now says so and offers **Reload
+Window** ("Settings reach the webview twice", Current Architecture).
+
+**Release 1.12.4 (`2026-12-23`), tagged `v1.12.4`, pushed and published.** It ships the four UI slices of `2026-12-22`, one
 agent each and handed off by pull request, all in the merge `21728d25`: UI1
 paints the worktree segment in the branch's color (#97), UI2 stops the flicker
 on scroll (#82), UI3 adds a setting that hides the status strip (#82), and UI4
@@ -41,18 +44,8 @@ path always did; `git_parity.rs` pins it. The engine check on GitHub had failed
 on `646823bc`. That was a race between two tests and not gix, and it is fixed
 ("Two environment facts recorded while doing this", History).
 
-To publish: push `main`, start a dry run with `gh workflow run publish.yml --ref
-main`, and push the tag when it is green. The dry run publishes nothing. It is
-worth the 20 minutes this time, because no workflow has built gix `1535906` and
-its new decompression code for macOS, ARM, musl or Windows yet (`cargo check`
-passes for all six targets), and a pushed release tag must not be moved. The tag
-then starts `publish.yml` again, which builds, checks and publishes to both
-registries.
-
 Still open after it, each waiting for the maintainer:
 
-- the answer in the thread of #82, drafted in "Issue #82: hide status strip
-  under settings" (History);
 - the engine's `\\?\C:\…` path for the main worktree on Windows (since W03;
   "Windows test-suite findings"), a small fix that takes a new engine version;
 - blame with the engine names the wrong commit for a few lines after a merge that

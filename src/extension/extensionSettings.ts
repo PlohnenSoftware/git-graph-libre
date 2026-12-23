@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -35,12 +37,52 @@ type PackageManifest = {
 };
 
 type ConfigInspection = {
+  defaultValue?: JsonValue;
   globalValue?: JsonValue;
   workspaceValue?: JsonValue;
   workspaceFolderValue?: JsonValue;
 };
 
 const configurationPrefix = "git-graph-libre";
+
+/**
+ * VS Code refused to save a setting because the window doesn't know it yet.
+ *
+ * After an update, "Restart Extensions" starts the new version, but the window
+ * can keep the settings list of the old one until it is reloaded. A setting
+ * that the update added is then in our manifest and unknown to VS Code.
+ */
+export class SettingNotRegisteredError extends Error {
+  constructor(key: string, options?: ErrorOptions) {
+    super(`${key} is not registered in this window yet.`, options);
+    this.name = "SettingNotRegisteredError";
+  }
+}
+
+/**
+ * Every setting in our manifest has a default, so one without a default is
+ * missing from VS Code's own list. That works in every display language. The
+ * English message is a second sign, in case only the window's list is old.
+ */
+function isUnregisteredSettingError(
+  config: vscode.WorkspaceConfiguration,
+  configKey: string,
+  error: unknown
+) {
+  const inspection = config.inspect<JsonValue>(configKey) as ConfigInspection | undefined;
+  if (inspection?.defaultValue === undefined) return true;
+  return error instanceof Error && error.message.includes("is not a registered configuration");
+}
+
+async function writeGlobalSetting(configKey: string, value: JsonValue) {
+  const config = vscode.workspace.getConfiguration(configurationPrefix);
+  try {
+    await config.update(configKey, value, vscode.ConfigurationTarget.Global);
+  } catch (error: unknown) {
+    if (!isUnregisteredSettingError(config, configKey, error)) throw error;
+    throw new SettingNotRegisteredError(`${configurationPrefix}.${configKey}`, { cause: error });
+  }
+}
 
 /**
  * The settings the hub lists, localized.
@@ -105,9 +147,7 @@ export async function updateExtensionSetting(
 
   const configKey = key.slice(configurationPrefix.length + 1);
   const sanitized = sanitizeSettingValue(key, setting, value);
-  await vscode.workspace
-    .getConfiguration(configurationPrefix)
-    .update(configKey, sanitized, vscode.ConfigurationTarget.Global);
+  await writeGlobalSetting(configKey, sanitized);
   return loadExtensionSettings(extensionPath, language);
 }
 
@@ -154,10 +194,8 @@ export function sanitizeImportedExtensionSettings(
 }
 
 export async function applyExtensionSettings(settings: Record<string, JsonValue>) {
-  const config = vscode.workspace.getConfiguration(configurationPrefix);
   for (const [key, value] of Object.entries(settings)) {
-    const configKey = key.slice(configurationPrefix.length + 1);
-    await config.update(configKey, value, vscode.ConfigurationTarget.Global);
+    await writeGlobalSetting(key.slice(configurationPrefix.length + 1), value);
   }
 }
 

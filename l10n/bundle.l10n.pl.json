@@ -501,6 +501,8 @@
   "error.unableToExportRepoConfig": "Nie można wyeksportować konfiguracji repozytorium",
   "error.unableToLoadExtensionSettings": "Nie można załadować ustawień rozszerzenia",
   "error.unableToUpdateExtensionSetting": "Nie można zaktualizować ustawienia rozszerzenia",
+  "error.settingNeedsWindowReload": "To okno nadal używa listy ustawień sprzed aktualizacji. Załaduj okno ponownie, aby dokończyć aktualizację, a potem spróbuj jeszcze raz.",
+  "action.reloadWindow": "Załaduj okno ponownie",
   "error.unableToExportExtensionSettings": "Nie można wyeksportować ustawień rozszerzenia",
   "error.unableToFetchBranch": "Nie można pobrać gałęzi",
   "error.unableToImportRepoConfig": "Nie można zaimportować konfiguracji repozytorium",

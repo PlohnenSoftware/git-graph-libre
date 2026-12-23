@@ -8,7 +8,7 @@ summary: >-
   With the strip off there is no hidden menu and no Components popup. No strip
   at the bottom. Holds the thread (`rbalet`, `2026-12-14`; `sznorbert07`,
   `2026-12-22`), the cause and measurements of the flicker, what hiding the
-  strip costs, and a draft answer for the maintainer to post.
+  strip costs, and the answer posted on `2026-12-23`.
 ---
 
 # Issue #82: hide status strip under settings
@@ -188,10 +188,10 @@ list folds the same way; pinning the stash list as well was rejected on
 - **The Components popup.** Nothing in it is lost: Settings shows the same rows
   and both links.
 
-## Draft answer for the thread
+## Answer in the thread
 
-For the maintainer to edit and post once 1.12.4 is out. Nothing has been posted. Reworded after
-both changes reached `main`, which closed the issue without an answer.
+Posted on `2026-12-23` from the maintainer's account, at the maintainer's request
+([comment](https://github.com/PlohnenSoftware/git-graph-libre/issues/82#issuecomment-7992626982)).
 
 > Thanks, both of you. Version 1.12.4 brings two changes.
 >
@@ -213,7 +213,8 @@ both changes reached `main`, which closed the issue without an answer.
 >   open their own dialog. The one exception is "Unable to load commit
 >   signatures", which you would only find in Settings.
 > - **No engine warning on the graph.** If the Rust engine can't start, or is
->   switched off, everything still works through Git, only slower. The status
+>   switched off, everything except the Statistics tab still works through Git,
+>   only slower. The status
 >   bar tells you so. Without it, you have to look in Settings.
 > - **No hidden menu.** A double right-click on the version opens a small menu,
 >   and without the bar there is nothing to click. You lose the temporary

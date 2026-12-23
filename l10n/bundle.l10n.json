@@ -501,6 +501,8 @@
   "error.unableToExportRepoConfig": "Unable to Export Repository Configuration",
   "error.unableToLoadExtensionSettings": "Unable to Load Extension Settings",
   "error.unableToUpdateExtensionSetting": "Unable to Update Extension Setting",
+  "error.settingNeedsWindowReload": "This window still uses the settings list from before the update. Reload the window to finish the update, then try again.",
+  "action.reloadWindow": "Reload Window",
   "error.unableToExportExtensionSettings": "Unable to Export Extension Settings",
   "error.unableToFetchBranch": "Unable to Fetch Branch",
   "error.unableToImportRepoConfig": "Unable to Import Repository Configuration",

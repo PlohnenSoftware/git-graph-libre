@@ -2047,10 +2047,17 @@ class GitGraphView {
     settings: GGL.ExtensionSetting[],
     status: string | null,
     errorLabel: string,
-    changedKeys: readonly string[]
+    changedKeys: readonly string[],
+    reloadRequired = false
   ) {
     if (status !== null) {
       setStatusStrip("error", errorLabel);
+      if (reloadRequired) {
+        // Nothing was saved, so the control goes back to the stored value.
+        this.renderSettingsWidget();
+        showReloadWindowDialog(errorLabel, this.settingsWidgetElem);
+        return;
+      }
       showErrorDialog(errorLabel, status, this.settingsWidgetElem);
       return;
     }
@@ -10195,7 +10202,8 @@ function handleActionResponse(msg: GGL.ResponseMessage) {
       msg.settings,
       msg.status,
       l10n.unableToUpdateExtensionSetting,
-      [msg.key]
+      [msg.key],
+      msg.reloadRequired
     );
     return true;
   }
@@ -10208,7 +10216,8 @@ function handleActionResponse(msg: GGL.ResponseMessage) {
       msg.settings,
       msg.status,
       l10n.unableToImportExtensionSettings,
-      msg.importedKeys
+      msg.importedKeys,
+      msg.reloadRequired
     );
     return true;
   }
@@ -11224,19 +11233,31 @@ function getTextRefDialogClassName(noInput: boolean, invalidInput: boolean) {
   if (invalidInput) return "active inputInvalid";
   return "active";
 }
-function showErrorDialog(message: string, reason: string | null, sourceElem: HTMLElement | null) {
+function errorDialogHtml(message: string, reason: string | null) {
   // The icon gets its own column: inline in the title, a second line of the
   // message continued underneath it. The message is wrapped in one element
   // first, or the flex title would turn each of its inline elements into a
   // column of its own.
-  showDialog(
+  return (
     `<div class="dialogTitle dialogErrorTitle"><span class="dialogErrorIcon">${svgIcons.alert}</span><span class="dialogErrorText">${message}</span></div>` +
-      (reason !== null
-        ? `<span class="errorReason">${escapeHtml(reason).replaceAll("\n", "<br>")}</span>`
-        : ""),
-    null,
+    (reason !== null
+      ? `<span class="errorReason">${escapeHtml(reason).replaceAll("\n", "<br>")}</span>`
+      : "")
+  );
+}
+function showErrorDialog(message: string, reason: string | null, sourceElem: HTMLElement | null) {
+  showDialog(errorDialogHtml(message, reason), null, l10n.dialogDismiss, null, sourceElem);
+}
+/** For a setting that VS Code only accepts once the window has been reloaded. */
+function showReloadWindowDialog(message: string, sourceElem: HTMLElement | null) {
+  showDialog(
+    errorDialogHtml(message, l10n.settingNeedsWindowReload),
+    l10n.reloadWindow,
     l10n.dialogDismiss,
-    null,
+    () => {
+      hideDialog();
+      sendMessage({ command: "reloadWindow" });
+    },
     sourceElem
   );
 }
