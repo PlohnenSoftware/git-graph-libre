@@ -607,6 +607,7 @@
   "diff.workingTree": "工作树",
   "detail.commit": "提交：",
   "detail.parents": "父提交：",
+  "detail.showParent": "显示父提交",
   "detail.author": "作者：",
   "detail.authorDate": "作者日期：",
   "detail.date": "日期：",

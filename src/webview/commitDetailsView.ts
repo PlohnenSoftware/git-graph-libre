@@ -19,6 +19,8 @@ type RenderCommitDetailsOptions = {
   sections: CommitDetailsSectionState;
   issueLinking?: IssueLinkingConfig | null;
   comparison?: CommitComparisonDisplay | null;
+  /** The details belong to a stash row, whose later parents are not graph rows. */
+  isStash?: boolean;
 };
 
 /** The two sides of a comparison as the header names them. */
@@ -67,7 +69,8 @@ export function renderCommitDetailsRowHtml({
   sections,
   issueLinking,
   comparison,
-  contentColumnCount
+  contentColumnCount,
+  isStash
 }: RenderCommitDetailsOptions): string {
   const resolvedFileView = fileView ?? defaultCommitDetailsFileView;
   const resolvedComparison = comparison ?? null;
@@ -79,7 +82,8 @@ export function renderCommitDetailsRowHtml({
       l10n,
       sections.summaryOpen,
       issueLinking ?? null,
-      resolvedComparison
+      resolvedComparison,
+      isStash ?? false
     ),
     renderCommitDetailsFiles(
       fileTree,
@@ -102,7 +106,8 @@ export function renderCommitDetailsSummary(
   l10n: LocalizedStrings,
   open = true,
   issueLinking: IssueLinkingConfig | null = null,
-  comparison: CommitComparisonDisplay | null = null
+  comparison: CommitComparisonDisplay | null = null,
+  isStash = false
 ): string {
   const avatar = avatars[commitDetails.email];
   const topClass = `commitDetailsSummaryTop${typeof avatar === "string" ? " withAvatar" : ""}`;
@@ -143,7 +148,7 @@ export function renderCommitDetailsSummary(
     '<span class="commitDetailsSummaryTopRow">',
     '<span class="commitDetailsSummaryKeyValues">',
     `<b>${l10n.detailCommit}</b>${escapeHtml(commitDetails.hash)}<br>`,
-    `<b>${l10n.detailParents}</b>${commitDetails.parents.join(", ")}<br>`,
+    `<b>${l10n.detailParents}</b>${renderParentLinks(commitDetails.parents, l10n, isStash)}<br>`,
     identityAndDateRows,
     "</span>",
     typeof avatar === "string"
@@ -180,6 +185,25 @@ function renderComparisonHeader(
     `title="${externalTitle}" aria-label="${externalTitle}">` +
     `${octicon("link-external", "commitDetailsComparisonSwapIcon")}</button>`;
   return `<div class="commitDetailsComparison"><span class="commitDetailsComparisonText">${text}</span>${swapButton}${externalButton}</div>`;
+}
+
+// Each parent hash is a button that opens that commit's details; main.ts
+// handles the click, and a button gives Enter and Space for free. Not an
+// <a href="#">: VS Code's webview host scrolls to the top on any click of
+// such a link, preventDefault or not. A stash's second and third parents
+// hold its index and untracked files, never a graph row, so only its first
+// parent, the commit it was taken from, is a button. The list may wrap
+// between hashes, so a merge's second parent is never cut off unreachable.
+function renderParentLinks(parents: string[], l10n: LocalizedStrings, isStash: boolean): string {
+  const title = escapeHtml(l10n.detailShowParent);
+  const items = parents
+    .map((parent, index) => {
+      const hash = escapeHtml(parent);
+      if (isStash && index > 0) return hash;
+      return `<button type="button" class="commitDetailsParent" data-hash="${hash}" title="${title}">${hash}</button>`;
+    })
+    .join(", ");
+  return `<span class="commitDetailsParents">${items}</span>`;
 }
 
 function renderCommitIdentity(name: string, email: string): string {
