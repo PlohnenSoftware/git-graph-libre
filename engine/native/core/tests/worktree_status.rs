@@ -73,3 +73,44 @@ fn each_worktree_has_its_own_changes() {
     assert_lines(&repo, &linked, &[" M a.txt", "?? new ü.txt"]);
     assert_lines(&repo, repo.path(), &[]);
 }
+
+#[test]
+fn the_count_stops_at_the_limit() {
+    require_git!();
+    let repo = fixture();
+    let count = |limit| worktree_change_summary(repo.path(), limit).unwrap();
+    assert_eq!(count(0), changes(0, 0), "none is not more than none");
+    for made in 1..=LIMIT + 2 {
+        repo.write(&format!("new {made}.txt"), "new\n");
+        assert_eq!(count(LIMIT), changes(made, LIMIT));
+    }
+    assert_eq!(git_lines(&repo, repo.path()).len(), LIMIT + 2);
+    assert_eq!(count(0), changes(LIMIT + 2, 0));
+    assert_eq!(count(usize::MAX), changes(LIMIT + 2, usize::MAX));
+}
+
+/// The staged, the unstaged and the untracked changes are found at the same time, in any order.
+/// Whichever comes last here, it has to add nothing in the first case and one line in the second.
+#[test]
+fn the_order_of_the_findings_does_not_matter_at_the_limit() {
+    require_git!();
+    let repo = fixture();
+    let count = || worktree_change_summary(repo.path(), LIMIT).unwrap();
+    for made in 1..LIMIT {
+        repo.write(&format!("new {made}.txt"), "new\n");
+    }
+    repo.write("a.txt", "staged\n");
+    repo.git(&["add", "a.txt"]);
+    repo.write("a.txt", "changed again\n");
+    for _ in 0..20 {
+        assert_eq!(count(), changes(LIMIT, LIMIT), "one line for `MM`");
+    }
+    let lines = git_lines(&repo, repo.path());
+    assert_eq!((lines.len(), lines[0].as_str()), (LIMIT, "MM a.txt"));
+
+    repo.git(&["rm", "--quiet", "--cached", "--force", "a.txt"]);
+    for _ in 0..20 {
+        assert_eq!(count(), changes(LIMIT + 1, LIMIT), "two for `D ` and `??`");
+    }
+    assert_eq!(git_lines(&repo, repo.path()).len(), LIMIT + 1);
+}
