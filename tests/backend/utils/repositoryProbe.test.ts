@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { loadEngineAddon } from "@/backend/engine/addon";
 import {
   inspectRepository,
+  isGitNotRepositoryError,
   isGitTrustError,
   safeDirectoryEntry,
   trustGitRepository,
@@ -29,6 +30,7 @@ let plain: string;
 let bare: string;
 let corrupt: string;
 let badLink: string;
+let invalidLink: string;
 let worktree: string;
 let submodule: string;
 let symlink: string;
@@ -89,6 +91,10 @@ beforeAll(() => {
   badLink = path.join(root, "badlink");
   fs.mkdirSync(badLink);
   fs.writeFileSync(path.join(badLink, ".git"), "gitdir: /nonexistent\n");
+  fs.mkdirSync(path.join(badLink, "sub"));
+  invalidLink = path.join(root, "invalidlink");
+  fs.mkdirSync(invalidLink);
+  fs.writeFileSync(path.join(invalidLink, ".git"), "not a gitdir line\n");
   symlink = path.join(root, "link");
   fs.symlinkSync(repo, symlink, "dir");
 });
@@ -165,16 +171,52 @@ describe("inspectRepository with Git available", () => {
   });
 
   it("keeps a broken gitfile as access error with unknown presence", async () => {
-    // Git answers for a broken gitfile itself ("not a git repository: <dir>"),
-    // so the engine is never asked. Only a sandbox where git cannot start
-    // reaches the engine here; the Git-missing case below covers that.
+    // Git answers for a broken gitfile itself ("not a git repository: <dir>"
+    // on Git <= 2.53, "gitfile does not point to a valid repository: <path>"
+    // on Git 2.54+), so the engine is never asked. Only a setup where git
+    // cannot start reaches the engine here; the Git-missing case below covers that.
     const engineRoot = vi.fn(async () => {
       throw new Error("engine exploded");
     });
     const result = await inspectRepository(badLink, { gitPath: GIT, useEngine: true, engineRoot });
     expect(result.state).toBe("error");
     expect(result.repository).toBeNull();
-    expect(result.detail).toContain("not a git repository");
+    expect(result.detectedBy).toBeNull();
+    expect(result.detail).toMatch(
+      /not a git repository|gitfile does not point to a valid repository/i
+    );
+    expect(engineRoot).not.toHaveBeenCalled();
+  });
+
+  it("keeps a malformed gitfile as access error with unknown presence without consulting the engine", async () => {
+    const engineRoot = vi.fn(async () => {
+      throw new Error("engine exploded");
+    });
+    const result = await inspectRepository(invalidLink, {
+      gitPath: GIT,
+      useEngine: true,
+      engineRoot
+    });
+    expect(result.state).toBe("error");
+    expect(result.repository).toBeNull();
+    expect(result.detectedBy).toBeNull();
+    expect(result.detail).toMatch(/invalid gitfile format/i);
+    expect(engineRoot).not.toHaveBeenCalled();
+  });
+
+  it("reports a subdirectory of a broken gitfile as not a repository without consulting the engine", async () => {
+    const engineRoot = vi.fn(async () => {
+      throw new Error("engine exploded");
+    });
+    const result = await inspectRepository(path.join(badLink, "sub"), {
+      gitPath: GIT,
+      useEngine: true,
+      engineRoot
+    });
+    expect(result.state).toBe("notRepository");
+    expect(result.repository).toBe(false);
+    expect(result.detectedBy).toBe("git");
+    expect(result.detail).toBeNull();
     expect(engineRoot).not.toHaveBeenCalled();
   });
 
@@ -451,5 +493,27 @@ describe("isGitTrustError", () => {
     expect(isGitTrustError("Repository path '/x' is unsafe repository")).toBe(true);
     expect(isGitTrustError("repository at '/x' is not owned by current user")).toBe(true);
     expect(isGitTrustError("fatal: not a git repository")).toBe(false);
+  });
+});
+
+describe("isGitNotRepositoryError", () => {
+  it("matches Git's absence and broken/invalid gitfile rejections across Git versions", () => {
+    expect(
+      isGitNotRepositoryError(
+        "fatal: not a git repository (or any of the parent directories): .git"
+      )
+    ).toBe(true);
+    expect(isGitNotRepositoryError("fatal: not a git repository: /nonexistent")).toBe(true);
+    expect(
+      isGitNotRepositoryError("fatal: gitfile does not point to a valid repository: /x/.git")
+    ).toBe(true);
+    expect(isGitNotRepositoryError("fatal: invalid gitfile format: /x/.git")).toBe(true);
+    expect(isGitNotRepositoryError("fatal: no path in gitfile: /x/.git")).toBe(true);
+    expect(isGitNotRepositoryError("fatal: too large to be a .git file: '/x/.git'")).toBe(true);
+    expect(isGitNotRepositoryError("fatal: this operation must be run in a work tree")).toBe(false);
+    expect(isGitNotRepositoryError("fatal: detected dubious ownership in repository at '/x'")).toBe(
+      false
+    );
+    expect(isGitNotRepositoryError("spawn /nonexistent/git ENOENT")).toBe(false);
   });
 });
