@@ -49,6 +49,7 @@
   "config.customBranchGlobPatterns.glob": "Git ref glob pattern, for example heads/feature/* or refs/remotes/origin/release/*.",
   "config.contextMenuActionsVisibility": "Controls which actions are shown in Git Graph context menus. Set known group/action booleans to false to hide them.",
   "config.contextMenuActionsVisibility.title": "Context Menu Actions",
+  "config.contextMenuActionsVisibility.branch.pruneMerged": "Show “Prune Merged Branches…” in the context menu of local branches.",
   "config.repository.showRemoteBranches": "Show remote branches by default. Repository settings can override this per repository.",
   "config.repository.showRemoteBranches.title": "Show Remote Branches",
   "config.repository.hideBranches": "Branch names and glob patterns (for example `gh-pages` or `dependabot/*`) the graph never shows: not as commit labels, not in the Branches dropdown, and not as history tips on a Show All load. The checked-out branch is always shown.",

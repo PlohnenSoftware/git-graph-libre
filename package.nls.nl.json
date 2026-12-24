@@ -49,6 +49,7 @@
   "config.customBranchGlobPatterns.glob": "Glob-patroon voor Git-refs, bijvoorbeeld heads/feature/* of refs/remotes/origin/release/*.",
   "config.contextMenuActionsVisibility": "Bepaalt welke acties in de contextmenu's van Git Graph worden weergegeven. Zet bekende groep- of actie-booleans op false om ze te verbergen.",
   "config.contextMenuActionsVisibility.title": "Contextmenu-acties",
+  "config.contextMenuActionsVisibility.branch.pruneMerged": "“Gemergede branches opschonen…” tonen in het contextmenu van lokale branches.",
   "config.repository.showRemoteBranches": "Remote branches standaard weergeven. Repository-instellingen kunnen dit per repository overschrijven.",
   "config.repository.showRemoteBranches.title": "Remote branches weergeven",
   "config.repository.hideBranches": "Branchnamen en glob-patronen (bijvoorbeeld `gh-pages` of `dependabot/*`) die de grafiek nooit weergeeft: niet als commitlabels, niet in de vervolgkeuzelijst Branches en niet als beginpunten van de geschiedenis bij Alles weergeven. De uitgecheckte branch wordt altijd weergegeven.",

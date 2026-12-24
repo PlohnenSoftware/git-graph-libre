@@ -49,6 +49,7 @@
   "config.customBranchGlobPatterns.glob": "Wzorzec glob refów Git, na przykład heads/feature/* albo refs/remotes/origin/release/*.",
   "config.contextMenuActionsVisibility": "Kontroluje akcje widoczne w menu kontekstowych Git Graph. Ustaw znane wartości group/action na false, aby je ukryć.",
   "config.contextMenuActionsVisibility.title": "Akcje menu kontekstowego",
+  "config.contextMenuActionsVisibility.branch.pruneMerged": "Pokazuj „Wyczyść scalone gałęzie…” w menu kontekstowym lokalnych gałęzi.",
   "config.repository.showRemoteBranches": "Domyślnie pokazuj gałęzie zdalne. Ustawienia repozytorium mogą nadpisać to dla konkretnego repozytorium.",
   "config.repository.showRemoteBranches.title": "Pokazywanie gałęzi zdalnych",
   "config.repository.hideBranches": "Nazwy gałęzi i wzorce glob (na przykład `gh-pages` lub `dependabot/*`), których graf nigdy nie pokazuje: ani jako etykiet commitów, ani na liście gałęzi, ani jako punktów startowych historii przy widoku wszystkich gałęzi. Bieżąca gałąź jest zawsze pokazywana.",
