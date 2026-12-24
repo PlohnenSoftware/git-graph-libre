@@ -8,6 +8,12 @@ const NUL = "\0";
 const REMOTE_PREFIX = "refs/remotes/";
 const REMOTE_HEAD_SUFFIX = "/HEAD";
 
+/** One ref: its full name, whether it is checked out here, and the ref a symbolic one names. */
+export type ListedRef = { name: string; isHead: boolean; symref: string | null };
+
+/** Every local branch and remote `HEAD`, and the full names of the branches merged into a target. */
+export type MergedRefs = { refs: ListedRef[]; merged: string[] };
+
 export type LocalRefs = {
   local: Set<string>;
   /** The branch Git marks as checked out here, if any. */
@@ -36,20 +42,29 @@ function remoteDefault(ref: string, symref: string): string | null {
   return symref.startsWith(remotePrefix) ? symref.slice(remotePrefix.length) : null;
 }
 
-/** Parses `%(refname)%00%(HEAD)%00%(symref)` lines. */
-export function parseRefs(stdout: string): LocalRefs {
+/** Parses `for-each-ref --format=%(refname)%00%(HEAD)%00%(symref)` lines. */
+export function parseListedRefs(stdout: string): ListedRef[] {
+  return stdout
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [name, head = "", symref = ""] = line.split(NUL);
+      return { name, isHead: head === "*", symref: symref === "" ? null : symref };
+    });
+}
+
+export function sortRefs(listed: readonly ListedRef[]): LocalRefs {
   const refs: LocalRefs = { local: new Set(), heads: [], aliased: new Set(), remoteDefaults: [] };
-  for (const line of stdout.split("\n")) {
-    const [ref, head = "", symref = ""] = line.split(NUL);
+  for (const { name: ref, isHead, symref } of listed) {
     const name = localName(ref);
     if (name === null) {
-      const branch = remoteDefault(ref, symref);
+      const branch = remoteDefault(ref, symref ?? "");
       if (branch !== null) refs.remoteDefaults.push(branch);
       continue;
     }
     refs.local.add(name);
-    if (head === "*") refs.heads.push(name);
-    if (symref === "") continue;
+    if (isHead) refs.heads.push(name);
+    if (symref === null) continue;
     refs.aliased.add(name).add(localName(symref) ?? name);
   }
   return refs;

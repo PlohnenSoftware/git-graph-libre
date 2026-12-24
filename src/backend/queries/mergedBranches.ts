@@ -11,7 +11,9 @@ import {
   isSafeBranchName,
   LOCAL_PREFIX,
   localName,
-  parseRefs
+  type MergedRefs,
+  parseListedRefs,
+  sortRefs
 } from "@/backend/utils/localRefs";
 import { toGitQueryError } from "@/backend/utils/queryError";
 
@@ -24,6 +26,8 @@ export type MergedBranchesInput = {
   recordGitCommand?: GitCommandRecorder;
   /** The worktree list reader; without one, `git worktree list` answers. */
   readWorktrees?: WorktreeReader;
+  /** The engine's read; without one, or when it answers null, Git is asked. */
+  readMergedRefs?: (repo: string, targetBranch: string) => Promise<MergedRefs | null>;
 };
 
 /** {@link MergedBranchesResult}, with every local branch that exists. */
@@ -64,6 +68,33 @@ async function fail(key: string, ...args: string[]): Promise<never> {
   throw new Error(t(key, ...args));
 }
 
+/** Asks Git, in order: `--merged` fails for a missing target, in words that depend on the language. */
+async function readMergedRefsFromGit(
+  git: SimpleGit,
+  { targetBranch, repo, recordGitCommand: record }: MergedBranchesInput
+): Promise<MergedRefs> {
+  const format = "--format=%(refname)%00%(HEAD)%00%(symref)";
+  const refs = parseListedRefs(
+    await runGitRaw(git, {
+      label: "mergedBranches.refs",
+      args: ["for-each-ref", format, "refs/heads", "refs/remotes/**/HEAD"],
+      repo,
+      record
+    })
+  );
+  const target = LOCAL_PREFIX + targetBranch;
+  if (!refs.some(({ name }) => name === target)) {
+    return fail("error.pruneMergedNoTarget", targetBranch);
+  }
+  const stdout = await runGitRaw(git, {
+    label: "mergedBranches.merged",
+    args: ["for-each-ref", `--merged=${target}`, "--format=%(refname)", "refs/heads"],
+    repo,
+    record
+  });
+  return { refs, merged: stdout.split("\n") };
+}
+
 /**
  * Reads which local branches are merged into the target, and rejects when that
  * cannot be told for certain. Left out: the target, every checked-out branch,
@@ -75,33 +106,17 @@ export async function readMergedBranches(
   git: SimpleGit,
   input: MergedBranchesInput
 ): Promise<MergedBranches> {
-  const { targetBranch, repo, recordGitCommand: record } = input;
+  const { targetBranch, repo } = input;
   if (!isSafeBranchName(targetBranch)) {
     return fail("error.pruneMergedNoTarget", String(targetBranch));
   }
-  const format = "--format=%(refname)%00%(HEAD)%00%(symref)";
-  const refs = parseRefs(
-    await runGitRaw(git, {
-      label: "mergedBranches.refs",
-      args: ["for-each-ref", format, "refs/heads", "refs/remotes/**/HEAD"],
-      repo,
-      record
-    })
-  );
-  if (!refs.local.has(targetBranch)) return fail("error.pruneMergedNoTarget", targetBranch);
-
-  const merged = `--merged=${LOCAL_PREFIX}${targetBranch}`;
-  const [stdout, worktrees] = await Promise.all([
-    runGitRaw(git, {
-      label: "mergedBranches.merged",
-      args: ["for-each-ref", merged, "--format=%(refname)", "refs/heads"],
-      repo,
-      record
-    }),
+  const fromEngine = (await input.readMergedRefs?.(repo, targetBranch)) ?? null;
+  const [listed, worktrees] = await Promise.all([
+    fromEngine ?? readMergedRefsFromGit(git, input),
     readWorktreeList(git, input)
   ]);
-  const candidates = stdout
-    .split("\n")
+  const refs = sortRefs(listed.refs);
+  const candidates = listed.merged
     .flatMap((ref) => localName(ref) ?? [])
     .filter((name) => name !== targetBranch && !refs.aliased.has(name) && isSafeBranchName(name))
     .toSorted(byName.compare);
