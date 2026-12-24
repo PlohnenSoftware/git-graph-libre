@@ -54,6 +54,15 @@ impl Reader<'_> {
     }
 }
 
+/// The commit-graph, but not in a shallow repository: the file knows nothing of the boundary, so
+/// it would lead past it.
+fn usable_graph(git: &gix::Repository, shallow: &Shallow) -> Option<gix::commitgraph::Graph> {
+    if !shallow.is_empty() {
+        return None;
+    }
+    git.commit_graph_if_enabled().ok().flatten()
+}
+
 /// The commits of `wanted` that `from` can reach, itself included.
 pub fn reachable_from(
     git: &gix::Repository,
@@ -61,12 +70,7 @@ pub fn reachable_from(
     wanted: &HashSet<ObjectId>,
 ) -> Result<HashSet<ObjectId>> {
     let shallow = Shallow::of(git);
-    // The file knows nothing of a shallow boundary, so there it would lead past it.
-    let graph = if shallow.is_empty() {
-        git.commit_graph_if_enabled().ok().flatten()
-    } else {
-        None
-    };
+    let graph = usable_graph(git, &shallow);
     let reader = Reader {
         git,
         graph,
