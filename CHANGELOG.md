@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Prune local branches merged into a branch.** Right-click a local branch and
+  choose **Prune Merged Branches…** to list every local branch that is merged
+  into it, tick the ones to delete, and remove them together. Branches named
+  `main` or `master`, and any that a remote calls its default, start unticked.
+  A branch that is checked out, here or in another worktree, is never offered,
+  and the dialog names it. Only `git branch -d` is used, never a forced
+  deletion: Git still keeps a branch with commits that its upstream or, without
+  one, the checked-out branch lacks. The others are deleted all the same, and a
+  report says which were kept and why. The Rust engine (`2.0.2`) finds the
+  merged branches where it can, without starting Git for it. Hide the item with
+  `"branch": {"pruneMerged": false}` in `contextMenuActionsVisibility`
 - **Go to a parent commit from the commit details**
   ([#110](https://github.com/PlohnenSoftware/git-graph-libre/issues/110),
   [#119](https://github.com/PlohnenSoftware/git-graph-libre/pull/119)).

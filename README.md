@@ -61,6 +61,10 @@
   lines and characters as VS Code's diff editor does. Open it from a file in
   the Source Control view or in commit details (**Open in GGL Diff**)
 - **Branch actions**: Create, checkout, rename, delete, and merge
+- **Prune merged branches**: **Prune Merged Branches…** on a local branch lists
+  the local branches merged into it and deletes the ones you tick. Default
+  branches start unticked, checked-out ones are never offered, and nothing is
+  deleted by force
 - **Hidden branches**: Set `repository.hideBranches` to branch names or glob
   patterns (for example `gh-pages` or `dependabot/*`) and the graph leaves
   those branches out — no labels, no history walked from them, no entry in
@@ -265,7 +269,7 @@ All settings use the `git-graph-libre` prefix.
 | `tabIconColorTheme`                            | `"color"`       | `"color"` or `"grey"`                            |
 | `showPullButton`                               | `false`         | Show a Pull button in the graph toolbar (opt-in) |
 | `backend`                                      | `"auto"`        | `"auto"` (Rust engine with Git CLI fallback) or `"git-cli"` |
-| `contextMenuActionsVisibility`                 | `{}`            | Hide individual context menu actions, for example `{"commitDetailsViewFile": {"showBlame": false}}` |
+| `contextMenuActionsVisibility`                 | `{}`            | Hide individual context menu actions, for example `{"commitDetailsViewFile": {"showBlame": false}, "branch": {"pruneMerged": false}}` |
 
 ## Telemetry
 
