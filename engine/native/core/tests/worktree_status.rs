@@ -207,10 +207,12 @@ fn a_dirty_submodule_is_one_line() {
     assert_lines(&repo, repo.path(), &[]);
 }
 
-#[test]
-fn a_conflict_is_one_line() {
-    require_git!();
+/// A repository whose merge has stopped, because `a.txt` changed on both sides and `dir/b.txt` was
+/// deleted on one.
+fn stopped_merge() -> TestRepo {
     let mut repo = fixture();
+    repo.write("c.txt", "c\n");
+    repo.commit("more");
     repo.git(&["checkout", "--quiet", "-b", "other"]);
     repo.write("a.txt", "theirs\n");
     repo.remove("dir/b.txt");
@@ -220,6 +222,13 @@ fn a_conflict_is_one_line() {
     repo.write("dir/b.txt", "ours\n");
     repo.commit("ours");
     repo.git_allow_failure(&["merge", "other"]);
+    repo
+}
+
+#[test]
+fn a_conflict_is_one_line() {
+    require_git!();
+    let repo = stopped_merge();
     assert_lines(&repo, repo.path(), &["UU a.txt", "UD dir/b.txt"]);
     repo.remove("a.txt");
     assert_lines(&repo, repo.path(), &["UU a.txt", "UD dir/b.txt"]);
@@ -315,6 +324,23 @@ fn a_possible_rename_in_the_working_tree_is_left_to_git() {
 
     repo.git(&["config", "status.renames", "false"]);
     let expected = [" D a.txt", " A b.txt", " A new.txt"];
+    assert_lines(&repo, repo.path(), &expected);
+}
+
+/// A file with a conflict can be the target of such a rename as well.
+#[test]
+fn a_missing_file_beside_a_conflict_is_left_to_git() {
+    require_git!();
+    let repo = stopped_merge();
+    repo.write("a.txt", "c\n");
+    repo.remove("c.txt");
+    // There is no line for the missing `c.txt`, whose content `a.txt` has now.
+    assert_eq!(git_lines(&repo, repo.path()), ["UU a.txt", "UD dir/b.txt"]);
+    let error = worktree_change_summary(repo.path(), LIMIT, None).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Unsupported);
+
+    repo.git(&["config", "status.renames", "false"]);
+    let expected = ["UU a.txt", " D c.txt", "UD dir/b.txt"];
     assert_lines(&repo, repo.path(), &expected);
 }
 

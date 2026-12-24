@@ -11,7 +11,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gix::bstr::{BStr, BString, ByteSlice};
-use gix::index::entry::Flags;
+use gix::index::entry::{Flags, Stage};
 use gix::index::{AccelerateLookup, State};
 use gix::status::index_worktree::{self, iter::Summary};
 use gix::status::plumbing::index_as_worktree::{Change, EntryStatus};
@@ -87,11 +87,11 @@ pub fn worktree_change_summary(
         missing_file: false,
         racy_files: 0,
     };
-    // Git also looks for renames from a missing file to one that `git add -N` has marked. gix
-    // doesn't, so the lines found here can be more than Git's, by one for each marked file.
-    let marked = match renames {
+    // Git also looks for renames in the working tree, and then has no line for the missing file. gix
+    // doesn't, so the lines found here can be more than Git's, by one for each possible target.
+    let targets = match renames {
         TrackRenames::Disabled => 0,
-        _ => marked_files(&index),
+        _ => rename_targets(&index),
     };
     for item in items.by_ref() {
         // Once the time is over gix also ends the scan, with an error that doesn't say why.
@@ -100,11 +100,11 @@ pub fn worktree_change_summary(
             return Err(Error::new(ErrorKind::Cancelled, message));
         }
         lines.add(&item.git_ctx(UNREADABLE)?);
-        if lines.len() > limit.saturating_add(marked) {
+        if lines.len() > limit.saturating_add(targets) {
             return Ok(lines.up_to(limit));
         }
     }
-    if marked > 0 && lines.missing_file {
+    if targets > 0 && lines.missing_file {
         return Err(Error::unsupported(
             "only Git finds renames in the working tree",
         ));
@@ -126,12 +126,13 @@ pub fn worktree_change_summary(
     Ok(lines.up_to(limit))
 }
 
-/// How many files `git add -N` has put into the index, without their content.
-fn marked_files(index: &State) -> usize {
+/// How many files Git may take for the new place of a missing one, or more: those that `git add -N`
+/// has marked, and those with a conflict, which have up to three entries.
+fn rename_targets(index: &State) -> usize {
     let entries = index.entries().iter();
-    entries
-        .filter(|entry| entry.flags.contains(Flags::INTENT_TO_ADD))
-        .count()
+    let is_target =
+        |flags: Flags| flags.contains(Flags::INTENT_TO_ADD) || flags.stage() != Stage::Unconflicted;
+    entries.filter(|entry| is_target(entry.flags)).count()
 }
 
 /// The lines found so far, as the paths they are about.
