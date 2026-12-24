@@ -7,9 +7,11 @@ import * as path from "node:path";
 import type { SimpleGit } from "simple-git";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { WorktreeStatusAddon, WorktreeStatusGate } from "@/backend/engine/worktreeStatus";
 import { createSimpleGit } from "@/backend/gitClient";
 import { WORKTREE_STATUS_CONCURRENCY, worktreeStatus } from "@/backend/queries/worktreeStatus";
 import { loadWorktrees, type WorktreeListResult } from "@/backend/queries/worktrees";
+import type { GitWorktree } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
 
 import { git, gitPath, makeRepo, removeDir, untilQuiet } from "../helpers";
@@ -333,5 +335,66 @@ describe("worktreeStatus", () => {
     expect(Object.keys(result.statuses)).toEqual([spelled]);
     expect(result.statuses[spelled]?.state).toBe("clean");
     expect(await canonicalizePath(spelled)).toBe(await canonicalizePath(paths.other));
+  });
+});
+
+/** Five worktrees that only the list knows, so that nothing is read from disk. */
+const listed: GitWorktree[] = ["one", "two é", "three", "four", "five"].map((name, index) => ({
+  path: `/nowhere/${name}`,
+  head: null,
+  branch: name,
+  detached: false,
+  bare: false,
+  isMain: index === 0,
+  isCurrent: index === 0,
+  locked: null,
+  prunable: null
+}));
+const paths = listed.map((worktree) => worktree.path);
+
+/** Reads the statuses behind `gate`. Git finds two changes in every worktree, and is counted. */
+async function readBehind(gate: WorktreeStatusGate) {
+  const gitReads: string[] = [];
+  const raw = async (args: string[]) => {
+    gitReads.push(args[1]);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return " M changed.txt\0?? new.txt\0";
+  };
+  const { statuses } = await worktreeStatus({ raw } as unknown as SimpleGit, {
+    ...gate,
+    repo: "/nowhere/one",
+    paths,
+    readWorktrees: async () => ({ value: listed, error: null })
+  });
+  return { statuses: paths.map((worktree) => statuses[worktree]), gitReads };
+}
+
+const answer = (count: number, truncated = false) => JSON.stringify({ count, truncated });
+
+function openGate(count: WorktreeStatusAddon["worktreeChangeSummary"]): WorktreeStatusGate {
+  const addonProvider = () => ({ worktreeChangeSummary: count });
+  return { backend: () => "auto", isVerified: () => true, addonProvider };
+}
+
+describe("worktreeStatus through the engine", () => {
+  it("starts no Git process for a worktree the engine has read", async () => {
+    const calls: unknown[][] = [];
+    const counts = [answer(0), answer(3), answer(20), answer(20, true), answer(1)];
+    const engine = openGate(async (...args) => {
+      calls.push(args);
+      return counts[paths.indexOf(args[0])];
+    });
+
+    const { statuses, gitReads } = await readBehind(engine);
+
+    expect(gitReads).toEqual([]);
+    expect(calls).toEqual(paths.map((worktree) => [worktree, 20, 5000]));
+    expect(statuses).toEqual([
+      { state: "clean", count: 0, truncated: false },
+      { state: "dirty", count: 3, truncated: false },
+      { state: "dirty", count: 20, truncated: false },
+      { state: "dirty", count: 20, truncated: true },
+      { state: "dirty", count: 1, truncated: false }
+    ]);
   });
 });
