@@ -59,6 +59,10 @@ describe("dialog styles", () => {
     expect(ruleFor(css, "#dialog .dialogInputError:empty")).toContain("display: none;");
   });
 
+  it("keeps the lines of Git's messages in a dialog list", () => {
+    expect(ruleFor(css, "#dialog .dialogList")).toContain("white-space: pre-line;");
+  });
+
   it("styles dialog buttons like VS Code buttons", () => {
     const secondary = ruleFor(css, ".dialogBtn");
     const primary = ruleFor(css, ".dialogBtn.dialogBtnPrimary");

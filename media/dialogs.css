@@ -474,6 +474,8 @@ dl.tagDetailsFields dd {
   overflow-y: auto;
   font-size: 13px;
   line-height: 18px;
+  /* An entry can carry Git's own message, which has lines of its own. */
+  white-space: pre-line;
 }
 #dialog .dialogListNote {
   display: block;
