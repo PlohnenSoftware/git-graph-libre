@@ -66,7 +66,7 @@ pub fn merged_branches(repo: &Repo, target: &str) -> Result<MergedBranches> {
         .find(|(name, _)| *name == target)
         .ok_or_else(|| decline("no such target"))?;
     let wanted: HashSet<ObjectId> = tips.iter().map(|(_, id)| *id).collect();
-    let reached = reachable_from(&git, *from, &wanted)?;
+    let reached = reachable_from(repo, &git, *from, &wanted)?;
     let merged = tips
         .iter()
         .filter(|(_, id)| reached.contains(id))

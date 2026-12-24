@@ -1,0 +1,615 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Git's commit-graph file as a shortcut: whatever is wrong with it, the rows are those `git log`
+//! shows without it. `Repo::commit_graph_usage` tells which way a page was read, so a test that
+//! means to use the file cannot pass on the normal traversal.
+
+#[macro_use]
+mod common;
+
+use std::path::PathBuf;
+
+use ggl_core::blame::read_blame;
+use ggl_core::commit_graph::Refusal;
+use ggl_core::log::{self, WalkOptions};
+use ggl_core::merged::merged_branches;
+use ggl_core::types::CommitOrdering;
+use ggl_core::Repo;
+
+use common::TestRepo;
+
+const BASE: i64 = 1_600_000_000;
+/// The rows of a small page: the four commits off the trunk and two of the trunk.
+const PAGE: usize = 6;
+/// Trunk commits, by index. The four others follow: 40 and 41 on the last of them, then 42 on 40
+/// and 43 on 41.
+const TRUNK: usize = 40;
+
+struct Fixture {
+    repo: TestRepo,
+    hashes: Vec<String>,
+}
+
+/// A trunk that forks into the branches `one` (40, 42) and `two` (41, 43, checked out). The commits
+/// 40 and 41 have the same generation, so one can be forged in the place of the other.
+fn fixture() -> Fixture {
+    fixture_with_dates(|index| BASE + index as i64 * 60)
+}
+
+fn fixture_with_dates(date: impl Fn(usize) -> i64) -> Fixture {
+    let repo = TestRepo::new();
+    let mut stream = String::new();
+    for index in 0..TRUNK + 4 {
+        let (branch, parent) = match index {
+            0 => ("two", None),
+            40 => ("one", Some(39)),
+            41 => ("two", Some(39)),
+            42 => ("one", Some(40)),
+            43 => ("two", Some(41)),
+            _ => ("two", Some(index - 1)),
+        };
+        let author = if index % 3 == 0 { "Alice" } else { "Bob" };
+        let file = if index % 4 == 0 { "f.txt" } else { "g.txt" };
+        let from = parent.map_or(String::new(), |parent| format!("from :{}\n", parent + 1));
+        let text = format!("line {index}\nlast\n");
+        stream.push_str(&format!(
+            "commit refs/heads/{branch}\nmark :{mark}\nauthor {author} <a@example.com> {date} +0000\n\
+             committer T <t@example.com> {date} +0000\ndata 1\nm\n{from}M 100644 inline {file}\n\
+             data {len}\n{text}\n",
+            mark = index + 1,
+            date = date(index),
+            len = text.len(),
+        ));
+    }
+    repo.git_stdin(
+        &["fast-import", "--quiet", "--export-marks=.git/marks.txt"],
+        &stream,
+    );
+    repo.git(&["symbolic-ref", "HEAD", "refs/heads/two"]);
+    let marks = std::fs::read_to_string(repo.path().join(".git/marks.txt")).unwrap();
+    let mut hashes = vec![String::new(); TRUNK + 4];
+    for line in marks.lines() {
+        let (mark, hash) = line.split_once(' ').unwrap();
+        let mark: usize = mark.trim_start_matches(':').parse().unwrap();
+        hashes[mark - 1] = hash.to_string();
+    }
+    Fixture { repo, hashes }
+}
+
+impl Fixture {
+    fn with_file() -> Fixture {
+        let fixture = fixture();
+        fixture.write_file();
+        fixture
+    }
+
+    fn write_file(&self) {
+        self.repo.git(&["commit-graph", "write", "--reachable"]);
+    }
+
+    fn file(&self) -> PathBuf {
+        self.repo.path().join(".git/objects/info/commit-graph")
+    }
+
+    fn open(&self) -> Repo {
+        Repo::discover(self.repo.path()).expect("could not open the repository")
+    }
+
+    /// What Git shows when it doesn't use the file. It never checks it, so it would show the same
+    /// wrong rows.
+    fn expected(&self, args: &[&str]) -> Vec<String> {
+        let mut all = vec!["-c", "core.commitGraph=false", "log", "--format=%H"];
+        all.extend_from_slice(args);
+        self.repo.git(&all).lines().map(str::to_string).collect()
+    }
+
+    /// A page of each size is right, and read with the file or without it as told.
+    #[track_caller]
+    fn assert_pages(&self, engine: &Repo, refusal: Option<Refusal>, with_file: bool) {
+        for limit in [PAGE, 1000] {
+            let before = engine.commit_graph_usage().pages;
+            let options = WalkOptions {
+                limit,
+                ordering: CommitOrdering::Topo,
+                ..Default::default()
+            };
+            let limit = limit.to_string();
+            assert_eq!(
+                rows(engine, &options),
+                self.expected(&["--topo-order", "--branches", "-n", &limit]),
+                "{limit} rows"
+            );
+            let usage = engine.commit_graph_usage();
+            assert_eq!(usage.refusal, refusal, "{limit} rows");
+            assert_eq!(usage.pages > before, with_file, "{limit} rows");
+        }
+    }
+
+    /// Damage the file, and expect right rows without it.
+    #[track_caller]
+    fn assert_refused(&self, refusal: Refusal, damage: impl FnOnce(&Fixture, &mut GraphFile)) {
+        let mut file = GraphFile::read(self.file());
+        damage(self, &mut file);
+        file.write();
+        self.assert_pages(&self.open(), Some(refusal), false);
+    }
+}
+
+fn rows(engine: &Repo, options: &WalkOptions) -> Vec<String> {
+    let tips = log::all_tips(engine, false, false).expect("could not resolve the tips");
+    log::walk(engine, &tips, options)
+        .expect("the walk failed")
+        .into_iter()
+        .map(|record| record.hash)
+        .collect()
+}
+
+/// A commit-graph file to be damaged: Git's `gitformat-commit-graph`, SHA-1.
+struct GraphFile {
+    path: PathBuf,
+    bytes: Vec<u8>,
+}
+
+const HASH: usize = 20;
+const HEADER: usize = 8;
+/// One commit in the `CDAT` chunk: its tree, two parents, and its generation with its date.
+const ENTRY: usize = HASH + 16;
+
+impl GraphFile {
+    fn read(path: PathBuf) -> GraphFile {
+        let bytes = std::fs::read(&path).expect("no commit-graph file");
+        GraphFile { path, bytes }
+    }
+
+    fn u32_at(&self, at: usize) -> u32 {
+        u32::from_be_bytes(self.bytes[at..at + 4].try_into().unwrap())
+    }
+
+    /// The bounds of a chunk, from the table after the header.
+    fn chunk(&self, id: &[u8; 4]) -> std::ops::Range<usize> {
+        let mut at = HEADER;
+        while &self.bytes[at..at + 4] != id {
+            assert_ne!(self.u32_at(at), 0, "no such chunk");
+            at += 12;
+        }
+        self.u32_at(at + 8) as usize..self.u32_at(at + 20) as usize
+    }
+
+    fn position(&self, hash: &str) -> usize {
+        let id = gix::ObjectId::from_hex(hash.as_bytes()).unwrap();
+        self.bytes[self.chunk(b"OIDL")]
+            .chunks(HASH)
+            .position(|entry| entry == id.as_slice())
+            .expect("the commit is not in the file")
+    }
+
+    /// Where the fields after the tree of a commit start.
+    fn fields(&self, hash: &str) -> usize {
+        self.chunk(b"CDAT").start + self.position(hash) * ENTRY + HASH
+    }
+
+    fn set_first_parent(&mut self, hash: &str, parent: &str) {
+        let at = self.fields(hash);
+        let parent = u32::try_from(self.position(parent)).unwrap();
+        self.bytes[at..at + 4].copy_from_slice(&parent.to_be_bytes());
+    }
+
+    /// Give the file the checksum of what is now in it.
+    fn reseal(&mut self) {
+        let end = self.bytes.len() - HASH;
+        let mut hasher = gix::hash::hasher(gix::hash::Kind::Sha1);
+        hasher.update(&self.bytes[..end]);
+        let sum = hasher.try_finalize().unwrap();
+        self.bytes[end..].copy_from_slice(sum.as_slice());
+    }
+
+    fn write(&self) {
+        // Git makes the file read-only, so its own one is moved away rather than written over.
+        let of_git = std::fs::metadata(&self.path).is_ok_and(|meta| meta.permissions().readonly());
+        if of_git {
+            std::fs::rename(&self.path, self.path.with_extension("old")).unwrap();
+        }
+        std::fs::write(&self.path, &self.bytes).unwrap();
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// A good file, and none
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn every_page_size_is_right_and_the_file_is_checked_once() {
+    require_git!();
+    let fixture = Fixture::with_file();
+    let engine = fixture.open();
+    let all = fixture.expected(&["--topo-order", "--branches"]);
+    for limit in 1..=all.len() + 1 {
+        let options = WalkOptions {
+            limit,
+            ordering: CommitOrdering::Topo,
+            ..Default::default()
+        };
+        assert_eq!(rows(&engine, &options), all[..limit.min(all.len())]);
+    }
+    let usage = engine.commit_graph_usage();
+    assert_eq!((usage.checks, usage.refusal), (1, None));
+    assert_eq!(usage.pages as usize, all.len() + 1);
+}
+
+#[test]
+fn filtered_pages_match_git() {
+    require_git!();
+    let fixture = Fixture::with_file();
+    let engine = fixture.open();
+    for limit in [3, 1000] {
+        let count = limit.to_string();
+        let by_author = WalkOptions {
+            limit,
+            ordering: CommitOrdering::Topo,
+            authors: Some(vec!["Alice".to_string()]),
+            ..Default::default()
+        };
+        let args = ["--topo-order", "--branches", "-n", &count, "--author=Alice"];
+        assert_eq!(rows(&engine, &by_author), fixture.expected(&args));
+        let by_path = WalkOptions {
+            limit,
+            ordering: CommitOrdering::Topo,
+            filter_paths: vec!["f.txt".to_string()],
+            ..Default::default()
+        };
+        let args = ["--topo-order", "--branches", "-n", &count, "--", "f.txt"];
+        assert_eq!(rows(&engine, &by_path), fixture.expected(&args));
+    }
+    assert_eq!(engine.commit_graph_usage().pages, 4);
+}
+
+#[test]
+fn the_other_orders_never_use_the_file() {
+    require_git!();
+    let fixture = Fixture::with_file();
+    let engine = fixture.open();
+    for (ordering, first_parent_only, flags) in [
+        (CommitOrdering::Date, false, vec!["--date-order"]),
+        (
+            CommitOrdering::AuthorDate,
+            false,
+            vec!["--author-date-order"],
+        ),
+        (
+            CommitOrdering::Topo,
+            true,
+            vec!["--topo-order", "--first-parent"],
+        ),
+    ] {
+        let options = WalkOptions {
+            limit: 1000,
+            ordering,
+            first_parent_only,
+            ..Default::default()
+        };
+        let mut args = flags.clone();
+        args.push("--branches");
+        assert_eq!(
+            rows(&engine, &options),
+            fixture.expected(&args),
+            "{flags:?}"
+        );
+    }
+    assert_eq!(engine.commit_graph_usage(), Default::default());
+}
+
+#[test]
+fn without_a_usable_file_the_normal_traversal_answers() {
+    require_git!();
+    let fixture = fixture();
+    fixture.assert_pages(&fixture.open(), None, false);
+
+    fixture.write_file();
+    fixture.repo.git(&["config", "core.commitGraph", "false"]);
+    fixture.assert_pages(&fixture.open(), None, false);
+    fixture.repo.git(&["config", "--unset", "core.commitGraph"]);
+    fixture.assert_pages(&fixture.open(), None, true);
+
+    // A replaced commit: 43 is shown as a child of 40.
+    let graft = [
+        "replace",
+        "--graft",
+        &fixture.hashes[43],
+        &fixture.hashes[40],
+    ];
+    fixture.repo.git(&graft);
+    fixture.assert_pages(&fixture.open(), None, false);
+    fixture.repo.git(&["replace", "-d", &fixture.hashes[43]]);
+
+    std::fs::write(
+        fixture.repo.path().join(".git/shallow"),
+        format!("{}\n", fixture.hashes[20]),
+    )
+    .unwrap();
+    fixture.assert_pages(&fixture.open(), None, false);
+}
+
+// ---------------------------------------------------------------------------------------------
+// An outdated file
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn an_outdated_file_does_not_show_in_the_rows() {
+    require_git!();
+    let mut fixture = Fixture::with_file();
+    let engine = fixture.open();
+    for index in 0..5 {
+        fixture.repo.commit(&format!("newer {index}"));
+    }
+    fixture.repo.git(&["branch", "side", &fixture.hashes[10]]);
+    fixture.assert_pages(&engine, None, true);
+    // Commits that the file knows but no branch reaches.
+    fixture.repo.git(&["branch", "-D", "one"]);
+    fixture.assert_pages(&engine, None, true);
+    fixture
+        .repo
+        .update_ref("refs/heads/two", &fixture.hashes[30]);
+    fixture.assert_pages(&engine, None, true);
+    assert_eq!(engine.commit_graph_usage().checks, 1);
+}
+
+#[test]
+fn a_file_in_several_parts_is_used_and_a_missing_part_is_noticed() {
+    require_git!();
+    let mut fixture = Fixture::with_file();
+    let split = ["commit-graph", "write", "--reachable", "--split=no-merge"];
+    fixture.repo.git(&split);
+    fixture.repo.commit("newer");
+    fixture.repo.git(&split);
+    let parts = fixture.repo.path().join(".git/objects/info/commit-graphs");
+    let chain = std::fs::read_to_string(parts.join("commit-graph-chain")).unwrap();
+    assert_eq!(chain.lines().count(), 2, "two parts");
+    let engine = fixture.open();
+    fixture.assert_pages(&engine, None, true);
+
+    let part = parts.join(format!("graph-{}.graph", chain.lines().next().unwrap()));
+    std::fs::rename(&part, fixture.repo.path().join(".git/away")).unwrap();
+    // gitoxide reports a missing part like a missing file.
+    fixture.assert_pages(&engine, None, false);
+}
+
+// ---------------------------------------------------------------------------------------------
+// A damaged file
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_file_that_does_not_open_is_not_used() {
+    require_git!();
+    let fixture = Fixture::with_file();
+    fixture.assert_refused(Refusal::Unreadable, |_, file| {
+        file.bytes.truncate(file.bytes.len() / 2);
+    });
+    fixture.assert_refused(Refusal::Unreadable, |_, file| file.bytes.clear());
+}
+
+#[test]
+fn one_wrong_bit_is_noticed_wherever_it_is() {
+    require_git!();
+    for index in [43, 5] {
+        let fixture = Fixture::with_file();
+        fixture.assert_refused(Refusal::FailedCheck, |fixture, file| {
+            let at = file.fields(&fixture.hashes[index]) + 3;
+            file.bytes[at] ^= 1;
+        });
+    }
+}
+
+#[test]
+fn a_wrong_entry_with_a_right_checksum_is_noticed() {
+    require_git!();
+    let wrong_parent = Fixture::with_file();
+    wrong_parent.assert_refused(Refusal::FailedCheck, |fixture, file| {
+        file.set_first_parent(&fixture.hashes[43], &fixture.hashes[20]);
+        file.reseal();
+    });
+    let wrong_date = Fixture::with_file();
+    wrong_date.assert_refused(Refusal::FailedCheck, |fixture, file| {
+        let at = file.fields(&fixture.hashes[43]) + 12;
+        file.bytes[at + 2] ^= 0x10;
+        file.reseal();
+    });
+}
+
+#[test]
+fn a_forged_file_that_fits_together_is_noticed_on_the_page() {
+    require_git!();
+    let fixture = Fixture::with_file();
+    // 42 as a child of 41, which has the same generation as its real parent 40.
+    let mut file = GraphFile::read(fixture.file());
+    file.set_first_parent(&fixture.hashes[42], &fixture.hashes[41]);
+    file.reseal();
+    file.write();
+    let engine = fixture.open();
+    fixture.assert_pages(&engine, Some(Refusal::Contradicted), false);
+    // It was judged once, and left alone after that.
+    assert_eq!(engine.commit_graph_usage().checks, 1);
+
+    // Git writes a good one, and it is used again.
+    std::fs::remove_file(fixture.file()).unwrap();
+    fixture.write_file();
+    fixture.assert_pages(&engine, None, true);
+    assert_eq!(engine.commit_graph_usage().checks, 2);
+}
+
+#[test]
+fn a_commit_that_only_the_file_still_has_is_noticed() {
+    require_git!();
+    let mut fixture = fixture();
+    let gone = fixture.repo.commit("gone");
+    fixture.repo.commit("its child");
+    let git_dir = fixture.repo.path().join(".git");
+    let object = git_dir.join("objects").join(&gone[..2]).join(&gone[2..]);
+    let away = git_dir.join("away");
+    std::fs::rename(&object, &away).unwrap();
+    // Git stops with an error here, so the traversal without the file says what is right.
+    let expected = rows(&fixture.open(), &topo(PAGE));
+    assert!(!expected.contains(&gone));
+
+    std::fs::rename(&away, &object).unwrap();
+    fixture.write_file();
+    std::fs::rename(&object, &away).unwrap();
+    let engine = fixture.open();
+    assert_eq!(rows(&engine, &topo(PAGE)), expected);
+    let usage = engine.commit_graph_usage();
+    assert_eq!(usage.refusal, Some(Refusal::Contradicted));
+}
+
+#[test]
+fn a_forgery_below_the_page_is_noticed_when_a_page_gets_there() {
+    require_git!();
+    // Older than the commits on top, so that those fill the page.
+    let mut fixture = fixture_with_dates(|index| BASE - 100_000 + index as i64 * 60);
+    for index in 0..PAGE {
+        fixture.repo.commit(&format!("newer {index}"));
+    }
+    fixture.write_file();
+    let mut file = GraphFile::read(fixture.file());
+    file.set_first_parent(&fixture.hashes[42], &fixture.hashes[41]);
+    file.reseal();
+    file.write();
+    let engine = fixture.open();
+    let args = ["--topo-order", "--branches", "-n", "6"];
+    assert_eq!(rows(&engine, &topo(PAGE)), fixture.expected(&args));
+    assert_eq!(engine.commit_graph_usage().refusal, None);
+    let args = ["--topo-order", "--branches"];
+    assert_eq!(rows(&engine, &topo(1000)), fixture.expected(&args));
+    let usage = engine.commit_graph_usage();
+    assert_eq!(
+        (usage.pages, usage.refusal),
+        (1, Some(Refusal::Contradicted))
+    );
+}
+
+#[test]
+fn a_date_the_file_cannot_hold_is_noticed() {
+    require_git!();
+    // The file has 34 bits for a date, so this one comes back smaller. fast-import refuses it on
+    // Windows, and `git commit` everywhere.
+    let fixture = fixture();
+    let date = (1_i64 << 34) + BASE;
+    let commit = format!(
+        "tree {}\nparent {}\nauthor A <a@example.com> {date} +0000\n\
+         committer A <a@example.com> {date} +0000\n\nfar ahead\n",
+        fixture.repo.rev_parse("two^{tree}"),
+        fixture.hashes[43],
+    );
+    let write = [
+        "hash-object",
+        "-t",
+        "commit",
+        "-w",
+        "--literally",
+        "--stdin",
+    ];
+    let hash = fixture.repo.git_stdin(&write, &commit);
+    fixture.repo.update_ref("refs/heads/two", hash.trim());
+    fixture.write_file();
+    fixture.assert_pages(&fixture.open(), Some(Refusal::Contradicted), false);
+}
+
+fn topo(limit: usize) -> WalkOptions {
+    WalkOptions {
+        limit,
+        ordering: CommitOrdering::Topo,
+        ..Default::default()
+    }
+}
+
+/// Bytes changed at random, with a right checksum: no crash, and never a wrong row on the page.
+#[test]
+fn random_damage_never_reaches_the_page() {
+    require_git!();
+    let fixture = Fixture::with_file();
+    let good = std::fs::read(fixture.file()).unwrap();
+    let expected = fixture.expected(&["--topo-order", "--branches", "-n", "6"]);
+    let rounds = std::env::var("GGL_FUZZ_ROUNDS").map_or(60, |rounds| rounds.parse().unwrap());
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut random = |bound: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % bound as u64) as usize
+    };
+    let mut wrong = Vec::new();
+    for round in 0..rounds {
+        let mut file = GraphFile {
+            path: fixture.file(),
+            bytes: good.clone(),
+        };
+        for _ in 0..=random(3) {
+            let at = random(good.len() - HASH);
+            file.bytes[at] = random(256) as u8;
+        }
+        file.reseal();
+        file.write();
+        let engine = fixture.open();
+        if rows(&engine, &topo(PAGE)) != expected {
+            wrong.push(round);
+        }
+    }
+    assert_eq!(wrong, Vec::<usize>::new());
+}
+
+// ---------------------------------------------------------------------------------------------
+// The other readers, and Git
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_damaged_file_does_not_change_the_merged_branches() {
+    require_git!();
+    let fixture = Fixture::with_file();
+    fixture.repo.git(&["branch", "old", &fixture.hashes[20]]);
+    let mut file = GraphFile::read(fixture.file());
+    // 41 as a child of 5: `old` would no longer be merged into `two`.
+    file.set_first_parent(&fixture.hashes[41], &fixture.hashes[5]);
+    file.write();
+    let engine = fixture.open();
+    let answer = merged_branches(&engine, "two").expect("the engine declined");
+    assert_eq!(answer.merged, ["refs/heads/old", "refs/heads/two"]);
+    let usage = engine.commit_graph_usage();
+    assert_eq!(usage.refusal, Some(Refusal::FailedCheck));
+}
+
+#[test]
+fn a_damaged_file_does_not_change_a_blame() {
+    require_git!();
+    let fixture = fixture();
+    let blame = || {
+        let engine = fixture.open();
+        let answer = read_blame(&engine, "g.txt", "HEAD").expect("the engine declined");
+        (format!("{answer:?}"), engine.commit_graph_usage())
+    };
+    let (expected, _) = blame();
+    fixture
+        .repo
+        .git(&["commit-graph", "write", "--reachable", "--changed-paths"]);
+    let (with_file, usage) = blame();
+    assert_eq!(with_file, expected);
+    assert_eq!((usage.checks, usage.refusal), (1, None));
+
+    // Every changed-path filter now says "not changed here".
+    let mut file = GraphFile::read(fixture.file());
+    let filters = file.chunk(b"BDAT");
+    file.bytes[filters.start + 12..filters.end].fill(0);
+    file.write();
+    let (damaged, usage) = blame();
+    assert_eq!(usage.refusal, Some(Refusal::FailedCheck));
+    assert_eq!(damaged, expected);
+}
+
+#[test]
+fn git_can_replace_the_file_while_the_repository_is_open() {
+    require_git!();
+    let mut fixture = Fixture::with_file();
+    let engine = fixture.open();
+    fixture.assert_pages(&engine, None, true);
+    fixture.repo.commit("newer");
+    fixture.write_file();
+    fixture.assert_pages(&engine, None, true);
+    assert_eq!(engine.commit_graph_usage().checks, 2);
+}

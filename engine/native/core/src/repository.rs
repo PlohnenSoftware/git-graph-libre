@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::commit_graph::{CommitGraphFile, Usage};
 use crate::error::{Error, Result, ResultExt};
 
 /// How much decompressed object data to keep per repository. Commit objects are small and the
@@ -46,6 +47,8 @@ pub struct Repo {
     /// from `core.deltaBaseCacheLimit` at open like the rest of the configuration (see
     /// [`Repo::config_is_current`]). Zero means no cache.
     pack_cache_bytes: usize,
+    /// Whether Git's commit-graph file may be trusted, as long as it stays as it is.
+    pub(crate) commit_graph: CommitGraphFile,
 }
 
 impl Repo {
@@ -116,7 +119,13 @@ impl Repo {
             linked,
             config,
             pack_cache_bytes,
+            commit_graph: CommitGraphFile::default(),
         })
+    }
+
+    /// What this handle has done with Git's commit-graph file so far.
+    pub fn commit_graph_usage(&self) -> Usage {
+        self.commit_graph.usage()
     }
 
     /// Is the configuration this handle read at open still what is on disk?

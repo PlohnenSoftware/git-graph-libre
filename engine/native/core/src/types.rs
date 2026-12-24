@@ -208,6 +208,10 @@ pub struct GitCommitData {
     pub branches: Option<Vec<String>>,
     pub more_commits_available: bool,
     pub error: Option<String>,
+    /// Why a page in topological order was read without Git's commit-graph file although there is
+    /// one (see [`Refusal`](crate::commit_graph::Refusal)). For the log only: the page is right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_graph_refused: Option<String>,
 }
 
 /* ---------- File changes ---------- */

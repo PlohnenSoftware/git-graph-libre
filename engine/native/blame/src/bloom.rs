@@ -300,21 +300,19 @@ pub struct BloomIndex {
 }
 
 impl BloomIndex {
-    /// Load changed-path Bloom filters from `<objects_dir>/info/commit-graph` or
-    /// `<objects_dir>/info/commit-graphs/commit-graph-chain`.
+    /// Load changed-path Bloom filters from `<objects_dir>/info/commit-graph` or, without that file,
+    /// `<objects_dir>/info/commit-graphs/commit-graph-chain`: the choice Git and gitoxide make, so
+    /// that a caller that had gitoxide check the file reads the one that was checked.
     ///
     /// Returns `None` if no valid commit-graph with at least one `BIDX`/`BDAT` layer exists.
     pub fn open(objects_dir: &Path, hash_kind: gix_hash::Kind) -> Option<Self> {
         let info_dir = objects_dir.join("info");
-        let chain_path = info_dir.join("commit-graphs").join("commit-graph-chain");
-        if let Ok(chain_text) = std::fs::read_to_string(&chain_path) {
-            if let Some(index) =
-                Self::load_chain(&info_dir.join("commit-graphs"), &chain_text, hash_kind)
-            {
-                return Some(index);
-            }
-        }
         let single_path = info_dir.join("commit-graph");
+        if !single_path.exists() {
+            let graphs_dir = info_dir.join("commit-graphs");
+            let chain_text = std::fs::read_to_string(graphs_dir.join("commit-graph-chain")).ok()?;
+            return Self::load_chain(&graphs_dir, &chain_text, hash_kind);
+        }
         let bytes = std::fs::read(&single_path).ok()?;
         let layer = CommitGraphLayer::parse(bytes, hash_kind)?;
         layer.bloom.as_ref()?;

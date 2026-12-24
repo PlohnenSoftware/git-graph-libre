@@ -6,6 +6,7 @@
 #[macro_use]
 mod common;
 
+use ggl_core::commit_graph::Usage;
 use ggl_core::log::{self, WalkOptions};
 use ggl_core::repository::Repo;
 use ggl_core::types::CommitOrdering;
@@ -182,12 +183,14 @@ fn import(repo: &TestRepo, specs: &[Spec]) -> Vec<String> {
             has_child[*parent] = true;
         }
     }
-    repo.git(&["update-ref", "-d", "refs/heads/import"]);
+    // One process for all the refs: a history has dozens of tips, and there are hundreds of them.
+    let mut refs = String::from("delete refs/heads/import\n");
     for (index, hash) in hashes.iter().enumerate() {
         if !has_child[index] {
-            repo.git(&["update-ref", &format!("refs/heads/tip{index}"), hash]);
+            refs.push_str(&format!("create refs/heads/tip{index} {hash}\n"));
         }
     }
+    repo.git_stdin(&["update-ref", "--stdin"], &refs);
     repo.git(&[
         "symbolic-ref",
         "HEAD",
@@ -197,16 +200,21 @@ fn import(repo: &TestRepo, specs: &[Spec]) -> Vec<String> {
 }
 
 fn engine_hashes(repo: &TestRepo, tips: &[String], options: &WalkOptions) -> Vec<String> {
+    engine_page(repo, tips, options).0
+}
+
+fn engine_page(repo: &TestRepo, tips: &[String], options: &WalkOptions) -> (Vec<String>, Usage) {
     let engine = open(repo);
     let ids: Vec<gix::ObjectId> = tips
         .iter()
         .map(|tip| gix::ObjectId::from_hex(tip.as_bytes()).expect("a hash"))
         .collect();
-    log::walk(&engine, &ids, options)
+    let page = log::walk(&engine, &ids, options)
         .expect("the walk failed")
         .into_iter()
         .map(|record| record.hash)
-        .collect()
+        .collect();
+    (page, engine.commit_graph_usage())
 }
 
 fn leaves(specs: &[Spec], hashes: &[String]) -> Vec<String> {
@@ -264,7 +272,27 @@ fn disagreements(case: &Case, clocks: Clocks, count: usize, seeds: u64) -> (usiz
             authors: case.author.map(|name| vec![name.to_string()]),
             ..Default::default()
         };
-        let got = engine_hashes(&repo, &tips, &options);
+        let mut got = engine_hashes(&repo, &tips, &options);
+        if case.ordering == CommitOrdering::Topo && got == expected {
+            // Again with git's commit-graph file: first one that knows only the older half of the
+            // history, then one that knows all of it.
+            for known in [count / 2, count] {
+                repo.git_stdin(
+                    &["commit-graph", "write", "--stdin-commits"],
+                    &hashes[..known].join("\n"),
+                );
+                let (page, usage) = engine_page(&repo, &tips, &options);
+                assert_eq!(
+                    (usage.pages, usage.refusal),
+                    (1, None),
+                    "the file was not used"
+                );
+                got = page;
+                if got != expected {
+                    break;
+                }
+            }
+        }
         if got != expected {
             bad += 1;
             if first.is_none() {
@@ -282,26 +310,38 @@ fn disagreements(case: &Case, clocks: Clocks, count: usize, seeds: u64) -> (usiz
 /// Every combination of clock, branch filter and author filter, over a small and a large history
 /// (the large one is longer than the walk's window floor of 256 commits).
 fn assert_parity(ordering: CommitOrdering, flag: &'static str, authors: &[Option<&'static str>]) {
-    for clocks in [Clocks::Ticking, Clocks::Equal, Clocks::Skewed] {
-        for (count, limit, seeds) in [(40, 1000, 6), (40, 12, 6), (320, 25, 2)] {
-            for subset in [false, true] {
-                for author in authors {
-                    let case = Case {
-                        ordering,
-                        flag,
-                        subset,
-                        limit,
-                        author: *author,
-                    };
-                    let (bad, first) = disagreements(&case, clocks, count, seeds);
-                    assert_eq!(
-                        bad,
-                        0,
-                        "{flag} {clocks:?} n={count} limit={limit} subset={subset} \
-                         author={author:?}: {bad}/{seeds} pages differ ({})",
-                        first.unwrap_or_default()
-                    );
-                }
+    // Nearly all the time goes into starting git, so the clocks wait side by side.
+    std::thread::scope(|scope| {
+        for clocks in [Clocks::Ticking, Clocks::Equal, Clocks::Skewed] {
+            scope.spawn(move || assert_clock_parity(clocks, ordering, flag, authors));
+        }
+    });
+}
+
+fn assert_clock_parity(
+    clocks: Clocks,
+    ordering: CommitOrdering,
+    flag: &'static str,
+    authors: &[Option<&'static str>],
+) {
+    for (count, limit, seeds) in [(40, 1000, 6), (40, 12, 6), (320, 25, 2)] {
+        for subset in [false, true] {
+            for author in authors {
+                let case = Case {
+                    ordering,
+                    flag,
+                    subset,
+                    limit,
+                    author: *author,
+                };
+                let (bad, first) = disagreements(&case, clocks, count, seeds);
+                assert_eq!(
+                    bad,
+                    0,
+                    "{flag} {clocks:?} n={count} limit={limit} subset={subset} \
+                     author={author:?}: {bad}/{seeds} pages differ ({})",
+                    first.unwrap_or_default()
+                );
             }
         }
     }

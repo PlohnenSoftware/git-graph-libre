@@ -15,6 +15,7 @@
 pub mod api;
 pub mod blame;
 pub mod blob;
+pub mod commit_graph;
 pub mod config;
 pub mod details;
 pub mod diff;

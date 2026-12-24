@@ -10,13 +10,15 @@
 //! The ordering is done in [`ranked`], which has git's shape: a traversal by committer date, then
 //! a Kahn-style topological sort whose ready set is ranked according to the requested ordering.
 //! Topological and author-date pages read the whole reachable history's headers, because neither
-//! can be decided from a date-ordered prefix (see `walk_ranked`). A committer-date page reads a
+//! can be decided from a date-ordered prefix (see `walk_ranked`). With git's commit-graph file, a
+//! topological walk ends where its page does (see `walk_with_file`). A committer-date page reads a
 //! **window**, a multiple of the requested page, which is what makes the first screen of a
 //! million-commit repository affordable: ordering is exact within the window, and commits beyond
 //! it are not considered.
 
 use std::collections::{HashMap, HashSet};
 
+use gix::traverse::commit::{topo, Info, Parents};
 use gix::ObjectId;
 
 mod authors;
@@ -24,6 +26,7 @@ mod ranked;
 
 pub(crate) use authors::AuthorPatterns;
 
+use crate::commit_graph::Refusal;
 use crate::error::{Error, ErrorKind, Result, ResultExt};
 use crate::repository::{Repo, Shallow};
 use crate::text::{self, CommitText};
@@ -102,14 +105,26 @@ pub fn walk(repo: &Repo, tips: &[ObjectId], options: &WalkOptions) -> Result<Vec
     let patterns = options.authors.as_deref().map(AuthorPatterns::new);
 
     let records = if uses_ranked_walk(options.ordering, searching) {
-        walk_ranked(
+        let page = walk_with_file(
+            repo,
             &git,
             tips,
             options,
             &shallow,
             patterns.as_ref(),
             &mut visited_parents,
-        )?
+        )?;
+        match page {
+            Some(records) => records,
+            None => walk_ranked(
+                &git,
+                tips,
+                options,
+                &shallow,
+                patterns.as_ref(),
+                &mut visited_parents,
+            )?,
+        }
     } else {
         let window = window_size(options.limit, searching);
         collect_window(
@@ -143,6 +158,113 @@ fn uses_ranked_walk(ordering: CommitOrdering, searching: bool) -> bool {
         CommitOrdering::Date => !searching,
         CommitOrdering::Topo | CommitOrdering::AuthorDate => true,
     }
+}
+
+/// Read a page in topological order with Git's commit-graph file, and only as much history as the
+/// page needs: a commit's generation is higher than that of each of its ancestors, so the walk knows
+/// when no child of a commit on the page can still turn up.
+///
+/// `None` when there is no such file, or when it is not to be trusted: the caller takes the normal
+/// traversal. The tips come from the refs, so commits the file does not know are read as always.
+///
+/// Plain topological order only. Following first parents, git's own order depends on whether the file
+/// exists; in date order, gitoxide breaks ties between equal dates differently from git; and it has
+/// no author-date order.
+fn walk_with_file(
+    repo: &Repo,
+    git: &gix::Repository,
+    tips: &[ObjectId],
+    options: &WalkOptions,
+    shallow: &Shallow,
+    patterns: Option<&AuthorPatterns>,
+    visited_parents: &mut Vec<(String, Vec<String>)>,
+) -> Result<Option<Vec<CommitRecord>>> {
+    if options.ordering != CommitOrdering::Topo || options.first_parent_only {
+        return Ok(None);
+    }
+    let Some((graph, stamp)) = repo.commit_graph.checked(git) else {
+        return Ok(None);
+    };
+    // Reversed: gitoxide sorts the tips by date and takes them from the end, so among equal dates the
+    // last one given comes first. git starts with the first.
+    let walk = topo::Builder::new(&git.objects)
+        .with_tips(tips.iter().rev().copied())
+        .sorting(topo::Sorting::TopoOrder)
+        .parents(Parents::All)
+        .with_commit_graph(Some(graph))
+        .build();
+    let page = match walk {
+        Ok(walk) => {
+            let steps = walk.map(std::result::Result::ok);
+            read_steps(git, steps, options, shallow, patterns, visited_parents)?
+        }
+        Err(_) => Err(Refusal::WalkFailed),
+    };
+    match page {
+        Ok(records) => {
+            repo.commit_graph.count_page();
+            Ok(Some(records))
+        }
+        Err(refusal) => {
+            repo.commit_graph.refuse(stamp, refusal);
+            visited_parents.clear();
+            Ok(None)
+        }
+    }
+}
+
+/// Read the page's commits in the order of `steps`, and compare each with what the file said.
+fn read_steps(
+    git: &gix::Repository,
+    steps: impl Iterator<Item = Option<Info>>,
+    options: &WalkOptions,
+    shallow: &Shallow,
+    patterns: Option<&AuthorPatterns>,
+    visited_parents: &mut Vec<(String, Vec<String>)>,
+) -> Result<std::result::Result<Vec<CommitRecord>, Refusal>> {
+    let searching = !options.filter_paths.is_empty() || patterns.is_some();
+    let mut records = Vec::new();
+    for (judged, step) in steps.enumerate() {
+        // The same bound as in `walk_ranked`.
+        if searching && judged >= FILTERED_WALK_LIMIT {
+            break;
+        }
+        let Some(step) = step else {
+            return Ok(Err(Refusal::WalkFailed));
+        };
+        let Ok(commit) = git.find_commit(step.id) else {
+            return Ok(Err(Refusal::Contradicted));
+        };
+        if !agrees(&step, &commit) {
+            return Ok(Err(Refusal::Contradicted));
+        }
+        if !passes_filters(git, &commit, shallow, options, patterns, visited_parents)? {
+            continue;
+        }
+        records.push(read_commit(&commit, shallow)?);
+        if records.len() >= options.limit {
+            break;
+        }
+    }
+    Ok(Ok(records))
+}
+
+/// Does what the commit-graph file said about a commit agree with the commit itself?
+fn agrees(step: &Info, commit: &gix::Commit<'_>) -> bool {
+    // Without a generation the walk read the commit, not the file.
+    if step.generation.is_none() {
+        return true;
+    }
+    let date = commit
+        .committer()
+        .ok()
+        .and_then(|signature| signature.time().ok())
+        .map_or(0, |time| time.seconds);
+    step.commit_time == Some(date)
+        && commit
+            .parent_ids()
+            .map(gix::Id::detach)
+            .eq(step.parent_ids.iter().copied())
 }
 
 /// Visit a window of the history the way git does, rank it, and read the page's commits.

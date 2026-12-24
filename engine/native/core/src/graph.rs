@@ -19,8 +19,8 @@ use crate::repository::Repo;
 use crate::stash::read_stashes;
 use crate::status;
 use crate::types::{
-    GitCommit, GitCommitData, GitCommitRemote, GitCommitStash, GitCommitTag, GitRefData,
-    GitRepoInfo, GitStash, LogOptions, RefReadOptions, UNCOMMITTED,
+    CommitOrdering, GitCommit, GitCommitData, GitCommitRemote, GitCommitStash, GitCommitTag,
+    GitRefData, GitRepoInfo, GitStash, LogOptions, RefReadOptions, UNCOMMITTED,
 };
 
 /// Everything the view's `loadRepoInfo` request needs.
@@ -159,6 +159,10 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
         branches: Some(snapshot.branches),
         more_commits_available,
         error: None,
+        commit_graph_refused: (options.commit_ordering == CommitOrdering::Topo)
+            .then(|| repo.commit_graph_usage().refusal)
+            .flatten()
+            .map(|refusal| refusal.as_str().to_string()),
     })
 }
 

@@ -13,7 +13,7 @@ use gix::commitgraph::Generation;
 use gix::ObjectId;
 
 use crate::error::{Result, ResultExt};
-use crate::repository::Shallow;
+use crate::repository::{Repo, Shallow};
 
 struct Node {
     time: i64,
@@ -54,27 +54,17 @@ impl Reader<'_> {
     }
 }
 
-/// The commit-graph, but not in a shallow repository: the file knows nothing of the boundary, so
-/// it would lead past it.
-fn usable_graph(git: &gix::Repository, shallow: &Shallow) -> Option<gix::commitgraph::Graph> {
-    if !shallow.is_empty() {
-        return None;
-    }
-    git.commit_graph_if_enabled().ok().flatten()
-}
-
 /// The commits of `wanted` that `from` can reach, itself included.
 pub fn reachable_from(
+    repo: &Repo,
     git: &gix::Repository,
     from: ObjectId,
     wanted: &HashSet<ObjectId>,
 ) -> Result<HashSet<ObjectId>> {
-    let shallow = Shallow::of(git);
-    let graph = usable_graph(git, &shallow);
     let reader = Reader {
         git,
-        graph,
-        shallow,
+        graph: repo.commit_graph.checked(git).map(|(graph, _)| graph),
+        shallow: Shallow::of(git),
     };
 
     let mut pending: HashMap<ObjectId, Generation> = HashMap::with_capacity(wanted.len());
