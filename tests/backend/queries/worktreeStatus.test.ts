@@ -216,6 +216,32 @@ describe("worktreeStatus", () => {
     expect(peak).toBeLessThanOrEqual(WORKTREE_STATUS_CONCURRENCY);
   });
 
+  it("reads the other worktrees while a slow one holds its slot", async () => {
+    const { repo, paths, client } = makeFixture();
+    const others = [paths.other, paths.spare, paths.extra, paths.more];
+    let finished = 0;
+    let release: () => void = () => undefined;
+    const othersDone = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // `feat` is asked for first and answers only after every other read has.
+    const staged = interceptRaw(client, async (args, real) => {
+      if (!isStatus(args)) return real();
+      if (args.includes(paths.feat)) await othersDone;
+      const output = await real();
+      finished++;
+      if (finished === others.length) release();
+      return output;
+    });
+
+    const result = await worktreeStatus(staged, { repo, paths: [paths.feat, ...others] });
+
+    expect(Object.values(result.statuses).map(({ state }) => state)).toEqual(
+      Array.from({ length: 5 }, () => "clean")
+    );
+    expect(Object.keys(result.statuses)).toEqual([paths.feat, ...others]);
+  });
+
   it("answers a requested path as it was sent, when it differs from Git's spelling", async () => {
     const { repo, paths, client } = makeFixture();
     const spelled = paths.other + path.sep;

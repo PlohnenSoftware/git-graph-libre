@@ -7,7 +7,7 @@ import { loadWorktrees } from "@/backend/queries/worktrees";
 import type { GitWorktree, QueryResult, WorktreeChangeStatus } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
-import { mapSequential } from "@/backend/utils/sequential";
+import { evalPromises } from "@/backend/utils/promise";
 
 /** How long one worktree's read may take before its status says unknown. */
 export const WORKTREE_STATUS_TIMEOUT_MS = 5000;
@@ -71,19 +71,12 @@ async function statusOf(
 
 type ReadOptions = { recordGitCommand?: GitCommandRecorder; timeoutMs?: number };
 
-function chunked<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    chunks.push(items.slice(index, index + size));
-  }
-  return chunks;
-}
-
 /**
  * The uncommitted-changes status of the given worktrees, read on demand when
  * the Worktrees popup opens (Y20 (a)). The worktrees are listed once, whatever
- * the number of paths. Reads run a few at a time, each with a timeout, and
- * nothing is read for a path Git does not list.
+ * the number of paths. A few reads run at a time, each with a timeout, and the
+ * next one starts as soon as any of them ends, so a slow worktree only holds
+ * its own slot. Nothing is read for a path Git does not list.
  */
 export async function worktreeStatus(
   git: SimpleGit,
@@ -97,13 +90,10 @@ export async function worktreeStatus(
   const listing = await loadWorktrees(git, input.repo, input.recordGitCommand);
   const listed: Map<string, GitWorktree> =
     listing.error === null ? await listedByPath(listing.value) : new Map();
-  const paths = [...new Set(input.paths)];
-  const rows = await mapSequential(chunked(paths, WORKTREE_STATUS_CONCURRENCY), (chunk) =>
-    Promise.all(
-      chunk.map(
-        async (path) => [path, await statusOf(git, input.repo, path, listed, input)] as const
-      )
-    )
+  const rows = await evalPromises(
+    [...new Set(input.paths)],
+    WORKTREE_STATUS_CONCURRENCY,
+    async (path) => [path, await statusOf(git, input.repo, path, listed, input)] as const
   );
-  return { statuses: Object.fromEntries(rows.flat()) };
+  return { statuses: Object.fromEntries(rows) };
 }
