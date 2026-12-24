@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 // Ported from microsoft/vscode
 // src/vs/editor/common/diff/defaultLinesDiffComputer/linesSliceCharSequence.ts
 // at commit 28a562309973a386b2bdefae78127788a4742fe8.
@@ -26,7 +27,7 @@ pub struct LinesSliceCharSequence {
     trimmed_ws_lengths_by_line_idx: Vec<u32>,
 }
 
-/// `String.prototype.trim`'s set: WhiteSpace and LineTerminator (ECMAScript).
+/// `String.prototype.trim`'s set: `WhiteSpace` and `LineTerminator` (ECMAScript).
 pub(crate) fn is_js_whitespace(unit: u16) -> bool {
     matches!(
         unit,

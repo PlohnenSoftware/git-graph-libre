@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The WebAssembly surface of the Phase 17 diff port (22h): one
 // `wasm-bindgen` export over the same `compute_diff` entry point the native
 // build uses, for the differential Vitest suite. Built with
@@ -45,7 +46,7 @@ fn platform_clock() -> crate::clock::SystemClock {
     crate::clock::SystemClock::new()
 }
 
-fn json_array(items: Vec<String>) -> String {
+fn json_array(items: &[String]) -> String {
     format!("[{}]", items.join(","))
 }
 
@@ -74,7 +75,7 @@ fn range_mapping_json(mapping: &RangeMapping) -> String {
 fn detailed_json(change: &DetailedLineRangeMapping) -> String {
     let inner = match &change.inner_changes {
         None => "null".to_string(),
-        Some(changes) => json_array(changes.iter().map(range_mapping_json).collect()),
+        Some(changes) => json_array(&changes.iter().map(range_mapping_json).collect::<Vec<_>>()),
     };
     format!(
         "{{\"original\":{},\"modified\":{},\"innerChanges\":{}}}",
@@ -89,7 +90,7 @@ fn move_json(moved: &MovedText) -> String {
         "{{\"original\":{},\"modified\":{},\"changes\":{}}}",
         line_range_json(moved.line_range_mapping.original),
         line_range_json(moved.line_range_mapping.modified),
-        json_array(moved.changes.iter().map(detailed_json).collect())
+        json_array(&moved.changes.iter().map(detailed_json).collect::<Vec<_>>())
     )
 }
 
@@ -99,8 +100,8 @@ fn move_json(moved: &MovedText) -> String {
 fn lines_diff_json(diff: &LinesDiff) -> String {
     format!(
         "{{\"changes\":{},\"moves\":{},\"hitTimeout\":{}}}",
-        json_array(diff.changes.iter().map(detailed_json).collect()),
-        json_array(diff.moves.iter().map(move_json).collect()),
+        json_array(&diff.changes.iter().map(detailed_json).collect::<Vec<_>>()),
+        json_array(&diff.moves.iter().map(move_json).collect::<Vec<_>>()),
         diff.hit_timeout
     )
 }
