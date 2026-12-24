@@ -2,11 +2,13 @@
 
 //! How much has changed in one worktree, for a view that lists several of them.
 //!
-//! Such a view says "clean", "3 changes" or "20+ changes", so the count stops at a limit.
+//! Such a view says "clean", "3 changes" or "20+ changes", so the count stops at a limit. And one
+//! slow worktree must not hold up the others, so there is also a limit for the time.
 
 use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use gix::bstr::{BStr, BString, ByteSlice};
 use gix::index::entry::Flags;
@@ -18,7 +20,7 @@ use gix::worktree::IndexPersistedOrInMemory;
 use serde::Serialize;
 
 use super::{track_renames, Renames, UNREADABLE};
-use crate::error::{Error, Result, ResultExt};
+use crate::error::{Error, ErrorKind, Result, ResultExt};
 use crate::repository::Repo;
 
 /// How much has changed in one worktree.
@@ -34,9 +36,20 @@ pub struct WorktreeChangeSummary {
 /// Count the lines `git status --porcelain --untracked-files=normal` prints in the worktree at
 /// `path`, up to `limit` of them.
 ///
+/// After `timeout` the answer is [`ErrorKind::Cancelled`], unless the timeout is zero.
+///
 /// The repository is opened for this one read. The cache of open ones keeps them for the whole
 /// session, and a list of worktrees names folders that no view may ever open.
-pub fn worktree_change_summary(path: &Path, limit: usize) -> Result<WorktreeChangeSummary> {
+pub fn worktree_change_summary(
+    path: &Path,
+    limit: usize,
+    timeout: Option<Duration>,
+) -> Result<WorktreeChangeSummary> {
+    let end = timeout
+        .filter(|timeout| !timeout.is_zero())
+        .and_then(|timeout| Instant::now().checked_add(timeout));
+    let is_over = move || end.is_some_and(|end| Instant::now() >= end);
+
     let repo = Repo::open(path)?;
     let git = repo.borrow_uncached();
     // There are no files that could have changed, and "clean" would be a false answer.
@@ -56,6 +69,7 @@ pub fn worktree_change_summary(path: &Path, limit: usize) -> Result<WorktreeChan
         .tree_index_track_renames(renames)
         // Said here, so that `status.showUntrackedFiles` can't hide them.
         .untracked_files(UntrackedFiles::Collapsed)
+        .should_interrupt(is_over)
         .into_iter(None)
         .git_ctx(UNREADABLE)?;
 
@@ -72,6 +86,11 @@ pub fn worktree_change_summary(path: &Path, limit: usize) -> Result<WorktreeChan
         _ => marked_files(&index),
     };
     for item in items {
+        // Once the time is over gix also ends the scan, with an error that doesn't say why.
+        if is_over() {
+            let message = "Worktree status timed out";
+            return Err(Error::new(ErrorKind::Cancelled, message));
+        }
         lines.add(&item.git_ctx(UNREADABLE)?);
         if lines.len() > limit.saturating_add(marked) {
             return Ok(lines.up_to(limit));

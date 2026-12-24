@@ -7,6 +7,7 @@
 mod common;
 
 use std::path::Path;
+use std::time::Duration;
 
 use ggl_core::error::ErrorKind;
 use ggl_core::status::{worktree_change_summary, WorktreeChangeSummary};
@@ -51,7 +52,7 @@ fn changes(count: usize, limit: usize) -> WorktreeChangeSummary {
 /// Assert that Git prints `expected` for the worktree at `path`, and that the engine counts it.
 fn assert_lines(repo: &TestRepo, path: &Path, expected: &[&str]) {
     // The engine first: `git status` would refresh the index for it.
-    let counted = worktree_change_summary(path, LIMIT);
+    let counted = worktree_change_summary(path, LIMIT, None);
     assert_eq!(git_lines(repo, path), expected);
     assert_eq!(
         counted.unwrap(),
@@ -79,7 +80,7 @@ fn each_worktree_has_its_own_changes() {
 fn the_count_stops_at_the_limit() {
     require_git!();
     let repo = fixture();
-    let count = |limit| worktree_change_summary(repo.path(), limit).unwrap();
+    let count = |limit| worktree_change_summary(repo.path(), limit, None).unwrap();
     assert_eq!(count(0), changes(0, 0), "none is not more than none");
     for made in 1..=LIMIT + 2 {
         repo.write(&format!("new {made}.txt"), "new\n");
@@ -96,7 +97,7 @@ fn the_count_stops_at_the_limit() {
 fn the_order_of_the_findings_does_not_matter_at_the_limit() {
     require_git!();
     let repo = fixture();
-    let count = || worktree_change_summary(repo.path(), LIMIT).unwrap();
+    let count = || worktree_change_summary(repo.path(), LIMIT, None).unwrap();
     for made in 1..LIMIT {
         repo.write(&format!("new {made}.txt"), "new\n");
     }
@@ -303,7 +304,7 @@ fn a_possible_rename_in_the_working_tree_is_left_to_git() {
     repo.git(&["add", "-N", "new.txt"]);
     assert_lines(&repo, repo.path(), &[" A new.txt"]);
 
-    let summary = |limit| worktree_change_summary(repo.path(), limit);
+    let summary = |limit| worktree_change_summary(repo.path(), limit, None);
     std::fs::rename(repo.path().join("a.txt"), repo.path().join("b.txt")).unwrap();
     repo.git(&["add", "-N", "b.txt"]);
     let expected = [" R b.txt", " A new.txt"];
@@ -323,7 +324,9 @@ fn what_has_no_working_tree_of_its_own_is_declined() {
     let repo = fixture();
     let refusal = |folder: &str| {
         let path = repo.path().join(folder);
-        worktree_change_summary(&path, LIMIT).unwrap_err().kind
+        worktree_change_summary(&path, LIMIT, None)
+            .unwrap_err()
+            .kind
     };
     // A folder inside of a repository isn't one: the answer would be about the repository.
     assert_eq!(refusal("dir"), ErrorKind::NotARepository);
@@ -352,6 +355,49 @@ fn a_sparse_index_is_left_to_git() {
     assert_lines(&repo, repo.path(), &["?? dir/new.txt"]);
 
     repo.git(&[&cone[..], &["--sparse-index", "dir"]].concat());
-    let error = worktree_change_summary(repo.path(), LIMIT).unwrap_err();
+    let error = worktree_change_summary(repo.path(), LIMIT, None).unwrap_err();
     assert_eq!(error.kind, ErrorKind::Unsupported, "{}", error.message);
+}
+
+#[test]
+fn a_scan_ends_when_its_time_is_over() {
+    require_git!();
+    let repo = fixture();
+    let within = |timeout| worktree_change_summary(repo.path(), LIMIT, Some(timeout));
+    let error = within(Duration::from_nanos(1)).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Cancelled);
+    assert_eq!(error.message, "Worktree status timed out");
+    // Zero stands for no limit, and an end that the clock can't express is none either.
+    for unlimited in [Duration::ZERO, Duration::MAX, Duration::from_secs(60)] {
+        assert_eq!(within(unlimited).unwrap(), changes(0, LIMIT));
+    }
+}
+
+/// A scan can wait for a program that the repository's configuration names, as Git LFS does.
+#[test]
+fn a_scan_that_hangs_ends_when_its_time_is_over() {
+    require_git!();
+    let repo = fixture();
+    let ended = repo.path().join(".git/filter-ended");
+    let marker = ended.display().to_string().replace('\\', "/");
+    repo.git(&[
+        "config",
+        "filter.slow.clean",
+        &format!("sleep 2; cat; touch '{marker}'"),
+    ]);
+    repo.write(".git/info/attributes", "a.txt filter=slow\n");
+    repo.write("a.txt", "changed\n");
+    let timeout = Some(Duration::from_millis(200));
+    let error = worktree_change_summary(repo.path(), LIMIT, timeout).unwrap_err();
+    assert!(!ended.exists(), "the answer waited for the filter");
+    assert_eq!(error.kind, ErrorKind::Cancelled);
+
+    // Nothing stops the filter, so let it end before its repository is deleted.
+    for _ in 0..200 {
+        if ended.exists() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("the filter never ran");
 }
