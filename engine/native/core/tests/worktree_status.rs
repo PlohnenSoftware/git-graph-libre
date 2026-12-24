@@ -223,9 +223,38 @@ fn a_dirty_submodule_is_one_line() {
 
     // Without a repository in it, the folder of a submodule is nobody's business.
     std::fs::remove_dir_all(repo.path().join("sub")).unwrap();
-    assert_lines(&repo, repo.path(), &[" D sub"]);
     repo.write("sub/stray/file.txt", "new\n");
     assert_lines(&repo, repo.path(), &[]);
+}
+
+/// Git can be told to ignore changes in a submodule, which gix doesn't do for all of them.
+#[test]
+fn a_submodule_that_git_may_ignore_is_left_to_git() {
+    require_git!();
+    let add = |repo: &mut TestRepo, source: &TestRepo| {
+        let url = source.path().display().to_string().replace('\\', "/");
+        let allow = "protocol.file.allow=always";
+        repo.git(&["-c", allow, "submodule", "add", "--quiet", &url, "sub"]);
+        repo.git(&["-c", allow, "submodule", "update", "--init", "--recursive"]);
+        repo.commit("submodule");
+    };
+    let [inner, mut middle, mut repo] = [fixture(), fixture(), fixture()];
+    add(&mut middle, &inner);
+    add(&mut repo, &middle);
+    assert_lines(&repo, repo.path(), &[]);
+
+    let ignoring = |setting: &str, expected: &[&str]| {
+        repo.git(&["config", "submodule.sub.ignore", setting]);
+        assert_eq!(git_lines(&repo, repo.path()), expected, "{setting}");
+        let error = worktree_change_summary(repo.path(), LIMIT, None).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Unsupported, "{setting}");
+    };
+    repo.write("sub/sub/new.txt", "new\n");
+    ignoring("none", &[" M sub"]);
+    ignoring("untracked", &[]);
+    std::fs::remove_dir_all(repo.path().join("sub")).unwrap();
+    ignoring("untracked", &[" D sub"]);
+    ignoring("all", &[]);
 }
 
 /// A repository whose merge has stopped, because `a.txt` changed on both sides and `dir/b.txt` was

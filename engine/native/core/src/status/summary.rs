@@ -104,7 +104,13 @@ pub fn worktree_change_summary(
             let message = "Worktree status timed out";
             return Err(Error::new(ErrorKind::Cancelled, message));
         }
-        lines.add(&item.git_ctx(UNREADABLE)?);
+        let item = item.git_ctx(UNREADABLE)?;
+        if may_be_ignored(&item) {
+            return Err(Error::unsupported(
+                "only Git knows whether it ignores this submodule",
+            ));
+        }
+        lines.add(&item);
         if lines.len() > limit.saturating_add(targets) {
             return Ok(lines.up_to(limit));
         }
@@ -129,6 +135,32 @@ pub fn worktree_change_summary(
         ));
     }
     Ok(lines.up_to(limit))
+}
+
+/// Whether the item is a submodule that Git may have no line for.
+///
+/// The configuration can tell Git which changes in a submodule to ignore. gix does the same, except
+/// for a submodule whose folder is gone or something else now, and for one that has changed only in a
+/// submodule of its own.
+fn may_be_ignored(item: &Item) -> bool {
+    match submodule_status(item) {
+        Some(EntryStatus::Change(Change::SubmoduleModification(found))) => {
+            let mut changes = found.changes.iter().flatten();
+            found.checked_out_head_id == found.index_id
+                && changes.all(|change| submodule_status(change).is_some())
+        }
+        Some(EntryStatus::Change(_)) => true,
+        _ => false,
+    }
+}
+
+fn submodule_status(item: &Item) -> Option<&EntryStatus<(), gix::submodule::Status>> {
+    match item {
+        Item::IndexWorktree(index_worktree::Item::Modification { entry, status, .. }) => {
+            entry.mode.is_submodule().then_some(status)
+        }
+        _ => None,
+    }
 }
 
 /// How many files Git may take for the new place of a missing one, or more: those that `git add -N`
