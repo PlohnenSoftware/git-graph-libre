@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type { SimpleGit } from "simple-git";
 
 import { parseWorktreeList } from "@/backend/queries/worktrees";
 import type { ActionPayload, GitPushBranchMode } from "@/backend/types";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
 import { isMissingRemoteRefError } from "@/backend/utils/remoteRefs";
+import { mapSequential } from "@/backend/utils/sequential";
 
 type ActionInput<T extends keyof ActionPayloadByCommand> = ActionPayloadByCommand[T] & {
   repo?: string | null;
@@ -144,21 +147,21 @@ export async function pushBranch(
   // Several `--set-upstream` pushes leave tracking on the last remote pushed, so
   // only the first remote in `remotes` gets it. The push dialog lists the remote
   // it pre-checks first; the other remotes are pushed without `-u`.
-  for (const [index, remote] of input.remotes.entries()) {
+  await mapSequential([...input.remotes.entries()], ([index, remote]) => {
     const args = ["push"];
     if (input.setUpstream && index === 0) args.push("--set-upstream");
     const modeArg = pushModeArg(input.mode);
     if (modeArg !== null) args.push(modeArg);
     if (input.noVerify) args.push("--no-verify");
     args.push(remote, input.branchName);
-    await runGitRaw(git, {
+    return runGitRaw(git, {
       label: "branchRemote.pushBranch",
       kind: "action",
       args,
       repo: input.repo ?? null,
       record
     });
-  }
+  });
 }
 
 export async function deleteRemoteBranch(

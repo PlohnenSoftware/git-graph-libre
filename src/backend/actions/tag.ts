@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type { SimpleGit } from "simple-git";
 import { pushModeArg } from "@/backend/actions/branchRemote";
 import { deleteRemoteTag } from "@/backend/actions/tagRemote";
 import type { ActionPayload } from "@/backend/types";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
+import { mapSequential } from "@/backend/utils/sequential";
 
 type AddTagInput = Pick<ActionPayload<"addTag">, "tagName" | "commitHash"> & {
   lightweight: boolean;
@@ -63,9 +66,9 @@ export async function deleteTag(
     record
   });
 
-  for (const remote of input.deleteOnRemotes ?? []) {
-    await deleteRemoteTag(git, { repo, remote, tagName: input.tagName }, record);
-  }
+  await mapSequential(input.deleteOnRemotes ?? [], (remote) =>
+    deleteRemoteTag(git, { repo, remote, tagName: input.tagName }, record)
+  );
 }
 
 export async function pushTag(
@@ -77,7 +80,7 @@ export async function pushTag(
     throw new Error(`No remotes were selected for pushing tag ${input.tagName}.`);
   }
 
-  for (const remote of input.remotes) {
+  await mapSequential(input.remotes, (remote) => {
     const args = ["push"];
     const modeArg = pushModeArg(input.mode);
     if (modeArg !== null) args.push(modeArg);
@@ -85,14 +88,14 @@ export async function pushTag(
     // Push the fully qualified refspec: a bare name is ambiguous when a branch
     // and a tag share it (`src refspec <name> matches more than one`).
     args.push(remote, `refs/tags/${input.tagName}`);
-    await runGitRaw(git, {
+    return runGitRaw(git, {
       label: "tag.pushTag",
       kind: "action",
       args,
       repo: input.repo ?? null,
       record
     });
-  }
+  });
 }
 
 export async function pushAllTags(
@@ -104,18 +107,18 @@ export async function pushAllTags(
     throw new Error("No remotes were selected for pushing all tags.");
   }
 
-  for (const remote of input.remotes) {
+  await mapSequential(input.remotes, (remote) => {
     const args = ["push"];
     const modeArg = pushModeArg(input.mode);
     if (modeArg !== null) args.push(modeArg);
     if (input.noVerify) args.push("--no-verify");
     args.push(remote, "--tags");
-    await runGitRaw(git, {
+    return runGitRaw(git, {
       label: "tag.pushAllTags",
       kind: "action",
       args,
       repo: input.repo ?? null,
       record
     });
-  }
+  });
 }

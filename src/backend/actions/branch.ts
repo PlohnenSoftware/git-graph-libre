@@ -4,6 +4,7 @@ import type { SimpleGit } from "simple-git";
 import { deleteRemoteBranch } from "@/backend/actions/branchRemote";
 import type { ActionPayload } from "@/backend/types";
 import { type GitCommandRecorder, runGitCommand, runGitRaw } from "@/backend/utils/gitRunner";
+import { mapSequential } from "@/backend/utils/sequential";
 
 type DeleteBranchInput = ActionPayload<"deleteBranch"> & { repo?: string | null };
 
@@ -44,17 +45,9 @@ export async function deleteBranch(
     record
   });
 
-  for (const remote of input.deleteOnRemotes ?? []) {
-    await deleteRemoteBranch(
-      git,
-      {
-        repo,
-        branchName: input.branchName,
-        remote
-      },
-      record
-    );
-  }
+  await mapSequential(input.deleteOnRemotes ?? [], (remote) =>
+    deleteRemoteBranch(git, { repo, branchName: input.branchName, remote }, record)
+  );
 }
 
 export async function renameBranch(

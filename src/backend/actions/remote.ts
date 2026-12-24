@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { SimpleGit } from "simple-git";
 
 import type { ActionPayload } from "@/backend/types";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
+import { mapSequential } from "@/backend/utils/sequential";
 
 type AddRemoteInput = ActionPayload<"addRemote"> & { repo: string };
 type DeleteRemoteInput = ActionPayload<"deleteRemote"> & { repo: string };
@@ -241,18 +244,18 @@ export async function fetchTags(
   }
   if (input.pruneTags) await assertPruneTagsSupported(git, input.repo, record);
 
-  for (const remote of remotes) {
+  await mapSequential(remotes, (remote) => {
     const args = ["fetch", remote];
     // `--prune-tags` only removes local tags when `--prune` is also present,
     // so prune is implied for the tag refspec this fetch installs.
     if (input.pruneTags) args.push("--prune", "--prune-tags");
     args.push("--tags");
-    await runGitRaw(git, {
+    return runGitRaw(git, {
       label: "remote.fetchTags",
       kind: "action",
       args,
       repo: input.repo,
       record
     });
-  }
+  });
 }
