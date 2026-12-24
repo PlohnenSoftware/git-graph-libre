@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { parseEngineStatus } from "@/backend/engine/worktreeStatus";
+import {
+  engineStatusReader,
+  parseEngineStatus,
+  UNKNOWN_STATUS,
+  type WorktreeStatusAddon,
+  type WorktreeStatusGate
+} from "@/backend/engine/worktreeStatus";
+import { setOperationLog } from "@/backend/utils/operationLog";
 
 const LIMIT = 20;
+const TIMEOUT_MS = 5000;
+const WORKTREE = "C:/repo/wt é";
 
 const payload = (count: unknown, truncated: unknown = false) =>
   JSON.stringify({ count, truncated });
@@ -42,5 +51,72 @@ describe("parseEngineStatus", () => {
     ["a flag that is a number", payload(1, 0)]
   ])("refuses %s", (_name, answer) => {
     expect(parseEngineStatus(answer, LIMIT)).toBeNull();
+  });
+});
+
+/** An addon that answers every count with `answer`, or fails with it. */
+function addonWith(answer: string | Error) {
+  const answered = answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+  return { worktreeChangeSummary: vi.fn(() => answered) };
+}
+
+const open = (addon: WorktreeStatusAddon | null): WorktreeStatusGate => ({
+  backend: () => "auto",
+  isVerified: () => true,
+  addonProvider: () => addon
+});
+
+/** What `WORKTREE` reads as behind `gate`, and the routes that were logged for it. */
+async function read(gate: WorktreeStatusGate) {
+  const routes: string[] = [];
+  const log = setOperationLog((line) => routes.push(line.replace(/^.*operation=/, "")));
+  try {
+    const reader = engineStatusReader("C:/repo", gate);
+    const status = reader === null ? "no reader" : await reader(WORKTREE, LIMIT, TIMEOUT_MS);
+    return { status, routes };
+  } finally {
+    log.dispose();
+  }
+}
+
+describe("engineStatusReader", () => {
+  it("answers with the engine's count", async () => {
+    const addon = addonWith(payload(3));
+    const { status, routes } = await read(open(addon));
+
+    expect(status).toEqual({ state: "dirty", count: 3, truncated: false });
+    expect(routes).toEqual(["worktreeStatus backend=engine"]);
+    expect(addon.worktreeChangeSummary.mock.calls).toEqual([[WORKTREE, LIMIT, TIMEOUT_MS]]);
+  });
+
+  const clean = addonWith(payload(0));
+  it.each<[string, WorktreeStatusGate]>([
+    ["setting", {}],
+    ["setting", { ...open(clean), backend: () => "git-cli" }],
+    ["unverified", { ...open(clean), isVerified: undefined }],
+    ["unverified", { ...open(clean), isVerified: (repo) => repo !== "C:/repo" }],
+    ["engineUnavailable", open(null)],
+    ["noWorktreeChangeSummary", open({})]
+  ])("leaves every worktree to Git: %s", async (reason, gate) => {
+    const routes = [`worktreeStatus backend=cli reason=${reason}`];
+    expect(await read(gate)).toEqual({ status: "no reader", routes });
+    expect(clean.worktreeChangeSummary).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["declined", new Error("Unsupported: the engine can't read a sparse index")],
+    ["declined", new Error("Untrusted: owned by someone else")],
+    ["declined", new Error("NotARepository: no .git")],
+    ["engineThrew", new Error("Git: a broken index")],
+    ["malformedPayload", payload(LIMIT + 1)]
+  ])("leaves this worktree to Git: %s, %s", async (reason, answer) => {
+    const routes = [`worktreeStatus backend=cli reason=${reason}`];
+    expect(await read(open(addonWith(answer)))).toEqual({ status: null, routes });
+  });
+
+  it("doesn't ask Git after a timeout, which would take as long again", async () => {
+    const timedOut = addonWith(new Error("Cancelled: Worktree status timed out"));
+    const routes = ["worktreeStatus backend=engine reason=timedOut"];
+    expect(await read(open(timedOut))).toEqual({ status: UNKNOWN_STATUS, routes });
   });
 });
