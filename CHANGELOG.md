@@ -30,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per walk instead of per commit, and release builds enable full link-time
   optimization (`lto = "fat"`), trimming the Windows x64 addon binary by about
   6% (~390 KiB) with identical outputs and no runtime regression
+- **Worktree changes counted by the Rust engine (engine `2.0.2`).** The
+  Worktrees popup now lets the engine count each worktree's uncommitted
+  changes, without starting a Git process for it. The count stops at 20 changes
+  and after 5 seconds, and two worktrees at most are read at a time. Git still
+  answers wherever its result could differ, such as with a sparse index or, on
+  Windows, in a repository with symbolic links and a configured filter, and
+  whenever the engine is turned off or not available
 
 ### Fixed
 
@@ -59,7 +66,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Worktrees popup now lists worktrees once instead of once per sibling, runs
   with sliding-window concurrency, terminates timed-out Git child processes
   cleanly, and reports untracked files even when `status.showUntrackedFiles` is
-  set to `no`
+  set to `no`. **Remove Worktree** names those files too, because Git deletes
+  them without a warning under that setting
+- **The main worktree's path on Windows.** The Rust engine returned it as
+  `\\?\C:\repo`, where Git prints `C:/repo`. Both now give the same path, also
+  for a repository on a network share
 
 ## [1.12.5] - 2026-12-23
 
