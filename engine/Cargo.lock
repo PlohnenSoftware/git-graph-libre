@@ -37,9 +37,9 @@ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
 name = "block-buffer"
-version = "0.12.2"
+version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
 dependencies = [
  "hybrid-array",
 ]
@@ -69,9 +69,9 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cc"
-version = "1.14.0"
+version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
+checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
 dependencies = [
  "find-msvc-tools",
  "shlex",
@@ -170,9 +170,9 @@ dependencies = [
 
 [[package]]
 name = "ctor"
-version = "1.0.14"
+version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea691ed9f36489d087419b8b2ba3ef27d89621380b4178c73e2445a379e4e0f4"
+checksum = "634fddd2efdd9320b175eef51a91fa8c787e76f8f848024daf372cf4fd286392"
 dependencies = [
  "link-section",
 ]
@@ -473,7 +473,7 @@ dependencies = [
 [[package]]
 name = "gix"
 version = "0.91.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-actor",
  "gix-attributes",
@@ -528,7 +528,7 @@ dependencies = [
 [[package]]
 name = "gix-actor"
 version = "0.45.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-date",
@@ -539,7 +539,7 @@ dependencies = [
 [[package]]
 name = "gix-attributes"
 version = "0.38.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-error",
@@ -555,7 +555,7 @@ dependencies = [
 [[package]]
 name = "gix-bitmap"
 version = "0.6.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-error",
 ]
@@ -563,7 +563,7 @@ dependencies = [
 [[package]]
 name = "gix-chunk"
 version = "0.10.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-error",
 ]
@@ -571,7 +571,7 @@ dependencies = [
 [[package]]
 name = "gix-command"
 version = "0.12.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-error",
@@ -583,7 +583,7 @@ dependencies = [
 [[package]]
 name = "gix-commitgraph"
 version = "0.43.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-chunk",
@@ -596,7 +596,7 @@ dependencies = [
 [[package]]
 name = "gix-config"
 version = "0.63.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-config-value",
@@ -615,7 +615,7 @@ dependencies = [
 [[package]]
 name = "gix-config-value"
 version = "0.21.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bitflags 2.13.2",
  "bstr",
@@ -628,7 +628,7 @@ dependencies = [
 [[package]]
 name = "gix-date"
 version = "0.19.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-error",
@@ -640,7 +640,7 @@ dependencies = [
 [[package]]
 name = "gix-diff"
 version = "0.71.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-attributes",
@@ -663,7 +663,7 @@ dependencies = [
 [[package]]
 name = "gix-dir"
 version = "0.33.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-discover",
@@ -682,7 +682,7 @@ dependencies = [
 [[package]]
 name = "gix-discover"
 version = "0.58.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-error",
@@ -696,7 +696,7 @@ dependencies = [
 [[package]]
 name = "gix-encoding"
 version = "0.1.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-error",
  "gix-zlib",
@@ -705,7 +705,7 @@ dependencies = [
 [[package]]
 name = "gix-error"
 version = "0.5.3"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
 ]
@@ -713,7 +713,7 @@ dependencies = [
 [[package]]
 name = "gix-filter"
 version = "0.37.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-attributes",
@@ -733,7 +733,7 @@ dependencies = [
 [[package]]
 name = "gix-fs"
 version = "1.0.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-error",
@@ -750,7 +750,7 @@ dependencies = [
 [[package]]
 name = "gix-glob"
 version = "0.30.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bitflags 2.13.2",
  "bstr",
@@ -763,7 +763,7 @@ dependencies = [
 [[package]]
 name = "gix-hash"
 version = "0.29.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "faster-hex",
  "gix-error",
@@ -776,7 +776,7 @@ dependencies = [
 [[package]]
 name = "gix-hashtable"
 version = "0.19.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-hash",
  "hashbrown 0.17.2",
@@ -786,7 +786,7 @@ dependencies = [
 [[package]]
 name = "gix-ignore"
 version = "0.25.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-glob",
@@ -798,7 +798,7 @@ dependencies = [
 [[package]]
 name = "gix-imara-diff"
 version = "0.3.4"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "hashbrown 0.17.2",
@@ -807,7 +807,7 @@ dependencies = [
 [[package]]
 name = "gix-index"
 version = "0.59.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bitflags 2.13.2",
  "bstr",
@@ -835,7 +835,7 @@ dependencies = [
 [[package]]
 name = "gix-lock"
 version = "27.0.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-error",
  "gix-fs",
@@ -847,7 +847,7 @@ dependencies = [
 [[package]]
 name = "gix-macros"
 version = "0.2.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -857,7 +857,7 @@ dependencies = [
 [[package]]
 name = "gix-mailmap"
 version = "0.36.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-actor",
@@ -869,7 +869,7 @@ dependencies = [
 [[package]]
 name = "gix-note"
 version = "0.4.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-error",
  "gix-hash",
@@ -879,7 +879,7 @@ dependencies = [
 [[package]]
 name = "gix-object"
 version = "0.67.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-actor",
@@ -899,7 +899,7 @@ dependencies = [
 [[package]]
 name = "gix-odb"
 version = "0.88.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "arc-swap",
  "crc32fast",
@@ -923,7 +923,7 @@ dependencies = [
 [[package]]
 name = "gix-pack"
 version = "0.78.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "clru",
  "crc32fast",
@@ -945,7 +945,7 @@ dependencies = [
 [[package]]
 name = "gix-packetline"
 version = "0.24.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "faster-hex",
@@ -956,7 +956,7 @@ dependencies = [
 [[package]]
 name = "gix-parallel"
 version = "0.50.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "crossbeam-channel",
  "gix-trace",
@@ -967,7 +967,7 @@ dependencies = [
 [[package]]
 name = "gix-path"
 version = "0.14.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "dunce",
@@ -980,7 +980,7 @@ dependencies = [
 [[package]]
 name = "gix-pathspec"
 version = "0.23.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bitflags 2.13.2",
  "bstr",
@@ -994,7 +994,7 @@ dependencies = [
 [[package]]
 name = "gix-protocol"
 version = "0.69.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-date",
@@ -1012,7 +1012,7 @@ dependencies = [
 [[package]]
 name = "gix-quote"
 version = "0.10.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-error",
@@ -1022,7 +1022,7 @@ dependencies = [
 [[package]]
 name = "gix-ref"
 version = "0.70.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-actor",
  "gix-error",
@@ -1040,7 +1040,7 @@ dependencies = [
 [[package]]
 name = "gix-refspec"
 version = "0.48.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-error",
@@ -1052,7 +1052,7 @@ dependencies = [
 [[package]]
 name = "gix-revision"
 version = "0.53.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bitflags 2.13.2",
  "bstr",
@@ -1070,7 +1070,7 @@ dependencies = [
 [[package]]
 name = "gix-revwalk"
 version = "0.39.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-commitgraph",
  "gix-date",
@@ -1084,7 +1084,7 @@ dependencies = [
 [[package]]
 name = "gix-sec"
 version = "0.17.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bitflags 2.13.2",
  "gix-path",
@@ -1095,7 +1095,7 @@ dependencies = [
 [[package]]
 name = "gix-shallow"
 version = "0.16.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-error",
  "gix-hash",
@@ -1106,7 +1106,7 @@ dependencies = [
 [[package]]
 name = "gix-status"
 version = "0.38.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "filetime",
@@ -1131,7 +1131,7 @@ dependencies = [
 [[package]]
 name = "gix-submodule"
 version = "0.37.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-config",
@@ -1145,7 +1145,7 @@ dependencies = [
 [[package]]
 name = "gix-tempfile"
 version = "27.0.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "dashmap",
  "gix-fs",
@@ -1158,12 +1158,12 @@ dependencies = [
 [[package]]
 name = "gix-trace"
 version = "0.3.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 
 [[package]]
 name = "gix-transport"
 version = "0.63.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-command",
@@ -1180,7 +1180,7 @@ dependencies = [
 [[package]]
 name = "gix-traverse"
 version = "0.65.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bitflags 2.13.2",
  "gix-commitgraph",
@@ -1196,7 +1196,7 @@ dependencies = [
 [[package]]
 name = "gix-url"
 version = "0.41.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-error",
@@ -1208,7 +1208,7 @@ dependencies = [
 [[package]]
 name = "gix-utils"
 version = "0.5.3"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "bytes",
@@ -1222,7 +1222,7 @@ dependencies = [
 [[package]]
 name = "gix-validate"
 version = "0.13.2"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-error",
@@ -1231,7 +1231,7 @@ dependencies = [
 [[package]]
 name = "gix-worktree"
 version = "0.60.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "bstr",
  "gix-attributes",
@@ -1249,7 +1249,7 @@ dependencies = [
 [[package]]
 name = "gix-worktree-stream"
 version = "0.40.0"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-attributes",
  "gix-error",
@@ -1268,7 +1268,7 @@ dependencies = [
 [[package]]
 name = "gix-zlib"
 version = "0.4.1"
-source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#153590659045aa08424a724401564cc4e94bc9d4"
+source = "git+https://github.com/GitoxideLabs/gitoxide?branch=main#3f41593fd3e43e4860c9c4c35b6e9e58b5ff1392"
 dependencies = [
  "gix-error",
  "sirocco",
@@ -1371,9 +1371,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libloading"
@@ -1387,9 +1387,9 @@ dependencies = [
 
 [[package]]
 name = "link-section"
-version = "0.19.4"
+version = "0.19.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d9aae57673c1a235149777a74d152f3210ebd3e3b13346d2cdb6809e566bd3c"
+checksum = "91d3c7928816ab9ebef4682f0ade7e64c74f0ecd50428cef4eeaa5aa62155307"
 
 [[package]]
 name = "linux-raw-sys"
@@ -1444,9 +1444,9 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "napi"
-version = "3.17.0"
+version = "3.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6590f9ebfdb0a83d95f51418a2553ddc15351f56777059f63ef4f77f7453aa07"
+checksum = "375610d07c1152da6cb7c174ff8b472da3b0d0704f241ec7b5b249fc33574b92"
 dependencies = [
  "bitflags 2.13.2",
  "ctor",
@@ -1463,15 +1463,15 @@ dependencies = [
 
 [[package]]
 name = "napi-build"
-version = "2.7.0"
+version = "2.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "adb4c45ca811160461dba7eccc68b66702ddb5c9f30afb16007caac3c0eb6e2a"
+checksum = "d4a94ab2e0453ba72a1b372760a03b5d39f4b618f55b3e1be1462e9b624adba8"
 
 [[package]]
 name = "napi-derive"
-version = "3.8.0"
+version = "3.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "60484ef47346bd235846174aadcafbad82c419d269c77ad61e942bd2eb743897"
+checksum = "466a9ca9b2cda48ad5382a9fcef2d195e6653a0e3b9868b5e09c385020f33035"
 dependencies = [
  "convert_case",
  "napi-derive-backend",
@@ -1658,15 +1658,15 @@ checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
 
 [[package]]
 name = "rustix"
-version = "1.1.6"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags 2.13.2",
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1786,9 +1786,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smallvec"
-version = "1.16.6"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "syn"
@@ -1816,18 +1816,18 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
+checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
 dependencies = [
  "thiserror-impl",
 ]
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.21"
+version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
+checksum = "a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1842,9 +1842,9 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "pin-project-lite",
 ]
