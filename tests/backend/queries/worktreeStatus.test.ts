@@ -7,7 +7,11 @@ import * as path from "node:path";
 import type { SimpleGit } from "simple-git";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { WorktreeStatusAddon, WorktreeStatusGate } from "@/backend/engine/worktreeStatus";
+import {
+  WORKTREE_STATUS_ENGINE_CONCURRENCY,
+  type WorktreeStatusAddon,
+  type WorktreeStatusGate
+} from "@/backend/engine/worktreeStatus";
 import { createSimpleGit } from "@/backend/gitClient";
 import { WORKTREE_STATUS_CONCURRENCY, worktreeStatus } from "@/backend/queries/worktreeStatus";
 import { loadWorktrees, type WorktreeListResult } from "@/backend/queries/worktrees";
@@ -352,13 +356,27 @@ const listed: GitWorktree[] = ["one", "two é", "three", "four", "five"].map((na
 }));
 const paths = listed.map((worktree) => worktree.path);
 
+/** Wraps a read that takes a moment, and says how many of them ran at the same time at most. */
+function counted(answerFor: (worktree: string) => string) {
+  let running = 0;
+  const seen = { peak: 0 };
+  const read = async (worktree: string) => {
+    running++;
+    seen.peak = Math.max(seen.peak, running);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    running--;
+    return answerFor(worktree);
+  };
+  return { read, seen };
+}
+
 /** Reads the statuses behind `gate`. Git finds two changes in every worktree, and is counted. */
 async function readBehind(gate: WorktreeStatusGate) {
   const gitReads: string[] = [];
-  const raw = async (args: string[]) => {
+  const { read, seen } = counted(() => " M changed.txt\0?? new.txt\0");
+  const raw = (args: string[]) => {
     gitReads.push(args[1]);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    return " M changed.txt\0?? new.txt\0";
+    return read(args[1]);
   };
   const { statuses } = await worktreeStatus({ raw } as unknown as SimpleGit, {
     ...gate,
@@ -366,7 +384,7 @@ async function readBehind(gate: WorktreeStatusGate) {
     paths,
     readWorktrees: async () => ({ value: listed, error: null })
   });
-  return { statuses: paths.map((worktree) => statuses[worktree]), gitReads };
+  return { statuses: paths.map((worktree) => statuses[worktree]), gitReads, gitPeak: seen.peak };
 }
 
 const answer = (count: number, truncated = false) => JSON.stringify({ count, truncated });
@@ -396,5 +414,53 @@ describe("worktreeStatus through the engine", () => {
       { state: "dirty", count: 20, truncated: true },
       { state: "dirty", count: 1, truncated: false }
     ]);
+  });
+
+  const fromGit = { state: "dirty", count: 2, truncated: false };
+  const failing = (message: string) => openGate(() => Promise.reject(new Error(message)));
+  const working = openGate(async () => answer(9));
+
+  it.each<[string, WorktreeStatusGate]>([
+    ["with the git-cli setting", { ...working, backend: () => "git-cli" }],
+    ["in an unverified repository", { ...working, isVerified: () => false }],
+    ["without an addon", { ...working, addonProvider: () => null }],
+    ["with an addon that can't count changes", openGate(undefined)],
+    ["the engine declines", failing("Unsupported: a sparse index")],
+    ["the engine doesn't trust", failing("Untrusted: owned by someone else")],
+    ["the engine fails to read", failing("Git: a broken index")],
+    ["the engine answers without a count for", openGate(async () => "{}")]
+  ])("has Git read every worktree %s", async (_case, gate) => {
+    const { statuses, gitReads } = await readBehind(gate);
+
+    expect(gitReads.toSorted()).toEqual(paths.toSorted());
+    expect(statuses).toEqual(paths.map(() => fromGit));
+  });
+
+  it("asks Git about one worktree only, and never after a timeout", async () => {
+    const engine = openGate(async (worktree) => {
+      if (worktree === paths[1]) throw new Error("Unsupported: a sparse index");
+      if (worktree === paths[2]) throw new Error("Cancelled: Worktree status timed out");
+      return answer(0);
+    });
+
+    const { statuses, gitReads } = await readBehind(engine);
+
+    expect(gitReads).toEqual([paths[1]]);
+    expect(statuses[1]).toEqual(fromGit);
+    expect(statuses[2]).toEqual({ state: "unknown", count: 0, truncated: false });
+    expect([0, 3, 4].map((index) => statuses[index]?.state)).toEqual(["clean", "clean", "clean"]);
+  });
+
+  it("reads two worktrees at a time in all requests together, where Git reads three", async () => {
+    const { read, seen } = counted(() => answer(0));
+    const alone = await readBehind(openGate(read));
+    expect(alone.statuses.map((status) => status?.state)).toEqual(paths.map(() => "clean"));
+    expect(seen.peak).toBe(WORKTREE_STATUS_ENGINE_CONCURRENCY);
+
+    const both = await Promise.all([readBehind(openGate(read)), readBehind(openGate(read))]);
+    expect(both.flatMap(({ statuses }) => statuses)).not.toContain(undefined);
+    expect(seen.peak).toBe(WORKTREE_STATUS_ENGINE_CONCURRENCY);
+
+    expect((await readBehind({})).gitPeak).toBe(WORKTREE_STATUS_CONCURRENCY);
   });
 });
