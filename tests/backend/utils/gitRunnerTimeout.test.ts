@@ -13,7 +13,7 @@ import {
   runGitWithTimeout
 } from "@/backend/utils/gitRunner";
 
-import { removeDir } from "../helpers";
+import { removeDir, untilQuiet } from "../helpers";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-timeout-"));
 const beats = path.join(dir, "beats");
@@ -74,14 +74,7 @@ describe("runGitWithTimeout", () => {
     expect(error?.cause).toMatchObject({ timeoutMs: 600_000 });
     expect(records).toMatchObject([{ success: false }]);
     expect(records[0].error?.message).toContain("timed out after 600000 ms");
-    // Neither process writes any more.
-    let size = -1;
-    const stopped = () => {
-      const before = size;
-      size = fs.statSync(beats).size;
-      expect(size).toBe(before);
-    };
-    await vi.waitFor(stopped, { interval: 500, timeout: 20_000 });
+    await untilQuiet(beats);
   });
 
   it("keeps ambient Git variables and the optional index lock from the process", async () => {

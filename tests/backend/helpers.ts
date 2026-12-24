@@ -25,6 +25,14 @@ export function removeDir(dir: string) {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
+/** Resolves once `file` has not grown for half a second: whatever wrote to it has ended. */
+export async function untilQuiet(file: string, before = -1): Promise<void> {
+  const { size } = fs.statSync(file);
+  if (size === before) return;
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await untilQuiet(file, size);
+}
+
 export function makeRepo(): string {
   const dir = gitPath(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-test-")));
   try {

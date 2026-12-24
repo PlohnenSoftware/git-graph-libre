@@ -11,7 +11,7 @@ import { createSimpleGit } from "@/backend/gitClient";
 import { WORKTREE_STATUS_CONCURRENCY, worktreeStatus } from "@/backend/queries/worktreeStatus";
 import { canonicalizePath } from "@/backend/utils/git";
 
-import { git, gitPath, makeRepo, removeDir } from "../helpers";
+import { git, gitPath, makeRepo, removeDir, untilQuiet } from "../helpers";
 
 // `@/l10n` needs the `vscode` module, so the backend project gets the English
 // bundle in its place.
@@ -33,6 +33,7 @@ process.env.GIT_CONFIG_GLOBAL = path.join(configHome, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   // A read given up at its timeout leaves its Git process running for a moment.
   for (const dir of temporaryDirs.splice(0)) removeDir(dir);
 });
@@ -210,6 +211,47 @@ describe("worktreeStatus", () => {
     expect(result.statuses[paths.feat]?.state).toBe("unknown");
     expect(result.statuses[paths.other]?.state).toBe("dirty");
   });
+
+  it("reads with the Git binary it is given, whatever repository the environment names", async () => {
+    const { repo, paths, client } = makeFixture();
+    fs.writeFileSync(path.join(paths.feat, "f"), "edited");
+    const listOnly = interceptRaw(client, (args, real) =>
+      isList(args) ? real() : Promise.reject(new Error("the shared client ran a status"))
+    );
+    vi.stubEnv("GIT_DIR", path.join(repo, "elsewhere"));
+
+    const result = await worktreeStatus(listOnly, {
+      repo,
+      paths: [paths.feat, paths.other],
+      binary: "git"
+    });
+
+    expect(result.statuses[paths.feat]).toEqual({ state: "dirty", count: 1, truncated: false });
+    expect(result.statuses[paths.other]).toEqual({ state: "clean", count: 0, truncated: false });
+  });
+
+  it("ends a hung read at the timeout, with the processes Git started for it", async () => {
+    const { repo, parent, paths, client } = makeFixture();
+    fs.writeFileSync(path.join(paths.other, "f"), "edited");
+    // Git asks this hook what changed in `feat`, and it answers only after a minute.
+    const beats = gitPath(parent, "beats");
+    const hook = gitPath(parent, "hook");
+    const wait = `i=0; while [ $i -lt 600 ]; do echo x >> '${beats}'; sleep 0.1; i=$((i+1)); done`;
+    fs.writeFileSync(hook, `#!/bin/sh\n${wait}\n`, { mode: 0o755 });
+    git(["config", "extensions.worktreeConfig", "true"], repo);
+    git(["config", "--worktree", "core.fsmonitor", hook], paths.feat);
+
+    const result = await worktreeStatus(client, {
+      repo,
+      paths: [paths.feat, paths.other],
+      binary: "git",
+      timeoutMs: 2000
+    });
+
+    expect(result.statuses[paths.feat]?.state).toBe("unknown");
+    expect(result.statuses[paths.other]?.state).toBe("dirty");
+    await untilQuiet(beats);
+  }, 60_000);
 
   it("reads at most a few worktrees at once", async () => {
     const { repo, paths, client } = makeFixture();
