@@ -95,9 +95,10 @@ a character looks changed.
 
 ## Acceptance
 
-- With `files.encoding` set to `shiftjis`, a Shift-JIS file reads correctly in
-  **View Diff**, **View File at Revision** and **Compare with Working Tree**, with
-  both backends. The same for a value set for one language only.
+- With `files.encoding` set to `shiftjis`, a Shift-JIS file reads correctly in the
+  diff that a click on a file opens, in **View File at Revision** and in
+  **Compare with Working Tree**, with both backends. The same for a value set for
+  one language only.
 - In a comparison with the working tree, only the lines that really changed are
   marked.
 - UTF-8 files, with and without a byte order mark, look as before.
