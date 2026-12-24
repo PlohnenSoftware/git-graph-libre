@@ -80,6 +80,15 @@
 }
 
 /* Dialogs */
+/* The graph scrolls on the page itself, so a wheel at a modal's end, or over
+   its backdrop, would scroll the graph underneath. Lock the page while any
+   backdrop modal (Settings, Worktrees, or a dialog) is open rather than relying
+   on `overscroll-behavior`, which leaves the backdrop scrolling. The gutter
+   keeps the graph's width when the scrollbar goes. */
+html:has(#settingsWidget.active, #worktreeList:not([hidden]), #dialog.active) {
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+}
 #dialog,
 #dialogBacking {
   display: none;

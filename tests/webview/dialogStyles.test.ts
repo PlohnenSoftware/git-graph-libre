@@ -316,11 +316,14 @@ describe("dialog styles", () => {
     expect(dialog).toContain("z-index: 401;");
   });
 
-  it("locks the page while the settings popup is open so the graph cannot scroll", () => {
-    // The graph scrolls on <html>. Containing the popup's own overscroll would
-    // still let a wheel over the backdrop through.
+  it("locks the page while any backdrop modal is open so the graph cannot scroll", () => {
+    // The graph scrolls on <html>. Containing a modal's own overscroll would
+    // still let a wheel over its backdrop through.
     expect(ruleFor(css, "html")).toContain("overflow-y: scroll;");
-    const lock = ruleFor(css, "html:has(#settingsWidget.active)");
+    const lock = ruleFor(
+      css,
+      "html:has(#settingsWidget.active, #worktreeList:not([hidden]), #dialog.active)"
+    );
     expect(lock).toContain("overflow-y: hidden;");
     expect(lock).toContain("scrollbar-gutter: stable;");
   });
