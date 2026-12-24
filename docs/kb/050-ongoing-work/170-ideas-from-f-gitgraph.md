@@ -1,16 +1,20 @@
 ---
 summary: >-
   F-GitGraph 1.4.0 (MIT) read on `2026-12-24` and its F# engine compared with
-  ours. One idea is accepted, slice FG1: use Git's commit-graph file as a checked
-  shortcut, about ten times faster in topological order. Three more ideas wait for
-  the maintainer. Also lists what not to copy, and why.
+  ours. Three accepted ideas are ready to build: FG1 Git's commit-graph file as a
+  checked shortcut, FG2 the icons of the user's icon theme, FG4 no reading of
+  Git's translated messages. FG3 holds the measured cost of drawing every row.
+  Also lists their weak spots, so that we don't copy them.
 ---
 
 # Ideas from F-GitGraph (`2026-12-24`)
 
-F-GitGraph is a fork of our parent fork, at `ab72d92` (1.4.0), under MIT. Its code
-may be reused if its copyright notice comes along (Licensing). It was read, not
-run. None of our own markers is in it.
+F-GitGraph is a fork of our parent fork, at `ab72d92` (1.4.0), under MIT. It was
+read, not run. None of our own markers is in it.
+
+Its code may be reused. Then its copyright line, "Fork (c) 2026-present LMO-LAB",
+goes into `NOTICE.md` under "Incorporated MIT-licensed material". Its comments are
+in Vietnamese; ours are in American English.
 
 ## The two engines
 
@@ -23,35 +27,49 @@ run. None of our own markers is in it.
 | SHA-256 repositories | Yes, through the Git CLI | Not in the engine. The Git CLI takes over |
 | Rows sent to the page | Only the visible ones and some around them | All that are loaded |
 
-Its published 52 ms for 50,000 commits is the time to lay out a made-up graph. It
-includes no reading of a repository.
-
-## Ideas
-
-| Idea | Size | Status |
-| --- | --- | --- |
-| Git's commit-graph file as a shortcut | Small | **Accepted (maintainer, `2026-12-24`)**, with two conditions: slice FG1 |
-| Files in commit details with the icons of the user's icon theme | Medium | Open. We show one icon for every file |
-| Draw only the visible rows | Large | Open. Measure first: `renderTable()` draws every loaded row again, and nobody knows what that costs |
-| Ask Git for English wherever we read its messages | Small | Open. Found by reading, not reproduced |
-
-The last one: `isMissingRemoteRefError()` looks for English words, but
-`git push --delete` runs in the user's language. With a translated Git, deleting a
-remote branch that is already gone probably shows an error.
-
-## What not to copy
-
-- **How it reads the commit-graph file.** It takes the file for the whole history
-  when all branches are shown (`Storage.fs`, `readGraphWith`). Git doesn't update
-  the file with every commit. In a test repository, the file lacked the two newest
-  commits and still had one of a deleted branch.
-- **The separate program**, with its own protocol, heartbeat and restarts. We don't
-  need one.
-- **Its search**, which covers the loaded rows only.
-- The hexagon wheel, the sounds and the zooming avatars.
-
 ## Slices
 
-| Slice | What | Needs | Status |
-| --- | --- | --- | --- |
-| FG1 | The commit-graph file as a checked shortcut | — | Ready |
+The maintainer accepted FG1, FG2 and FG4 and asked for the measurement in FG3 on
+`2026-12-24`.
+
+| Slice | What | Size | Needs | Status |
+| --- | --- | --- | --- | --- |
+| FG1 | Git's commit-graph file as a checked shortcut | Small to medium | — | Ready |
+| FG2 | Files in commit details with the icons of the user's icon theme | Medium | — | Ready |
+| FG3 | What drawing every row costs | — | — | Measured. Its two follow-ups wait for the maintainer |
+| FG4 | Don't depend on the language Git speaks | Small | — | Ready |
+
+FG4 first: it is the smallest, and it repairs something that is broken today.
+
+## Weak spots, and what not to copy
+
+**Its engine**
+
+- **It takes the commit-graph file for the whole history** when all branches are
+  shown (`Storage.fs`, `readGraphWith`). Git doesn't update the file with every
+  commit. In a test repository, the file lacked the two newest commits and still
+  had one of a deleted branch.
+- It doesn't check that file for damage, and it can't read one that is split into
+  several parts.
+- Its topological order differs from Git's, so its rows can't be compared with
+  `git log`. Ours can, and our tests do.
+- The published 52 ms for 50,000 commits is the time to lay out a made-up graph.
+  Reading a repository isn't in it. Don't compare it with our timings.
+- It is a separate program, with its own protocol, heartbeat and restarts, and has
+  to be built for each platform. We don't need one.
+
+**Its file icons**
+
+- It lets the page read the folder of the icon theme. When the user changes the
+  theme, that permission changes too, and VS Code then loads the whole page again.
+- It ignores rules that name the parent folder, such as `system/win.ini`.
+- In a remote window, it can miss a theme that is installed only on the user's own
+  computer. So can ours: VS Code has no public way to see it. The file then keeps
+  the plain icon.
+
+**Its page**
+
+- Its search covers the loaded rows only.
+- It asks for English from Git in its engine's Git reader only, not in the
+  extension.
+- The hexagon wheel, the sounds and the zooming avatars.

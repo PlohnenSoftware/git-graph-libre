@@ -24,8 +24,9 @@ agent isn't chosen yet. **PF1 comes first**, because it is a bug: some valid
 `git.path` values, or a last-used repository that is gone, stop the extension from
 starting.
 
-**Also ready (`2026-12-24`):** FG1 in "Ideas from F-GitGraph", which uses Git's
-commit-graph file as a checked shortcut in the engine.
+**Also ready (`2026-12-24`)**, in "Ideas from F-GitGraph": FG4, a small fix for
+lost commits that a translated Git hides; FG1, Git's commit-graph file as a checked
+shortcut in the engine; FG2, file icons from the user's icon theme.
 
 **Release 1.13.0 (`2026-12-24`), tagged `v1.13.0`, pushed and published.** It
 ships the pruning of merged branches
