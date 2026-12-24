@@ -155,6 +155,17 @@ export type EngineAddon = {
    */
   listWorktrees?(repoPath: string): Promise<string>;
   /**
+   * `worktree_change_summary` encoded as JSON: how many lines
+   * `git status --untracked-files=normal` prints for one worktree, up to
+   * `limit`, and whether there are more. It opens the worktree for this read
+   * and keeps no handle. Optional and deliberately absent from the shape
+   * check below, like `listWorktrees`: binaries built before it still load
+   * and the reader falls back to `git status` — no engine version bump. It
+   * rejects with a `Cancelled` error after `timeoutMs`, and with an
+   * `Unsupported` one wherever Git's answer could differ.
+   */
+  worktreeChangeSummary?(worktreePath: string, limit: number, timeoutMs: number): Promise<string>;
+  /**
    * `load_reflog` encoded as JSON: one page of a ref's reflog as
    * `git log -g` reports it, `limit` shown entries after `offset` shown
    * ones. Optional and deliberately absent from the shape check below, like
