@@ -340,3 +340,18 @@ fn what_has_no_working_tree_of_its_own_is_declined() {
     std::fs::write(linked.join("a.txt"), "changed\n").unwrap();
     assert_lines(&repo, &linked, &[" M a.txt"]);
 }
+
+#[test]
+fn a_sparse_index_is_left_to_git() {
+    require_git!();
+    let mut repo = fixture();
+    repo.commit_file("other/c.txt", "c\n", "other");
+    let cone = ["sparse-checkout", "set", "--cone"];
+    repo.git(&[&cone[..], &["--no-sparse-index", "dir"]].concat());
+    repo.write("dir/new.txt", "new\n");
+    assert_lines(&repo, repo.path(), &["?? dir/new.txt"]);
+
+    repo.git(&[&cone[..], &["--sparse-index", "dir"]].concat());
+    let error = worktree_change_summary(repo.path(), LIMIT).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Unsupported, "{}", error.message);
+}

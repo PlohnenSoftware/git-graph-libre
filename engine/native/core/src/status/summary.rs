@@ -44,6 +44,10 @@ pub fn worktree_change_summary(path: &Path, limit: usize) -> Result<WorktreeChan
         return Err(Error::unsupported("bare repository has no working tree"));
     }
     let index = git.index_or_empty().git_ctx(UNREADABLE)?;
+    // It has a single entry for each folder outside the sparse checkout, and gix needs the files.
+    if index.is_sparse() {
+        return Err(Error::unsupported("the engine can't read a sparse index"));
+    }
     let renames = track_renames(&git, Renames::AsStatus)?;
     let items = git
         .status(gix::progress::Discard)
