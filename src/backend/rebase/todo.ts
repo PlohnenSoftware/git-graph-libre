@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * The pure todo model for interactive rebase: the entry types, the rules a
  * todo must pass before Git runs it, and the todo text Git reads. No Git, no
@@ -20,11 +22,7 @@ export type TodoEntry = {
 
 /** How a rebase run ended, shared with the runner so both sides use one type. */
 export type TodoRunOutcome =
-  | "completed"
-  | "paused-edit"
-  | "paused-conflict"
-  | "invalid-todo"
-  | "failed";
+  "completed" | "paused-edit" | "paused-conflict" | "invalid-todo" | "failed";
 
 /** The first rule a todo broke, with the data the caller needs to explain it. */
 export type TodoRejection =
@@ -42,8 +40,7 @@ export type TodoRejection =
   | { readonly reason: "empty-message"; readonly hash: string };
 
 export type TodoValidation =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly rejection: TodoRejection };
+  { readonly ok: true } | { readonly ok: false; readonly rejection: TodoRejection };
 
 /** A full object name: SHA-1 (40 digits) or SHA-256 (64 digits), either letter case. */
 const FULL_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
@@ -116,7 +113,7 @@ function findSquashWithoutTarget(entries: readonly TodoEntry[]): TodoRejection |
 
 /** An entry carrying a message must carry text; Git refuses an empty one. */
 function findEmptyMessage(entries: readonly TodoEntry[]): TodoRejection | null {
-  const bad = entries.find((entry) => entry.message !== undefined && entry.message.trim() === "");
+  const bad = entries.find((entry) => entry.message?.trim() === "");
   return bad ? { reason: "empty-message", hash: bad.hash } : null;
 }
 
@@ -206,7 +203,7 @@ export function findSquashGroups(
     if (isSquashGroupTarget(entry.action)) {
       groups.push({ targetIndex: index, memberIndices: [] });
     } else if (isSquashOrFixup(entry.action)) {
-      groups[groups.length - 1]?.memberIndices.push(index);
+      groups.at(-1)?.memberIndices.push(index);
     }
   }
   return groups;

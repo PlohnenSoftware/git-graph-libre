@@ -49,7 +49,7 @@ export function renderRebaseBanner(
   options: RebaseBannerOptions,
   callbacks: RebaseBannerCallbacks
 ): void {
-  if (state === null || state.error !== null) {
+  if (state?.error !== null) {
     container.replaceChildren();
     return;
   }

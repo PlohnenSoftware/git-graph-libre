@@ -89,7 +89,7 @@ function readStepCount(stateDir: string, name: string): number | null {
  * (verified on Git 2.56.1), which name no branch.
  */
 function branchFromHeadName(headName: string | null): string | null {
-  if (headName === null || !headName.startsWith(BRANCH_REF_PREFIX)) return null;
+  if (!headName?.startsWith(BRANCH_REF_PREFIX)) return null;
   const branch = headName.slice(BRANCH_REF_PREFIX.length);
   return branch === "" ? null : branch;
 }

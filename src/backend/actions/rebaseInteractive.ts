@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * The Git handoff for interactive rebase (F2-01b): validate a prepared
  * todo, hand it to `git rebase -i` through a sequence editor that copies
@@ -128,10 +130,9 @@ function carriesMessage(entry: TodoEntry): boolean {
 function amendAfterIndex(entries: readonly TodoEntry[]): ReadonlyMap<number, TodoEntry> {
   const amends = new Map<number, TodoEntry>();
   for (const group of findSquashGroups(entries)) {
-    const target = entries[group.targetIndex] as TodoEntry;
+    const target = entries[group.targetIndex];
     if (!carriesMessage(target)) continue;
-    const lastMember = group.memberIndices[group.memberIndices.length - 1];
-    amends.set(lastMember ?? group.targetIndex, target);
+    amends.set(group.memberIndices.at(-1) ?? group.targetIndex, target);
   }
   return amends;
 }
@@ -222,7 +223,7 @@ function buildInteractiveRebaseArgs(base: string | null, autostash?: boolean): s
   const args = ["rebase", "-i"];
   if (autostash === true) args.push("--autostash");
   else if (autostash === false) args.push("--no-autostash");
-  args.push(base === null ? "--root" : base);
+  args.push(base ?? "--root");
   return args;
 }
 
