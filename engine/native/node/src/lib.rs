@@ -256,6 +256,23 @@ pub async fn list_worktrees(path: String) -> Result<String> {
     .await
 }
 
+/// How much has changed in the worktree at `path`: the number of lines `git status --porcelain
+/// --untracked-files=normal` prints there, up to `limit`, and whether there are more.
+///
+/// No handle is kept, unlike for the other reads, so listing many worktrees opens none of them for
+/// good. After `timeout_ms` the answer is `Cancelled`, where zero means no limit. Answers
+/// `Unsupported` wherever Git's own answer could differ (a sparse index, a possible rename among
+/// files marked by `git add -N`), and the caller asks the CLI.
+#[napi]
+pub async fn worktree_change_summary(path: String, limit: u32, timeout_ms: u32) -> Result<String> {
+    run(move || {
+        let timeout = Some(std::time::Duration::from_millis(timeout_ms.into()));
+        let changes = status::worktree_change_summary(path.as_ref(), limit as usize, timeout)?;
+        encode(&changes)
+    })
+    .await
+}
+
 /// One page of a ref's reflog, as `git log -g` reports it: `limit` shown entries after skipping
 /// `offset` shown ones, newest first, each with its selector index over the whole file. Answers
 /// `Unsupported` wherever Git's own answer could differ (a malformed reflog line, a missing or
