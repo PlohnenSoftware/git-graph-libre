@@ -318,9 +318,9 @@ Since the `2026-09-23` audit (`170-the-engine-surface...md`), the addon grew to
 - **Unbounded full-history header walks for `topo` and `author-date`:** R03
   measured 614 ms and 81 MB RSS on 150,000 commits (vs 1 ms windowed for
   `date`). Bounding with commit-graph generation numbers (as Git does) remains
-  unimplemented. Reading the headers from the commit-graph file instead is ten
-  times faster and ready to build: slice FG1 in "Ideas from F-GitGraph"
-  (`2026-12-24`).
+  unimplemented. For topological order it is ready to build with a walk that
+  gitoxide has, 4 ms instead of 657 ms on 150,000 commits: slice FG1 in "Ideas from
+  F-GitGraph" (`2026-12-24`). Author-date order is an open idea (Future work).
 - **Two `date`-order parity divergences:** (1) filtered `date` walks are
   unranked (`log.rs`, recorded in `220-engine-upstream-integration.md`), and
   (2) windowed unfiltered `date` walks drop a skewed-clock side-branch child
