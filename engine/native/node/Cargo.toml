@@ -6,6 +6,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 
 [lib]
 crate-type = ["cdylib"]
@@ -20,3 +21,16 @@ serde_json.workspace = true
 
 [build-dependencies]
 napi-build = "2"
+
+# `ggl-node` cannot inherit `[workspace.lints]` because `napi-derive` emits
+# `#[allow(unsafe_code)]` (hard-incompatible with `unsafe_code = "forbid"`) and
+# `src/glibc.rs` calls `dlsym` / `confstr`. Mirror the workspace clippy lints here.
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+needless_pass_by_value = "warn"
+redundant_clone = "warn"
+inefficient_to_string = "warn"
+large_types_passed_by_value = "warn"
+doc_markdown = "warn"
