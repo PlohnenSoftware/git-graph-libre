@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Types shared by the extension host and the Reflog tab webview (F1-03),
  * mirroring the GGL Diff tab's split in `diffTabTypes.ts`. The read itself
@@ -39,6 +41,7 @@ export const REFLOG_ACTION_KINDS = [
   "reset",
   "rebase",
   "merge",
+  "multi-merge",
   "pull",
   "fetch",
   "cherry-pick",
@@ -53,7 +56,8 @@ export const REFLOG_ACTION_KINDS = [
  * The sub-actions Git writes in reflog subjects, as `classifyReflogMessage`
  * returns them (F1-01's verified subjects): `commit (initial|amend|merge)`,
  * `rebase (start|pick|squash|fixup|reword|edit|continue|abort|finish)` and
- * the same sequencer steps under `pull`, `merge` "fast-forward", `branch`
+ * the same sequencer steps under `pull`, `merge` "fast-forward",
+ * `multi-merge (chain|lane|octopus)` and "fast-forward", `branch`
  * created/renamed/copied, and the stash's wip/named. Any other sub-action
  * shows Git's raw word on a neutral tag (F1-04).
  */
@@ -71,6 +75,9 @@ export const REFLOG_SUB_ACTIONS = [
   "abort",
   "finish",
   "fast-forward",
+  "chain",
+  "lane",
+  "octopus",
   "created",
   "renamed",
   "copied",
@@ -449,12 +456,7 @@ export type ReflogLostCommitsResult = {
 
 /** Lifecycle state of the lost-commit scan section in the Reflog tab (F1-07). */
 export type ReflogLostCommitsStatus =
-  | "idle"
-  | "scanning"
-  | "done"
-  | "canceled"
-  | "timedOut"
-  | "error";
+  "idle" | "scanning" | "done" | "canceled" | "timedOut" | "error";
 
 /** Inline feedback from creating a branch on a lost commit (F1-07). */
 export type ReflogLostCommitsFeedback = {
@@ -580,10 +582,7 @@ export type ReflogActionResultMessage = {
 
 /** Every message the extension host posts to the Reflog tab. */
 export type ReflogHostMessage =
-  | ReflogDataMessage
-  | ReflogLoadingMessage
-  | ReflogLostCommitsMessage
-  | ReflogActionResultMessage;
+  ReflogDataMessage | ReflogLoadingMessage | ReflogLostCommitsMessage | ReflogActionResultMessage;
 
 /** Webview to extension host. */
 export type ReflogWebviewMessage =

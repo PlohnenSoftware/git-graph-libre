@@ -343,6 +343,7 @@ export type GitReflogMessageKind =
   | "reset"
   | "rebase"
   | "merge"
+  | "multi-merge"
   | "pull"
   | "fetch"
   | "cherry-pick"
@@ -522,11 +523,7 @@ export type GitRebaseOperation = "rebase" | "merge" | "cherry-pick" | "revert";
  * here; the surface that shows a reason words it (and localizes it) itself.
  */
 export type RebasePreflightReason =
-  | "inProgress"
-  | "emptyRange"
-  | "dirty"
-  | "alreadyUsedElsewhere"
-  | "readFailed";
+  "inProgress" | "emptyRange" | "dirty" | "alreadyUsedElsewhere" | "readFailed";
 
 /** The "can start?" answer for one range read: every reason that applies, in a stable order. */
 export type GitRebasePreflight = {
