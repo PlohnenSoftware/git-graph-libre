@@ -70,6 +70,7 @@ import {
   dialogChecklistValue,
   renderDialogChecklist
 } from "./dialogChecklist";
+import { createDialogFocus, isDialogConfirmKey } from "./dialogFocus";
 import { Dropdown, type DropdownOption } from "./dropdown";
 import { createFailureScreenReporter } from "./failureScreen";
 import { Graph, parentsBeyondPage } from "./graph";
@@ -11235,6 +11236,7 @@ const contextMenu = requireElement("contextMenu");
 let contextMenuSource: HTMLElement | null = null;
 const dialog = requireElement("dialog");
 const dialogBacking = requireElement("dialogBacking");
+const dialogFocus = createDialogFocus(dialog);
 let dialogMenuSource: HTMLElement | null = null;
 /**
  * Runs once when the dialog is dismissed without taking its action: the button,
@@ -12563,6 +12565,7 @@ function showDialog(
   if (actionName !== null && actioned !== null)
     document.getElementById("dialogAction")?.addEventListener("click", actioned);
   document.getElementById("dialogDismiss")?.addEventListener("click", hideDialog);
+  dialogFocus.take();
 
   dialogMenuSource = sourceElem;
   if (dialogMenuSource !== null) dialogMenuSource.classList.add("dialogActive");
@@ -12579,6 +12582,7 @@ function settleDialogFocus() {
 function hideDialog() {
   destroyActiveRebaseEditor();
   settleDialogFocus();
+  dialogFocus.restore();
   dialogBacking.className = "";
   dialog.className = "";
   dialog.innerHTML = "";
@@ -12604,18 +12608,10 @@ document.addEventListener("keyup", (e) => {
   if (e.key === "Escape") hideDialogAndContextMenu();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Enter") return;
-  if (e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (!dialog.classList.contains("active")) return;
-  if (dialog.classList.contains("rebaseEditorDialog")) return;
-  // Textareas keep Enter for line breaks; selects and buttons already
-  // consume Enter natively, so confirming here would double-trigger.
-  if (
-    e.target instanceof HTMLTextAreaElement ||
-    e.target instanceof HTMLSelectElement ||
-    e.target instanceof HTMLButtonElement
-  )
-    return;
+  if (dialog.classList.contains("rebaseEditorDialog") || !isDialogConfirmKey(e, dialog)) return;
+  // Closing the dialog returns the focus to the button that opened it, and
+  // the rest of this keypress would click that button again.
+  e.preventDefault();
   confirmDialog();
 });
 document.addEventListener("click", hideContextMenuListener);

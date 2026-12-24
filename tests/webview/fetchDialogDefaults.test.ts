@@ -181,6 +181,8 @@ async function openFetchDialog(
 
   const fetchBtn = document.getElementById("fetchBtn") as HTMLButtonElement | null;
   expect(fetchBtn?.hidden).toBe(false);
+  // A real mouse click focuses the button before the click event fires.
+  fetchBtn?.focus();
   fetchBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
   return {
@@ -189,8 +191,17 @@ async function openFetchDialog(
   };
 }
 
+function pressEnter(target: Element | null): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  target?.dispatchEvent(event);
+  return event;
+}
+
 describe("fetch dialog defaults", () => {
   afterEach(() => {
+    // Each boot adds a document listener; an open dialog of an earlier boot
+    // would answer the next test's Enter.
+    document.getElementById("dialogDismiss")?.click();
     vi.restoreAllMocks();
   });
 
@@ -255,5 +266,39 @@ describe("fetch dialog defaults", () => {
       remotes: ["origin"],
       pruneTags: false
     });
+  });
+
+  it("confirms with Enter right after the Fetch button was clicked", async () => {
+    const { vscodeMock } = await openFetchDialog(true);
+    const dialog = document.getElementById("dialog");
+    expect(document.activeElement).toBe(dialog);
+
+    vscodeMock.clearMessages();
+    const enter = pressEnter(document.activeElement);
+
+    expect(vscodeMock.sentMessages.map((msg) => msg.command)).toContain("fetchRemotes");
+    // Otherwise the browser would go on to click the refocused Fetch button.
+    expect(enter.defaultPrevented).toBe(true);
+    expect(document.getElementById("dialogAction")).toBeNull();
+  });
+
+  it("confirms with Enter even when the focus is back on the Fetch button", async () => {
+    const { vscodeMock } = await openFetchDialog(true);
+    const fetchBtn = document.getElementById("fetchBtn");
+    fetchBtn?.focus();
+
+    vscodeMock.clearMessages();
+    const enter = pressEnter(fetchBtn);
+
+    expect(vscodeMock.sentMessages.map((msg) => msg.command)).toContain("fetchRemotes");
+    expect(enter.defaultPrevented).toBe(true);
+  });
+
+  it("returns the focus to the Fetch button when the dialog is canceled", async () => {
+    await openFetchDialog(true);
+
+    document.getElementById("dialogDismiss")?.click();
+
+    expect(document.activeElement).toBe(document.getElementById("fetchBtn"));
   });
 });

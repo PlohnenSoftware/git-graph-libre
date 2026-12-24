@@ -968,6 +968,29 @@ describe("reflog safe recovery actions (F1-06)", () => {
     expect(root.querySelector("#dialog")?.className).toBe("");
   });
 
+  it("moves the focus into a dialog without a text field, so Enter confirms it", () => {
+    const { root, view, onAction } = start();
+    view.render(
+      applyData(
+        initialReflogState(),
+        dataMessage({ page: page({ rows: [row({ hash: HASH, state: "reflogOnly" })] }) })
+      ),
+      NOW
+    );
+    const search = root.querySelector<HTMLInputElement>("input");
+    search?.focus();
+    openContextMenu(root);
+    clickMenuItem(root, "checkoutDetached");
+    expect(document.activeElement).toBe(root.querySelector("#dialog"));
+
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    document.activeElement?.dispatchEvent(enter);
+
+    expect(enter.defaultPrevented).toBe(true);
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(search);
+  });
+
   it("validates and submits Create Branch Here, Create Tag Here, Check Out, and Copy Hash", () => {
     const { root, view, onAction, onCopyHash } = start();
     view.render(

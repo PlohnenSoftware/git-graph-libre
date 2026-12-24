@@ -146,6 +146,16 @@ may not define the token):
   `dialogBtnPrimary`, and a dismiss-only dialog promotes dismiss to primary.
   Keep ids `dialogAction`/`dialogDismiss` stable; tests and disabled-state CSS
   key off them.
+- **An open dialog holds the keyboard focus** (`2026-12-24`,
+  `src/webview/dialogFocus.ts`). `showDialog()` in the graph and in the Reflog
+  tab focuses the panel, a field may then take the focus, and `hideDialog()`
+  returns it to the control that had it. Before that, a dialog without a text
+  field left the focus on the toolbar button behind it: the document's Enter
+  handler skipped buttons, so Enter clicked Fetch again instead of confirming.
+  `isDialogConfirmKey()` therefore skips native controls only *inside* the
+  dialog. The handler must `preventDefault()`: the focus is back on the opener
+  before the browser's `keypress`, which would click it. jsdom does not
+  simulate that click, so tests assert `defaultPrevented`.
 - **A note that follows several inputs is a live note** (`2026-11-29`).
   `{ type: "note", live: (values) => ({ text, blocking? }) }` is asked again
   whenever any input of the form changes, with every input's value (the same

@@ -8,6 +8,7 @@ import type {
   ReflogResetMode,
   ReflogRow
 } from "@/reflogTabTypes";
+import { createDialogFocus, isDialogConfirmKey } from "@/webview/dialogFocus";
 import { refInvalid } from "@/webview/utils/git";
 import { escapeHtml } from "@/webview/utils/html";
 import { svgIcons } from "@/webview/utils/icons";
@@ -110,6 +111,7 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
   dialog.id = "dialog";
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
+  const dialogFocus = createDialogFocus(dialog);
 
   let menuSource: HTMLElement | null = null;
   let dialogSource: HTMLElement | null = null;
@@ -127,6 +129,7 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
   };
 
   const hideDialog = (): void => {
+    dialogFocus.restore();
     dialogBacking.className = "";
     dialog.className = "";
     dialog.innerHTML = "";
@@ -159,6 +162,7 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
       dialog.querySelector<HTMLElement>("#dialogAction")?.addEventListener("click", onAction);
     }
     dialog.querySelector<HTMLElement>("#dialogDismiss")?.addEventListener("click", hideDialog);
+    dialogFocus.take();
     dialogSource = sourceElem;
     if (dialogSource !== null) dialogSource.classList.add("dialogActive");
   };
@@ -518,17 +522,8 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
       if (dialog.classList.contains("active")) hideDialog();
       return;
     }
-    if (event.key !== "Enter" || !dialog.classList.contains("active")) return;
-    if (event.isComposing || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
-      return;
-    }
-    if (
-      event.target instanceof HTMLTextAreaElement ||
-      event.target instanceof HTMLSelectElement ||
-      event.target instanceof HTMLButtonElement
-    ) {
-      return;
-    }
+    if (!isDialogConfirmKey(event, dialog)) return;
+    event.preventDefault();
     dialog.querySelector<HTMLElement>("#dialogAction")?.click();
   });
 

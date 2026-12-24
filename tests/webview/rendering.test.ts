@@ -4747,7 +4747,7 @@ describe("webview rendering", () => {
     }
 
     const select = document.createElement("select");
-    document.body.appendChild(select);
+    dialog?.appendChild(select);
     select.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(vscodeMock.sentMessages).toHaveLength(sentBefore);
     select.remove();

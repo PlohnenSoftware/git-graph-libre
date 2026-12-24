@@ -123,6 +123,10 @@ html:has(#settingsWidget.active, #worktreeList:not([hidden]), #dialog.active) {
      rather than `break-word` because it also lets a table cell shrink. */
   overflow-wrap: anywhere;
 }
+/* The panel holds the focus only so keys reach the dialog; it is not a control. */
+#dialog:focus {
+  outline: none;
+}
 #dialog .dialogContent {
   line-height: 20px;
 }

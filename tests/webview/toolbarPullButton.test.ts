@@ -364,6 +364,21 @@ describe("toolbar pull button", () => {
     });
   });
 
+  it("confirms the Pull dialog with Enter right after the button was clicked", async () => {
+    const { vscodeMock, pullBtn } = await bootToolbar({ showPullButton: true });
+    // A real mouse click focuses the button before the click event fires.
+    pullBtn.focus();
+    pullBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(document.activeElement).toBe(document.getElementById("dialog"));
+
+    vscodeMock.clearMessages();
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    );
+
+    expect(vscodeMock.sentMessages.map((msg) => msg.command)).toContain("pullBranch");
+  });
+
   it("disables the button with a clear tooltip when HEAD is detached, has no upstream, or is bare", async () => {
     const detached = await bootToolbar({ showPullButton: true, head: null, upstreams: {} });
     expect(detached.pullBtn.hidden).toBe(false);
