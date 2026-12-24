@@ -83,6 +83,16 @@ type NearestTagResult = {
   tagName: string | null;
 };
 
+/** The local branches that are merged into one target branch, sorted by name. */
+export type MergedBranchesResult = {
+  /** Those that may be deleted. */
+  branches: string[];
+  /** Those of `branches` that look like a default branch, so nobody deletes them by accident. */
+  defaultBranches: string[];
+  /** Those that are kept because a worktree, this one or another, has them checked out. */
+  skippedCheckedOut: string[];
+};
+
 type UncommittedDetailsResult = {
   changes: GitUncommittedChanges | null;
   error: GitQueryError | null;
@@ -219,6 +229,14 @@ type QueryPayloads = {
     result: NearestTagResult;
     /** `repo` comes back so an answer for a repository no longer shown is dropped. */
     response: { requestId: number; repo: string } & NearestTagResult;
+  };
+  mergedBranches: {
+    request: { requestId: number; repo: string; targetBranch: string };
+    result: MergedBranchesResult & { error: GitQueryError | null };
+    /** `requestId` and `repo` come back so an answer nobody waits for any more is dropped. */
+    response: { requestId: number; repo: string } & MergedBranchesResult & {
+        error: GitQueryError | null;
+      };
   };
   uncommittedDetails: {
     request: { repo: string };
@@ -522,11 +540,7 @@ export type GitRebaseOperation = "rebase" | "merge" | "cherry-pick" | "revert";
  * here; the surface that shows a reason words it (and localizes it) itself.
  */
 export type RebasePreflightReason =
-  | "inProgress"
-  | "emptyRange"
-  | "dirty"
-  | "alreadyUsedElsewhere"
-  | "readFailed";
+  "inProgress" | "emptyRange" | "dirty" | "alreadyUsedElsewhere" | "readFailed";
 
 /** The "can start?" answer for one range read: every reason that applies, in a stable order. */
 export type GitRebasePreflight = {
