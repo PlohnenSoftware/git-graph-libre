@@ -1,14 +1,21 @@
 ---
 summary: >-
-  Register of the open GitHub issues, updated `2026-12-24`. Four are open:
-  `#110` (clickable parent hashes in commit details, design proposal awaiting
-  maintainer reply), `#111` (commit details shrinks Description column, fixed
-  by PR `#112`), `#114` (fractional-zoom gap above column headers, fixed by
-  PR `#115`), and `#42` (lighter ref badge icons, on hold). One subsection per
-  open issue holds the thread, verified facts, and recorded decision.
+  Register of the open GitHub issues, updated `2026-12-24` for 1.13.0. Two are
+  open: `#120` (ref badges that don't fit hide the commit message and block
+  clicks, not triaged) and `#42` (lighter ref badge icons, on hold). `#110`,
+  `#111` and `#114` closed with their pull requests and moved to History.
 ---
 
 # Open GitHub issues (`2026-11-04`)
+
+**Updated `2026-12-24`, for 1.13.0.** GitHub closed `#110`, `#111` and `#114`
+when pull requests #119, #112 and #115 were merged. Their subsections moved to
+History under Closed GitHub issues and their threads. `sznorbert07` opened
+`#120` the same day: when a commit's ref badges don't fit in the Description
+column, the browser hides the first one that doesn't fit and everything after it, the message included, and
+the empty space ignores clicks. The report names a cause and offers options,
+among them shrinking the badges or collapsing them into "+N". It carries
+`needs-discussion` and waits for the maintainer. It is not in 1.13.0.
 
 **Updated `2026-12-24`.** Every open issue was audited with `gh issue list`
 and `gh issue view` against `main` (`78474f81`, v1.12.5). Four issues are

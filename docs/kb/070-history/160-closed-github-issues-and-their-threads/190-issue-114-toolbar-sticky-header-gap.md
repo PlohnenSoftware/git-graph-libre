@@ -1,6 +1,6 @@
 ---
 summary: >-
-  Open (`2026-12-23`, `sznorbert07`, `bug`): at fractional display scaling or
+  Closed `2026-12-24` by PR #115, ships in 1.13.0 (opened `2026-12-23`, `sznorbert07`, `bug`): at fractional display scaling or
   zoom levels (such as 150% on Windows), a ~1px gap appears between the sticky
   toolbar and the sticky column headers while scrolling, showing commit rows
   and graph lines through the seam. Verified in `main.ts`, `media/toolbar.css`,
@@ -11,7 +11,8 @@ summary: >-
 
 # Issue #114: thin see-through gap above column headers at fractional zoom
 
-**Open.** [Issue #114](https://github.com/PlohnenSoftware/git-graph-libre/issues/114),
+**Closed `2026-12-24`** by PR #115, which ships in 1.13.0. What follows was
+written while the issue was open. [Issue #114](https://github.com/PlohnenSoftware/git-graph-libre/issues/114),
 "fix(toolbar): commits show through a thin gap above the column headers at some
 zoom levels", opened `2026-12-23` by `sznorbert07` (Norbert Székely), label
 `bug`. Linked pull request: [PR #115](https://github.com/PlohnenSoftware/git-graph-libre/pull/115)

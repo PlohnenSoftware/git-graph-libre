@@ -12,6 +12,10 @@ summary: >-
 
 # Open pull requests review (`2026-12-24`)
 
+**Outcome (`2026-12-24`):** all three were merged and ship in 1.13.0, `#113` with
+the fix to `repositoryProbe.ts` that this review asked for. The review below is
+as written before that.
+
 Every open pull request on `PlohnenSoftware/git-graph-libre` was audited on
 `2026-12-24` via `gh pr list --state open`, `gh pr view`, `gh pr diff`, and
 the GitHub commits/reviews APIs against `main` at `78474f81` (v1.12.5). Three

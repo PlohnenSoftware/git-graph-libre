@@ -1,6 +1,6 @@
 ---
 summary: >-
-  Open (`2026-12-23`, `sznorbert07`, `enhancement`): make parent hashes in the
+  Closed `2026-12-24` by PR #119, ships in 1.13.0 (opened `2026-12-23`, `sznorbert07`, `enhancement`): make parent hashes in the
   commit details Summary clickable links that jump to, reveal, and open the
   parent commit's details. Reporter followed the design-alignment rule and
   posted a concrete implementation proposal before opening a PR. Verified
@@ -13,7 +13,8 @@ summary: >-
 
 # Issue #110: clickable parent hashes in commit details
 
-**Open.** [Issue #110](https://github.com/PlohnenSoftware/git-graph-libre/issues/110),
+**Closed `2026-12-24`** by PR #119, which ships in 1.13.0. What follows was
+written while the issue was open. [Issue #110](https://github.com/PlohnenSoftware/git-graph-libre/issues/110),
 "Make parent hashes in the commit details view clickable, to jump to the parent
 commit", opened `2026-12-23` by `sznorbert07` (Norbert Székely), label
 `enhancement`. Fits under Phase 2 (Commit Details UX) and Bucket 1 (Universal

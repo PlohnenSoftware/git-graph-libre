@@ -1,6 +1,6 @@
 ---
 summary: >-
-  Done, unreleased (`2026-12-24`, `feat/prune-merged-branches`): "Prune Merged
+  Done, ships in 1.13.0 (`2026-12-24`, PR #124): "Prune Merged
   Branches…" in the local branch menu. Holds what is never offered, which
   branches start unticked, why each branch gets its own `git branch -d`, the
   Git behavior that was tested (upstream or HEAD decides, not the target;
@@ -10,7 +10,7 @@ summary: >-
 
 # Prune merged branches (`2026-12-24`)
 
-**Status:** done, not released. The query is
+**Status:** done, merged with #124, ships in 1.13.0. The query is
 `src/backend/queries/mergedBranches.ts`, the deletion
 `src/backend/actions/pruneMergedBranches.ts`, the wording of the dialogs
 `src/webview/pruneMergedDialog.ts`.

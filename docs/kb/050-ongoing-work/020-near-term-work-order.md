@@ -1,17 +1,32 @@
 ---
 summary: >-
-  Now (`2026-12-24`): `v1.12.5` is on `main` (`78474f81`); audited three open
-  PRs (`#112`, `#113`, `#115` by `sznorbert07`), four open issues (`#42`,
-  `#110`, `#111`, `#114`), and upstream `gg-rs` (`main` `22fdc23` / `dev`
-  `20598b2`, 0 new commits). `#112` and `#115` are clean and ready for the
-  maintainer gate; `#113` breaks on Git 2.56.1 and needs a `repositoryProbe.ts`
-  fix; `#110`'s proposal is recommended to accept. Earlier (`2026-12-23`):
+  Now (`2026-12-24`): 1.13.0 is prepared on `main` with Rust engine `2.0.2` on
+  gitoxide `3f41593f`, and tagged `v1.13.0`; pushing the tag publishes it and
+  is the maintainer's. Open issues: `#120` (new) and `#42` (on hold). Earlier (`2026-12-23`):
   release 1.12.4 is published as `v1.12.4` with UI1–UI4 and Rust engine `2.0.1`
   on gix `1535906`. Earlier records follow, newest first.
 always_read: true
 ---
 
 # Near-Term Work Order
+
+**Release 1.13.0 (`2026-12-24`), prepared and tagged `v1.13.0`; pushing the tag
+publishes it and is the maintainer's.** It ships the pruning of merged branches
+(#124), multi-merges in the Reflog tab (#123), worktree changes counted by the
+engine (#122), links to parent commits (#119) and the fixes #112, #113, #115 and
+#121. With them:
+
+- **SonarQube (#125).** The 43 open issues above Info are fixed, and so are five
+  that the first scan of the result found. The five Info ones (S1135) stay: they
+  take "todo" in comments about Git's rebase todo list for an open task.
+- **Dependencies.** gitoxide `1535906` → `3f41593f` (6 commits), napi 3.18, Biome
+  2.6.12, `@napi-rs/cli` 3.13.0 and `@vscode/test-electron` 4.0.0, which needs
+  Node 24.5. Engine `2.0.2` and extension 1.13.0 were never released, so both
+  keep their numbers. The engine builds before and after return identical output
+  on all 44 operations of `bench:engines`, at about the same speed.
+- **Credits.** Checked: every author and agent since 1.12.5 was already listed.
+- **Tests on Windows.** 26 TypeScript tests fail, the same 26 as on `main` before
+  these changes ("Windows test-suite findings").
 
 **Audit (`2026-12-24`, on `main` `78474f81`, v1.12.5):**
 

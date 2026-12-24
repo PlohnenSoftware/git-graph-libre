@@ -1,6 +1,6 @@
 ---
 summary: >-
-  Open (`2026-12-23`, `sznorbert07`, `bug`): opening commit details or the
+  Closed `2026-12-24` by PR #112, ships in 1.13.0 (opened `2026-12-23`, `sznorbert07`, `bug`): opening commit details or the
   uncommitted-changes panel shrinks the Description column and leaves an empty
   right strip whenever any column was resized and any column is hidden
   (Signature is hidden by default since v1.1.0). Verified in
@@ -11,7 +11,8 @@ summary: >-
 
 # Issue #111: opening commit details shrinks Description column
 
-**Open.** [Issue #111](https://github.com/PlohnenSoftware/git-graph-libre/issues/111),
+**Closed `2026-12-24`** by PR #112, which ships in 1.13.0. What follows was
+written while the issue was open. [Issue #111](https://github.com/PlohnenSoftware/git-graph-libre/issues/111),
 "Opening commit details shrinks the Description column and leaves an empty
 strip on the right", opened `2026-12-23` by `sznorbert07` (Norbert Székely),
 label `bug`. Linked pull request: [PR #112](https://github.com/PlohnenSoftware/git-graph-libre/pull/112)
