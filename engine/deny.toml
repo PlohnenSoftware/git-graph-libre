@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Dependency policy for the Rust engine workspace (`cargo-deny` v2 schema).
+# Run via `EmbarkStudios/cargo-deny-action` in `.github/workflows/engine.yml`,
+# or locally with `cargo deny --manifest-path engine/Cargo.toml check`.
+
+[graph]
+# All six native targets shipped in the universal VSIX (`rust-toolchain.toml`).
+targets = [
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+]
+# Cover optional features too (`ggl-blame/sha256`, `ggl-diff/wasm`).
+all-features = true
+
+[advisories]
+yanked = "warn"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Permit version-less path (`ggl-*`) and git (`gix*`) dependencies inside our
+# unpublished (`publish = false`) workspace crates without duplicating version
+# numbers across manifests.
+allow-wildcard-paths = true
+
+[licenses]
+# Only licenses compatible with AGPL-3.0-or-later and actually required by our
+# workspace crates and `engine/Cargo.lock` (see
+# `docs/kb/030-licensing/010-licensing/050-spdx-license-identifiers.md`).
+# GPL-2.0-only is intentionally excluded and denied by default.
+allow = [
+    "AGPL-3.0-or-later",
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.8
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = ["https://github.com/GitoxideLabs/gitoxide"]

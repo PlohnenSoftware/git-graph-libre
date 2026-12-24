@@ -2,7 +2,9 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import type { SimpleGit } from "simple-git";
+import { ALLOWED_GIT_ENVIRONMENT } from "../gitClient";
 import { traceBackend } from "./operationLog";
+import { killProcessTree } from "./processTree";
 
 export type GitCommandKind = "query" | "action";
 
@@ -45,6 +47,17 @@ export class GitCommandError extends Error {
     this.record = record;
     this.cause = cause;
     Object.setPrototypeOf(this, GitCommandError.prototype);
+  }
+}
+
+/** A Git process that was killed because it ran for longer than its limit. */
+export class GitTimeoutError extends Error {
+  readonly timeoutMs: number;
+
+  constructor(args: readonly string[], timeoutMs: number) {
+    super(`git ${args.join(" ")} timed out after ${timeoutMs} ms`);
+    this.name = "GitTimeoutError";
+    this.timeoutMs = timeoutMs;
   }
 }
 
@@ -257,14 +270,36 @@ export type GitEnvOptions = GitCommandOptions & {
 
 const MAX_SPAWN_OUTPUT_BYTES = 1024 * 1024 * 64;
 
+type GitSpawnOptions = Pick<GitEnvOptions, "args" | "binary" | "repo"> & {
+  /** The child's whole environment. */
+  env: NodeJS.ProcessEnv;
+  /** Kills the child and everything it started once it has run this long. */
+  timeoutMs?: number;
+};
+
 function spawnGitWithEnv(options: GitEnvOptions): Promise<string> {
+  return spawnGit({ ...options, env: { ...process.env, ...options.env } });
+}
+
+function spawnGit(options: GitSpawnOptions): Promise<string> {
+  const { timeoutMs } = options;
   return new Promise((resolve, reject) => {
     const child = spawn(options.binary, options.args, {
       cwd: options.repo ?? undefined,
-      env: { ...process.env, ...options.env },
+      env: options.env,
       stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true
+      windowsHide: true,
+      // `killProcessTree` needs the child to lead its own process group.
+      detached: timeoutMs !== undefined && process.platform !== "win32"
     });
+    const expire = (limit: number) => {
+      // A child that has already ended may have lost its pid to another process.
+      if (child.exitCode === null && child.signalCode === null) killProcessTree(child);
+      // Rejects without waiting for the end: not every process can be killed.
+      reject(new GitTimeoutError(options.args, limit));
+    };
+    const timer =
+      timeoutMs === undefined ? undefined : setTimeout(() => expire(timeoutMs), timeoutMs);
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     let outputBytes = 0;
@@ -282,8 +317,12 @@ function spawnGitWithEnv(options: GitEnvOptions): Promise<string> {
     };
     child.stdout.on("data", collect(stdout));
     child.stderr.on("data", collect(stderr));
-    child.on("error", (error) => reject(failure ?? error));
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(failure ?? error);
+    });
     child.on("close", (code) => {
+      clearTimeout(timer);
       if (failure !== null) {
         reject(failure);
         return;
@@ -363,4 +402,40 @@ export function runGitAllowingExitCodes(
       ),
     options
   );
+}
+
+export type GitTimeoutOptions = GitCommandOptions & {
+  /** Resolved git binary path, threaded in like {@link GitInputOptions.binary}. */
+  binary: string;
+  /** How long the process may run, in milliseconds. */
+  timeoutMs: number;
+};
+
+/**
+ * This process's environment without the `GIT_*` variables that simple-git also
+ * keeps from its children ({@link ALLOWED_GIT_ENVIRONMENT}): an ambient
+ * `GIT_DIR` would point even a `git -C <path>` read at another repository.
+ */
+function guardedEnvironment(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => {
+      const key = name.toUpperCase();
+      return !key.startsWith("GIT_") || ALLOWED_GIT_ENVIRONMENT.includes(key);
+    })
+  );
+}
+
+/**
+ * Runs a Git read that is killed, with everything it started, once it has run
+ * for `timeoutMs`. It then rejects with a {@link GitCommandError} whose `cause`
+ * is a {@link GitTimeoutError}. `raw()` has no such limit: a caller can stop
+ * waiting for it, but the process stays.
+ *
+ * For reads only, because a killed process cannot clean up after itself. That is
+ * also why `GIT_OPTIONAL_LOCKS` is 0: `git status` holds `index.lock` while it
+ * works, and a lock left behind blocks the user's next commit.
+ */
+export function runGitWithTimeout(options: GitTimeoutOptions): Promise<string> {
+  const env = { ...guardedEnvironment(), GIT_OPTIONAL_LOCKS: "0" };
+  return runGitCommand(() => spawnGit({ ...options, env }), options);
 }

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 export function addListenerToClass(
   className: string,
   event: string,
@@ -20,16 +21,22 @@ export function clearRevealHighlight() {
   if (cleanup !== null) cleanup();
 }
 
+/** Two pulses of the 900ms `headPulse` animation, ending as it fades out. */
+export const SHORT_REVEAL_HIGHLIGHT_MS = 1800;
+
 /**
  * Table refreshes rebuild rows with innerHTML, which naturally drops this
  * transient class. Pending-focus reveals reapply it after history reloads.
+ * Without `durationMs` the highlight lasts until the row is dismissed.
  */
-export function startRevealHighlight(row: HTMLElement) {
+export function startRevealHighlight(row: HTMLElement, durationMs?: number) {
   clearRevealHighlight();
   row.classList.add("blinking");
 
   const dismiss = () => clearRevealHighlight();
+  const timer = durationMs === undefined ? undefined : setTimeout(dismiss, durationMs);
   const cleanup = () => {
+    clearTimeout(timer);
     row.classList.remove("blinking");
     row.removeEventListener("mouseenter", dismiss);
     row.removeEventListener("click", dismiss);

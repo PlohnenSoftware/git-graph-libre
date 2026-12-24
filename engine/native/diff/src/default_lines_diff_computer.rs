@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 // Ported from microsoft/vscode
 // src/vs/editor/common/diff/defaultLinesDiffComputer/defaultLinesDiffComputer.ts
 // at commit 28a562309973a386b2bdefae78127788a4742fe8 (line numbers in the doc
@@ -86,7 +87,7 @@ fn refine_diff(flow: Flow, diff: SequenceDiff, timeout: &mut dyn ITimeout) -> Re
         flow.consider_whitespace_changes,
     );
     let result = align_characters(&slice1, &slice2, timeout);
-    let diffs = optimize_character_diffs(&slice1, &slice2, result.diffs, flow.extend_to_subwords);
+    let diffs = optimize_character_diffs(&slice1, &slice2, &result.diffs, flow.extend_to_subwords);
     let mappings = diffs
         .iter()
         .map(|d| {
@@ -126,10 +127,10 @@ fn align_characters(
 fn optimize_character_diffs(
     slice1: &LinesSliceCharSequence,
     slice2: &LinesSliceCharSequence,
-    diffs: Vec<SequenceDiff>,
+    diffs: &[SequenceDiff],
     extend_to_subwords: bool,
 ) -> Vec<SequenceDiff> {
-    let mut diffs = optimize_sequence_diffs(slice1, slice2, &diffs);
+    let mut diffs = optimize_sequence_diffs(slice1, slice2, diffs);
     diffs = extend_diffs_to_entire_word_if_appropriate(
         slice1,
         slice2,

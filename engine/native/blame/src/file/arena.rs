@@ -34,7 +34,7 @@ struct TokenizedBlob {
 
 /// Match Git's zero-context `xdi_diff()`, which trims whole identical 1 KiB blocks from
 /// the end and keeps bytes through the first newline of those blocks to leave a complete
-/// line boundary. Applied for Myers, MyersMinimal, and Histogram alike.
+/// line boundary. Applied for Myers, `MyersMinimal`, and Histogram alike.
 pub(super) fn common_tail_bytes_to_trim(before: &[u8], after: &[u8]) -> usize {
     const BLOCK_SIZE: usize = 1024;
     let common_len = before
