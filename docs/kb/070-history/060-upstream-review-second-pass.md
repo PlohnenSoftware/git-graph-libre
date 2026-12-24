@@ -3,7 +3,7 @@ summary: >-
   Record: 33 upstream commits classified and ported as per-feature branches
   off `AI-dev`; upstream's `vsce` publish applied (Open VSX later restored);
   bold-branch rejected; adds `boldCheckedOutCommit`, `fetchTagsByDefault`;
-  skip list.
+  skip list, corrected `2026-12-24` for `8a63e39` (long branch names).
 ---
 
 # Upstream review, second pass (`2026-08-25`)
@@ -71,7 +71,8 @@ Skipped, with reasons (do not re-propose without new evidence):
   `preventDefault` — `showContextMenu` line 1), `8402626`
   (`Intl.RelativeTimeFormat` in `src/webview/utils/date.ts`), `d6ebf81`
   (watcher unmute in `finally` — Phase 0.5), `8a63e39` (long-name display —
-  Phase 12 is deeper), `e7d1f8a`'s relative-date neighbors, `b4c215f`,
+  Phase 12 is deeper; wrong, see the correction below), `e7d1f8a`'s
+  relative-date neighbors, `b4c215f`,
   `deba9af`/`4afcb69`/`951ab64` (already borrowed earlier).
 - Rejected earlier (`2026-07-29` pass): `437ee6c`/`8a62dd9` (nix), `9349069`
   (oxlint vs our Biome), `867eddc` (tsconfig split — still a rewrite, our
@@ -85,3 +86,10 @@ Skipped, with reasons (do not re-propose without new evidence):
 - Flagged for the maintainer as decisions, not code: `7b74415` (status bar on
   the right side — ours is Left, cosmetic/design call), `0dd368f` (deprecating
   `fetchAvatars` — product decision; our README still documents the setting).
+
+**Correction (`2026-12-24`).** `8a63e39` does not belong among the things already
+implemented here. It keeps the commit message visible beside long branch names in
+the graph's rows. Phase 12 only shortens names in the toolbar's dropdowns. The bug
+is still in ours, as our #120. On avatars (`0dd368f`), upstream has since said that
+it will bring them back in v0.8.0. Both are in "Parent fork issues
+(`2026-12-24`)" (Future work).

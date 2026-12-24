@@ -1,8 +1,10 @@
 ---
 summary: >-
-  Now (`2026-12-24`): 1.13.0 is prepared on `main` with Rust engine `2.0.2` on
-  gitoxide `3f41593f`, and tagged `v1.13.0`; pushing the tag publishes it and
-  is the maintainer's. Open issues: `#120` (new) and `#42` (on hold). Earlier (`2026-12-23`):
+  Now (`2026-12-24`): 1.13.0 is published as `v1.13.0`, with Rust engine `2.0.2`
+  on gitoxide `3f41593f`. The parent fork's 28 issues are reviewed; the
+  recommendations, led by a `git.path` bug that stops our activation, wait for
+  the maintainer. Open issues: `#120` (accepted, `sznorbert07` will do it) and
+  `#42` (on hold). Earlier (`2026-12-23`):
   release 1.12.4 is published as `v1.12.4` with UI1–UI4 and Rust engine `2.0.1`
   on gix `1535906`. Earlier records follow, newest first.
 always_read: true
@@ -10,8 +12,15 @@ always_read: true
 
 # Near-Term Work Order
 
-**Release 1.13.0 (`2026-12-24`), prepared and tagged `v1.13.0`; pushing the tag
-publishes it and is the maintainer's.** It ships the pruning of merged branches
+**The parent fork's issues (`2026-12-24`).** All 28 issues of
+`asispts/neo-git-graph` were checked against ours. Most are solved here or don't
+affect us. The memorandum, "Parent fork issues (`2026-12-24`)" (Future work),
+recommends eight pieces of work, one of them our #120. First is a bug: some valid
+`git.path` values stop the extension from starting. Apart from our #120, all of
+it waits for the maintainer.
+
+**Release 1.13.0 (`2026-12-24`), tagged `v1.13.0`, pushed and published.** It
+ships the pruning of merged branches
 (#124), multi-merges in the Reflog tab (#123), worktree changes counted by the
 engine (#122), links to parent commits (#119) and the fixes #112, #113, #115 and
 #121. With them:

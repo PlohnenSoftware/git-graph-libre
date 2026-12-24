@@ -54,6 +54,9 @@ subfolders were not found when VS Code was opened in a parent folder
   `canonicalizePath()`, merged `2026-09-22`, and shipped in `v1.6.2`.
 - Record: PR #9 — repository discovery, right diagnosis and a broken
   comparison.
+- Not solved by it (`2026-12-24`): the default search depth is 0, so a folder of
+  repositories is still not searched. See #85 in "Parent fork issues
+  (`2026-12-24`)" (Future work).
 
 **#26 — "Feature: Diff two commits"** (`JFingerle`, `2026-10-16`, closed
 `2026-10-20`). Two proposals in the issue:
