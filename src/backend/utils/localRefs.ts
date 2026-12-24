@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type { GitWorktree } from "@/backend/types";
+import { hasControlCharacter } from "@/backend/utils/string";
+
+export const LOCAL_PREFIX = "refs/heads/";
+const NUL = "\0";
+const REMOTE_PREFIX = "refs/remotes/";
+const REMOTE_HEAD_SUFFIX = "/HEAD";
+
+export type LocalRefs = {
+  local: Set<string>;
+  /** The branch Git marks as checked out here, if any. */
+  heads: string[];
+  /** Branches that are only another name for a branch, and the branches they stand for. */
+  aliased: Set<string>;
+  /** What each remote calls its default branch. */
+  remoteDefaults: string[];
+};
+
+/** A name Git can be given safely: it reads as no option and holds no control character. */
+export function isSafeBranchName(name: unknown): name is string {
+  return (
+    typeof name === "string" && name !== "" && !name.startsWith("-") && !hasControlCharacter(name)
+  );
+}
+
+export function localName(ref: string): string | null {
+  return ref.startsWith(LOCAL_PREFIX) ? ref.slice(LOCAL_PREFIX.length) : null;
+}
+
+/** `origin/HEAD` pointing to `origin/trunk` says `trunk`; a remote's name may hold slashes. */
+function remoteDefault(ref: string, symref: string): string | null {
+  if (!ref.startsWith(REMOTE_PREFIX) || !ref.endsWith(REMOTE_HEAD_SUFFIX)) return null;
+  const remotePrefix = ref.slice(0, -"HEAD".length);
+  return symref.startsWith(remotePrefix) ? symref.slice(remotePrefix.length) : null;
+}
+
+/** Parses `%(refname)%00%(HEAD)%00%(symref)` lines. */
+export function parseRefs(stdout: string): LocalRefs {
+  const refs: LocalRefs = { local: new Set(), heads: [], aliased: new Set(), remoteDefaults: [] };
+  for (const line of stdout.split("\n")) {
+    const [ref, head = "", symref = ""] = line.split(NUL);
+    const name = localName(ref);
+    if (name === null) {
+      const branch = remoteDefault(ref, symref);
+      if (branch !== null) refs.remoteDefaults.push(branch);
+      continue;
+    }
+    refs.local.add(name);
+    if (head === "*") refs.heads.push(name);
+    if (symref === "") continue;
+    refs.aliased.add(name).add(localName(symref) ?? name);
+  }
+  return refs;
+}
+
+/**
+ * Whether a branch is checked out. HEAD keeps the letter case it was checked
+ * out with, so where file names ignore case it can say `Feature` for `feature`:
+ * a checked-out name that no branch has exactly holds every spelling of it.
+ */
+export function checkedOutMatcher({ local, heads }: LocalRefs, worktrees: GitWorktree[]) {
+  const names = [...heads, ...worktrees.flatMap(({ branch }) => branch ?? [])];
+  const exact = new Set(names);
+  const folded = new Set(names.filter((name) => !local.has(name)).map((n) => n.toLowerCase()));
+  return (name: string) => exact.has(name) || folded.has(name.toLowerCase());
+}
