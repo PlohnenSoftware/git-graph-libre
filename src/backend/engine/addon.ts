@@ -64,7 +64,9 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * change to the binary takes a new number, so one version is one binary.
  * `2.0.2` evicts idle repository handles after 10 minutes, prepares commit
  * search author filter patterns once per walk, enforces workspace lints and
- * `cargo-deny`, and builds release binaries with `lto = "fat"`.
+ * `cargo-deny`, and builds release binaries with `lto = "fat"`. It also counts
+ * a worktree's changes for the Worktrees popup (`worktree_change_summary`) and
+ * spells the main worktree's path as Git does on Windows, without `\\?\`.
  */
 export const EXPECTED_ENGINE_VERSION = "2.0.2";
 
