@@ -14,6 +14,7 @@ import type {
   GitMultiMergeSource,
   GitMultiMergeState,
   GitOperationStateResult,
+  GitPrunedBranches,
   GitPushBranchMode,
   GitQueryError,
   GitRebaseRangeResult,
@@ -25,6 +26,7 @@ import type {
   GitTagDetails,
   GitUncommittedChanges,
   GitWorktree,
+  MergedBranchesResult,
   QueryResult
 } from "@/backend/types";
 import { COMMIT_ORDERINGS, GIT_FIXUP_REFERENCES, GIT_PUSH_BRANCH_MODES } from "@/backend/types";
@@ -55,6 +57,7 @@ import {
   bindDialogChecklistFilter,
   dialogChecklistDefaultValue,
   dialogChecklistValue,
+  parseDialogChecklistValue,
   renderDialogChecklist
 } from "./dialogChecklist";
 import { Dropdown, type DropdownOption } from "./dropdown";
@@ -70,6 +73,12 @@ import {
   multiMergeModeOf,
   multiMergeTargetOptions
 } from "./multiMergeDialog";
+import {
+  keptBranchesNote,
+  pruneMergedInputs,
+  pruneMergedReport,
+  pruneMergedTitle
+} from "./pruneMergedDialog";
 import { renderRebaseBanner } from "./rebaseBanner";
 import {
   createRebaseEditorState,
@@ -822,6 +831,13 @@ class GitGraphView {
     remoteNames: string[];
   } | null = null;
   /** The Add Tag dialog awaiting its commit's nearest ancestor tag for auto-naming. */
+  /** The prune whose merged branches are being read; its `dialog` is the one that says so. */
+  private pendingPruneMerged: {
+    requestId: number;
+    repo: string;
+    targetBranch: string;
+    dialog: HTMLElement | null;
+  } | null = null;
   private pendingAddTagDialog: {
     requestId: number;
     repo: string;
@@ -861,6 +877,7 @@ class GitGraphView {
       this.gitUpstreams = {};
       this.gitBranchWorktrees = new Map();
       this.gitDetachedWorktreeHeads = new Map();
+      this.pendingPruneMerged = null;
       this.pendingAddTagDialog = null;
       this.worktreePopup.close();
       this.worktreePopup.update([]);
@@ -5971,6 +5988,12 @@ class GitGraphView {
     this.appendBranchRemoteItems(menu, refName);
     this.appendBranchMutationItems(menu, sourceElem, refName);
     this.appendBranchMultiMergeItem(menu, refName);
+    menu.push(
+      this.visibleContextMenuItem("branch", "pruneMerged", {
+        title: l10n.pruneMergedBranches + ELLIPSIS,
+        onClick: () => this.requestMergedBranches(refName)
+      })
+    );
     // Prune Stale Worktrees is repository-wide, so any branch offers it; the
     // worktree group above already carries it when it is shown. It is a group
     // of its own: without the closing divider it headed the archive and
@@ -6310,6 +6333,58 @@ class GitGraphView {
         title: l10n.multiMergeIntoBranch + ELLIPSIS,
         onClick: () => this.showMultiMergeBranchesDialog(refName)
       })
+    );
+  }
+  /** Reads the branches merged into `targetBranch`; the answer opens the dialog that lists them. */
+  private requestMergedBranches(targetBranch: string) {
+    const requestId = this.createRequestId();
+    const repo = this.currentRepo;
+    sendMessage({ command: "mergedBranches", requestId, repo, targetBranch });
+    showActionRunningDialog(l10n.statusFindingMergedBranches);
+    const dialog = document.getElementById("actionRunning");
+    this.pendingPruneMerged = { requestId, repo, targetBranch, dialog };
+  }
+  public loadMergedBranches(msg: Extract<GGL.ResponseMessage, { command: "mergedBranches" }>) {
+    const pending = this.pendingPruneMerged;
+    if (pending?.requestId !== msg.requestId || this.currentRepo !== msg.repo) return;
+    this.pendingPruneMerged = null;
+    // Dismissed meanwhile, or another dialog took over: the answer opens nothing.
+    if (pending.dialog?.isConnected !== true) {
+      if (document.getElementById("actionRunning") === null) {
+        setStatusStrip("ready", l10n.statusReady);
+      }
+      return;
+    }
+    if (msg.error !== null) {
+      setStatusStrip("error", l10n.unableToPruneMergedBranches);
+      showErrorDialog(l10n.unableToPruneMergedBranches, formatQueryError(msg.error), null);
+      return;
+    }
+    setStatusStrip("ready", l10n.statusReady);
+    this.showPruneMergedDialog(pending.targetBranch, msg);
+  }
+  private showPruneMergedDialog(targetBranch: string, result: MergedBranchesResult) {
+    const kept = keptBranchesNote(result.skippedCheckedOut, (branch) => {
+      const path = this.otherWorktreePath(branch);
+      return path === null ? null : worktreeFolderName(path);
+    });
+    if (result.branches.length === 0) {
+      const title = pruneMergedTitle(l10n.dialogPruneMergedNone, targetBranch);
+      showInfoDialog(dialogTitleHtml(title), kept);
+      return;
+    }
+    const targetIsCheckedOut = this.gitBranchHead === targetBranch;
+    showFormDialog(
+      pruneMergedTitle(l10n.dialogPruneMergedTitle, targetBranch),
+      pruneMergedInputs(result, { targetIsCheckedOut, kept }),
+      l10n.dialogPruneMergedSubmit,
+      (values) => {
+        const branches = parseDialogChecklistValue(values[0] ?? "");
+        const repo = this.currentRepo;
+        sendMessage({ command: "pruneMergedBranches", repo, targetBranch, branches });
+        showActionRunningDialog(l10n.statusPruningMergedBranches);
+      },
+      null
     );
   }
   /** The branches a multi-merge can fast-forward: local, and held by no other worktree. */
@@ -10175,6 +10250,7 @@ const actionErrorLabels = {
   cleanUntrackedFiles: l10n.unableToCleanUntracked,
   createPullRequest: l10n.unableToCreatePullRequest,
   deleteBranch: l10n.unableToDeleteBranch,
+  pruneMergedBranches: l10n.unableToPruneMergedBranches,
   pruneWorktrees: l10n.unableToPruneWorktrees,
   lockWorktree: l10n.unableToLockWorktree,
   unlockWorktree: l10n.unableToUnlockWorktree,
@@ -10258,6 +10334,13 @@ function handleCreateBranchResponse(
   }
 }
 
+/** Some branches can be gone although others were kept, so this refreshes, then reports both. */
+function reportPrunedBranches(result: GitPrunedBranches) {
+  if (result.deleted.length > 0) gitGraph.refreshAfterAction();
+  setStatusStrip("error", l10n.someBranchesNotDeleted);
+  showInfoDialog(errorDialogHtml(l10n.someBranchesNotDeleted, null), pruneMergedReport(result));
+}
+
 function handleActionResponse(msg: GGL.ResponseMessage) {
   if (msg.command === "addTag" && msg.pushFailed) {
     // The tag was created and only the push failed: refresh so the new tag
@@ -10266,6 +10349,10 @@ function handleActionResponse(msg: GGL.ResponseMessage) {
     gitGraph.refresh(true);
     setStatusStrip("error", l10n.unableToPushTag);
     showErrorDialog(l10n.unableToPushTag, msg.status, null);
+    return true;
+  }
+  if (msg.command === "pruneMergedBranches" && msg.failed !== undefined) {
+    reportPrunedBranches({ deleted: msg.deleted ?? [], failed: msg.failed });
     return true;
   }
   if (msg.command === "addWorktree") {
@@ -10342,6 +10429,7 @@ const responseHandlers: ResponseHandlerMap = {
       upstreamRemote: msg.upstreamRemote,
       pushRemote: msg.pushRemote
     }),
+  mergedBranches: (msg) => gitGraph.loadMergedBranches(msg),
   nearestTag: (msg) => gitGraph.loadNearestTag(msg),
   commitComparison: handleCommitComparisonResponse,
   commitDetails: handleCommitDetailsResponse,
@@ -11331,6 +11419,10 @@ function errorDialogHtml(message: string, reason: string | null) {
 }
 function showErrorDialog(message: string, reason: string | null, sourceElem: HTMLElement | null) {
   showDialog(errorDialogHtml(message, reason), null, l10n.dialogDismiss, null, sourceElem);
+}
+/** Rows that only inform, under a ready title: nothing to confirm, only to dismiss. */
+function showInfoDialog(titleHtml: string, inputs: DialogInput[]) {
+  showDialog(renderDialogForm(titleHtml, inputs).html, null, l10n.dialogDismiss, null, null);
 }
 /** For a setting that VS Code only accepts once the window has been reloaded. */
 function showReloadWindowDialog(message: string, sourceElem: HTMLElement | null) {
