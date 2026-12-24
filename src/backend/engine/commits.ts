@@ -150,7 +150,15 @@ export type EngineCommitData = {
   branches?: string[] | null;
   moreCommitsAvailable: boolean;
   error: string | null;
+  /**
+   * Why the page was read without Git's commit-graph file although there is one, in a
+   * topological load. For the log: the rows are right either way.
+   */
+  commitGraphRefused?: CommitGraphRefusal | undefined;
 };
+
+const COMMIT_GRAPH_REFUSALS = ["unreadable", "failedCheck", "contradicted", "walkFailed"] as const;
+type CommitGraphRefusal = (typeof COMMIT_GRAPH_REFUSALS)[number];
 
 function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item): item is string => typeof item === "string");
@@ -218,10 +226,8 @@ export function parseEngineCommitData(text: string): EngineCommitData | null {
     return null;
   }
   if (typeof parsed !== "object" || parsed === null) return null;
-  const { commits, head, tags, branches, moreCommitsAvailable, error } = parsed as Record<
-    string,
-    unknown
-  >;
+  const { commits, head, tags, branches, moreCommitsAvailable, error, commitGraphRefused } =
+    parsed as Record<string, unknown>;
   if (!Array.isArray(commits) || !(commits as unknown[]).every(isEngineCommit)) return null;
   if (head !== null && typeof head !== "string") return null;
   if (!isStringList(tags)) return null;
@@ -236,7 +242,9 @@ export function parseEngineCommitData(text: string): EngineCommitData | null {
     tags,
     branches: (branches ?? null) as string[] | null,
     moreCommitsAvailable,
-    error
+    error,
+    // Only a name this side knows reaches the log, and an odd one is no reason to refuse the page.
+    commitGraphRefused: COMMIT_GRAPH_REFUSALS.find((refusal) => refusal === commitGraphRefused)
   };
 }
 

@@ -527,6 +527,12 @@ async function readCommits(
     }
     engineServedRead = true;
     noteServedBy("engine");
+    if (data.commitGraphRefused) {
+      logBackendRoute(
+        "loadCommits",
+        `backend=engine commitGraph=ignored reason=${data.commitGraphRefused}`
+      );
+    }
     return {
       commits: nodes,
       head: data.head,

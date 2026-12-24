@@ -5,7 +5,6 @@ import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineAddon } from "@/backend/engine/addon";
-import { createSimpleGit } from "@/backend/gitClient";
 import {
   type AddonProvider,
   type CommitComparisonArgs,
@@ -24,6 +23,7 @@ import {
   openEngineRepositoryCount,
   resetEngineServedRead
 } from "@/backend/engine/index";
+import { createSimpleGit } from "@/backend/gitClient";
 import { commitComparison } from "@/backend/queries/commitComparison";
 import { commitDetails } from "@/backend/queries/commitDetails";
 import { loadCommits } from "@/backend/queries/loadCommits";
@@ -810,6 +810,28 @@ describe("createRepoReader loadCommits", () => {
       commitArgs(overrides)
     );
   }
+
+  it.each([
+    [{}, []],
+    [
+      { commitGraphRefused: "failedCheck" },
+      ["operation=loadCommits backend=engine commitGraph=ignored reason=failedCheck"]
+    ]
+  ])("logs a refused commit-graph file and serves the page: %o", async (extra, expected) => {
+    const lines: string[] = [];
+    const log = setOperationLog((line) => lines.push(line));
+    try {
+      const payload = JSON.stringify({ ...JSON.parse(headedPage), ...extra });
+      const overrides = { commitOrdering: "topo" } as const;
+      const result = await commitsReader("auto", engineProvider(payload), overrides);
+      expect(result.error).toBeNull();
+      expect(result.commits).toEqual(headedNodes);
+    } finally {
+      log.dispose();
+    }
+    const routes = lines.filter((line) => line.startsWith("[route]"));
+    expect(routes.map((line) => line.replace(/^.*(?=operation=)/, ""))).toEqual(expected);
+  });
 
   function directCli(overrides: Partial<LoadCommitsArgs> = {}) {
     const args = commitArgs(overrides);

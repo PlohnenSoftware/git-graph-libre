@@ -240,6 +240,16 @@ describe("parseEngineCommitData", () => {
     const { error: _dropped, ...withoutError } = PAGE;
     expect(parseEngineCommitData(JSON.stringify(withoutError))).toBeNull();
   });
+
+  it.each([
+    ["failedCheck", "failedCheck"],
+    ["contradicted", "contradicted"],
+    ["C:/secret/path", undefined],
+    [7, undefined]
+  ])("keeps the page and only a known commit-graph refusal: %s", (sent, kept) => {
+    const data = parseEngineCommitData(JSON.stringify({ ...PAGE, commitGraphRefused: sent }));
+    expect(data).toEqual({ ...PAGE, commitGraphRefused: kept });
+  });
 });
 
 describe("shortStashRef", () => {
