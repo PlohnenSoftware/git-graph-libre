@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -46,6 +48,15 @@ describe("context menu action visibility", () => {
 
     expect(normalized.commitDetailsViewFile.showBlame).toBe(false);
     expect(normalized.commitDetailsViewFile.viewDiff).toBe(true);
+  });
+
+  it("defaults branch.pruneMerged to visible and honors hiding it", () => {
+    expect(normalizeContextMenuActionsVisibility({}).branch.pruneMerged).toBe(true);
+
+    const normalized = normalizeContextMenuActionsVisibility({ branch: { pruneMerged: false } });
+
+    expect(normalized.branch.pruneMerged).toBe(false);
+    expect(normalized.branch.multiMerge).toBe(true);
   });
 
   it("ignores unknown groups, unknown actions, and non-boolean values", () => {
