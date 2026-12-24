@@ -238,3 +238,22 @@ fn a_worktree_needs_neither_commits_nor_an_index() {
     let expected = ["D  a.txt", "D  dir/b.txt", "?? a.txt", "?? dir/"];
     assert_lines(&repo, repo.path(), &expected);
 }
+
+/// gix lists the parts of an untracked folder one by one if there is another repository in it, as
+/// in the folder of the linked worktrees here.
+#[test]
+fn an_untracked_folder_with_repositories_in_it_is_one_line() {
+    require_git!();
+    let repo = fixture();
+    repo.add_worktree("one", "one");
+    repo.add_worktree("two", "two");
+    assert_lines(&repo, repo.path(), &["?? .worktrees/"]);
+
+    for folder in ["alone", "dir/new", "x/y"] {
+        repo.git(&["init", "--quiet", &format!("{folder}/nested")]);
+        repo.write(&format!("{folder}/file.txt"), "new\n");
+    }
+    repo.write("x/z/file.txt", "new\n");
+    let expected = ["?? .worktrees/", "?? alone/", "?? dir/new/", "?? x/"];
+    assert_lines(&repo, repo.path(), &expected);
+}

@@ -7,9 +7,11 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use gix::bstr::BString;
+use gix::bstr::{BStr, BString, ByteSlice};
+use gix::index::State;
 use gix::status::index_worktree::iter::Summary;
 use gix::status::{Item, UntrackedFiles};
+use gix::worktree::IndexPersistedOrInMemory;
 use serde::Serialize;
 
 use super::{track_renames, Renames, UNREADABLE};
@@ -38,16 +40,22 @@ pub fn worktree_change_summary(path: &Path, limit: usize) -> Result<WorktreeChan
     if git.workdir().is_none() {
         return Err(Error::unsupported("bare repository has no working tree"));
     }
+    let index = git.index_or_empty().git_ctx(UNREADABLE)?;
     let items = git
         .status(gix::progress::Discard)
         .git_ctx(UNREADABLE)?
+        .index(IndexPersistedOrInMemory::Persisted(index.clone()))
         .tree_index_track_renames(track_renames(&git, Renames::AsStatus)?)
         // Said here, so that `status.showUntrackedFiles` can't hide them.
         .untracked_files(UntrackedFiles::Collapsed)
         .into_iter(None)
         .git_ctx(UNREADABLE)?;
 
-    let mut lines = Lines::default();
+    let mut lines = Lines {
+        folders: Folders { index: &index },
+        tracked: HashSet::new(),
+        untracked: HashSet::new(),
+    };
     for item in items {
         lines.add(&item.git_ctx(UNREADABLE)?);
         if lines.len() > limit {
@@ -66,27 +74,53 @@ pub fn worktree_change_summary(path: &Path, limit: usize) -> Result<WorktreeChan
 /// one for something untracked at the same path (`D  path` and `?? path` after
 /// `git rm --cached`). A set of paths never shrinks, so a scan can end as soon as there are too
 /// many lines: nothing it finds later takes one away.
-#[derive(Default)]
-struct Lines {
+struct Lines<'index> {
+    folders: Folders<'index>,
     tracked: HashSet<BString>,
     untracked: HashSet<BString>,
 }
 
-impl Lines {
+impl Lines<'_> {
     fn add(&mut self, item: &Item) {
-        let lines = match item {
-            Item::TreeIndex(_) => &mut self.tracked,
-            Item::IndexWorktree(change) => match change.summary() {
-                Some(Summary::Added) => &mut self.untracked,
-                Some(_) => &mut self.tracked,
+        let path = item.location();
+        if let Item::IndexWorktree(change) = item {
+            match change.summary() {
+                Some(Summary::Added) => {
+                    self.untracked.insert(self.folders.untracked_line(path));
+                    return;
+                }
+                Some(_) => {}
                 // Only the file times in the index are out of date: Git prints nothing for that.
                 None => return,
-            },
-        };
-        lines.insert(item.location().to_owned());
+            }
+        }
+        self.tracked.insert(path.to_owned());
     }
 
     fn len(&self) -> usize {
         self.tracked.len() + self.untracked.len()
+    }
+}
+
+/// The folders that hold tracked files, which decide how Git lists an untracked path.
+struct Folders<'index> {
+    index: &'index State,
+}
+
+impl Folders<'_> {
+    /// The path that stands for an untracked one: the outermost folder without tracked files.
+    ///
+    /// gix reports that folder too, unless a repository lies somewhere in it. Then the parts come
+    /// one by one, such as each linked worktree of a `.worktrees` folder that isn't ignored.
+    fn untracked_line(&self, path: &BStr) -> BString {
+        path.find_iter("/")
+            .map(|end| path[..end].as_bstr())
+            .find(|folder| !self.is_tracked(folder))
+            .unwrap_or(path)
+            .to_owned()
+    }
+
+    fn is_tracked(&self, folder: &BStr) -> bool {
+        self.index.path_is_directory(folder)
     }
 }
