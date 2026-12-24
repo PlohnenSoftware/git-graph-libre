@@ -647,6 +647,7 @@ mod repo_manager_tests {
     use std::path::Path;
     use std::process::Command;
     use std::sync::Arc;
+    use std::time::Duration;
 
     fn run_git(dir: &Path, args: &[&str]) {
         let output = Command::new("git")
@@ -861,5 +862,92 @@ mod repo_manager_tests {
         let handle_b_reopened = manager.get(repo_b.path()).unwrap();
         assert!(!Arc::ptr_eq(&handle_b, &handle_b_reopened));
         assert_eq!(manager.open_count(), 2);
+    }
+
+    fn age_all_entries(manager: &RepoManager, by: Duration) {
+        let mut cache = manager.lock_repos();
+        for entry in cache.entries.values_mut() {
+            entry.last_used_at = entry
+                .last_used_at
+                .checked_sub(by)
+                .expect("monotonic clock uptime must exceed test backdate");
+        }
+    }
+
+    #[test]
+    fn idle_handle_is_evicted_on_next_get_while_existing_arc_stays_usable() {
+        let repo_a = init_temp_repo();
+        let repo_b = init_temp_repo();
+        let manager = RepoManager::with_limits(4, Duration::from_millis(10));
+
+        let handle_a = manager.get(repo_a.path()).unwrap();
+        let expected_head = handle_a.resolve_commit("HEAD").unwrap();
+        assert_eq!(manager.open_count(), 1);
+
+        // Wait past the idle threshold so A expires before B is requested.
+        std::thread::sleep(Duration::from_millis(40));
+        let _handle_b = manager.get(repo_b.path()).unwrap();
+        assert_eq!(manager.open_count(), 1);
+
+        // Callers still holding the evicted Arc can finish their reads cleanly.
+        assert_eq!(handle_a.resolve_commit("HEAD").unwrap(), expected_head);
+
+        // Requesting A again opens a fresh handle rather than reusing the evicted one.
+        let handle_a_reopened = manager.get(repo_a.path()).unwrap();
+        assert!(!Arc::ptr_eq(&handle_a, &handle_a_reopened));
+    }
+
+    #[test]
+    fn touching_a_handle_refreshes_its_idle_timestamp() {
+        let repo_a = init_temp_repo();
+        let repo_b = init_temp_repo();
+        let manager = RepoManager::with_limits(4, Duration::from_secs(5));
+
+        let handle_a = manager.get(repo_a.path()).unwrap();
+        let handle_b = manager.get(repo_b.path()).unwrap();
+        assert_eq!(manager.open_count(), 2);
+
+        // Age both handles to 4 s (within the 5 s window), then touch A to refresh it.
+        age_all_entries(&manager, Duration::from_secs(4));
+        let touched_a = manager.get(repo_a.path()).unwrap();
+        assert!(Arc::ptr_eq(&handle_a, &touched_a));
+        assert_eq!(manager.open_count(), 2);
+
+        // Advance both handles by 2 s: A is ~2 s old (fresh), B is ~6 s old (expired).
+        age_all_entries(&manager, Duration::from_secs(2));
+        let still_a = manager.get(repo_a.path()).unwrap();
+        assert!(Arc::ptr_eq(&handle_a, &still_a));
+        assert_eq!(manager.open_count(), 1);
+
+        // B was evicted on the cache-hit path, so requesting B opens a fresh handle.
+        let reopened_b = manager.get(repo_b.path()).unwrap();
+        assert!(!Arc::ptr_eq(&handle_b, &reopened_b));
+        assert_eq!(manager.open_count(), 2);
+    }
+
+    #[test]
+    fn currently_requested_handle_is_never_evicted_even_with_zero_idle_limit() {
+        let repo_a = init_temp_repo();
+        let repo_b = init_temp_repo();
+        let manager = RepoManager::with_limits(4, Duration::ZERO);
+
+        let handle_a = manager.get(repo_a.path()).unwrap();
+        assert_eq!(manager.open_count(), 1);
+
+        // Even after wall time advances past Duration::ZERO, requesting A keeps A resident.
+        std::thread::sleep(Duration::from_millis(20));
+        let handle_a_again = manager.get(repo_a.path()).unwrap();
+        assert!(Arc::ptr_eq(&handle_a, &handle_a_again));
+        assert_eq!(manager.open_count(), 1);
+
+        // Requesting B evicts the idle A handle while keeping B itself resident.
+        std::thread::sleep(Duration::from_millis(20));
+        let handle_b = manager.get(repo_b.path()).unwrap();
+        assert_eq!(manager.open_count(), 1);
+
+        std::thread::sleep(Duration::from_millis(20));
+        let handle_b_again = manager.get(repo_b.path()).unwrap();
+        assert!(Arc::ptr_eq(&handle_b, &handle_b_again));
+        assert_eq!(manager.open_count(), 1);
     }
 }
