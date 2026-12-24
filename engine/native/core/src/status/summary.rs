@@ -23,6 +23,11 @@ use super::{track_renames, Renames, UNREADABLE};
 use crate::error::{Error, ErrorKind, Result, ResultExt};
 use crate::repository::Repo;
 
+/// How many threads compare the tracked files of one worktree. Several worktrees are read at the
+/// same time, so none of them may take every core. For a few thousand files more threads aren't
+/// faster anyway.
+const COMPARING_THREADS: usize = 2;
+
 /// How much has changed in one worktree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,6 +74,7 @@ pub fn worktree_change_summary(
         .tree_index_track_renames(renames)
         // Said here, so that `status.showUntrackedFiles` can't hide them.
         .untracked_files(UntrackedFiles::Collapsed)
+        .index_worktree_options_mut(|options| options.thread_limit = Some(COMPARING_THREADS))
         .should_interrupt(is_over)
         .into_iter(None)
         .git_ctx(UNREADABLE)?;
