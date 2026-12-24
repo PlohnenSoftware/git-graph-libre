@@ -22,6 +22,7 @@ pub mod error;
 pub mod file_read;
 pub mod graph;
 pub mod log;
+pub mod merged;
 pub mod reachable;
 pub mod reflog;
 pub mod refs;
