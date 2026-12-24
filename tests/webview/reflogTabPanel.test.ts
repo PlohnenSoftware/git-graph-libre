@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -171,8 +173,8 @@ describe("openReflogTab", () => {
     open();
     const panel = onlyPanel() as unknown as { iconPath?: unknown };
     expect(panel.iconPath).toEqual({
-      light: { fsPath: `${EXTENSION}/resources/webview-icon-grey-light.svg` },
-      dark: { fsPath: `${EXTENSION}/resources/webview-icon-grey-dark.svg` }
+      light: { fsPath: join(EXTENSION, "resources", "webview-icon-grey-light.svg") },
+      dark: { fsPath: join(EXTENSION, "resources", "webview-icon-grey-dark.svg") }
     });
   });
 
@@ -184,8 +186,8 @@ describe("openReflogTab", () => {
     expect(panel.column).toBe(-1);
     expect(panel.options).toMatchObject({ enableScripts: true, retainContextWhenHidden: true });
     expect(panel.options.localResourceRoots.map((uri) => uri.fsPath)).toEqual([
-      `${EXTENSION}/media`,
-      `${EXTENSION}/out`
+      join(EXTENSION, "media"),
+      join(EXTENSION, "out")
     ]);
     expect(watcher.started).toEqual(["/repos/one"]);
   });
@@ -198,12 +200,14 @@ describe("openReflogTab", () => {
     expect(html).toContain("default-src 'none'");
     expect(html).not.toContain("unsafe-eval");
     expect(html).toContain(
-      `<script nonce="${nonce}" src="webview:${EXTENSION}/out/reflogTab.min.js"></script>`
+      `<script nonce="${nonce}" src="webview:${join(EXTENSION, "out", "reflogTab.min.js")}"></script>`
     );
-    expect(html).toContain(`href="webview:${EXTENSION}/media/tokens.css"`);
-    expect(html).toContain(`href="webview:${EXTENSION}/media/checkbox.css"`);
-    expect(html).toContain(`href="webview:${EXTENSION}/media/dialogs.css"`);
-    expect(html).toContain(`href="webview:${EXTENSION}/media/reflog-tab/reflog-tab.css"`);
+    expect(html).toContain(`href="webview:${join(EXTENSION, "media", "tokens.css")}"`);
+    expect(html).toContain(`href="webview:${join(EXTENSION, "media", "checkbox.css")}"`);
+    expect(html).toContain(`href="webview:${join(EXTENSION, "media", "dialogs.css")}"`);
+    expect(html).toContain(
+      `href="webview:${join(EXTENSION, "media", "reflog-tab", "reflog-tab.css")}"`
+    );
   });
 
   it("posts the loading notice, then the page with its labels, once ready", async () => {
@@ -227,11 +231,15 @@ describe("openReflogTab", () => {
     expect(data.labels.empty).toContain("core.logAllRefUpdates");
     expect(data.labels.onlyInReflog).toBe("Only in the reflog");
     // The panel reads one label per known kind and sub-action (F1-04).
-    expect(Object.keys(data.labels.actions)).toHaveLength(13);
+    expect(Object.keys(data.labels.actions)).toHaveLength(14);
     expect(data.labels.actions["cherry-pick"]).toBe("Cherry-pick");
+    expect(data.labels.actions["multi-merge"]).toBe("Multi-merge");
     expect(data.labels.actions.other).toBe("Other");
-    expect(Object.keys(data.labels.subActions)).toHaveLength(18);
+    expect(Object.keys(data.labels.subActions)).toHaveLength(21);
     expect(data.labels.subActions["fast-forward"]).toBe("Fast-forward");
+    expect(data.labels.subActions.chain).toBe("Chain");
+    expect(data.labels.subActions.lane).toBe("Single lane");
+    expect(data.labels.subActions.octopus).toBe("Octopus");
     expect(data.labels.subActions.amend).toBe("Amend");
     // The filter controls' words (F1-05), and the query/refs echo.
     expect(data.labels.searchPlaceholder).toBe("Search reflog messages…");

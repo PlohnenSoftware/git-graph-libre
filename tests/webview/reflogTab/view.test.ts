@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   COLUMN_SIDE_PADDING_PX,
@@ -141,6 +143,34 @@ describe("reflog tab view", () => {
     expect(cells[6].querySelector(".reflog-badge")?.textContent).toBe("Only in the reflog");
     expect(root.querySelector(".reflog-header")).toBeNull();
     expect(selectedRef(root)).toBe("HEAD");
+  });
+
+  it("renders a multi-merge row with its dedicated marker, mode tag, and action filter option", () => {
+    const { root, view } = start();
+    const entry = row({
+      index: 0,
+      kind: "multi-merge",
+      sub: "octopus",
+      message: "multi-merge (octopus): Fast-forward"
+    });
+    view.render(
+      applyData(initialReflogState(), dataMessage({ page: page({ rows: [entry] }) })),
+      NOW
+    );
+    const actionSpan = root.querySelector<HTMLElement>(".reflog-action");
+    expect(actionSpan?.getAttribute("data-kind")).toBe("multi-merge");
+    expect(actionSpan?.title).toBe("multi-merge");
+    expect(actionSpan?.textContent).toBe("Multi-merge");
+    expect(actionSpan?.querySelector(".reflog-kind-dot")?.className).toBe(
+      "reflog-kind-dot reflog-kind-multi-merge"
+    );
+    const subTag = root.querySelector<HTMLElement>(".reflog-sub");
+    expect(subTag?.textContent).toBe("Octopus");
+    expect(subTag?.className).toBe("reflog-sub reflog-sub-tag reflog-sub-intent-combine");
+    expect(subTag?.title).toBe("octopus");
+    expect(root.querySelector('#reflogActionFilter option[value="multi-merge"]')?.textContent).toBe(
+      "Multi-merge"
+    );
   });
 
   it("shortens hashes to the configured length and follows dateFormat (F1-04F)", () => {

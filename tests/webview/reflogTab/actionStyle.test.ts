@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it } from "vitest";
 
 import { REFLOG_ACTION_KINDS, REFLOG_SUB_ACTIONS } from "@/reflogTabTypes";
@@ -16,7 +18,7 @@ describe("reflog action styles", () => {
     for (const kind of REFLOG_ACTION_KINDS) {
       expect(kindClass(kind), kind).toBe(`reflog-kind-${kind}`);
     }
-    // The 13 kinds classifyReflogMessage returns today, spelled out so a
+    // The 14 kinds classifyReflogMessage returns today, spelled out so a
     // list edit cannot silently shrink the table this test walks.
     expect(REFLOG_ACTION_KINDS).toEqual([
       "commit",
@@ -24,6 +26,7 @@ describe("reflog action styles", () => {
       "reset",
       "rebase",
       "merge",
+      "multi-merge",
       "pull",
       "fetch",
       "cherry-pick",
@@ -50,6 +53,9 @@ describe("reflog action styles", () => {
       edit: "rewrite",
       squash: "combine",
       fixup: "combine",
+      chain: "combine",
+      lane: "combine",
+      octopus: "combine",
       start: "advance",
       pick: "advance",
       continue: "advance",
@@ -73,7 +79,7 @@ describe("reflog action styles", () => {
         expect(subIntentClass(sub), sub).toBe("reflog-sub-intent-neutral");
       }
     }
-    expect(REFLOG_SUB_ACTIONS).toHaveLength(18);
+    expect(REFLOG_SUB_ACTIONS).toHaveLength(21);
   });
 
   it("tags an unknown sub-action neutral and normalizes case", () => {
@@ -86,9 +92,13 @@ describe("reflog action styles", () => {
 
   it("localizes known labels and keeps Git's raw word for unknown ones", () => {
     expect(kindLabel("cherry-pick", LABELS)).toBe("Cherry-pick");
+    expect(kindLabel("multi-merge", LABELS)).toBe("Multi-merge");
     expect(kindLabel("rebase", LABELS)).toBe("Rebase");
     expect(kindLabel("frobnicate", LABELS)).toBe("frobnicate");
     expect(subLabel("fast-forward", LABELS)).toBe("Fast-forward");
+    expect(subLabel("chain", LABELS)).toBe("Chain");
+    expect(subLabel("lane", LABELS)).toBe("Single lane");
+    expect(subLabel("octopus", LABELS)).toBe("Octopus");
     expect(subLabel("wip", LABELS)).toBe("Work in progress");
     expect(subLabel("detached-from-abc", LABELS)).toBe("detached-from-abc");
   });

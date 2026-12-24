@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import {
   defaultReflogQuery,
   type ReflogDataMessage,
@@ -45,6 +47,7 @@ export const LABELS: ReflogLabels = {
     reset: "Reset",
     rebase: "Rebase",
     merge: "Merge",
+    "multi-merge": "Multi-merge",
     pull: "Pull",
     fetch: "Fetch",
     "cherry-pick": "Cherry-pick",
@@ -68,6 +71,9 @@ export const LABELS: ReflogLabels = {
     abort: "Abort",
     finish: "Finish",
     "fast-forward": "Fast-forward",
+    chain: "Chain",
+    lane: "Single lane",
+    octopus: "Octopus",
     created: "Created",
     renamed: "Renamed",
     copied: "Copied",

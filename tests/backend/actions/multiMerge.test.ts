@@ -15,6 +15,7 @@ import {
   startMultiMerge
 } from "@/backend/actions/multiMerge";
 import { loadOperationState } from "@/backend/queries/operationState";
+import { classifyReflogMessage } from "@/backend/queries/reflog";
 import type { GitMultiMergeMode, GitMultiMergeSource } from "@/backend/types";
 
 /**
@@ -222,6 +223,15 @@ describe("multi-merge without conflicts (real Git)", () => {
     for (const file of ["f1.txt", "f2.txt", "f3.txt"]) {
       expect(fs.existsSync(path.join(dir, file))).toBe(true);
     }
+    expect(git(["reflog", "-1", "--format=%gs", "HEAD"], dir).trim()).toBe(
+      "multi-merge (chain): Fast-forward"
+    );
+    expect(git(["reflog", "-1", "--format=%gs", "main"], dir).trim()).toBe(
+      "multi-merge (chain): Fast-forward"
+    );
+    expect(
+      classifyReflogMessage(git(["reflog", "-1", "--format=%gs", "HEAD"], dir).trim())
+    ).toMatchObject({ kind: "multi-merge", sub: "chain" });
     expect(hasState(dir)).toBe(false);
   });
 
@@ -238,9 +248,12 @@ describe("multi-merge without conflicts (real Git)", () => {
     expect(parents(dir, "main")).toEqual([rev(dir, "s2"), rev(dir, "s1")]);
     expect(headBranch(dir)).toBe("work");
     expect(rev(dir, "work")).toBe(oldMain);
-    expect(git(["reflog", "-1", "--format=%gs", "main"], dir).trim()).toBe(
-      "multi-merge: fast-forward main"
-    );
+    const reflogMsg = git(["reflog", "-1", "--format=%gs", "main"], dir).trim();
+    expect(reflogMsg).toBe("multi-merge (chain): fast-forward main");
+    expect(classifyReflogMessage(reflogMsg)).toMatchObject({
+      kind: "multi-merge",
+      sub: "chain"
+    });
   });
 
   it("names remote-tracking branches as git merge does", async () => {
@@ -514,6 +527,15 @@ describe("multi-merge in octopus mode (real Git, MM5)", () => {
     expect(subject(dir, "main")).toBe("Merge branches 's2', 's3' and 's1'");
     expect(headBranch(dir)).toBe("main");
     expect(git(["status", "--porcelain"], dir)).toBe("");
+    expect(git(["reflog", "-1", "--format=%gs", "HEAD"], dir).trim()).toBe(
+      "multi-merge (octopus): Fast-forward"
+    );
+    expect(git(["reflog", "-1", "--format=%gs", "main"], dir).trim()).toBe(
+      "multi-merge (octopus): Fast-forward"
+    );
+    expect(
+      classifyReflogMessage(git(["reflog", "-1", "--format=%gs", "HEAD"], dir).trim())
+    ).toMatchObject({ kind: "multi-merge", sub: "octopus" });
     expect(hasState(dir)).toBe(false);
     git(["checkout", "-q", "-b", "check", s2], dir);
     git(["merge", "-q", "--no-edit", "s3", "s1"], dir);
@@ -723,6 +745,15 @@ describe("multi-merge in single-lane mode (real Git)", () => {
     expect(parents(dir, m1 as string)).toEqual([s2, s3]);
     expect(subject(dir, m1 as string)).toBe("Merge branches 's2' and 's3'");
     expect(subject(dir, "main")).toBe("Merge branch 's1'");
+    expect(git(["reflog", "-1", "--format=%gs", "HEAD"], dir).trim()).toBe(
+      "multi-merge (lane): Fast-forward"
+    );
+    expect(git(["reflog", "-1", "--format=%gs", "main"], dir).trim()).toBe(
+      "multi-merge (lane): Fast-forward"
+    );
+    expect(
+      classifyReflogMessage(git(["reflog", "-1", "--format=%gs", "HEAD"], dir).trim())
+    ).toMatchObject({ kind: "multi-merge", sub: "lane" });
   });
 
   it("keeps chain-head-first parent order across a conflict stop and Continue", async () => {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -118,6 +120,12 @@ describe("classifyReflogMessage", () => {
     ["rebase: fast-forward", "rebase", null],
     ["merge topic: Fast-forward", "merge", "fast-forward"],
     ["merge m2: Merge made by the 'ort' strategy.", "merge", null],
+    ["multi-merge: fast-forward main", "multi-merge", "fast-forward"],
+    ["multi-merge (chain): fast-forward main", "multi-merge", "chain"],
+    ["multi-merge (lane): Fast-forward", "multi-merge", "lane"],
+    ["multi-merge (octopus): Fast-forward", "multi-merge", "octopus"],
+    ["multi-merge (): fast-forward main", "multi-merge", "fast-forward"],
+    ["multi-merge: custom", "multi-merge", null],
     ["pull -q --no-rebase --no-edit: Merge made by the 'ort' strategy.", "pull", null],
     ["pull -q --rebase (pick): squashed", "pull", "pick"],
     ["pull -q --rebase (finish): returning to refs/heads/main", "pull", "finish"],
