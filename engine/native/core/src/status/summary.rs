@@ -20,7 +20,7 @@ use gix::status::{Item, UntrackedFiles};
 use gix::worktree::IndexPersistedOrInMemory;
 use serde::Serialize;
 
-use super::{track_renames, Renames, UNREADABLE};
+use super::{configured_pairing, track_renames, Pairing, Renames, UNREADABLE};
 use crate::error::{Error, ErrorKind, Result, ResultExt};
 use crate::repository::Repo;
 
@@ -66,6 +66,11 @@ pub fn worktree_change_summary(
     // It has a single entry for each folder outside the sparse checkout, and gix needs the files.
     if index.is_sparse() {
         return Err(Error::unsupported("the engine can't read a sparse index"));
+    }
+    // With copies, Git may see in a new file the copy of a changed one, and not a deleted one that
+    // was renamed. Then there is a line for the deleted file as well.
+    if configured_pairing(&git)? == Pairing::Copies {
+        return Err(Error::unsupported("only Git finds copies"));
     }
     let renames = track_renames(&git, Renames::AsStatus)?;
     let mut items = git

@@ -47,20 +47,31 @@ struct PathState {
     old_path: Option<String>,
 }
 
-/// Whether the configuration turns rename pairing off for `git status`: `status.renames` (or,
-/// when that is unset, `diff.renames`) spelled as a boolean false. Resolved here rather than
-/// left to gix's own reading of the keys, in two places gix gets wrong: `boolean` misses the
-/// non-boolean `copy`/`copies` spellings and falls through to the key beneath them, and gix's
-/// unset default skips the empty-file pairings git's own default makes.
-fn renames_disabled_by_config(git: &gix::Repository) -> Result<bool> {
+/// Which files `git status` pairs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pairing {
+    Off,
+    Renames,
+    /// Renames, and also new files with the changed ones they are copies of.
+    Copies,
+}
+
+/// The pairing that the configuration gives `git status`: `status.renames` or, when that is
+/// unset, `diff.renames`. Resolved here rather than left to gix's own reading of the keys, in two
+/// places gix gets wrong: `boolean` misses the non-boolean `copy`/`copies` spellings and falls
+/// through to the key beneath them, and gix's unset default skips the empty-file pairings git's
+/// own default makes.
+fn configured_pairing(git: &gix::Repository) -> Result<Pairing> {
     let config = git.config_snapshot();
     // One rename key's value. Both keys accept `copy` / `copies` (any letter case) beside
     // plain booleans; any boolean false spelling (`false`, `no`, `off`, `0`, …) disables
     // pairing. Anything else is a value `git status` itself refuses with "bad boolean
     // config value", so this read declines instead of guessing at a pairing.
-    let rename_setting = |key: &str| -> Result<Option<bool>> {
-        if let Some(value) = config.boolean(key) {
-            return Ok(Some(value));
+    let rename_setting = |key: &str| -> Result<Option<Pairing>> {
+        match config.boolean(key) {
+            Some(true) => return Ok(Some(Pairing::Renames)),
+            Some(false) => return Ok(Some(Pairing::Off)),
+            None => {}
         }
         match config.string(key) {
             None => Ok(None),
@@ -68,7 +79,7 @@ fn renames_disabled_by_config(git: &gix::Repository) -> Result<bool> {
                 if value.eq_ignore_ascii_case(b"copy".as_bstr())
                     || value.eq_ignore_ascii_case(b"copies".as_bstr()) =>
             {
-                Ok(Some(true))
+                Ok(Some(Pairing::Copies))
             }
             Some(value) => Err(Error::unsupported(format!(
                 "The {key} value {} is not resolved by the engine",
@@ -76,7 +87,8 @@ fn renames_disabled_by_config(git: &gix::Repository) -> Result<bool> {
             ))),
         }
     };
-    Ok(rename_setting("status.renames")?.or(rename_setting("diff.renames")?) == Some(false))
+    let setting = rename_setting("status.renames")?.or(rename_setting("diff.renames")?);
+    Ok(setting.unwrap_or(Pairing::Renames))
 }
 
 /// Scan the working tree, collapsing every finding onto the path it concerns.
@@ -152,7 +164,7 @@ enum Renames {
 /// `git status` pairs staged deletions and additions into renames unless the configuration turns
 /// it off — and then prints both halves, which a count must see as two lines.
 fn track_renames(git: &gix::Repository, renames: Renames) -> Result<TrackRenames> {
-    let renames_off = renames_disabled_by_config(git)?;
+    let renames_off = configured_pairing(git)? == Pairing::Off;
     Ok(match renames {
         // As `git status` does: the configuration (or git's default pairing) may be turned off.
         Renames::AsStatus if renames_off => TrackRenames::Disabled,

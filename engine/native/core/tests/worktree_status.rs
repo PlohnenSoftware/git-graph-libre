@@ -168,12 +168,33 @@ fn a_staged_rename_is_one_line_unless_the_configuration_says_no() {
     repo.write("moved.txt", "one\ntwo\nthree\nfour\nsix\n");
     repo.write("a.txt", "new\n");
     for (setting, expected) in [
-        ("copies", &["RM moved.txt", "?? a.txt"][..]),
+        ("true", &["RM moved.txt", "?? a.txt"][..]),
         ("false", &["D  a.txt", "AM moved.txt", "?? a.txt"][..]),
     ] {
         repo.git(&["config", "status.renames", setting]);
         assert_lines(&repo, repo.path(), expected);
     }
+}
+
+/// When Git finds that a new file is a copy, it was not renamed from a deleted one.
+#[test]
+fn a_search_for_copies_is_left_to_git() {
+    require_git!();
+    let mut repo = fixture();
+    repo.write("similar.txt", "one\ntwo\nthree\nfour\n");
+    repo.commit("similar");
+    repo.git(&["mv", "similar.txt", "copy.txt"]);
+    repo.write("copy.txt", "one\ntwo\nthree\nfour\nfive\n");
+    repo.write("a.txt", "changed\n");
+    repo.git(&["add", "--all"]);
+    let expected = ["M  a.txt", "R  copy.txt"];
+    assert_lines(&repo, repo.path(), &expected);
+
+    repo.git(&["config", "diff.renames", "Copies"]);
+    let expected = ["M  a.txt", "C  copy.txt", "D  similar.txt"];
+    assert_eq!(git_lines(&repo, repo.path()), expected);
+    let error = worktree_change_summary(repo.path(), LIMIT, None).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Unsupported);
 }
 
 #[test]
