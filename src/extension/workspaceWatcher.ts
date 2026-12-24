@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as vscode from "vscode";
 
 import { doesPathExist, getPathFromUri, isDirectory } from "@/backend/utils/path";
+import { mapSequential } from "@/backend/utils/sequential";
 import type { Config } from "@/config";
 
 import type { RepoManager } from "./repoManager";
@@ -10,6 +13,20 @@ type WorkspaceApi = Pick<
   typeof vscode.workspace,
   "createFileSystemWatcher" | "onDidChangeWorkspaceFolders" | "workspaceFolders"
 >;
+
+/**
+ * Takes paths off the queue one after another until it is empty, those queued
+ * meanwhile included. Resolves to whether any visit changed something.
+ */
+async function drainQueue(
+  queue: string[],
+  visit: (path: string) => Promise<boolean>
+): Promise<boolean> {
+  const path = queue.shift();
+  if (path === undefined) return false;
+  const changed = await visit(path);
+  return (await drainQueue(queue, visit)) || changed;
+}
 
 export function createRepoWatcher(
   repoManager: RepoManager,
@@ -25,28 +42,21 @@ export function createRepoWatcher(
   let processChangeEventsTimeout: NodeJS.Timeout | null = null;
 
   async function processCreateEvents() {
-    let changes = false;
-    while (createEventPaths.length > 0) {
-      const path = createEventPaths.shift();
-      if (path === undefined) break;
-      if (await isDirectory(path)) {
-        if (await repoSearch.searchDirectoryForRepos(path, config.maxDepthOfRepoSearch()))
-          changes = true;
-      }
-    }
+    const changes = await drainQueue(
+      createEventPaths,
+      async (path) =>
+        (await isDirectory(path)) &&
+        (await repoSearch.searchDirectoryForRepos(path, config.maxDepthOfRepoSearch()))
+    );
     processCreateEventsTimeout = null;
     if (changes) repoManager.sendRepos();
   }
 
   async function processChangeEvents() {
-    let changes = false;
-    while (changeEventPaths.length > 0) {
-      const path = changeEventPaths.shift();
-      if (path === undefined) break;
-      if (!(await doesPathExist(path))) {
-        if (repoManager.removeReposWithinFolder(path)) changes = true;
-      }
-    }
+    const changes = await drainQueue(
+      changeEventPaths,
+      async (path) => !(await doesPathExist(path)) && repoManager.removeReposWithinFolder(path)
+    );
     processChangeEventsTimeout = null;
     if (changes) repoManager.sendRepos();
   }
@@ -102,14 +112,13 @@ export function createRepoWatcher(
   }
 
   async function handleAddedWorkspaceFolders(folders: readonly vscode.WorkspaceFolder[]) {
-    let changes = false;
-    for (const folder of folders) {
+    const changes = await mapSequential(folders, async (folder) => {
       const path = getPathFromUri(folder.uri);
-      if (await repoSearch.searchDirectoryForRepos(path, config.maxDepthOfRepoSearch()))
-        changes = true;
+      const found = await repoSearch.searchDirectoryForRepos(path, config.maxDepthOfRepoSearch());
       startWatchingFolder(path);
-    }
-    if (changes) repoManager.sendRepos();
+      return found;
+    });
+    if (changes.includes(true)) repoManager.sendRepos();
   }
 
   function handleRemovedWorkspaceFolders(folders: readonly vscode.WorkspaceFolder[]) {

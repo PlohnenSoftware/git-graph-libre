@@ -5,6 +5,7 @@ import * as path from "node:path";
 
 import * as vscode from "vscode";
 
+import { mapSequential } from "@/backend/utils/sequential";
 import { DEFAULT_LANGUAGE, resolveBundleLanguage } from "@/telemetry/language";
 import type {
   ExtensionSetting,
@@ -194,9 +195,9 @@ export function sanitizeImportedExtensionSettings(
 }
 
 export async function applyExtensionSettings(settings: Record<string, JsonValue>) {
-  for (const [key, value] of Object.entries(settings)) {
-    await writeGlobalSetting(key.slice(configurationPrefix.length + 1), value);
-  }
+  await mapSequential(Object.entries(settings), ([key, value]) =>
+    writeGlobalSetting(key.slice(configurationPrefix.length + 1), value)
+  );
 }
 
 function readManifestSettings(extensionPath: string) {
