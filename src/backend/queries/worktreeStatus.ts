@@ -2,7 +2,15 @@
 
 import type { SimpleGit } from "simple-git";
 
-import { type GitRun, readWorktreeChanges } from "@/backend/actions/worktree";
+import { type GitRun, MAX_WORKTREE_CHANGES, readWorktreeChanges } from "@/backend/actions/worktree";
+import {
+  type EngineStatusReader,
+  engineStatusReader,
+  statusOfCount,
+  UNKNOWN_STATUS,
+  WORKTREE_STATUS_ENGINE_CONCURRENCY,
+  type WorktreeStatusGate
+} from "@/backend/engine/worktreeStatus";
 import type { WorktreeReader } from "@/backend/queries/loadBranches";
 import { loadWorktrees } from "@/backend/queries/worktrees";
 import type { GitWorktree, QueryResult, WorktreeChangeStatus } from "@/backend/types";
@@ -18,12 +26,14 @@ import { evalPromises, withTimeout } from "@/backend/utils/promise";
 /** How long one worktree's read may take before its status says unknown. */
 export const WORKTREE_STATUS_TIMEOUT_MS = 5000;
 
-/** How many worktrees are read at the same time; the rest wait for a slot. */
+/**
+ * How many worktrees Git reads at the same time; the rest wait for a slot. The
+ * engine reads fewer: {@link WORKTREE_STATUS_ENGINE_CONCURRENCY}.
+ */
 export const WORKTREE_STATUS_CONCURRENCY = 3;
 
-const UNKNOWN: WorktreeChangeStatus = { state: "unknown", count: 0, truncated: false };
-
-type WorktreeStatusInput = {
+/** Without the gate's `backend` and `isVerified`, Git reads every worktree. */
+type WorktreeStatusInput = WorktreeStatusGate & {
   repo: string;
   paths: string[];
   recordGitCommand?: GitCommandRecorder;
@@ -33,12 +43,6 @@ type WorktreeStatusInput = {
   binary?: string;
   timeoutMs?: number;
 };
-
-function toStatus(changes: { files: string[]; truncated: boolean }): WorktreeChangeStatus {
-  const { files, truncated } = changes;
-  if (files.length === 0 && !truncated) return { state: "clean", count: 0, truncated: false };
-  return { state: "dirty", count: files.length, truncated };
-}
 
 /**
  * Runs a read's Git command, and rejects once it has taken `timeoutMs`. With
@@ -66,25 +70,25 @@ async function listedByPath(worktrees: GitWorktree[]): Promise<Map<string, GitWo
 }
 
 /**
- * Reads one path. Only a worktree Git lists, that is not stale or bare, is
- * read: anything else has no folder to inspect, so it is unknown rather than
- * clean. So is a read that fails or times out: an empty answer is only clean
- * when the read succeeded.
+ * Reads one worktree: through the engine if it may, else with `git status`. A
+ * read that fails or times out is unknown, because an empty answer is only
+ * clean when the read succeeded.
  */
-async function statusOf(
+async function readStatus(
   git: SimpleGit,
   input: WorktreeStatusInput,
-  listed: Map<string, GitWorktree>,
+  fromEngine: EngineStatusReader | null,
   path: string
 ): Promise<WorktreeChangeStatus> {
-  const target = listed.get(await canonicalizePath(path));
-  if (target?.prunable !== null || target.bare) return UNKNOWN;
+  const { repo, recordGitCommand, timeoutMs = WORKTREE_STATUS_TIMEOUT_MS } = input;
+  const status = await fromEngine?.(path, MAX_WORKTREE_CHANGES, timeoutMs);
+  if (status) return status;
   try {
-    const { repo, recordGitCommand } = input;
-    const worktree = { repo, path: target.path, recordGitCommand };
-    return toStatus(await readWorktreeChanges(boundedRun(git, input), worktree));
+    const worktree = { repo, path, recordGitCommand };
+    const { files, truncated } = await readWorktreeChanges(boundedRun(git, input), worktree);
+    return statusOfCount(files.length, truncated);
   } catch {
-    return UNKNOWN;
+    return UNKNOWN_STATUS;
   }
 }
 
@@ -93,7 +97,8 @@ async function statusOf(
  * the Worktrees popup opens (Y20 (a)). The worktrees are listed once, whatever
  * the number of paths. A few reads run at a time, each with a timeout, and the
  * next one starts as soon as any of them ends, so a slow worktree only holds
- * its own slot. Nothing is read for a path Git does not list.
+ * its own slot. Only a worktree Git lists, that is not stale or bare, is read:
+ * anything else has no folder to inspect, so it is unknown rather than clean.
  */
 export async function worktreeStatus(
   git: SimpleGit,
@@ -103,10 +108,16 @@ export async function worktreeStatus(
   const listing = await readList(git, input.repo, input.recordGitCommand);
   const listed: Map<string, GitWorktree> =
     listing.error === null ? await listedByPath(listing.value) : new Map();
+  const fromEngine = engineStatusReader(input.repo, input);
+  const statusOf = async (path: string) => {
+    const target = listed.get(await canonicalizePath(path));
+    if (target?.prunable !== null || target.bare) return UNKNOWN_STATUS;
+    return readStatus(git, input, fromEngine, target.path);
+  };
   const rows = await evalPromises(
     [...new Set(input.paths)],
-    WORKTREE_STATUS_CONCURRENCY,
-    async (path) => [path, await statusOf(git, input, listed, path)] as const
+    fromEngine === null ? WORKTREE_STATUS_CONCURRENCY : WORKTREE_STATUS_ENGINE_CONCURRENCY,
+    async (path) => [path, await statusOf(path)] as const
   );
   return { statuses: Object.fromEntries(rows) };
 }
