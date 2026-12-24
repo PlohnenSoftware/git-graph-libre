@@ -15,11 +15,15 @@
 use std::collections::BTreeMap;
 
 use gix::bstr::ByteSlice;
+use gix::status::tree_index::TrackRenames;
 use serde::Serialize;
 
 use crate::error::{Error, Result, ResultExt};
 use crate::repository::Repo;
 use crate::types::{GitFileChange, GitFileStatus, GitStatusFiles};
+
+/// What a failed read of the working tree says before gix's own reason.
+const UNREADABLE: &str = "Could not read the working tree status";
 
 /// One path's state, as the two halves of a porcelain status code.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -90,34 +94,21 @@ fn scan(
         return Ok(states);
     }
 
-    // `git status` pairs staged deletions and additions into renames unless the configuration
-    // turns it off — and then prints both halves, which the count must see as two lines.
-    let renames_off = renames_disabled_by_config(&git)?;
-    let track_renames = match renames {
-        // As `git status` does: the configuration (or git's default pairing) may be turned off.
-        Renames::AsStatus if renames_off => gix::status::tree_index::TrackRenames::Disabled,
-        // Everything else pairs the way `git diff --find-renames` does, empty files included —
-        // [`crate::diff::rewrites`] spells that pairing once for every diff in the engine.
-        Renames::AsStatus | Renames::Always => {
-            gix::status::tree_index::TrackRenames::Given(crate::diff::rewrites())
-        }
-    };
+    let pairing = track_renames(&git, renames)?;
     let platform = git
         .status(gix::progress::Discard)
-        .git_ctx("Could not read the working tree status")?
-        .tree_index_track_renames(track_renames)
+        .git_ctx(UNREADABLE)?
+        .tree_index_track_renames(pairing)
         .untracked_files(if include_untracked {
             gix::status::UntrackedFiles::Files
         } else {
             gix::status::UntrackedFiles::None
         });
 
-    let iter = platform
-        .into_iter(None)
-        .git_ctx("Could not read the working tree status")?;
+    let iter = platform.into_iter(None).git_ctx(UNREADABLE)?;
 
     for item in iter {
-        let item = item.git_ctx("Could not read the working tree status")?;
+        let item = item.git_ctx(UNREADABLE)?;
         match item {
             gix::status::Item::TreeIndex(change) => {
                 let (path, status, old_path) = classify_staged(&change);
@@ -148,6 +139,21 @@ enum Renames {
     AsStatus,
     /// As `git diff --find-renames` does, whatever the configuration.
     Always,
+}
+
+/// The pairing [`Renames`] asks for, as gix takes it.
+///
+/// `git status` pairs staged deletions and additions into renames unless the configuration turns
+/// it off — and then prints both halves, which a count must see as two lines.
+fn track_renames(git: &gix::Repository, renames: Renames) -> Result<TrackRenames> {
+    let renames_off = renames_disabled_by_config(git)?;
+    Ok(match renames {
+        // As `git status` does: the configuration (or git's default pairing) may be turned off.
+        Renames::AsStatus if renames_off => TrackRenames::Disabled,
+        // Everything else pairs the way `git diff --find-renames` does, empty files included —
+        // [`crate::diff::rewrites`] spells that pairing once for every diff in the engine.
+        Renames::AsStatus | Renames::Always => TrackRenames::Given(crate::diff::rewrites()),
+    })
 }
 
 /// Returns the path, its status, and — for a rename — the source path it was renamed from.
@@ -368,8 +374,7 @@ pub fn scm_changes(repo: &Repo) -> Result<Vec<ScmChange>> {
 /// first finding.
 pub fn is_dirty(repo: &Repo) -> Result<bool> {
     let git = repo.borrow_uncached();
-    git.is_dirty()
-        .git_ctx("Could not read the working tree status")
+    git.is_dirty().git_ctx(UNREADABLE)
 }
 
 /// The plumbing types the status items carry, re-exported under a short name for the matches above.
