@@ -3,6 +3,7 @@
 import type { SimpleGit } from "simple-git";
 
 import { type GitRun, readWorktreeChanges } from "@/backend/actions/worktree";
+import type { WorktreeReader } from "@/backend/queries/loadBranches";
 import { loadWorktrees } from "@/backend/queries/worktrees";
 import type { GitWorktree, QueryResult, WorktreeChangeStatus } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
@@ -26,6 +27,8 @@ type WorktreeStatusInput = {
   repo: string;
   paths: string[];
   recordGitCommand?: GitCommandRecorder;
+  /** The worktree list reader; without one, `git worktree list` answers. */
+  readWorktrees?: WorktreeReader;
   /** The resolved Git binary; see {@link boundedRun}. */
   binary?: string;
   timeoutMs?: number;
@@ -99,7 +102,8 @@ export async function worktreeStatus(
   git: SimpleGit,
   input: WorktreeStatusInput
 ): Promise<QueryResult<"worktreeStatus">> {
-  const listing = await loadWorktrees(git, input.repo, input.recordGitCommand);
+  const readList = input.readWorktrees ?? loadWorktrees;
+  const listing = await readList(git, input.repo, input.recordGitCommand);
   const listed: Map<string, GitWorktree> =
     listing.error === null ? await listedByPath(listing.value) : new Map();
   const rows = await evalPromises(

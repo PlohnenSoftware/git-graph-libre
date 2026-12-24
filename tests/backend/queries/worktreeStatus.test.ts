@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createSimpleGit } from "@/backend/gitClient";
 import { WORKTREE_STATUS_CONCURRENCY, worktreeStatus } from "@/backend/queries/worktreeStatus";
+import { loadWorktrees, type WorktreeListResult } from "@/backend/queries/worktrees";
 import { canonicalizePath } from "@/backend/utils/git";
 
 import { git, gitPath, makeRepo, removeDir, untilQuiet } from "../helpers";
@@ -111,6 +112,28 @@ describe("worktreeStatus", () => {
     );
     expect(calls.filter(isList)).toHaveLength(1);
     expect(calls.filter(isStatus)).toHaveLength(5);
+  });
+
+  it("takes the list from the reader it is given, and reads nothing when that fails", async () => {
+    const { repo, paths, client } = makeFixture();
+    const calls: string[][] = [];
+    const spy = interceptRaw(client, (args, real) => {
+      calls.push(args);
+      return real();
+    });
+    const { value } = await loadWorktrees(client, repo);
+    const requested = { repo, paths: [paths.feat, paths.other] };
+    const states = async (listing: WorktreeListResult) => {
+      const readWorktrees = async () => listing;
+      const { statuses } = await worktreeStatus(spy, { ...requested, readWorktrees });
+      return requested.paths.map((worktree) => statuses[worktree]?.state);
+    };
+
+    const withoutOther = value.filter((worktree) => worktree.branch !== "other");
+    expect(await states({ value: withoutOther, error: null })).toEqual(["clean", "unknown"]);
+    const error = { message: "no list", stderr: null, exitCode: 128, task: null };
+    expect(await states({ value, error })).toEqual(["unknown", "unknown"]);
+    expect(calls.map((args) => args[1])).toEqual([paths.feat]);
   });
 
   it("counts at most the path limit and says when there are more", async () => {

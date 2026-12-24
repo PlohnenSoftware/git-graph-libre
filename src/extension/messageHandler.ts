@@ -88,7 +88,7 @@ import { createSimpleGit } from "@/backend/gitClient";
 import { branchPushDefaults } from "@/backend/queries/branchPushDefaults";
 import { commitSignatures } from "@/backend/queries/commitSignatures";
 import { loadFileHistory } from "@/backend/queries/fileHistory";
-import { loadBranches } from "@/backend/queries/loadBranches";
+import { loadBranches, type WorktreeReader } from "@/backend/queries/loadBranches";
 import { loadNearestTag } from "@/backend/queries/nearestTag";
 import { loadOperationState } from "@/backend/queries/operationState";
 import { predictRebaseConflicts } from "@/backend/queries/rebasePrediction";
@@ -817,6 +817,14 @@ export function registerMessageHandlers(
     });
   }
 
+  /** What lets the engine answer a worktree read: the same live gate as `readerFor`. */
+  const worktreeGate = {
+    backend: () => config.backend(),
+    isVerified: (candidate: string) => deps.repoSearch?.isVerified(candidate) ?? false
+  };
+  const readWorktrees: WorktreeReader = (git, repo, record) =>
+    readWorktreeList(git, repo, worktreeGate, record);
+
   /**
    * A failed graph read withdraws the repository's confirmation at once. Git
    * words its ownership refusal in the user's language, so the failure itself
@@ -1350,18 +1358,7 @@ export function registerMessageHandlers(
       currentRepo: currentRepo ?? "",
       gitPath: config.gitPath(),
       recordGitCommand,
-      // The worktree list follows the same live setting and repository
-      // verification as every other read (see `readerFor`).
-      readWorktrees: (git, repo, record) =>
-        readWorktreeList(
-          git,
-          repo,
-          {
-            backend: () => config.backend(),
-            isVerified: (verified) => deps.repoSearch?.isVerified(verified) ?? false
-          },
-          record
-        )
+      readWorktrees
     });
     noteReadFailure(currentRepo, result.error);
     if (result.error !== null) logApplication("loadBranches", "errorResponse");
@@ -1517,7 +1514,8 @@ export function registerMessageHandlers(
         repo: msg.repo,
         paths: msg.paths,
         binary: config.gitPath(),
-        recordGitCommand
+        recordGitCommand,
+        readWorktrees
       }))
     });
   });
