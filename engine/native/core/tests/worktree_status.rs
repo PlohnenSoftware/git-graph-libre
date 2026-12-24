@@ -114,3 +114,62 @@ fn the_order_of_the_findings_does_not_matter_at_the_limit() {
     }
     assert_eq!(git_lines(&repo, repo.path()).len(), LIMIT + 1);
 }
+
+#[test]
+fn a_path_is_one_line_unless_it_left_the_index_only() {
+    require_git!();
+    let repo = fixture();
+    repo.write("a.txt", "staged\n");
+    repo.git(&["add", "a.txt"]);
+    repo.write("a.txt", "changed again\n");
+    repo.remove("dir/b.txt");
+    assert_lines(&repo, repo.path(), &["MM a.txt", " D dir/b.txt"]);
+
+    repo.write("dir/b.txt", "back\n");
+    repo.write("dir/c.txt", "new\n");
+    repo.git(&["rm", "--quiet", "-r", "--cached", "--force", "."]);
+    let expected = ["D  a.txt", "D  dir/b.txt", "?? a.txt", "?? dir/"];
+    assert_lines(&repo, repo.path(), &expected);
+}
+
+#[test]
+fn an_untracked_folder_is_one_line_whatever_the_setting() {
+    require_git!();
+    let repo = fixture();
+    for file in 0..50 {
+        repo.write(&format!("many/{}/{file}.txt", file % 5), "new\n");
+    }
+    repo.write("dir/new.txt", "new\n");
+    repo.write("dir/sub/one.txt", "new\n");
+    repo.write("dir/sub/two.txt", "new\n");
+    repo.write(".git/info/exclude", "*.log\n");
+    repo.write("ignored/a.log", "log\n");
+    repo.write("mixed/a.log", "log\n");
+    repo.write("mixed/a.txt", "new\n");
+    std::fs::create_dir_all(repo.path().join("empty/inside")).unwrap();
+
+    let expected = ["?? dir/new.txt", "?? dir/sub/", "?? many/", "?? mixed/"];
+    assert_lines(&repo, repo.path(), &expected);
+    for setting in ["no", "all"] {
+        repo.git(&["config", "status.showUntrackedFiles", setting]);
+        assert_lines(&repo, repo.path(), &expected);
+    }
+}
+
+#[test]
+fn a_staged_rename_is_one_line_unless_the_configuration_says_no() {
+    require_git!();
+    let repo = fixture();
+    repo.git(&["mv", "a.txt", "moved.txt"]);
+    assert_lines(&repo, repo.path(), &["R  moved.txt"]);
+    // Changed since, and with a new file at the old path.
+    repo.write("moved.txt", "one\ntwo\nthree\nfour\nsix\n");
+    repo.write("a.txt", "new\n");
+    for (setting, expected) in [
+        ("copies", &["RM moved.txt", "?? a.txt"][..]),
+        ("false", &["D  a.txt", "AM moved.txt", "?? a.txt"][..]),
+    ] {
+        repo.git(&["config", "status.renames", setting]);
+        assert_lines(&repo, repo.path(), expected);
+    }
+}
