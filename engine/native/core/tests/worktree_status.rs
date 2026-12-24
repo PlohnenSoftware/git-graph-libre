@@ -173,3 +173,68 @@ fn a_staged_rename_is_one_line_unless_the_configuration_says_no() {
         assert_lines(&repo, repo.path(), expected);
     }
 }
+
+#[test]
+fn a_dirty_submodule_is_one_line() {
+    require_git!();
+    let mut source = TestRepo::new();
+    source.commit_file("inside.txt", "one\n", "inside");
+    let url = source.path().display().to_string().replace('\\', "/");
+    let mut repo = fixture();
+    let allow = "protocol.file.allow=always";
+    repo.git(&["-c", allow, "submodule", "add", "--quiet", &url, "sub"]);
+    assert_lines(&repo, repo.path(), &["A  .gitmodules", "A  sub"]);
+    repo.commit("submodule");
+    assert_lines(&repo, repo.path(), &[]);
+
+    repo.write("sub/new.txt", "new\n");
+    assert_lines(&repo, repo.path(), &[" M sub"]);
+    repo.write("sub/inside.txt", "two\n");
+    assert_lines(&repo, repo.path(), &[" M sub"]);
+    let name = ["-c", "user.name=Test", "-c", "user.email=test@example.com"];
+    let commit = ["commit", "--quiet", "--no-gpg-sign", "-am", "moved on"];
+    let args = [&name[..], &commit[..]].concat();
+    repo.git_in(&repo.path().join("sub"), &args, &[]);
+    repo.remove("sub/new.txt");
+    assert_lines(&repo, repo.path(), &[" M sub"]);
+
+    // Without a repository in it, the folder of a submodule is nobody's business.
+    std::fs::remove_dir_all(repo.path().join("sub")).unwrap();
+    assert_lines(&repo, repo.path(), &[" D sub"]);
+    repo.write("sub/stray/file.txt", "new\n");
+    assert_lines(&repo, repo.path(), &[]);
+}
+
+#[test]
+fn a_conflict_is_one_line() {
+    require_git!();
+    let mut repo = fixture();
+    repo.git(&["checkout", "--quiet", "-b", "other"]);
+    repo.write("a.txt", "theirs\n");
+    repo.remove("dir/b.txt");
+    repo.commit("theirs");
+    repo.git(&["checkout", "--quiet", "main"]);
+    repo.write("a.txt", "ours\n");
+    repo.write("dir/b.txt", "ours\n");
+    repo.commit("ours");
+    repo.git_allow_failure(&["merge", "other"]);
+    assert_lines(&repo, repo.path(), &["UU a.txt", "UD dir/b.txt"]);
+    repo.remove("a.txt");
+    assert_lines(&repo, repo.path(), &["UU a.txt", "UD dir/b.txt"]);
+}
+
+#[test]
+fn a_worktree_needs_neither_commits_nor_an_index() {
+    require_git!();
+    let repo = TestRepo::new();
+    assert_lines(&repo, repo.path(), &[]);
+    repo.write("one.txt", "new\n");
+    repo.write("dir/two.txt", "new\n");
+    repo.write("dir/three.txt", "new\n");
+    assert_lines(&repo, repo.path(), &["?? dir/", "?? one.txt"]);
+
+    let repo = fixture();
+    repo.remove(".git/index");
+    let expected = ["D  a.txt", "D  dir/b.txt", "?? a.txt", "?? dir/"];
+    assert_lines(&repo, repo.path(), &expected);
+}
