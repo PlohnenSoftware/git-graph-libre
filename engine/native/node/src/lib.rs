@@ -59,6 +59,8 @@ pub async fn open_repository(path: String) -> Result<String> {
 ///
 /// Worth calling when a folder leaves the workspace; the handles are otherwise meant to live for
 /// the whole editor session, which is where the performance comes from.
+// `#[napi]` requires owned `String` for JS string marshaling.
+#[allow(clippy::needless_pass_by_value)]
 #[napi]
 pub fn close_repository(path: String) {
     RepoManager::global().close(&path);
@@ -483,14 +485,14 @@ where
     let outcome = napi::tokio::task::spawn_blocking(work)
         .await
         .map_err(|e| napi::Error::new(napi::Status::GenericFailure, format!("Git: {e}")))?;
-    outcome.map_err(to_js_error)
+    outcome.map_err(|error| to_js_error(&error))
 }
 
 /// Turn an engine error into the JavaScript error the extension will see.
 ///
 /// The kind is prefixed onto the message so that the TypeScript side can tell "this repository is
 /// not usable, fall back to the `git` CLI" from "this operation failed, show the user".
-fn to_js_error(error: Error) -> napi::Error {
+fn to_js_error(error: &Error) -> napi::Error {
     let kind = match error.kind {
         ErrorKind::NotARepository => "NotARepository",
         ErrorKind::NotFound => "NotFound",
