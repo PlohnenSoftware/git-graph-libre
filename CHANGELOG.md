@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Multi-merge entries recognized in the Reflog tab**
+  ([#123](https://github.com/PlohnenSoftware/git-graph-libre/pull/123)).
+  Multi-merge operations now record their mode (`chain`, `lane`, or `octopus`)
+  in Git's reflog and appear in the Reflog tab under their own **Multi-merge**
+  action (also available in the action filter) with a converging three-dot
+  marker and a mode pill instead of a gray **Other** entry. Earlier
+  `multi-merge: fast-forward` entries already in a repository's reflog are
+  recognized as **Multi-merge** / **Fast-forward** too
 - **Go to a parent commit from the commit details**
   ([#110](https://github.com/PlohnenSoftware/git-graph-libre/issues/110),
   [#119](https://github.com/PlohnenSoftware/git-graph-libre/pull/119)).
