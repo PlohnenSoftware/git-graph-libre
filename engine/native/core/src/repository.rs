@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::error::{Error, Result, ResultExt};
 
@@ -388,6 +388,13 @@ impl Shallow {
 /// least-recently-used entry.
 const MAX_OPEN_REPOS: usize = 16;
 
+/// How long an idle repository handle stays cached before being evicted on a later
+/// [`RepoManager::get`] call.
+///
+/// Bounds packfile and memory-map retention across long multi-repository sessions without evicting
+/// the handle currently being requested.
+const IDLE_EVICT_AFTER: Duration = Duration::from_secs(10 * 60);
+
 /// Normalize a repository path into a stable cache key.
 ///
 /// Backslashes become forward slashes, redundant trailing slashes are stripped (while preserving
@@ -409,30 +416,51 @@ fn normalize_repo_key(path: &Path) -> String {
     key
 }
 
+struct CachedRepo {
+    repo: Arc<Repo>,
+    last_used_tick: u64,
+    last_used_at: Instant,
+}
+
 struct RepoCache {
-    entries: HashMap<String, (Arc<Repo>, u64)>,
+    entries: HashMap<String, CachedRepo>,
     clock: u64,
     max_open: usize,
+    idle_limit: Duration,
 }
 
 impl Default for RepoCache {
     fn default() -> Self {
-        Self::with_max_open(MAX_OPEN_REPOS)
+        Self::with_limits(MAX_OPEN_REPOS, IDLE_EVICT_AFTER)
     }
 }
 
 impl RepoCache {
-    fn with_max_open(max_open: usize) -> Self {
+    fn with_limits(max_open: usize, idle_limit: Duration) -> Self {
         Self {
             entries: HashMap::new(),
             clock: 0,
             max_open: max_open.max(1),
+            idle_limit,
         }
+    }
+
+    #[cfg(test)]
+    fn with_max_open(max_open: usize) -> Self {
+        Self::with_limits(max_open, IDLE_EVICT_AFTER)
     }
 
     fn next_tick(&mut self) -> u64 {
         self.clock = self.clock.wrapping_add(1);
         self.clock
+    }
+
+    /// Evict every cached handle other than `keep_key` whose idle duration exceeds `idle_limit`.
+    fn evict_idle(&mut self, keep_key: &str, now: Instant) {
+        let idle_limit = self.idle_limit;
+        self.entries.retain(|key, entry| {
+            key == keep_key || now.saturating_duration_since(entry.last_used_at) <= idle_limit
+        });
     }
 
     /// Evict the least-recently-used entry until inserting a new key stays within `max_open`.
@@ -444,7 +472,7 @@ impl RepoCache {
             let Some(oldest_key) = self
                 .entries
                 .iter()
-                .min_by_key(|(_, (_, last_used))| *last_used)
+                .min_by_key(|(_, entry)| entry.last_used_tick)
                 .map(|(key, _)| key.clone())
             else {
                 break;
@@ -459,7 +487,8 @@ impl RepoCache {
 /// Repositories are keyed by a normalized form of the path the caller passed (forward slashes, no
 /// redundant trailing slash, and ASCII-lowercased on Windows), so equivalent spellings share one
 /// handle and match on [`RepoManager::close`]. Capacity is bounded by [`MAX_OPEN_REPOS`] with
-/// least-recently-used eviction.
+/// least-recently-used eviction, and handles idle past [`IDLE_EVICT_AFTER`] are evicted on later
+/// [`RepoManager::get`] calls.
 #[derive(Default)]
 pub struct RepoManager {
     repos: Mutex<RepoCache>,
@@ -474,6 +503,13 @@ impl RepoManager {
     fn with_max_open(max_open: usize) -> RepoManager {
         RepoManager {
             repos: Mutex::new(RepoCache::with_max_open(max_open)),
+        }
+    }
+
+    #[cfg(test)]
+    fn with_limits(max_open: usize, idle_limit: Duration) -> RepoManager {
+        RepoManager {
+            repos: Mutex::new(RepoCache::with_limits(max_open, idle_limit)),
         }
     }
 
@@ -501,22 +537,33 @@ impl RepoManager {
         // must not block requests for the others.
         let repo = Arc::new(Repo::discover(path)?);
         let mut cache = self.lock_repos();
+        let now = Instant::now();
         let next_tick = cache.clock.wrapping_add(1);
-        if let Some((existing, last_used)) = cache.entries.get_mut(&key) {
-            if !existing.is_gone() && existing.config_is_current() {
+        if let Some(existing) = cache.entries.get_mut(&key) {
+            if !existing.repo.is_gone() && existing.repo.config_is_current() {
                 // Another thread opened a current handle while we were; keep the one that landed
                 // first so that callers never hold two current handles to the same repository.
-                *last_used = next_tick;
-                let existing = Arc::clone(existing);
+                existing.last_used_tick = next_tick;
+                existing.last_used_at = now;
+                let existing = Arc::clone(&existing.repo);
                 cache.clock = next_tick;
+                cache.evict_idle(&key, now);
                 return Ok(existing);
             }
         }
         // First open, or replacing a stale handle. Requests still holding the old one finish
         // on it; it is dropped with its last reference.
+        cache.evict_idle(&key, now);
         cache.evict_if_full(&key);
         let tick = cache.next_tick();
-        cache.entries.insert(key, (Arc::clone(&repo), tick));
+        cache.entries.insert(
+            key,
+            CachedRepo {
+                repo: Arc::clone(&repo),
+                last_used_tick: tick,
+                last_used_at: now,
+            },
+        );
         Ok(repo)
     }
 
@@ -525,22 +572,25 @@ impl RepoManager {
     fn cached(&self, key: &str, path: &Path) -> Result<Option<Arc<Repo>>> {
         let mut cache = self.lock_repos();
         let next_tick = cache.clock.wrapping_add(1);
-        let Some((repo, last_used)) = cache.entries.get_mut(key) else {
+        let Some(entry) = cache.entries.get_mut(key) else {
             return Ok(None);
         };
-        if repo.is_gone() {
+        if entry.repo.is_gone() {
             cache.entries.remove(key);
             return Err(Error::not_a_repository(format!(
                 "{}: the linked worktree no longer exists",
                 path.display()
             )));
         }
-        if !repo.config_is_current() {
+        if !entry.repo.config_is_current() {
             return Ok(None);
         }
-        *last_used = next_tick;
-        let repo = Arc::clone(repo);
+        let now = Instant::now();
+        entry.last_used_tick = next_tick;
+        entry.last_used_at = now;
+        let repo = Arc::clone(&entry.repo);
         cache.clock = next_tick;
+        cache.evict_idle(key, now);
         Ok(Some(repo))
     }
 
