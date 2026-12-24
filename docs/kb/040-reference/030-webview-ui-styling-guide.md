@@ -97,6 +97,14 @@ may not define the token):
   `--force-device-scale-factor=1.5` and a window narrow enough to wrap the
   toolbar; Playwright's `deviceScaleFactor` keeps borders at whole pixels and
   hides it. `tests/webview/topBarScroll.test.ts` checks fractional heights.
+- **A full-width row in the commit table spans only the shown columns**
+  (`2026-12-23`). Hidden columns are `display: none` and take no slot, so a
+  fixed `colspan` that counts them adds an empty column. In the fixed layout
+  (after a column was resized) that column takes an equal share of the
+  Description column's width. Use `visibleColumnCount()` in
+  `src/webview/main.ts` for such a row, never a number.
+  `tests/webview/hiddenColumnSpan.test.ts` checks the details panels and the
+  empty-table rows.
 - **Every dialog opens with a `.dialogTitle` and shares one width floor.**
   All five content builders (`showConfirmationDialog`, `showFormDialog` via
   `renderDialogForm`, `showErrorDialog`, `showActionRunningDialog`, and the tag

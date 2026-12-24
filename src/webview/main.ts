@@ -102,7 +102,12 @@ import {
   type UncommittedSection
 } from "./uncommittedDetailsView";
 import { formatRelativeDate, getMonth, pad2 } from "./utils/date";
-import { addListenerToClass, insertAfter, startRevealHighlight } from "./utils/dom";
+import {
+  addListenerToClass,
+  insertAfter,
+  SHORT_REVEAL_HIGHLIGHT_MS,
+  startRevealHighlight
+} from "./utils/dom";
 import { arraysEqual, ELLIPSIS, refInvalid, worktreeFolderName } from "./utils/git";
 import { escapeHtml, unescapeHtml } from "./utils/html";
 import { svgIcons } from "./utils/icons";
@@ -143,6 +148,8 @@ const COLUMN_HIDE_CLASSES: Record<HideableColumn, string> = {
   commit: "hideCommitCol",
   signature: "hideSignatureCol"
 };
+/** The graph and description columns, which can't be hidden. */
+const FIXED_COLUMN_COUNT = 2;
 const COLUMN_VISIBILITY_STATE_VERSION = 1;
 const SIGNATURE_COLUMN_DEFAULT_WIDTH = 64;
 const SIGNATURE_COLUMN_SETTING_KEY = "git-graph-libre.columns.signature";
@@ -751,6 +758,12 @@ class GitGraphView {
    */
   private revealProgress: { hash: string; ceiling: number; restoreMaxCommits: number } | null =
     null;
+  /**
+   * A commit whose details open once its reveal finishes (a clicked parent
+   * hash). Cleared wherever the reveal ends, found or not, so a later reveal
+   * of the same commit from search or Reflog does not open its details.
+   */
+  private openDetailsAfterRevealHash: string | null = null;
 
   private loadBranchesCallback: ((changes: boolean, isRepo: boolean) => void) | null = null;
   private loadCommitsCallback: ((changes: boolean) => void) | null = null;
@@ -1485,6 +1498,7 @@ class GitGraphView {
     if (!this.acceptLoadCommitsResponse(requestId)) return;
     if (errorReason !== null) {
       this.pendingFocusCommitHash = null;
+      this.openDetailsAfterRevealHash = null;
       this.revealProgress = null;
       this.pendingExpandedDetailsRefresh = false;
       this.renderShowError(l10n.unableToLoadGitGraph, errorReason);
@@ -2541,15 +2555,49 @@ class GitGraphView {
     if (this.pendingFocusCommitHash !== hash) return;
     this.maxCommits = this.revealProgress?.restoreMaxCommits ?? this.config.initialLoadCommits;
     this.pendingFocusCommitHash = null;
+    this.openDetailsAfterRevealHash = null;
     this.revealProgress = null;
     this.requestLoadCommits(true, this.loadCommitsCallback ?? (() => {}));
   }
   private revealPendingFocusCommit() {
     if (this.pendingFocusCommitHash === null) return;
     const hash = this.pendingFocusCommitHash;
+    const openDetails = this.openDetailsAfterRevealHash === hash;
     this.pendingFocusCommitHash = null;
     this.revealProgress = null;
-    if (!this.revealCommit(hash)) showErrorDialog(l10n.unableToShowSearchResult, null, null);
+    this.openDetailsAfterRevealHash = null;
+    const row = openDetails ? this.findAnyRowByHash(hash) : null;
+    if (row !== null) {
+      this.openParentCommitDetails(row);
+    } else if (!this.revealCommit(hash)) {
+      showErrorDialog(l10n.unableToShowSearchResult, null, null);
+    }
+  }
+  /**
+   * A parent hash in the commit details was clicked: open that commit's
+   * details, reading further or clearing filters first when it is not shown.
+   */
+  private showParentCommit(hash: string) {
+    const row = this.findAnyRowByHash(hash);
+    if (row !== null) {
+      this.openParentCommitDetails(row);
+      return;
+    }
+    this.openDetailsAfterRevealHash = hash;
+    this.reloadToRevealCommit(hash);
+  }
+  /**
+   * Opens a parent's details with a single scroll, the one the details reply
+   * makes to bring them into view; a smooth reveal here would be cut short by
+   * that jump. The open pane stays until the reply replaces it, so the view
+   * never shows the gap between the two (`showCommitDetails`).
+   */
+  private openParentCommitDetails(row: HTMLElement) {
+    this.loadCommitDetails(row, true);
+    row.focus({ preventScroll: true });
+    // The details opening under the row already point it out; a short blink
+    // is enough, where a search result blinks until the user reaches it.
+    startRevealHighlight(row, SHORT_REVEAL_HIGHLIGHT_MS);
   }
   private revealCommit(hash: string) {
     const row = this.findAnyRowByHash(hash);
@@ -4286,7 +4334,7 @@ class GitGraphView {
   }
   private renderNoCommitsRow() {
     return (
-      `<tr class="noCommitsRow"><td colspan="6"><div class="noCommitsView">${svgIcons.noCommits}` +
+      `<tr class="noCommitsRow"><td colspan="${this.visibleColumnCount()}"><div class="noCommitsView">${svgIcons.noCommits}` +
       `<div class="noCommitsHeading">${l10n.noCommits}</div>` +
       `<div class="noCommitsHint">${l10n.createFirstCommit}</div>` +
       `</div></td></tr>`
@@ -4314,7 +4362,7 @@ class GitGraphView {
       // skipped; the dedicated view never replaces a rendered row.
       html += this.isNoCommitsRepository()
         ? this.renderNoCommitsRow()
-        : `<tr class="emptyGraphRow"><td colspan="6">${l10n.emptyGraph}</td></tr>`;
+        : `<tr class="emptyGraphRow"><td colspan="${this.visibleColumnCount()}">${l10n.emptyGraph}</td></tr>`;
     }
     this.tableElem.innerHTML = `<table>${html}</table>`;
     this.renderStashSection();
@@ -8648,6 +8696,14 @@ class GitGraphView {
     }
     this.tableElem.className = classes.join(" ");
   }
+  /**
+   * Hidden columns are `display: none` and take no slot in the table, so a row
+   * that spans them too adds an empty column, which takes width from the
+   * description column in the fixed layout.
+   */
+  private visibleColumnCount() {
+    return FIXED_COLUMN_COUNT + HIDEABLE_COLUMNS.length - this.hiddenColumns.size;
+  }
   private toggleColumnVisibility(column: HideableColumn) {
     const wasHidden = this.hiddenColumns.has(column);
     if (wasHidden) {
@@ -8942,12 +8998,12 @@ class GitGraphView {
       this.loadCommitDetails(sourceElem);
     }
   }
-  private loadCommitDetails(sourceElem: HTMLElement) {
+  private loadCommitDetails(sourceElem: HTMLElement, keepOpenPane = false) {
     const id = sourceElem.dataset.id;
     const hash = sourceElem.dataset.hash;
     if (id === undefined || hash === undefined) return;
 
-    this.hideCommitDetails();
+    this.hideCommitDetails(keepOpenPane);
     this.hideUncommittedDetails();
     this.suppressNextCommitDetailsScroll = false;
     this.expandedCommit = {
@@ -9017,10 +9073,15 @@ class GitGraphView {
       compareRef
     });
   }
-  public hideCommitDetails() {
+  /**
+   * `keepPane` leaves the details row on the page for the next commit's
+   * details to replace; the graph reads its gap from that row, so it stays
+   * drawn as it is.
+   */
+  public hideCommitDetails(keepPane = false) {
     if (this.expandedCommit !== null) {
       const elem = document.getElementById("commitDetails");
-      if (typeof elem === "object" && elem !== null) elem.remove();
+      if (!keepPane && elem !== null) elem.remove();
       if (typeof this.expandedCommit.srcElem === "object" && this.expandedCommit.srcElem !== null) {
         this.expandedCommit.srcElem.classList.remove("commitDetailsOpen");
         this.expandedCommit.srcElem.setAttribute("aria-selected", "false");
@@ -9109,6 +9170,7 @@ class GitGraphView {
     newElem.classList.toggle("summaryCollapsed", !view.stagedOpen);
     newElem.classList.toggle("filesCollapsed", !view.unstagedOpen);
     newElem.innerHTML = renderUncommittedDetailsRowHtml({
+      contentColumnCount: this.visibleColumnCount() - 1,
       changes,
       l10n,
       sections: {
@@ -9376,7 +9438,15 @@ class GitGraphView {
     )
       return;
     const elem = document.getElementById("commitDetails");
-    if (typeof elem === "object" && elem !== null) elem.remove();
+    // A pane kept open for this reply (a parent link) sits above the row;
+    // removing it lifts the row by its height, which the scroll below undoes.
+    const keptAbove =
+      elem !== null &&
+      elem.previousElementSibling !== expandedRow &&
+      (elem.compareDocumentPosition(expandedRow) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+        ? elem.offsetHeight
+        : 0;
+    elem?.remove();
 
     expandedCommit.commitDetails = commitDetails;
     expandedCommit.fileTree = fileTree;
@@ -9391,6 +9461,7 @@ class GitGraphView {
     this.applyCommitDetailsSectionClasses(newElem);
     this.applyCommitDetailsHeight(newElem);
     newElem.innerHTML = renderCommitDetailsRowHtml({
+      contentColumnCount: this.visibleColumnCount() - 1,
       commitDetails,
       fileTree,
       avatars: this.avatars,
@@ -9400,10 +9471,12 @@ class GitGraphView {
       l10n,
       sections: expandedCommit,
       issueLinking: this.getCurrentRepoState()?.issueLinking ?? null,
-      comparison: this.comparisonDisplayLabels(expandedCommit.comparison)
+      comparison: this.comparisonDisplayLabels(expandedCommit.comparison),
+      isStash: expandedRow.classList.contains("stashGraphRow")
     });
     insertAfter(newElem, expandedRow);
     this.updateCommitDetailsResizeHandle();
+    if (keptAbove > 0) window.scrollBy(0, -keptAbove);
 
     this.renderGraph();
 
@@ -9436,6 +9509,10 @@ class GitGraphView {
     });
     addListenerToClass("commitDetailsComparisonExternalDiff", "click", () => {
       this.openComparisonInExternalDiffTool();
+    });
+    addListenerToClass("commitDetailsParent", "click", (e) => {
+      const hash = closestHTMLElement(e.target, ".commitDetailsParent")?.dataset.hash;
+      if (hash !== undefined) this.showParentCommit(hash);
     });
     addListenerToClass("gitFolder", "click", (e) => {
       const sourceElem = closestHTMLElement(e.target, ".gitFolder");

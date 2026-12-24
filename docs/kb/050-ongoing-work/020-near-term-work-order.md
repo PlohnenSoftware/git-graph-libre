@@ -1,22 +1,44 @@
 ---
 summary: >-
-  Now (`2026-12-23`): release 1.12.4 is published as `v1.12.4`; on `main` after
-  it, a reload prompt for settings that an update added. 1.12.4 holds the UI slices UI1 to UI4 (#82, #97, the staging
-  arrows) and Rust engine `2.0.1` on gix `1535906`; lists what stays open
-  after it. Before it (`2026-12-16`): release 1.12.3, published as
-  `v1.12.3`: issues #81, #83, #84 and #85, opt-in Create Branch push targets,
-  grouped settings and Rust engine `2.0.0`. Earlier records follow, newest
-  first. Next
-  (`2026-11-04`): release 1.10.0 "The Worktrees", released as v1.10.0 (`2026-11-08`) and now under History.
-  It brings full Git worktree support, the to-tackle issues (#36, #37, #38,
-  #41, #45, and #46 through `rbalet`'s PR #47, added `2026-11-05`) and the
-  gix and Cargo refresh, in 28 slices. Their decisions Y1, Y3–Y24 are open;
-  W00, W01, W02, W04, W05, W06 and W08 are ready. #40 and #42 are on hold
-  in the backlog. Then the remaining Phase 2/6/9/10/16/17 items.
+  Now (`2026-12-24`): `v1.12.5` is on `main` (`78474f81`); audited three open
+  PRs (`#112`, `#113`, `#115` by `sznorbert07`), four open issues (`#42`,
+  `#110`, `#111`, `#114`), and upstream `gg-rs` (`main` `22fdc23` / `dev`
+  `20598b2`, 0 new commits). `#112` and `#115` are clean and ready for the
+  maintainer gate; `#113` breaks on Git 2.56.1 and needs a `repositoryProbe.ts`
+  fix; `#110`'s proposal is recommended to accept. Earlier (`2026-12-23`):
+  release 1.12.4 is published as `v1.12.4` with UI1–UI4 and Rust engine `2.0.1`
+  on gix `1535906`. Earlier records follow, newest first.
 always_read: true
 ---
 
 # Near-Term Work Order
+
+**Audit (`2026-12-24`, on `main` `78474f81`, v1.12.5):**
+
+- **Open pull requests** ("Open pull requests review (`2026-12-24`)", Ongoing
+  work): three PRs by first-time contributor `sznorbert07`, all passing AGPL
+  licensing, SSH signature, clean-room, and non-malicious code checks.
+  `#112` (closes `#111`, hidden-column `colspan`) and `#115` (closes `#114`,
+  fractional-zoom sticky gap) are recommended to merge after the maintainer's
+  full gate + SonarQube `ZAM` (trivial conflict in `CHANGELOG.md` and
+  `030-webview-ui-styling-guide.md`, keep both). **`#113` (`repositoryProbe`
+  broken-gitfile test) must NOT be merged as-is**: it breaks on Git 2.56.1
+  because Git changed the broken-gitfile error wording between 2.53 and 2.56;
+  request changes to fix `src/backend/utils/repositoryProbe.ts` alongside a
+  cross-version assertion.
+- **Open issues** ("Open GitHub issues", Future work): `#110` (clickable
+  parent hashes in commit details) has a clean design proposal from
+  `sznorbert07` awaiting maintainer go-ahead — recommended to accept with
+  edge-case review notes; `#111` and `#114` are addressed by PRs `#112` and
+  `#115`; `#42` remains parked on hold.
+- **Upstream `gg-rs` engine** ("Upstream engine review (`2026-12-24`)", Phase
+  16): zero new upstream commits on `main` (`22fdc23`) or `dev` (`20598b2`)
+  since `2026-12-16`; `LICENSE` unchanged and `0/16` Mission markers clean.
+  Highest-value remaining upstream takeaways are submitting our drafted
+  `GitoxideLabs/gitoxide` Windows read-only `mmap` PR (still unfixed in
+  gitoxide `3f41593f`), adopting `[workspace.lints]` (`unsafe_code = "forbid"`)
+  + `cargo-deny` (`9d25642`), and optionally benchmarking `lto = "fat"` and
+  `status.rs` `thread_limit = Some(2)`.
 
 **On `main` after 1.12.4 (`2026-12-23`):** a setting that an update added can't
 be saved until the window is reloaded; the graph now says so and offers **Reload
