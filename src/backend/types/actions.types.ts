@@ -267,6 +267,8 @@ type ActionPayloads = {
   addWorktreeToWorkspace: { path: string };
   revealWorktree: { path: string };
   switchGraphToWorktree: { path: string };
+  /** Deletes the listed local branches that are still merged into `targetBranch`, never by force. */
+  pruneMergedBranches: { targetBranch: string; branches: string[] };
   pruneWorktrees: unknown;
   /** `path` is the stale entry; `newPath` is the folder it moved to, or null to ask the user. */
   repairWorktree: { path: string; newPath: string | null };
@@ -276,9 +278,17 @@ export type ActionRequest = {
   [K in keyof ActionPayloads]: { command: K; repo: string } & ActionPayloads[K];
 }[keyof ActionPayloads];
 
+/** What a prune of merged branches did: some branches can be gone while others were refused. */
+export type GitPrunedBranches = {
+  deleted: string[];
+  failed: { branch: string; reason: string }[];
+};
+
 type ActionResponseExtras = {
   addTag: { pushFailed?: true };
   createBranch: { pushStatus?: GitCommandStatus };
+  /** Present when at least one branch could not be deleted. */
+  pruneMergedBranches: Partial<GitPrunedBranches>;
 };
 
 export type ActionResponse = {
