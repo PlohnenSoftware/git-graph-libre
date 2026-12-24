@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   engineStatusReader,
   parseEngineStatus,
   UNKNOWN_STATUS,
+  WORKTREE_STATUS_ENGINE_CONCURRENCY,
   type WorktreeStatusAddon,
   type WorktreeStatusGate
 } from "@/backend/engine/worktreeStatus";
@@ -118,5 +119,35 @@ describe("engineStatusReader", () => {
     const timedOut = addonWith(new Error("Cancelled: Worktree status timed out"));
     const routes = ["worktreeStatus backend=engine reason=timedOut"];
     expect(await read(open(timedOut))).toEqual({ status: UNKNOWN_STATUS, routes });
+  });
+});
+
+describe("the engine's threads", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("are left alone when enough reads hold one, even if nobody waits for those", async () => {
+    vi.useFakeTimers();
+    const ends: ((answer: string) => void)[] = [];
+    const hanging = vi.fn(() => new Promise<string>((resolve) => ends.push(resolve)));
+    const stuck = open({ worktreeChangeSummary: hanging });
+    const working = open(addonWith(payload(0)));
+    const busy = { status: null, routes: ["worktreeStatus backend=cli reason=busy"] };
+
+    // Two requests at once, as when the popup is closed and opened again.
+    const slots = Array.from({ length: WORKTREE_STATUS_ENGINE_CONCURRENCY }, () => 0);
+    const reads = slots.map(() => engineStatusReader("C:/repo", stuck));
+    const answers = Promise.all(reads.map((reader) => reader?.(WORKTREE, LIMIT, TIMEOUT_MS)));
+    expect(await read(working)).toEqual(busy);
+    expect(hanging).toHaveBeenCalledTimes(2);
+
+    // The engine doesn't end them by itself, so the caller stops waiting.
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS + 500);
+    expect(await answers).toEqual([UNKNOWN_STATUS, UNKNOWN_STATUS]);
+    expect(await read(working)).toEqual(busy);
+
+    for (const end of ends) end(payload(0));
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await read(working)).status).toMatchObject({ state: "clean" });
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
