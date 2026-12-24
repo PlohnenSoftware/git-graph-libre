@@ -32,7 +32,13 @@ const changes: GitUncommittedChanges = {
 };
 
 function render(sections = { stagedOpen: true, unstagedOpen: true }): string {
-  return renderUncommittedDetailsRowHtml({ changes, l10n, sections, detailsHeight: 250 });
+  return renderUncommittedDetailsRowHtml({
+    changes,
+    l10n,
+    sections,
+    detailsHeight: 250,
+    contentColumnCount: 5
+  });
 }
 
 describe("getStagingDropAction", () => {
@@ -113,6 +119,7 @@ describe("renderUncommittedDetailsRowHtml", () => {
       unstaged: []
     };
     const html = renderUncommittedDetailsRowHtml({
+      contentColumnCount: 5,
       changes: hostile,
       l10n,
       sections: { stagedOpen: true, unstagedOpen: true },
@@ -125,6 +132,7 @@ describe("renderUncommittedDetailsRowHtml", () => {
 
   it("renders empty states when a pane has no files", () => {
     const html = renderUncommittedDetailsRowHtml({
+      contentColumnCount: 5,
       changes: { staged: [], unstaged: [] },
       l10n,
       sections: { stagedOpen: true, unstagedOpen: true },
