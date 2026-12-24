@@ -316,6 +316,15 @@ describe("dialog styles", () => {
     expect(dialog).toContain("z-index: 401;");
   });
 
+  it("locks the page while the settings popup is open so the graph cannot scroll", () => {
+    // The graph scrolls on <html>. Containing the popup's own overscroll would
+    // still let a wheel over the backdrop through.
+    expect(ruleFor(css, "html")).toContain("overflow-y: scroll;");
+    const lock = ruleFor(css, "html:has(#settingsWidget.active)");
+    expect(lock).toContain("overflow-y: hidden;");
+    expect(lock).toContain("scrollbar-gutter: stable;");
+  });
+
   it("pins the settings popup head (title, close button, tabs) while the body scrolls", () => {
     const popup = ruleFor(css, "#settingsWidget");
     const head = ruleFor(css, ".settingsWidgetHead");

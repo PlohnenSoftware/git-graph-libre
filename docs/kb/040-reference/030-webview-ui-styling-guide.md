@@ -89,6 +89,13 @@ may not define the token):
   content doesn't show through. Prefer sticky over moving the scroll to a
   new body element when the container is re-rendered with `innerHTML`,
   which would reset that element's scroll position.
+- **The page is locked while the Settings popup is open** (`2026-12-24`). The
+  graph scrolls on `<html>`, so a wheel past the popup's end, or over its
+  backdrop, scrolled the graph underneath. `html:has(#settingsWidget.active)`
+  in `media/settings.css` sets `overflow-y: hidden`, and
+  `scrollbar-gutter: stable` keeps the graph's width. `overscroll-behavior:
+  contain` on the popup is not enough: measured in Chrome 159, a wheel over
+  the backdrop still scrolled the page. `dialogStyles.test.ts` checks the rule.
 - **Measure sticky offsets with `getBoundingClientRect()`, never
   `offsetHeight` or `offsetTop`** (`2026-12-23`). Those two round to whole
   pixels, while at 150% a 1px border is 0.667px high. `--ngg-sticky-top` was

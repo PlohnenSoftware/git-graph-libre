@@ -2,6 +2,14 @@
 /* Repository and extension settings hub widget. */
 
 /* Repository Settings */
+/* The graph scrolls on the page itself, so a wheel at the popup's end, or over
+   its backdrop, would scroll the graph underneath. The page is locked rather
+   than the popup given `overscroll-behavior`, which leaves the backdrop
+   scrolling. The gutter keeps the graph's width when the scrollbar goes. */
+html:has(#settingsWidget.active) {
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+}
 #settingsWidgetBacking {
   position: fixed;
   inset: 0;

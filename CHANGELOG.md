@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The graph scrolling behind Settings.** Scrolling past the top or bottom of
+  the Settings popup, or with the pointer beside it, scrolled the graph
+  underneath. The graph now stays where it is until the popup is closed
 - **Column widths when commit details open**
   ([#111](https://github.com/PlohnenSoftware/git-graph-libre/issues/111),
   [#112](https://github.com/PlohnenSoftware/git-graph-libre/pull/112)). With a
