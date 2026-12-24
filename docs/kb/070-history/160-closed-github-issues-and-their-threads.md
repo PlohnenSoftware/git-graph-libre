@@ -4,8 +4,9 @@ summary: >-
   #7, #26, #30, #31, #32, #39), the six closed on `2026-11-06` (#36, #37, #38,
   #41, #45, #46), #40 resolved on `2026-12-05` with the opt-in toolbar Pull
   button, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, #81, #83, #84,
-  and #85 closed on `2026-12-16` in `v1.12.3`, and #82 and #97 closed on
-  `2026-12-22` and shipped in `v1.12.4`. For each: what it asked,
+  and #85 closed on `2026-12-16` in `v1.12.3`, #82 and #97 closed on
+  `2026-12-22` and shipped in `v1.12.4`, and #110, #111 and #114 closed on
+  `2026-12-24` and shipped in `v1.13.0`. For each: what it asked,
   the proposals in its thread, how it was resolved, with its dates and closing
   commit, and where the work is recorded. Two loose ends remain: #31's untested
   Flatpak and Snap installs, and #4's suggested Rebase on remote branches.
@@ -311,6 +312,21 @@ one.
 worktree stays blue instead of taking the branch's color.
 
 - Thread: no comments.
-- Resolution: pull request #105 (`321eda92`), merged in `21728d25`, not
-  released yet. The segment uses the lane color with a 1px divider.
+- Resolution: pull request #105 (`321eda92`), merged in `21728d25`, shipped in
+  `v1.12.4`. The segment uses the lane color with a 1px divider.
 - Record: [Issue #97: worktree segment color on branch badges](160-closed-github-issues-and-their-threads/160-issue-97-worktree-segment-color.md).
+
+**Closed on `2026-12-24` (`v1.13.0`).** All three were opened by `sznorbert07`,
+who also wrote the pull requests.
+
+**#110 — "Make parent hashes in the commit details view clickable, to jump to the
+parent commit"** (`2026-12-23`). Resolution: PR #119. Record:
+[Issue #110: clickable parent hashes in commit details](160-closed-github-issues-and-their-threads/170-issue-110-clickable-parent-hashes.md).
+
+**#111 — "Opening commit details shrinks the Description column and leaves an
+empty strip on the right"** (`2026-12-23`, `bug`). Resolution: PR #112. Record:
+[Issue #111: opening commit details shrinks Description column](160-closed-github-issues-and-their-threads/180-issue-111-details-shrinks-description-column.md).
+
+**#114 — "fix(toolbar): commits show through a thin gap above the column headers
+at some zoom levels"** (`2026-12-23`, `bug`). Resolution: PR #115. Record:
+[Issue #114: thin see-through gap above column headers at fractional zoom](160-closed-github-issues-and-their-threads/190-issue-114-toolbar-sticky-header-gap.md).

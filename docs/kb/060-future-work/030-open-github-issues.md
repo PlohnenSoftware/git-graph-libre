@@ -2,11 +2,16 @@
 summary: >-
   Register of the open GitHub issues, updated `2026-12-24` for 1.13.0. Two are
   open: `#120` (ref badges that don't fit hide the commit message and block
-  clicks, not triaged) and `#42` (lighter ref badge icons, on hold). `#110`,
-  `#111` and `#114` closed with their pull requests and moved to History.
+  clicks; accepted, design decided, `sznorbert07` will build it) and `#42`
+  (lighter ref badge icons, on hold). `#110`, `#111` and `#114` closed with
+  their pull requests and moved to History.
 ---
 
 # Open GitHub issues (`2026-11-04`)
+
+**Updated `2026-12-24`, after 1.13.0 was published.** The maintainer accepted
+`#120` and settled its design in the thread; see "Accepted: #120" below. The
+parent fork has the same bug ("Parent fork issues (`2026-12-24`)").
 
 **Updated `2026-12-24`, for 1.13.0.** GitHub closed `#110`, `#111` and `#114`
 when pull requests #119, #112 and #115 were merged. Their subsections moved to
@@ -22,7 +27,7 @@ and `gh issue view` against `main` (`78474f81`, v1.12.5). Four issues are
 open: three newly opened on `2026-12-23` by `sznorbert07` (`#110` enhancement
 with a working-prototype design proposal awaiting alignment, `#111` bug with
 linked PR `#112`, and `#114` bug with linked PR `#115`) plus `#42` (on hold,
-still no new comments). See the triage table below and the paired PR review in
+still no new comments). See their entries in History and the paired PR review in
 "Open pull requests review (`2026-12-24`)" (Ongoing work).
 
 **Updated `2026-12-22`, after the merge.** The maintainer pushed `main` with
@@ -119,17 +124,32 @@ licensing verdict under Licensing require.
 All six issues from the `2026-11-04`/`2026-11-05` triage (#36, #37, #38, #41,
 #45 and #46) closed on `2026-11-06` in `v1.10.0`, #40 closed on `2026-12-05`
 in `v1.12.1`, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, #81, #83,
-#84, and #85 closed on `2026-12-16` in `v1.12.3`, and #82 and #97 closed on
-`2026-12-22` and shipped in `v1.12.4`. Their subsections, closing commits, and
+#84, and #85 closed on `2026-12-16` in `v1.12.3`, #82 and #97 closed on
+`2026-12-22` and shipped in `v1.12.4`, and #110, #111 and #114 closed on
+`2026-12-24` and shipped in `v1.13.0`. Their subsections, closing commits, and
 shipped slices are under History in Closed GitHub issues and their threads.
 
-## Untriaged: opened `2026-12-23` (audited `2026-12-24`, awaiting maintainer)
+## Accepted: #120, ref badges that don't fit (maintainer, `2026-12-24`)
 
-| Issue | Opened by | Kind & bucket | Linked PR | Worth implementing? (details in subsection) |
-| --- | --- | --- | --- | --- |
-| [#110](https://github.com/PlohnenSoftware/git-graph-libre/issues/110) clickable parent hashes in commit details | `sznorbert07`, `2026-12-23` | `enhancement` · Bucket 1 (universal, no setting) | Proposal ready; author asked before opening PR | **Yes — Accept proposal.** Reuses deep reveal, swaps details in place without flicker, no new setting. Omit optional context-menu submenu; verify stale-response guard, comparison exit, stash parents, and `prefers-reduced-motion`. |
-| [#111](https://github.com/PlohnenSoftware/git-graph-libre/issues/111) commit details shrinks Description column | `sznorbert07`, `2026-12-23` | `bug` · Bucket 1 (universal fix) | [PR #112](https://github.com/PlohnenSoftware/git-graph-libre/pull/112) | **Yes — High priority.** Affects default config (Signature hidden) after any column resize. Fixed cleanly by PR `#112` (ready to merge after full gate + SonarQube). |
-| [#114](https://github.com/PlohnenSoftware/git-graph-libre/issues/114) thin gap above column headers at fractional zoom | `sznorbert07`, `2026-12-23` | `bug` · Bucket 1 (universal fix) | [PR #115](https://github.com/PlohnenSoftware/git-graph-libre/pull/115) | **Yes — Medium-high priority.** Visible on Windows 150% scaling/zoom after UI2. Fixed cleanly by PR `#115` using `getBoundingClientRect()` (merge after `#112`, keeping both changelog/KB entries). |
+[#120](https://github.com/PlohnenSoftware/git-graph-libre/issues/120), opened `2026-12-24` by
+`sznorbert07`: when a commit's badges don't fit, the commit message disappears and
+the empty space ignores clicks. `sznorbert07` will build it after the holidays, in
+one pull request or two. What the maintainer decided in the thread:
+
+- **One setting with three values** for badges that don't fit.
+  - *Prioritized*, the default: they collapse into "+N" and the message keeps some
+    room. The checked-out branch stays visible first, then local branches, then
+    remote ones, then tags and worktree HEADs.
+  - *In order*: also "+N", but the badges keep their order and the last ones
+    collapse.
+  - *Off*: no "+N". Badges that fit stay whole, and the space after "…" shows the
+    start of the message. "…" does nothing by itself: a click on it or on the
+    message opens commit details.
+- **"+N" opens a popover** with a click, Enter or Space. The badges in it keep
+  their context menu and double-click checkout. It has a tooltip, and Escape or a
+  click outside closes it.
+- **A second setting, off by default**, hides a remote's `HEAD` badge when the
+  branch it points to is visible on the same commit.
 
 ## On hold: backlog (maintainer, `2026-11-04`, confirmed `2026-12-22`)
 
