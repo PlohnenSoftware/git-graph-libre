@@ -37,6 +37,7 @@ import { openExternalDirDiff } from "@/backend/actions/externalDiff";
 import { resetFileToRevision } from "@/backend/actions/file";
 import { mergeBranch, mergeCommit } from "@/backend/actions/merge";
 import { abortMultiMerge, continueMultiMerge, startMultiMerge } from "@/backend/actions/multiMerge";
+import { pruneMergedBranches } from "@/backend/actions/pruneMergedBranches";
 import {
   abortRebase,
   continueRebase,
@@ -89,6 +90,7 @@ import { branchPushDefaults } from "@/backend/queries/branchPushDefaults";
 import { commitSignatures } from "@/backend/queries/commitSignatures";
 import { loadFileHistory } from "@/backend/queries/fileHistory";
 import { loadBranches, type WorktreeReader } from "@/backend/queries/loadBranches";
+import { mergedBranches } from "@/backend/queries/mergedBranches";
 import { loadNearestTag } from "@/backend/queries/nearestTag";
 import { loadOperationState } from "@/backend/queries/operationState";
 import { predictRebaseConflicts } from "@/backend/queries/rebasePrediction";
@@ -98,7 +100,12 @@ import { resolveRef } from "@/backend/queries/resolveRef";
 import { tagDetails } from "@/backend/queries/tagDetails";
 import { uncommittedDetails } from "@/backend/queries/uncommittedDetails";
 import { worktreeStatus } from "@/backend/queries/worktreeStatus";
-import type { GitCommandStatus, GitFileChangeType, GitQueryError } from "@/backend/types";
+import type {
+  GitCommandStatus,
+  GitFileChangeType,
+  GitPrunedBranches,
+  GitQueryError
+} from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
 import { formatGitCommandRecord } from "@/backend/utils/gitCommandLog";
 import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
@@ -542,11 +549,25 @@ class TagPushAfterCreateError extends Error {
   }
 }
 
+/**
+ * Signals that Git kept some of the branches a prune was asked to delete. It
+ * carries the whole result, because the others may be gone already.
+ */
+class PruneMergedPartialError extends Error {
+  readonly result: GitPrunedBranches;
+
+  constructor(result: GitPrunedBranches) {
+    super(result.failed.map(({ branch, reason }) => `${branch}: ${reason}`).join("\n"));
+    this.name = "PruneMergedPartialError";
+    this.result = result;
+  }
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** An action's reply, adding partial push-failure fields for create-and-push shortcuts. */
+/** An action's reply, adding what did succeed when only a part of the action failed. */
 function buildActionResponse(
   command: RequestMessage["command"],
   status: GitCommandStatus,
@@ -558,6 +579,9 @@ function buildActionResponse(
   }
   if (error instanceof TagPushAfterCreateError) {
     return { command, status, pushFailed: true } as ResponseMessage;
+  }
+  if (error instanceof PruneMergedPartialError) {
+    return { command, status, ...error.result } as ResponseMessage;
   }
   return { command, status } as ResponseMessage;
 }
@@ -968,6 +992,12 @@ export function registerMessageHandlers(
   registerAction("deleteBranch", (msg) =>
     deleteBranch(gitClient.getInstance(), msg, recordGitCommand)
   );
+  registerAction("pruneMergedBranches", async (msg) => {
+    const { repo, targetBranch, branches } = msg;
+    const input = { repo, targetBranch, branches, recordGitCommand, readWorktrees };
+    const result = await pruneMergedBranches(gitClient.getInstance(), input);
+    if (result.failed.length > 0) throw new PruneMergedPartialError(result);
+  });
   registerAction("addWorktree", async (msg) => {
     await addWorktree(gitClient.getInstance(), msg, recordGitCommand);
   });
@@ -1555,6 +1585,20 @@ export function registerMessageHandlers(
         { repo: msg.repo, commitHash: msg.commitHash },
         recordGitCommand
       ))
+    });
+  });
+
+  bridge.onMessage("mergedBranches", async (msg) => {
+    bridge.post({
+      command: "mergedBranches",
+      requestId: msg.requestId,
+      repo: msg.repo,
+      ...(await mergedBranches(gitClient.getInstance(), {
+        repo: msg.repo,
+        targetBranch: msg.targetBranch,
+        recordGitCommand,
+        readWorktrees
+      }))
     });
   });
 
