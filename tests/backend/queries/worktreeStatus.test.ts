@@ -123,6 +123,23 @@ describe("worktreeStatus", () => {
     expect(result.statuses[paths.feat]).toEqual({ state: "dirty", count: 20, truncated: true });
   });
 
+  it.each(["no", "all"])("counts untracked files when Git shows %s of them", async (value) => {
+    const { repo, paths, client } = makeFixture();
+    git(["config", "status.showUntrackedFiles", value], repo);
+    const folder = path.join(paths.feat, "node_modules", "pkg é");
+    fs.mkdirSync(folder, { recursive: true });
+    for (let index = 0; index < 50; index++) {
+      fs.writeFileSync(path.join(folder, `${index}.js`), "x");
+    }
+    fs.writeFileSync(path.join(paths.feat, "new.txt"), "x");
+
+    const result = await worktreeStatus(client, { repo, paths: [paths.feat, paths.other] });
+
+    // The folder is one entry, however many files it holds.
+    expect(result.statuses[paths.feat]).toEqual({ state: "dirty", count: 2, truncated: false });
+    expect(result.statuses[paths.other]?.state).toBe("clean");
+  });
+
   it("reads nothing for a path Git does not list, and says unknown rather than clean", async () => {
     const { repo, parent, client } = makeFixture();
     const outside = path.join(parent, "not a worktree");

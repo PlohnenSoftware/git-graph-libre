@@ -375,6 +375,11 @@ export type GitRun = (command: GitCommandOptions) => Promise<string>;
  * {@link MAX_WORKTREE_CHANGES} of them. This reads whatever folder it is given,
  * so the caller first checks `path` against the worktree list. Rejects when Git
  * fails.
+ *
+ * `--untracked-files=normal` overrides `status.showUntrackedFiles`. With that
+ * setting at `no`, even `git worktree remove` without `--force` deletes the
+ * untracked files it does not see, so they must be named here. `normal` also
+ * names an untracked folder once, not every file in it.
  */
 export async function readWorktreeChanges(
   run: GitRun,
@@ -382,7 +387,7 @@ export async function readWorktreeChanges(
 ): Promise<{ files: string[]; truncated: boolean }> {
   const stdout = await run({
     label: "worktree.changes",
-    args: ["-C", target.path, "status", "--porcelain", "-z"],
+    args: ["-C", target.path, "status", "--porcelain", "-z", "--untracked-files=normal"],
     repo: target.repo,
     record: target.recordGitCommand
   });
