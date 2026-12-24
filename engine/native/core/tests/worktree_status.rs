@@ -257,3 +257,21 @@ fn an_untracked_folder_with_repositories_in_it_is_one_line() {
     let expected = ["?? .worktrees/", "?? alone/", "?? dir/new/", "?? x/"];
     assert_lines(&repo, repo.path(), &expected);
 }
+
+#[test]
+fn a_folder_with_tracked_files_is_known_in_any_case() {
+    require_git!();
+    let repo = fixture();
+    if !repo.path().join("A.TXT").exists() {
+        eprintln!("skipping: this file system tells upper from lower case");
+        return;
+    }
+    std::fs::rename(repo.path().join("dir"), repo.path().join("moving")).unwrap();
+    std::fs::rename(repo.path().join("moving"), repo.path().join("DIR")).unwrap();
+    repo.write("DIR/one.txt", "new\n");
+    repo.write("DIR/two.txt", "new\n");
+    repo.write("DIR/x/file.txt", "new\n");
+    repo.git(&["init", "--quiet", "DIR/x/nested"]);
+    let expected = ["?? DIR/one.txt", "?? DIR/two.txt", "?? DIR/x/"];
+    assert_lines(&repo, repo.path(), &expected);
+}

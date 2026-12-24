@@ -4,11 +4,12 @@
 //!
 //! Such a view says "clean", "3 changes" or "20+ changes", so the count stops at a limit.
 
+use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::path::Path;
 
 use gix::bstr::{BStr, BString, ByteSlice};
-use gix::index::State;
+use gix::index::{AccelerateLookup, State};
 use gix::status::index_worktree::iter::Summary;
 use gix::status::{Item, UntrackedFiles};
 use gix::worktree::IndexPersistedOrInMemory;
@@ -52,7 +53,7 @@ pub fn worktree_change_summary(path: &Path, limit: usize) -> Result<WorktreeChan
         .git_ctx(UNREADABLE)?;
 
     let mut lines = Lines {
-        folders: Folders { index: &index },
+        folders: Folders::new(&git, &index),
         tracked: HashSet::new(),
         untracked: HashSet::new(),
     };
@@ -105,9 +106,21 @@ impl Lines<'_> {
 /// The folders that hold tracked files, which decide how Git lists an untracked path.
 struct Folders<'index> {
     index: &'index State,
+    /// Whether the folder on disk may be spelled differently (`core.ignorecase`).
+    ignore_case: bool,
+    /// The folders of the index in any case. It takes in the whole index, so it is made on demand.
+    any_case: OnceCell<AccelerateLookup<'index>>,
 }
 
-impl Folders<'_> {
+impl<'index> Folders<'index> {
+    fn new(git: &gix::Repository, index: &'index State) -> Self {
+        Folders {
+            index,
+            ignore_case: git.config_snapshot().boolean("core.ignorecase") == Some(true),
+            any_case: OnceCell::new(),
+        }
+    }
+
     /// The path that stands for an untracked one: the outermost folder without tracked files.
     ///
     /// gix reports that folder too, unless a repository lies somewhere in it. Then the parts come
@@ -121,6 +134,12 @@ impl Folders<'_> {
     }
 
     fn is_tracked(&self, folder: &BStr) -> bool {
-        self.index.path_is_directory(folder)
+        let in_any_case = || {
+            let folders = self
+                .any_case
+                .get_or_init(|| self.index.prepare_icase_backing());
+            self.index.path_is_directory_icase(folder, true, folders)
+        };
+        self.index.path_is_directory(folder) || (self.ignore_case && in_any_case())
     }
 }
