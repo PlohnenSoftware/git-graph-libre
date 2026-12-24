@@ -504,6 +504,11 @@ function parenthetical(rest: string): string | null {
   return match?.[1] ?? null;
 }
 
+/** Git's note on a merge that only moved the branch, or null without one. */
+function fastForward(rest: string): string | null {
+  return /:\s*fast-forward/i.test(rest) ? "fast-forward" : null;
+}
+
 function classifyKnown(message: string): { kind: GitReflogMessageKind; sub: string | null } | null {
   // Git writes `<verb>[ args][ (detail)]: text`. Args come from the user's own
   // command line (`pull -q --rebase`), so only the verb is matched strictly.
@@ -519,17 +524,9 @@ function classifyKnown(message: string): { kind: GitReflogMessageKind; sub: stri
     case "rebase":
       return { kind: "rebase", sub: parenthetical(rest) };
     case "merge":
-      return { kind: "merge", sub: /:\s*fast-forward/i.test(rest) ? "fast-forward" : null };
-    case "multi-merge": {
-      const mode = parenthetical(rest);
-      const sub =
-        mode !== null && mode !== ""
-          ? mode
-          : /:\s*fast-forward/i.test(rest)
-            ? "fast-forward"
-            : null;
-      return { kind: "multi-merge", sub };
-    }
+      return { kind: "merge", sub: fastForward(rest) };
+    case "multi-merge":
+      return { kind: "multi-merge", sub: parenthetical(rest) || fastForward(rest) };
     case "pull":
       return { kind: "pull", sub: parenthetical(rest) };
     case "fetch":

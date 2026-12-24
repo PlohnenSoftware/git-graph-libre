@@ -6341,8 +6341,12 @@ class GitGraphView {
     const repo = this.currentRepo;
     sendMessage({ command: "mergedBranches", requestId, repo, targetBranch });
     showActionRunningDialog(l10n.statusFindingMergedBranches);
-    const dialog = document.getElementById("actionRunning");
-    this.pendingPruneMerged = { requestId, repo, targetBranch, dialog };
+    this.pendingPruneMerged = {
+      requestId,
+      repo,
+      targetBranch,
+      dialog: document.getElementById("actionRunning")
+    };
   }
   public loadMergedBranches(msg: Extract<GGL.ResponseMessage, { command: "mergedBranches" }>) {
     const pending = this.pendingPruneMerged;
