@@ -5,13 +5,15 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import type { SimpleGit } from "simple-git";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { loadEngineAddon } from "@/backend/engine/addon";
 import {
   WORKTREE_STATUS_ENGINE_CONCURRENCY,
   type WorktreeStatusAddon,
   type WorktreeStatusGate
 } from "@/backend/engine/worktreeStatus";
+import { readWorktrees } from "@/backend/engine/worktrees";
 import { createSimpleGit } from "@/backend/gitClient";
 import { WORKTREE_STATUS_CONCURRENCY, worktreeStatus } from "@/backend/queries/worktreeStatus";
 import { loadWorktrees, type WorktreeListResult } from "@/backend/queries/worktrees";
@@ -463,4 +465,78 @@ describe("worktreeStatus through the engine", () => {
 
     expect((await readBehind({})).gitPeak).toBe(WORKTREE_STATUS_CONCURRENCY);
   });
+});
+
+describe("worktreeStatus through the built engine", () => {
+  // One repository for most cases: adding its worktrees takes longer than reading them.
+  let root: string;
+  let repo: string;
+  const at = (name: string) => gitPath(root, `wt ${name} é`);
+  const addFiles = (dir: string, count: number) => {
+    fs.mkdirSync(dir, { recursive: true });
+    for (let index = 0; index < count; index++) fs.writeFileSync(path.join(dir, `é${index}`), "");
+  };
+
+  beforeAll(() => {
+    if (loadEngineAddon()?.worktreeChangeSummary === undefined) {
+      throw new Error("Engine addon not built, or an old one: run pnpm run engine:build.");
+    }
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-wt-built-"));
+    repo = makeRepo();
+    for (const name of ["clean", "mixed", "limit", "over", "folder", "moved"]) {
+      git(["worktree", "add", "--detach", at(name)], repo);
+    }
+    // `D  f`, `?? f` and `AM both`
+    git(["rm", "--cached", "f"], at("mixed"));
+    fs.writeFileSync(path.join(at("mixed"), "both"), "staged");
+    git(["add", "both"], at("mixed"));
+    fs.writeFileSync(path.join(at("mixed"), "both"), "edited again");
+    addFiles(at("limit"), 20);
+    addFiles(at("over"), 21);
+    addFiles(gitPath(at("folder"), "new"), 50);
+    fs.renameSync(path.join(at("moved"), "f"), path.join(at("moved"), "g"));
+    git(["add", "--intent-to-add", "g"], at("moved"));
+  });
+
+  afterAll(() => {
+    for (const dir of [repo, root]) removeDir(dir);
+  });
+
+  /** The engine's answer, which must be Git's own, and the Git commands that it took. */
+  async function readBoth(main: string, worktrees: string[], timeoutMs = 5000) {
+    const client = createSimpleGit({ baseDir: main, allowWorktreeDirFlag: true });
+    const request = { repo: main, paths: worktrees, binary: "git", timeoutMs };
+    const gate = { backend: () => "auto" as const, isVerified: () => true };
+    const commands: string[] = [];
+    const { statuses } = await worktreeStatus(client, {
+      ...request,
+      ...gate,
+      recordGitCommand: ({ label }) => commands.push(label),
+      readWorktrees: (git_, listed_, record) => readWorktrees(git_, listed_, gate, record)
+    });
+    expect(statuses).toEqual((await worktreeStatus(client, request)).statuses);
+    return { statuses: worktrees.map((worktree) => statuses[worktree]), commands };
+  }
+
+  const status = (state: string, count = 0, truncated = false) => ({ state, count, truncated });
+
+  it.each(["normal", "no", "all"])(
+    "agrees with Git, which shows %s untracked files",
+    async (value) => {
+      git(["config", "status.showUntrackedFiles", value], repo);
+      const names = ["clean", "mixed", "limit", "over", "folder"];
+
+      const { statuses, commands } = await readBoth(repo, [repo, ...names.map(at)]);
+
+      expect(statuses).toEqual([
+        status("clean"),
+        status("clean"),
+        status("dirty", 3),
+        status("dirty", 20),
+        status("dirty", 20, true),
+        status("dirty", 1)
+      ]);
+      expect(commands).toEqual([]);
+    }
+  );
 });
