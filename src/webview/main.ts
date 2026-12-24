@@ -756,7 +756,11 @@ class GitGraphView {
    */
   private revealProgress: { hash: string; ceiling: number; restoreMaxCommits: number } | null =
     null;
-  /** A commit whose details open once its reveal finishes (a clicked parent hash). */
+  /**
+   * A commit whose details open once its reveal finishes (a clicked parent
+   * hash). Cleared wherever the reveal ends, found or not, so a later reveal
+   * of the same commit from search or Reflog does not open its details.
+   */
   private openDetailsAfterRevealHash: string | null = null;
 
   private loadBranchesCallback: ((changes: boolean, isRepo: boolean) => void) | null = null;
@@ -1492,6 +1496,7 @@ class GitGraphView {
     if (!this.acceptLoadCommitsResponse(requestId)) return;
     if (errorReason !== null) {
       this.pendingFocusCommitHash = null;
+      this.openDetailsAfterRevealHash = null;
       this.revealProgress = null;
       this.pendingExpandedDetailsRefresh = false;
       this.renderShowError(l10n.unableToLoadGitGraph, errorReason);
@@ -2548,6 +2553,7 @@ class GitGraphView {
     if (this.pendingFocusCommitHash !== hash) return;
     this.maxCommits = this.revealProgress?.restoreMaxCommits ?? this.config.initialLoadCommits;
     this.pendingFocusCommitHash = null;
+    this.openDetailsAfterRevealHash = null;
     this.revealProgress = null;
     this.requestLoadCommits(true, this.loadCommitsCallback ?? (() => {}));
   }
@@ -9446,7 +9452,8 @@ class GitGraphView {
       l10n,
       sections: expandedCommit,
       issueLinking: this.getCurrentRepoState()?.issueLinking ?? null,
-      comparison: this.comparisonDisplayLabels(expandedCommit.comparison)
+      comparison: this.comparisonDisplayLabels(expandedCommit.comparison),
+      isStash: expandedRow.classList.contains("stashGraphRow")
     });
     insertAfter(newElem, expandedRow);
     this.updateCommitDetailsResizeHandle();
@@ -9485,12 +9492,6 @@ class GitGraphView {
       this.openComparisonInExternalDiffTool();
     });
     addListenerToClass("commitDetailsParent", "click", (e) => {
-      const hash = closestHTMLElement(e.target, ".commitDetailsParent")?.dataset.hash;
-      if (hash !== undefined) this.showParentCommit(hash);
-    });
-    addListenerToClass("commitDetailsParent", "keydown", (e) => {
-      if ((e as KeyboardEvent).key !== "Enter") return;
-      e.preventDefault();
       const hash = closestHTMLElement(e.target, ".commitDetailsParent")?.dataset.hash;
       if (hash !== undefined) this.showParentCommit(hash);
     });

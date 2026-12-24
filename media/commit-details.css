@@ -264,8 +264,13 @@ svg.commitDetailsComparisonSwapIcon {
 .commitDetailsSummaryTop.withAvatar .commitDetailsSummaryKeyValues {
   padding-right: 10px;
 }
+/* A button that reads as an inline link in the summary text. */
 .commitDetailsParent {
+  padding: 0;
+  border: none;
+  background: none;
   color: var(--vscode-textLink-foreground, var(--ngg-accent));
+  font: inherit;
   cursor: pointer;
 }
 .commitDetailsParent:hover {

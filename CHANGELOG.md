@@ -12,10 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Go to a parent commit from the commit details**
   ([#110](https://github.com/PlohnenSoftware/git-graph-libre/issues/110)).
   Each hash after **Parents** in the commit details is now a link: click it,
-  or focus it and press Enter, to open that commit's details. A parent that
-  isn't loaded yet, or is hidden by a filter, is found the way **Show in
-  Graph** finds a commit. The open details stay in place until the parent's
-  replace them, the view scrolls once, and the parent row blinks briefly
+  or focus it and press Enter or Space, to open that commit's details. A
+  parent that isn't loaded yet, or is hidden by a filter, is found the way
+  **Show in Graph** finds a commit. The open details stay in place until the
+  parent's replace them, the view scrolls once, and the parent row blinks
+  briefly. On a stash, only the commit it was taken from is a link: its other
+  parents hold the stash's index and untracked files and are not in the graph
 
 ## [1.12.5] - 2026-12-23
 
