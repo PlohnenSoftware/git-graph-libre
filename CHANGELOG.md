@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Topological order opens faster in large repositories.** Where Git keeps a
+  [commit-graph file](https://git-scm.com/docs/commit-graph), which `git gc`
+  writes by default, the Rust engine (`2.0.3`) reads only as much history as the
+  page needs. A history of 150,000 commits with old tags opens in about 40 ms
+  instead of 390 ms. Without the file, nothing changes.
+
+### Fixed
+
+- **A damaged commit-graph file no longer leads to wrong results.** The engine
+  now checks that file before it uses it, for the graph, for **Blame** and for
+  **Prune Merged Branches…**, and reads the commits themselves if something is
+  wrong with it. The Git Graph Libre output channel then says why.
+
 ## [1.13.0] - 2026-12-24
 
 Prune the branches you have merged, step from a commit to its parents, and see

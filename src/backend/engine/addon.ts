@@ -68,8 +68,11 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * a worktree's changes for the Worktrees popup (`worktree_change_summary`) and
  * spells the main worktree's path as Git does on Windows, without `\\?\`, and
  * finds the branches merged into another one (`merged_branches`).
+ * `2.0.3` reads a page in topological order with Git's commit-graph file, and
+ * checks that file before this, a blame or `merged_branches` uses it. It
+ * answers every read as `2.0.2` does while the file is intact.
  */
-export const EXPECTED_ENGINE_VERSION = "2.0.2";
+export const EXPECTED_ENGINE_VERSION = "2.0.3";
 
 /**
  * The napi surface slice 16.3 uses. Extended read by read in later slices —
