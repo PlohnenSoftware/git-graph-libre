@@ -227,3 +227,49 @@ fn a_commit_matching_both_message_and_author_appears_once() {
     let results = search_commits(&engine, &options("ada")).expect("the search failed");
     assert_eq!(results.len(), 1, "the commit was returned twice");
 }
+
+#[test]
+fn the_author_filter_disambiguates_prefix_names_and_supports_multiple_authors() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    repo.commit_as("Ada", "ada@example.invalid", "match from ada");
+    let bobby_hash = repo.commit_as("Bobby", "bobby@example.invalid", "match from bobby");
+    repo.commit_as("Bob", "bob@example.invalid", "match from bob");
+
+    let engine = open(&repo);
+
+    // "Bob" matches "Bob <...>" case-insensitively and must NOT match "Bobby <...>".
+    let mut bob_opts = options("match");
+    bob_opts.authors = Some(vec!["bob".to_string()]);
+    let bob_results = search_commits(&engine, &bob_opts).expect("the search failed");
+    assert_eq!(
+        bob_results
+            .iter()
+            .map(|r| r.message.as_str())
+            .collect::<Vec<_>>(),
+        vec!["match from bob"]
+    );
+    assert_eq!(bob_results[0].load_count, 1);
+
+    // Bobby's commit has no position under the "Bob" filter, so even its hash is excluded.
+    let mut bobby_hash_opts = options(&bobby_hash[..8]);
+    bobby_hash_opts.authors = Some(vec!["Bob".to_string()]);
+    assert!(
+        search_commits(&engine, &bobby_hash_opts)
+            .expect("the search failed")
+            .is_empty(),
+        "a commit hidden by the author filter must not match by hash"
+    );
+
+    // Multiple author patterns match any listed author and keep numbering compact.
+    let mut multi_opts = options("match");
+    multi_opts.authors = Some(vec!["Ada".to_string(), "Bob".to_string()]);
+    let multi_results = search_commits(&engine, &multi_opts).expect("the search failed");
+    assert_eq!(
+        multi_results
+            .iter()
+            .map(|r| (r.message.as_str(), r.load_count))
+            .collect::<Vec<_>>(),
+        vec![("match from bob", 1), ("match from ada", 2)]
+    );
+}

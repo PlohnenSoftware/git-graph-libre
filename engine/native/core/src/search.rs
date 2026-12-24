@@ -146,6 +146,7 @@ struct Scan<'a> {
     options: &'a SearchOptions,
     shallow: &'a Shallow,
     needle: &'a str,
+    author_patterns: Option<log::AuthorPatterns>,
     limit: usize,
     message_hits: Vec<GitSearchResult>,
     author_hits: Vec<GitSearchResult>,
@@ -160,10 +161,13 @@ impl<'a> Scan<'a> {
         needle: &'a str,
         limit: usize,
     ) -> Self {
+        // Prepare the `--author` filter patterns once per walk instead of per commit visited.
+        let author_patterns = options.authors.as_deref().map(log::AuthorPatterns::new);
         Self {
             options,
             shallow,
             needle,
+            author_patterns,
             limit,
             message_hits: Vec::new(),
             author_hits: Vec::new(),
@@ -178,8 +182,8 @@ impl<'a> Scan<'a> {
         // CLI passes `--author` to its positions run too. A commit it hides is not merely
         // unmatched, it has no position at all, and an otherwise-matching commit without a
         // position is dropped by the merge.
-        if let Some(authors) = &self.options.authors {
-            if !log::commit_matches_author(commit, authors)? {
+        if let Some(patterns) = &self.author_patterns {
+            if !patterns.matches(commit)? {
                 return Ok(());
             }
         }

@@ -22,7 +22,7 @@ use gix::ObjectId;
 mod authors;
 mod ranked;
 
-use authors::AuthorPatterns;
+pub(crate) use authors::AuthorPatterns;
 
 use crate::error::{Error, ErrorKind, Result, ResultExt};
 use crate::repository::{Repo, Shallow};
@@ -320,14 +320,6 @@ pub fn read_commit(commit: &gix::Commit<'_>, shallow: &Shallow) -> Result<Commit
         author_date: author.time().map(|time| time.seconds).unwrap_or(0),
         message: text.subject(commit)?,
     })
-}
-
-/// Does `commit` match one of `authors`, as `git log --author` matches? See [`AuthorPatterns`].
-///
-/// This prepares the patterns on every call; a walk that matches many commits builds them once
-/// with [`AuthorPatterns::new`] instead.
-pub(crate) fn commit_matches_author(commit: &gix::Commit<'_>, authors: &[String]) -> Result<bool> {
-    AuthorPatterns::new(authors).matches(commit)
 }
 
 /// Did this commit change anything below one of `paths`?
