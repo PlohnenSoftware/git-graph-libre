@@ -8,6 +8,7 @@ mod common;
 
 use std::path::Path;
 
+use ggl_core::error::ErrorKind;
 use ggl_core::status::{worktree_change_summary, WorktreeChangeSummary};
 
 use common::TestRepo;
@@ -290,5 +291,28 @@ fn a_folder_in_the_place_of_a_tracked_file_is_no_line() {
     // Without the file in the index it is a new folder like any other.
     repo.git(&["rm", "--quiet", "--cached", "a.txt"]);
     let expected = ["D  a.txt", " D dir/b.txt", "?? a.txt/"];
+    assert_lines(&repo, repo.path(), &expected);
+}
+
+/// Git looks for renames in the working tree too, among the files `git add -N` has marked.
+#[test]
+fn a_possible_rename_in_the_working_tree_is_left_to_git() {
+    require_git!();
+    let repo = fixture();
+    repo.write("new.txt", "new\n");
+    repo.git(&["add", "-N", "new.txt"]);
+    assert_lines(&repo, repo.path(), &[" A new.txt"]);
+
+    let summary = |limit| worktree_change_summary(repo.path(), limit);
+    std::fs::rename(repo.path().join("a.txt"), repo.path().join("b.txt")).unwrap();
+    repo.git(&["add", "-N", "b.txt"]);
+    let expected = [" R b.txt", " A new.txt"];
+    assert_eq!(git_lines(&repo, repo.path()), expected);
+    assert_eq!(summary(LIMIT).unwrap_err().kind, ErrorKind::Unsupported);
+    // Three changes are found and a rename makes two of them one: still more than none.
+    assert_eq!(summary(0).unwrap(), changes(2, 0));
+
+    repo.git(&["config", "status.renames", "false"]);
+    let expected = [" D a.txt", " A b.txt", " A new.txt"];
     assert_lines(&repo, repo.path(), &expected);
 }

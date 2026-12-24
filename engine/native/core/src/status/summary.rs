@@ -9,8 +9,10 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use gix::bstr::{BStr, BString, ByteSlice};
+use gix::index::entry::Flags;
 use gix::index::{AccelerateLookup, State};
 use gix::status::index_worktree::iter::Summary;
+use gix::status::tree_index::TrackRenames;
 use gix::status::{Item, UntrackedFiles};
 use gix::worktree::IndexPersistedOrInMemory;
 use serde::Serialize;
@@ -42,11 +44,12 @@ pub fn worktree_change_summary(path: &Path, limit: usize) -> Result<WorktreeChan
         return Err(Error::unsupported("bare repository has no working tree"));
     }
     let index = git.index_or_empty().git_ctx(UNREADABLE)?;
+    let renames = track_renames(&git, Renames::AsStatus)?;
     let items = git
         .status(gix::progress::Discard)
         .git_ctx(UNREADABLE)?
         .index(IndexPersistedOrInMemory::Persisted(index.clone()))
-        .tree_index_track_renames(track_renames(&git, Renames::AsStatus)?)
+        .tree_index_track_renames(renames)
         // Said here, so that `status.showUntrackedFiles` can't hide them.
         .untracked_files(UntrackedFiles::Collapsed)
         .into_iter(None)
@@ -56,17 +59,34 @@ pub fn worktree_change_summary(path: &Path, limit: usize) -> Result<WorktreeChan
         folders: Folders::new(&git, &index),
         tracked: HashSet::new(),
         untracked: HashSet::new(),
+        missing_file: false,
+    };
+    // Git also looks for renames from a missing file to one that `git add -N` has marked. gix
+    // doesn't, so the lines found here can be more than Git's, by one for each marked file.
+    let marked = match renames {
+        TrackRenames::Disabled => 0,
+        _ => marked_files(&index),
     };
     for item in items {
         lines.add(&item.git_ctx(UNREADABLE)?);
-        if lines.len() > limit {
-            break;
+        if lines.len() > limit.saturating_add(marked) {
+            return Ok(lines.up_to(limit));
         }
     }
-    Ok(WorktreeChangeSummary {
-        count: u32::try_from(lines.len().min(limit)).unwrap_or(u32::MAX),
-        truncated: lines.len() > limit,
-    })
+    if marked > 0 && lines.missing_file {
+        return Err(Error::unsupported(
+            "only Git finds renames in the working tree",
+        ));
+    }
+    Ok(lines.up_to(limit))
+}
+
+/// How many files `git add -N` has put into the index, without their content.
+fn marked_files(index: &State) -> usize {
+    let entries = index.entries().iter();
+    entries
+        .filter(|entry| entry.flags.contains(Flags::INTENT_TO_ADD))
+        .count()
 }
 
 /// The lines found so far, as the paths they are about.
@@ -79,6 +99,8 @@ struct Lines<'index> {
     folders: Folders<'index>,
     tracked: HashSet<BString>,
     untracked: HashSet<BString>,
+    /// Whether a tracked file is gone from the working tree.
+    missing_file: bool,
 }
 
 impl Lines<'_> {
@@ -90,7 +112,7 @@ impl Lines<'_> {
                     self.untracked.extend(self.folders.untracked_line(path));
                     return;
                 }
-                Some(_) => {}
+                Some(kind) => self.missing_file |= kind == Summary::Removed,
                 // Only the file times in the index are out of date: Git prints nothing for that.
                 None => return,
             }
@@ -100,6 +122,13 @@ impl Lines<'_> {
 
     fn len(&self) -> usize {
         self.tracked.len() + self.untracked.len()
+    }
+
+    fn up_to(&self, limit: usize) -> WorktreeChangeSummary {
+        WorktreeChangeSummary {
+            count: u32::try_from(self.len().min(limit)).unwrap_or(u32::MAX),
+            truncated: self.len() > limit,
+        }
     }
 }
 
