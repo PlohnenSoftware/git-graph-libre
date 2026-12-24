@@ -9,6 +9,7 @@ export const DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY = {
     delete: true,
     merge: true,
     multiMerge: true,
+    pruneMerged: true,
     rebase: true,
     push: true,
     pull: true,

@@ -126,6 +126,7 @@ export type ContextMenuActionsVisibility = {
     delete: boolean;
     merge: boolean;
     multiMerge: boolean;
+    pruneMerged: boolean;
     rebase: boolean;
     push: boolean;
     pull: boolean;

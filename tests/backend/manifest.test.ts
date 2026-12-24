@@ -454,6 +454,11 @@ describe("extension manifest", () => {
 
     const visibilitySchema =
       manifest.contributes.configuration.properties["git-graph-libre.contextMenuActionsVisibility"];
+    expect(visibilitySchema.properties?.branch?.properties?.pruneMerged).toEqual({
+      type: "boolean",
+      default: true,
+      description: "%config.contextMenuActionsVisibility.branch.pruneMerged%"
+    });
     expect(visibilitySchema.properties?.commitDetailsViewFile?.properties?.showBlame).toEqual({
       type: "boolean",
       default: true
