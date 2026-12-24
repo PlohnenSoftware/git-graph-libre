@@ -539,4 +539,43 @@ describe("worktreeStatus through the built engine", () => {
       expect(commands).toEqual([]);
     }
   );
+
+  it("leaves the one worktree to Git that the engine declines", async () => {
+    // Git finds that `f` was renamed to `g`, which the engine can't.
+    const { statuses, commands } = await readBoth(repo, [at("moved"), at("clean")]);
+
+    expect(statuses).toEqual([status("dirty", 1), status("clean")]);
+    expect(commands).toEqual(["worktree.changes"]);
+  });
+
+  it("knows no status of a bare repository, nor of a worktree that is gone", async () => {
+    const bare = gitPath(root, "bare.git");
+    git(["clone", "--bare", repo, bare], root);
+    git(["worktree", "add", "--detach", at("linked")], bare);
+    git(["worktree", "add", "--detach", at("gone")], bare);
+    addFiles(at("linked"), 2);
+
+    const both = await readBoth(bare, [bare, at("linked")]);
+    expect(both).toEqual({ statuses: [status("unknown"), status("dirty", 2)], commands: [] });
+
+    // The engine leaves the list to Git now, which knows why a worktree is stale.
+    removeDir(at("gone"));
+    const { statuses, commands } = await readBoth(bare, [at("gone"), at("linked")]);
+    expect(statuses).toEqual([status("unknown"), status("dirty", 2)]);
+    expect(commands).toEqual(["worktrees.list"]);
+  });
+
+  it("gives up on a read that hangs, and starts no Git that would hang as well", async () => {
+    const hung = makeRepo();
+    temporaryDirs.push(hung);
+    // Both run this program to compare `f` with the index, because its size is the same.
+    git(["config", "filter.slow.clean", "sleep 1; cat"], hung);
+    fs.writeFileSync(path.join(hung, ".gitattributes"), "f filter=slow\n");
+    fs.writeFileSync(path.join(hung, "f"), "y");
+
+    const { statuses, commands } = await readBoth(hung, [hung], 200);
+
+    expect(statuses).toEqual([status("unknown")]);
+    expect(commands).toEqual([]);
+  });
 });
