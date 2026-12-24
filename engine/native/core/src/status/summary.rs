@@ -87,7 +87,7 @@ impl Lines<'_> {
         if let Item::IndexWorktree(change) = item {
             match change.summary() {
                 Some(Summary::Added) => {
-                    self.untracked.insert(self.folders.untracked_line(path));
+                    self.untracked.extend(self.folders.untracked_line(path));
                     return;
                 }
                 Some(_) => {}
@@ -121,16 +121,21 @@ impl<'index> Folders<'index> {
         }
     }
 
-    /// The path that stands for an untracked one: the outermost folder without tracked files.
+    /// The path on Git's line for an untracked one: the outermost folder without tracked files.
     ///
     /// gix reports that folder too, unless a repository lies somewhere in it. Then the parts come
     /// one by one, such as each linked worktree of a `.worktrees` folder that isn't ignored.
-    fn untracked_line(&self, path: &BStr) -> BString {
-        path.find_iter("/")
+    ///
+    /// There is no line for a folder in the place of a tracked file. Git only says that the file
+    /// is missing.
+    fn untracked_line(&self, path: &BStr) -> Option<BString> {
+        let line = path
+            .find_iter("/")
             .map(|end| path[..end].as_bstr())
             .find(|folder| !self.is_tracked(folder))
-            .unwrap_or(path)
-            .to_owned()
+            .unwrap_or(path);
+        let in_place_of_a_file = self.index.entry_by_path(line).is_some();
+        (!in_place_of_a_file).then(|| line.to_owned())
     }
 
     fn is_tracked(&self, folder: &BStr) -> bool {

@@ -221,6 +221,8 @@ fn a_conflict_is_one_line() {
     assert_lines(&repo, repo.path(), &["UU a.txt", "UD dir/b.txt"]);
     repo.remove("a.txt");
     assert_lines(&repo, repo.path(), &["UU a.txt", "UD dir/b.txt"]);
+    repo.write("a.txt/file.txt", "new\n");
+    assert_lines(&repo, repo.path(), &["UU a.txt", "UD dir/b.txt"]);
 }
 
 #[test]
@@ -273,5 +275,20 @@ fn a_folder_with_tracked_files_is_known_in_any_case() {
     repo.write("DIR/x/file.txt", "new\n");
     repo.git(&["init", "--quiet", "DIR/x/nested"]);
     let expected = ["?? DIR/one.txt", "?? DIR/two.txt", "?? DIR/x/"];
+    assert_lines(&repo, repo.path(), &expected);
+}
+
+#[test]
+fn a_folder_in_the_place_of_a_tracked_file_is_no_line() {
+    require_git!();
+    let repo = fixture();
+    repo.remove("a.txt");
+    repo.write("a.txt/file.txt", "new\n");
+    repo.remove("dir/b.txt");
+    repo.git(&["init", "--quiet", "dir/b.txt/nested"]);
+    assert_lines(&repo, repo.path(), &[" D a.txt", " D dir/b.txt"]);
+    // Without the file in the index it is a new folder like any other.
+    repo.git(&["rm", "--quiet", "--cached", "a.txt"]);
+    let expected = ["D  a.txt", " D dir/b.txt", "?? a.txt/"];
     assert_lines(&repo, repo.path(), &expected);
 }
