@@ -654,6 +654,7 @@
   "holiday.halloween.message": "Fijne Halloween! Neem even pauze van het jagen op bugs en geniet van wat tijd met vrienden en familie.",
   "holiday.action.dismiss": "Bedankt!",
   "holiday.action.neverShowAgain": "Niet meer tonen",
+  "deprecation.vscode.message": "U gebruikt VS Code {0}. Git Graph Libre 1.14.0 vereist naar verwachting VS Code {1} of nieuwer en kan daarom niet op uw huidige versie worden geïnstalleerd. Werk VS Code bij naar {1} of nieuwer om updates van Git Graph Libre te blijven ontvangen.",
   "detail.viewAsTree": "Groeperen per map",
   "detail.viewAsList": "Als platte lijst weergeven",
   "dialog.branchFromStash.checkoutLocked": "git stash branch schakelt altijd over naar de nieuwe branch, dus dit kan niet worden uitgezet.",

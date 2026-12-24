@@ -654,6 +654,7 @@
   "holiday.halloween.message": "万圣节快乐！暂时停下排查 Bug，和朋友家人一起享受节日时光吧。",
   "holiday.action.dismiss": "谢谢！",
   "holiday.action.neverShowAgain": "不再显示",
+  "deprecation.vscode.message": "你正在使用 VS Code {0}。计划中的 Git Graph Libre 1.14.0 将需要 VS Code {1} 或更高版本，因此无法在你当前的版本上安装。请将 VS Code 更新到 {1} 或更高版本，以继续接收 Git Graph Libre 更新。",
   "detail.viewAsTree": "按文件夹分组",
   "detail.viewAsList": "显示为平铺列表",
   "dialog.branchFromStash.checkoutLocked": "git stash branch 总是检出新分支，因此无法关闭此选项。",

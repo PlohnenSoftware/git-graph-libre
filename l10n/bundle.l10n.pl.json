@@ -654,6 +654,7 @@
   "holiday.halloween.message": "Wesołego Halloween! Zrób sobie przerwę od polowania na błędy i spędź miło czas ze znajomymi i rodziną.",
   "holiday.action.dismiss": "Dzięki!",
   "holiday.action.neverShowAgain": "Nie pokazuj ponownie",
+  "deprecation.vscode.message": "Używasz VS Code {0}. Planowana wersja Git Graph Libre 1.14.0 będzie wymagać VS Code {1} lub nowszego, więc nie zainstaluje się w Twojej obecnej wersji. Zaktualizuj VS Code do wersji {1} lub nowszej, aby nadal otrzymywać aktualizacje Git Graph Libre.",
   "detail.viewAsTree": "Grupuj według folderów",
   "detail.viewAsList": "Pokaż jako płaską listę",
   "dialog.branchFromStash.checkoutLocked": "git stash branch zawsze przełącza się na nową gałąź, więc nie można tego wyłączyć.",
