@@ -316,3 +316,27 @@ fn a_possible_rename_in_the_working_tree_is_left_to_git() {
     let expected = [" D a.txt", " A b.txt", " A new.txt"];
     assert_lines(&repo, repo.path(), &expected);
 }
+
+#[test]
+fn what_has_no_working_tree_of_its_own_is_declined() {
+    require_git!();
+    let repo = fixture();
+    let refusal = |folder: &str| {
+        let path = repo.path().join(folder);
+        worktree_change_summary(&path, LIMIT).unwrap_err().kind
+    };
+    // A folder inside of a repository isn't one: the answer would be about the repository.
+    assert_eq!(refusal("dir"), ErrorKind::NotARepository);
+    assert_eq!(refusal("nowhere"), ErrorKind::NotARepository);
+
+    repo.git(&["clone", "--quiet", "--bare", ".", "bare.git"]);
+    assert_eq!(refusal("bare.git"), ErrorKind::Unsupported);
+    // Its linked worktrees do have files.
+    let bare = repo.path().join("bare.git");
+    let linked = repo.path().join("linked");
+    let add = ["worktree", "add", "--quiet", "-b", "linked", "../linked"];
+    repo.git_in(&bare, &add, &[]);
+    assert_lines(&repo, &linked, &[]);
+    std::fs::write(linked.join("a.txt"), "changed\n").unwrap();
+    assert_lines(&repo, &linked, &[" M a.txt"]);
+}
