@@ -61,7 +61,7 @@ recommendation that waits for the maintainer.
 | [#82](https://github.com/asispts/neo-git-graph/issues/82) graph lines run over the text | Open | Not affected | Yes | Nothing |
 | [#84](https://github.com/asispts/neo-git-graph/issues/84) avatars | Open | Solved | Yes | Nothing |
 | [#85](https://github.com/asispts/neo-git-graph/issues/85) folder full of repositories | Open | **Affected** | Yes | Fix |
-| [#86](https://github.com/asispts/neo-git-graph/issues/86) avatars and colored messages from a fork | Open | Avatars solved | Weak | Nothing |
+| [#86](https://github.com/asispts/neo-git-graph/issues/86) avatars and colored messages from a fork | Open | Avatars solved, open row already colored | Weak | Nothing; one idea below |
 | [#87](https://github.com/asispts/neo-git-graph/issues/87) remotes of selected branches first | Open | Mostly solved, **small gap** | Half | Optional |
 | [#88](https://github.com/asispts/neo-git-graph/issues/88) reopen the tab after a restart | Open | Solved | Yes | Nothing |
 | [#89](https://github.com/asispts/neo-git-graph/issues/89) `git.path` breaks repository detection | Open | **Affected** | Yes, with the wrong diagnosis | Fix first |
@@ -77,23 +77,26 @@ attached patch ignores `git.path`, which breaks everyone who needs it. What
 does fail is simple-git's check of the path: theirs refuses even a space, as in
 `C:/Program Files/Git/cmd/git.exe`.
 
-**Ours is affected too.** simple-git 4.3.0 takes spaces, but two kinds of value
-still fail:
+**Ours is affected too.** simple-git 4.3.0 takes spaces, but three kinds of
+value still fail:
 
-- **A path with characters other than ASCII letters, digits, spaces and
+- **A path with characters other than ASCII letters, digits, single spaces and
   `. _ ~ -`**, such as `C:/Program Files (x86)/Git/cmd/git.exe`, or one inside a
   user folder like `C:/Users/Jozé`. simple-git throws in `gitClientFactory()`,
   and nothing around that call in `activate()` catches it. Our real `activate()`,
   run with such a path, registers 0 of its 24 commands, so neither the graph nor
   the startup screen can open.
+- **An empty value**, which VS Code reads as "not set". `config.gitPath()` only
+  replaces `null`, so `""` reaches simple-git, which throws in that same call.
 - **A list of paths**, which VS Code allows for `git.path`; it uses the first
   one that works. `config.gitPath()` passes the list on as if it were one path,
   so every check fails and no repository is found.
 
 **Fix:**
 
-- Resolve a list to its first working path, and fall back to `git` when none
-  works. VS Code does much the same, so its own Git keeps working where we fail.
+- Treat an empty value as not set. Resolve a list to its first working path, and
+  fall back to `git` when none works. VS Code does much the same, so its own Git
+  keeps working where we fail.
 - Pass `unsafe: { allowUnsafeCustomBinary: true }` in `createSimpleGit()`. Both
   example paths work with it. It is safe here: `git.path` is a machine setting,
   so a repository can't set it, and VS Code runs the same program itself.
@@ -229,8 +232,9 @@ default. The reporter wants it on, with a setting that turns it off.
 - **#82, lines over the text.** Upstream's lines overlap until a column is
   resized. Ours don't: with nine branches side by side and no column ever
   resized, the text starts after the graph.
-- **#84, avatars.** `fetchAvatars`, off by default because it sends email
-  addresses to GitHub, GitLab or Gravatar. Upstream dropped avatars and is now
+- **#84, avatars.** `fetchAvatars`, off by default because it asks others about
+  the authors: GitLab gets the email address, GitHub a commit ID, and Gravatar,
+  the fallback, a hash of the address. Upstream dropped avatars and is now
   asked to bring them back. "Upstream review, second pass" left the maintainer
   the question of whether to drop ours; this is a good reason to keep them.
 - **#88, reopen the tab.** `restoreTabOnStartup`, on by default.
@@ -246,10 +250,26 @@ default. The reporter wants it on, with a setting that turns it off.
   yet. An extension should follow the editor's language. Ours can be switched for
   one session, and on purpose that isn't saved ("Temporary language switcher").
   Think again if users of such an editor come to us.
-- **#86, code from a fork.** We have avatars. Coloring commit messages is taste,
-  and color already says which branch a commit is on. That fork has since become
-  a product of its own, F-GitGraph: MIT, 150 commits ahead, with a native engine
-  in F#. Good to know as a competitor. Its code was not read.
+- **#86, avatars and colored commit messages from a fork.** We have avatars.
+  Their messages aren't colored: neither the GIF in the issue nor the code of
+  their latest release, 1.4.0, colors any message text. The row under the mouse
+  glows in its branch color, inside the graph column only, and the open row gets
+  a stronger glow and a purple frame. Our open row already takes its branch
+  color, so there is nothing to port.
+  - **One idea, if the maintainer wants color in the message itself:** color only
+    the type word (`feat`, `fix`, `docs`), with the colors that the Reflog tab
+    uses for its actions (`--ngg-reflog-kind-*`). 1,933 of our 2,208 subjects
+    start with such a word, and 129 of upstream's 233. It needs a setting, off by
+    default. The place is `renderCommitRow()` in `src/webview/main.ts`.
+  - **Don't color the whole message by branch.** Text this small needs a contrast
+    of 4.5:1. On a dark background (`#1f1f1f`) none of our 12 default branch
+    colors reaches it, and on white only five do.
+  - **The fork is now a product of its own**, F-GitGraph: MIT, 150 commits ahead
+    of upstream, with an engine in F#, on the VS Code Marketplace since
+    `2026-10-06`. None of our license markers is in its code. It asks Gravatar or
+    GitHub for the picture of every author it shows, and its `fetchAvatars`
+    setting no longer turns that off. Its README describes staging parts of a
+    file and interactive rebase, but its code has neither yet.
 
 ## Upstream itself
 
@@ -266,8 +286,10 @@ starts at `86be522`.
 
 - **Run with our own code, on Windows with Git 2.56.1:** #9, #10, #57, #61, #80,
   #85, #87 and #89 on throwaway repositories, on both backends where they differ.
-  For #89 the real `activate()` ran against a stand-in for the `vscode` module.
+  For #89 the real `activate()` ran against a stand-in for the `vscode` module;
+  for the empty value, only `gitClientFactory()`.
 - **Rendered with the real webview in headless Edge:** #55, #64, #82 and #84.
 - **Only Git's part tried:** #60.
-- **Read in the code, not run:** everything else, #51 included.
+- **Read in the code, not run:** everything else, #51 included. F-GitGraph's
+  code was read at `ab72d92` and never run.
 - **Not done:** nothing was tried in a running VS Code, on macOS or on Linux.
