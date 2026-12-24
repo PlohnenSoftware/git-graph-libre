@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-12-24
+
+A heads-up for older VS Code versions ahead of the planned move to VS Code
+1.101, on Rust engine 2.0.2, which is unchanged in this release.
+
 ### Added
 
 - **Deprecation warning on older VS Code versions.** On VS Code below 1.101,
@@ -1961,7 +1966,8 @@ system. Includes everything prepared for 1.5.1, which was never released.
 
 Initial release
 
-[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.13.1...HEAD
+[1.13.1]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.13.0...v1.13.1
 [1.13.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.5...v1.13.0
 [1.12.5]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.4...v1.12.5
 [1.12.4]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.3...v1.12.4
