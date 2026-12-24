@@ -262,7 +262,7 @@ pub async fn list_worktrees(path: String) -> Result<String> {
 /// No handle is kept, unlike for the other reads, so listing many worktrees opens none of them for
 /// good. After `timeout_ms` the answer is `Cancelled`, where zero means no limit. Answers
 /// `Unsupported` wherever Git's own answer could differ (a sparse index, a possible rename among
-/// files marked by `git add -N`), and the caller asks the CLI.
+/// files marked by `git add -N`, a change that a clean filter hides), and the caller asks the CLI.
 #[napi]
 pub async fn worktree_change_summary(path: String, limit: u32, timeout_ms: u32) -> Result<String> {
     run(move || {

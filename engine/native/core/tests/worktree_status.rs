@@ -318,6 +318,44 @@ fn a_possible_rename_in_the_working_tree_is_left_to_git() {
     assert_lines(&repo, repo.path(), &expected);
 }
 
+/// Git calls every file of another size modified. gix asks the clean filter first, which can still
+/// find the same content, as `nbstripout` does in a notebook with new output.
+#[test]
+fn a_change_that_a_clean_filter_hides_is_left_to_git() {
+    require_git!();
+    let mut repo = fixture();
+    let folder = repo.path().to_path_buf();
+    repo.write(".git/info/attributes", "a.txt filter=strip\n");
+    repo.git(&["config", "filter.strip.clean", "tr -d X"]);
+    // New files are compared by their content, and that alone is no reason to ask Git.
+    assert_lines(&repo, &folder, &[]);
+    repo.write("dir/b.txt", "changed\n");
+    assert_lines(&repo, &folder, &[" M dir/b.txt"]);
+    repo.commit("changed");
+
+    let left_to_git = |expected: &[&str]| {
+        let error = worktree_change_summary(&folder, LIMIT, None).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Unsupported);
+        assert_eq!(git_lines(&repo, &folder), expected);
+    };
+    repo.write("a.txt", "Xone\ntwo\nthree\nfour\nfive\n");
+    left_to_git(&[" M a.txt"]);
+
+    // `b.txt` changes in the second in which it was added, so that its size and times stay.
+    repo.git(&["config", "core.trustctime", "false"]);
+    let added = std::fs::metadata(folder.join("dir/b.txt")).unwrap();
+    repo.write("dir/b.txt", "CHANGED\n");
+    for file in ["dir/b.txt", ".git/index"] {
+        let file = std::fs::File::options()
+            .append(true)
+            .open(folder.join(file));
+        file.unwrap()
+            .set_modified(added.modified().unwrap())
+            .unwrap();
+    }
+    left_to_git(&[" M a.txt", " M dir/b.txt"]);
+}
+
 #[test]
 fn what_has_no_working_tree_of_its_own_is_declined() {
     require_git!();

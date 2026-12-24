@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 use gix::bstr::{BStr, BString, ByteSlice};
 use gix::index::entry::Flags;
 use gix::index::{AccelerateLookup, State};
-use gix::status::index_worktree::iter::Summary;
+use gix::status::index_worktree::{self, iter::Summary};
+use gix::status::plumbing::index_as_worktree::{Change, EntryStatus};
 use gix::status::tree_index::TrackRenames;
 use gix::status::{Item, UntrackedFiles};
 use gix::worktree::IndexPersistedOrInMemory;
@@ -67,7 +68,7 @@ pub fn worktree_change_summary(
         return Err(Error::unsupported("the engine can't read a sparse index"));
     }
     let renames = track_renames(&git, Renames::AsStatus)?;
-    let items = git
+    let mut items = git
         .status(gix::progress::Discard)
         .git_ctx(UNREADABLE)?
         .index(IndexPersistedOrInMemory::Persisted(index.clone()))
@@ -84,6 +85,7 @@ pub fn worktree_change_summary(
         tracked: HashSet::new(),
         untracked: HashSet::new(),
         missing_file: false,
+        racy_files: 0,
     };
     // Git also looks for renames from a missing file to one that `git add -N` has marked. gix
     // doesn't, so the lines found here can be more than Git's, by one for each marked file.
@@ -91,7 +93,7 @@ pub fn worktree_change_summary(
         TrackRenames::Disabled => 0,
         _ => marked_files(&index),
     };
-    for item in items {
+    for item in items.by_ref() {
         // Once the time is over gix also ends the scan, with an error that doesn't say why.
         if is_over() {
             let message = "Worktree status timed out";
@@ -105,6 +107,20 @@ pub fn worktree_change_summary(
     if marked > 0 && lines.missing_file {
         return Err(Error::unsupported(
             "only Git finds renames in the working tree",
+        ));
+    }
+    // Git calls a file of another size changed. gix runs the file's clean filter first, and when that
+    // gives the content of the index, it reports nothing. It only says how many files it compared by
+    // their content and found unchanged. The files that are as new as the index are among them, but
+    // those are compared by Git, too.
+    let same_content = items.into_outcome().is_some_and(|outcome| {
+        let files = outcome.index_worktree.tracked_file_modification;
+        files.entries_to_update + lines.racy_files > files.racy_clean
+    });
+    let config = git.config_snapshot();
+    if same_content && config.plumbing().sections_by_name("filter").is_some() {
+        return Err(Error::unsupported(
+            "a clean filter can hide a change that Git reports",
         ));
     }
     Ok(lines.up_to(limit))
@@ -130,6 +146,8 @@ struct Lines<'index> {
     untracked: HashSet<BString>,
     /// Whether a tracked file is gone from the working tree.
     missing_file: bool,
+    /// How many changed files are as new as the index, so that only their content shows the change.
+    racy_files: usize,
 }
 
 impl Lines<'_> {
@@ -145,6 +163,7 @@ impl Lines<'_> {
                 // Only the file times in the index are out of date: Git prints nothing for that.
                 None => return,
             }
+            self.racy_files += usize::from(is_racy(change));
         }
         self.tracked.insert(path.to_owned());
     }
@@ -159,6 +178,19 @@ impl Lines<'_> {
             truncated: self.len() > limit,
         }
     }
+}
+
+fn is_racy(change: &index_worktree::Item) -> bool {
+    let index_worktree::Item::Modification { status, .. } = change else {
+        return false;
+    };
+    matches!(
+        status,
+        EntryStatus::Change(Change::Modification {
+            set_entry_stat_size_zero: true,
+            ..
+        })
+    )
 }
 
 /// The folders that hold tracked files, which decide how Git lists an untracked path.
