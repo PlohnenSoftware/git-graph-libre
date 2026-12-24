@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Rust engine memory, commit search, and binary size.** Idle repository
+  handles in the Rust engine are now evicted after 10 minutes of inactivity so
+  long multi-repository sessions release unused packfile mappings,
+  author-filtered commit searches prepare their author patterns once per walk
+  instead of per commit, and release builds enable full link-time optimization
+  (`lto = "fat"`), trimming the Windows x64 addon binary by about 6% (~390 KiB)
+  with identical outputs and no runtime regression.
+
 ## [1.12.5] - 2026-12-23
 
 A clear message and a **Reload Window** button when a setting from an update can't
