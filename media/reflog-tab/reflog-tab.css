@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The Reflog tab (F1-03): theme tokens first, `--ngg-*` OKLCH fallbacks
    second, per the Webview UI Styling Guide. The action markers and
    sub-action tags (F1-04) read their colors from the `--ngg-reflog-*`
@@ -170,6 +171,7 @@
 .ggl-reflog .reflog-kind-reset { --reflog-kind-color: var(--ngg-reflog-kind-reset); }
 .ggl-reflog .reflog-kind-rebase { --reflog-kind-color: var(--ngg-reflog-kind-rebase); }
 .ggl-reflog .reflog-kind-merge { --reflog-kind-color: var(--ngg-reflog-kind-merge); }
+.ggl-reflog .reflog-kind-multi-merge { --reflog-kind-color: var(--ngg-reflog-kind-multi-merge); }
 .ggl-reflog .reflog-kind-pull { --reflog-kind-color: var(--ngg-reflog-kind-pull); }
 .ggl-reflog .reflog-kind-fetch { --reflog-kind-color: var(--ngg-reflog-kind-fetch); }
 .ggl-reflog .reflog-kind-cherry-pick { --reflog-kind-color: var(--ngg-reflog-kind-cherry-pick); }
@@ -178,6 +180,42 @@
 .ggl-reflog .reflog-kind-stash { --reflog-kind-color: var(--ngg-reflog-kind-stash); }
 .ggl-reflog .reflog-kind-clone { --reflog-kind-color: var(--ngg-reflog-kind-clone); }
 .ggl-reflog .reflog-kind-other { --reflog-kind-color: var(--ngg-reflog-kind-other); }
+/* Multi-merge is Git Graph Libre's own multi-branch operation: draw a compact
+   three-dot converging cluster (two incoming branch dots meeting the target dot)
+   instead of a lone circle so multi-merges stand out at a glance. */
+.ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge {
+  position: relative;
+  width: 5px;
+  height: 5px;
+  margin-left: 5px;
+}
+.ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::before,
+.ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::after {
+  content: "";
+  position: absolute;
+  left: -5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+}
+.ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::before {
+  top: -3px;
+  background: var(--ngg-reflog-kind-rebase);
+}
+.ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::after {
+  bottom: -3px;
+  background: var(--ngg-reflog-kind-checkout);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::before,
+  .ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::after {
+    transition: transform 150ms ease-out;
+  }
+  .ggl-reflog .reflog-row:hover .reflog-kind-dot.reflog-kind-multi-merge::before,
+  .ggl-reflog .reflog-row:hover .reflog-kind-dot.reflog-kind-multi-merge::after {
+    transform: translateX(1px);
+  }
+}
 .ggl-reflog .reflog-sub { white-space: nowrap; color: var(--vscode-descriptionForeground, oklch(70% 0 0)); }
 /* The tag's text stays in the theme foreground so it reads in every
    theme; the intent color carries in the tint and the ring. */
@@ -385,6 +423,8 @@
   .ggl-reflog .reflog-badge { border: 1px solid currentColor; }
   .ggl-reflog .reflog-sub-tag { border: 1px solid currentColor; }
   .ggl-reflog .reflog-kind-dot { border: 1px solid currentColor; }
+  .ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::before,
+  .ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::after { border: 1px solid currentColor; }
   .ggl-reflog .reflog-load-more { border: 1px solid currentColor; }
   .ggl-reflog .reflog-scan-button,
   .ggl-reflog .reflog-lost-btn,
