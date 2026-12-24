@@ -11,8 +11,10 @@ summary: >-
   W03), which also fails 7 Rust worktree parity tests. One more Rust test
   expects the rounding of Linux's `pow`; the product is right. Update
   `2026-12-22`: 28 of the 61 pass after a first round of test changes, and the
-  maintainer then stopped that work. Recommended fixes, `--no-fail-fast` for
-  the Rust arm, and a Windows CI leg.
+  maintainer then stopped that work. Update `2026-12-24`: the `\\?\` path is
+  fixed in engine `2.0.2`, and with it the 7 Rust and 4 TypeScript tests; 29
+  TypeScript tests still fail. Recommended fixes, `--no-fail-fast` for the Rust
+  arm, and a Windows CI leg.
 ---
 
 # Windows test-suite findings (`2026-12-16`)
@@ -91,7 +93,12 @@ Insiders on Windows give `1dbe347c…`. The three differ in the last bits only.
 No pair of inputs comes closer to the threshold than 0.000139, about 9.5
 million rounding steps, so the difference can't change a diff.
 
-## The `\\?\` main-worktree path (product bug, open)
+## The `\\?\` main-worktree path (product bug, fixed `2026-12-24`)
+
+**Fixed in engine `2.0.2`.** `worktrees.rs` now takes the prefix off and prints
+forward slashes, for drive and network paths, with unit tests. All 13 tests in
+`tests/worktrees.rs` pass on Windows, and so do the 4 TypeScript tests. The rest
+of this section is the finding as it was written.
 
 `list_worktrees` (`engine/native/core/src/worktrees.rs`) takes the common
 dir through `std::fs::canonicalize`, which on Windows always returns the
@@ -144,12 +151,17 @@ committed:
   `npm.cmd` that contains `@pnpm %*`, put first on the `PATH` for that one call,
   is enough.
 
+## Update (`2026-12-24`)
+
+With engine `2.0.2` and the worktree status work on `main` `312d4e37`:
+
+- **Vitest:** 3,898 pass, 29 fail, 72 are skipped. The 29 are the ones listed
+  above, without the 4 that the engine bug caused.
+- **Rust:** `cargo test --workspace --no-fail-fast` passed 391 tests before the
+  rebase onto that `main`, and failed only `weight_tables_match_v8`.
+
 ## Follow-ups
 
-- Fix the `\\?\` path (above). Not done in 1.12.3: the release was prepared
-  unattended, and the bug predates it. Since gitoxide `12f7f4b5d`, which engine
-  `2.0.1` has, `gix::path::strip_verbatim_prefix_on_windows()` does the part for
-  drive paths.
 - Make `weight_tables_match_v8` independent of the platform's `pow` (above).
 - Run the Rust arm with `cargo test --no-fail-fast` (or add the flag to
   `engine:test`), so one failing target cannot hide the crates after it.
