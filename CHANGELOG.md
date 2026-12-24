@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-24
+
+Prune the branches you have merged, step from a commit to its parents, and see
+multi-merges in the reflog, on Rust engine 2.0.2.
+
 ### Added
 
 - **Prune local branches merged into a branch.** Right-click a local branch and
@@ -56,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answers wherever its result could differ, such as with a sparse index or, on
   Windows, in a repository with symbolic links and a configured filter, and
   whenever the engine is turned off or not available
+
+- **Dependencies.** The Rust engine (`2.0.2`) moves to gitoxide `3f41593f` and
+  napi 3.18. Updated development tools, among them Biome 2.6.12, `@napi-rs/cli`
+  3.13.0 and `@vscode/test-electron` 4.0.0
 
 ### Fixed
 
@@ -1944,7 +1953,8 @@ system. Includes everything prepared for 1.5.1, which was never released.
 
 Initial release
 
-[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.5...HEAD
+[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.5...v1.13.0
 [1.12.5]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.4...v1.12.5
 [1.12.4]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.3...v1.12.4
 [1.12.3]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.2...v1.12.3
