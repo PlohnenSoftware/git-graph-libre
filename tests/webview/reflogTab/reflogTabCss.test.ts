@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -47,6 +49,7 @@ describe("reflog tab styles", () => {
       "reset",
       "rebase",
       "merge",
+      "multi-merge",
       "pull",
       "fetch",
       "cherry-pick",
@@ -71,6 +74,14 @@ describe("reflog tab styles", () => {
     // Forced colors keep the new marks visible as outlines.
     expect(body).toContain(".ggl-reflog .reflog-sub-tag { border: 1px solid currentColor; }");
     expect(body).toContain(".ggl-reflog .reflog-kind-dot { border: 1px solid currentColor; }");
+    // Multi-merge draws a converging three-dot branch cluster with reduced-motion and forced-colors support.
+    expect(body).toContain(".ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge {");
+    expect(body).toContain(".ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::before");
+    expect(body).toContain(".ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::after");
+    expect(body).toContain("@media (prefers-reduced-motion: no-preference)");
+    expect(body).toContain(
+      ".ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::before,\n  .ggl-reflog .reflog-kind-dot.reflog-kind-multi-merge::after { border: 1px solid currentColor; }"
+    );
   });
 
   it("styles the filter row on input and dropdown tokens at the toolbar metric (F1-05)", () => {
@@ -151,12 +162,12 @@ describe("reflog tab styles", () => {
     const lightBlock = /body\.vscode-light \{([\s\S]*?)\n\}/.exec(tokens)?.[1];
     const root = definitionsIn(rootBlock);
     const light = definitionsIn(lightBlock);
-    // 13 kind tokens and 6 intent tokens.
-    expect(root.size).toBe(19);
+    // 14 kind tokens and 6 intent tokens.
+    expect(root.size).toBe(20);
     const referenced = new Set(
       [...body.matchAll(/var\((--ngg-reflog-[a-z-]+)\)/g)].map((m) => m[1])
     );
-    expect(referenced.size).toBe(19);
+    expect(referenced.size).toBe(20);
     for (const token of referenced) {
       expect(root.has(token), token).toBe(true);
     }

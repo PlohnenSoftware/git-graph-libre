@@ -361,6 +361,7 @@ export type GitReflogMessageKind =
   | "reset"
   | "rebase"
   | "merge"
+  | "multi-merge"
   | "pull"
   | "fetch"
   | "cherry-pick"

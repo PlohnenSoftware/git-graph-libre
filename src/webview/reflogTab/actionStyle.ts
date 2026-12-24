@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { REFLOG_ACTION_KINDS, type ReflogLabels } from "@/reflogTabTypes";
 
 /**
@@ -33,6 +35,9 @@ export const REFLOG_SUB_INTENTS: Readonly<Record<string, ReflogSubIntent>> = {
   edit: "rewrite",
   squash: "combine",
   fixup: "combine",
+  chain: "combine",
+  lane: "combine",
+  octopus: "combine",
   start: "advance",
   pick: "advance",
   continue: "advance",

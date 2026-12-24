@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { SimpleGit } from "simple-git";
 
 import type {
@@ -518,6 +520,16 @@ function classifyKnown(message: string): { kind: GitReflogMessageKind; sub: stri
       return { kind: "rebase", sub: parenthetical(rest) };
     case "merge":
       return { kind: "merge", sub: /:\s*fast-forward/i.test(rest) ? "fast-forward" : null };
+    case "multi-merge": {
+      const mode = parenthetical(rest);
+      const sub =
+        mode !== null && mode !== ""
+          ? mode
+          : /:\s*fast-forward/i.test(rest)
+            ? "fast-forward"
+            : null;
+      return { kind: "multi-merge", sub };
+    }
     case "pull":
       return { kind: "pull", sub: parenthetical(rest) };
     case "fetch":

@@ -44,6 +44,7 @@
   --ngg-reflog-kind-reset: var(--vscode-charts-red, oklch(66% 0.17 25));
   --ngg-reflog-kind-rebase: var(--vscode-charts-purple, oklch(68% 0.14 310));
   --ngg-reflog-kind-merge: oklch(68% 0.12 185);
+  --ngg-reflog-kind-multi-merge: oklch(72% 0.16 170);
   --ngg-reflog-kind-pull: oklch(68% 0.13 220);
   --ngg-reflog-kind-fetch: oklch(68% 0.13 275);
   --ngg-reflog-kind-cherry-pick: oklch(68% 0.16 340);
@@ -70,6 +71,7 @@ body.vscode-light {
   --ngg-reflog-kind-reset: var(--vscode-charts-red, oklch(52% 0.18 25));
   --ngg-reflog-kind-rebase: var(--vscode-charts-purple, oklch(50% 0.15 310));
   --ngg-reflog-kind-merge: oklch(50% 0.11 185);
+  --ngg-reflog-kind-multi-merge: oklch(50% 0.15 170);
   --ngg-reflog-kind-pull: oklch(50% 0.13 220);
   --ngg-reflog-kind-fetch: oklch(50% 0.14 275);
   --ngg-reflog-kind-cherry-pick: oklch(52% 0.17 340);

@@ -149,7 +149,8 @@ function run(
   ctx: Context,
   label: string,
   args: string[],
-  allowedExitCodes: readonly number[] = []
+  allowedExitCodes: readonly number[] = [],
+  extraEnv?: Readonly<Record<string, string>>
 ): Promise<GitExitResult> {
   return runGitAllowingExitCodes(ctx.git, {
     label: `multiMerge.${label}`,
@@ -157,14 +158,19 @@ function run(
     args,
     repo: ctx.repo,
     binary: ctx.binary,
-    env: GIT_ENV,
+    env: extraEnv === undefined ? GIT_ENV : { ...GIT_ENV, ...extraEnv },
     record: ctx.record,
     allowedExitCodes
   });
 }
 
-async function output(ctx: Context, label: string, args: string[]): Promise<string> {
-  return (await run(ctx, label, args)).stdout;
+async function output(
+  ctx: Context,
+  label: string,
+  args: string[],
+  extraEnv?: Readonly<Record<string, string>>
+): Promise<string> {
+  return (await run(ctx, label, args, [], extraEnv)).stdout;
 }
 
 /* Reads */
@@ -468,7 +474,9 @@ async function fastForwardTarget(ctx: Context, plan: ChainPlan, final: string): 
   }
   const head = await readHead(ctx);
   if (head.branch === plan.target) {
-    await output(ctx, "fastForward", ["merge", "--ff-only", "--quiet", final]);
+    await output(ctx, "fastForward", ["merge", "--ff-only", "--quiet", final], {
+      GIT_REFLOG_ACTION: `multi-merge (${plan.mode})`
+    });
     return;
   }
   if ((await worktreeHolding(ctx, plan.target)) !== "") {
@@ -479,7 +487,7 @@ async function fastForwardTarget(ctx: Context, plan: ChainPlan, final: string): 
   await output(ctx, "updateRef", [
     "update-ref",
     "-m",
-    `multi-merge: fast-forward ${plan.target}`,
+    `multi-merge (${plan.mode}): fast-forward ${plan.target}`,
     `${BRANCH_REF_PREFIX}${plan.target}`,
     final,
     plan.targetOld
