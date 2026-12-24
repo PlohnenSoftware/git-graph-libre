@@ -6,6 +6,7 @@
 #[macro_use]
 mod common;
 
+use ggl_core::error::ErrorKind;
 use ggl_core::merged::{merged_branches, MergedBranches};
 use ggl_core::Repo;
 
@@ -51,6 +52,11 @@ fn assert_same(repo: &TestRepo, target: &str) -> Vec<String> {
     answer.merged
 }
 
+fn declined(repo: &TestRepo, target: &str) {
+    let error = engine(repo, target).expect_err("the engine should have declined");
+    assert_eq!(error.kind, ErrorKind::Unsupported, "{error}");
+}
+
 /// `main` with a merged branch, an old one, an unmerged one and one ahead of a merged one.
 fn history() -> TestRepo {
     let mut repo = TestRepo::new();
@@ -93,4 +99,51 @@ fn every_target_matches_git_with_and_without_a_commit_graph() {
     for target in TARGETS.iter().chain(&["outside", "newer"]) {
         assert_same(&repo, target);
     }
+}
+
+#[test]
+fn symbolic_refs_and_a_detached_head_match_git() {
+    require_git!();
+    let repo = history();
+    repo.git(&["symbolic-ref", "refs/heads/alias", "refs/heads/old"]);
+    repo.git(&["update-ref", "refs/remotes/a/b/trunk", "main"]);
+    repo.git(&[
+        "symbolic-ref",
+        "refs/remotes/a/b/HEAD",
+        "refs/remotes/a/b/trunk",
+    ]);
+    assert_same(&repo, "main");
+    repo.git(&["checkout", "--quiet", "--detach"]);
+    assert_same(&repo, "main");
+}
+
+#[test]
+fn a_shallow_clone_matches_git() {
+    require_git!();
+    let repo = history();
+    let old = repo.git(&["rev-parse", "main^"]);
+    std::fs::write(
+        repo.path().join(".git/shallow"),
+        format!("{}\n", old.trim()),
+    )
+    .unwrap();
+    assert_same(&repo, "main");
+}
+
+#[test]
+fn what_git_may_answer_differently_is_declined() {
+    require_git!();
+    let repo = history();
+    declined(&repo, "missing");
+    declined(&repo, "");
+    repo.git(&["symbolic-ref", "refs/heads/one", "refs/heads/old"]);
+    repo.git(&["symbolic-ref", "refs/heads/two", "refs/heads/one"]);
+    declined(&repo, "main");
+    repo.git(&["symbolic-ref", "--delete", "refs/heads/two"]);
+    repo.git(&["symbolic-ref", "HEAD", "refs/heads/one"]);
+    declined(&repo, "main");
+    repo.git(&["symbolic-ref", "HEAD", "refs/heads/main"]);
+    assert_same(&repo, "main");
+    repo.git(&["replace", "main", "old"]);
+    declined(&repo, "main");
 }
