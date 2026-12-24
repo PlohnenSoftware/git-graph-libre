@@ -46,7 +46,7 @@ export function createRepoWatcher(
       createEventPaths,
       async (path) =>
         (await isDirectory(path)) &&
-        (await repoSearch.searchDirectoryForRepos(path, config.maxDepthOfRepoSearch()))
+        repoSearch.searchDirectoryForRepos(path, config.maxDepthOfRepoSearch())
     );
     processCreateEventsTimeout = null;
     if (changes) repoManager.sendRepos();

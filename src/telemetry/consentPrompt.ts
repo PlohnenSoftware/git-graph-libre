@@ -166,7 +166,8 @@ export function createConsentPrompt(deps: ConsentPromptDeps): ConsentPrompt {
     );
     if (choice === details) {
       await openDisclosure(TELEMETRY_DISCLOSURE_URL);
-      return ask();
+      await ask();
+      return;
     }
 
     if (choice === accept) {
