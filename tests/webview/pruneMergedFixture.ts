@@ -78,3 +78,31 @@ export async function boot(state = viewState): Promise<Vscode> {
   });
   return vscode;
 }
+
+export function openMenu(branch: string): (string | null)[] {
+  const refs = [...document.querySelectorAll<HTMLElement>(".gitRef.head")];
+  const ref = refs.find((elem) => elem.textContent?.trim() === branch);
+  if (ref === undefined) throw new Error(`Missing branch label ${branch}`);
+  ref.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  return menuItems().map((item) => item.textContent);
+}
+
+export function menuItems(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem")];
+}
+
+export function answer(
+  vscode: Vscode,
+  result: Partial<Extract<GGL.ResponseMessage, { command: "mergedBranches" }>>
+) {
+  receive({
+    command: "mergedBranches",
+    requestId: sent(vscode, "mergedBranches").at(-1)?.requestId ?? -1,
+    repo: REPO,
+    branches: [],
+    defaultBranches: [],
+    skippedCheckedOut: [],
+    error: null,
+    ...result
+  });
+}
