@@ -38,8 +38,8 @@ mod diff_wire;
 
 use ggl_core::types::{LogOptions, RefReadOptions, SearchOptions};
 use ggl_core::{
-    blame, blob, config, details, diff, graph, log, reflog, refs, search, stash, stats, status,
-    worktrees, Error, ErrorKind, RepoManager,
+    blame, blob, config, details, diff, graph, log, merged, reflog, refs, search, stash, stats,
+    status, worktrees, Error, ErrorKind, RepoManager,
 };
 
 /// Open a repository and keep it open.
@@ -252,6 +252,19 @@ pub async fn list_worktrees(path: String) -> Result<String> {
     run(move || {
         let repo = RepoManager::global().get(&path)?;
         encode(&worktrees::list_worktrees(&repo)?)
+    })
+    .await
+}
+
+/// The local branches and the remotes' `HEAD`s, with the local branches that are merged into
+/// `target`, as `git for-each-ref` and its `--merged` report them. Answers `Unsupported` wherever
+/// Git's own answer could differ (a missing target, a broken or chained symbolic ref, replacement
+/// objects, ...), and the caller asks the CLI.
+#[napi]
+pub async fn merged_branches(path: String, target: String) -> Result<String> {
+    run(move || {
+        let repo = RepoManager::global().get(&path)?;
+        encode(&merged::merged_branches(&repo, &target)?)
     })
     .await
 }
