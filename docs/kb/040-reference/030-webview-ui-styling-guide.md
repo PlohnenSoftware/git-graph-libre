@@ -167,6 +167,12 @@ may not define the token):
   makes its rows block-level flex boxes: the form cell is `nowrap`, and
   inherited it laid every inline-flex row on one line, a defect the first
   headless render showed.
+- **A result with rows but nothing to confirm uses `showInfoDialog()`**
+  (`2026-12-24`, prune merged branches). It takes a ready title, from
+  `dialogTitleHtml()` or, for a failure, `errorDialogHtml(title, null)`, and
+  the form rows that carry no value (`note`, `group`, `list`), with Dismiss as
+  its only button. A `list` entry keeps its own line breaks
+  (`white-space: pre-line`), so Git's messages stay readable.
 - **A short list of mutually exclusive actions uses one-click buttons, never a
   `<select>` plus a generic submit** (`2026-11-06`, replacing W24's first
   form). After the maintainer's visual review on the same date,
