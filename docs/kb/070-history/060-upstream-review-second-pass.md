@@ -91,5 +91,6 @@ Skipped, with reasons (do not re-propose without new evidence):
 implemented here. It keeps the commit message visible beside long branch names in
 the graph's rows. Phase 12 only shortens names in the toolbar's dropdowns. The bug
 is still in ours, as our #120. On avatars (`0dd368f`), upstream has since said that
-it will bring them back in v0.8.0. Both are in "Parent fork issues
+it will bring them back in v0.8.0. The maintainer decided on `2026-12-24` that ours
+stay, which answers the question above. Both are in "Parent fork issues
 (`2026-12-24`)" (Future work).

@@ -56,8 +56,8 @@ subfolders were not found when VS Code was opened in a parent folder
 - Record: PR #9 — repository discovery, right diagnosis and a broken
   comparison.
 - Not solved by it (`2026-12-24`): the default search depth is 0, so a folder of
-  repositories is still not searched. See #85 in "Parent fork issues
-  (`2026-12-24`)" (Future work).
+  repositories is still not searched. Slice PF2 in "Slices from the parent fork's
+  issues (`2026-12-24`)" (Ongoing work) will change that.
 
 **#26 — "Feature: Diff two commits"** (`JFingerle`, `2026-10-16`, closed
 `2026-10-20`). Two proposals in the issue:

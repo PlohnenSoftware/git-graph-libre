@@ -20,7 +20,8 @@ Branch: `fix/start-with-any-git-path`
 Pull request title: `fix(startup): start with any git.path, and when the last repository is gone`
 
 Read first: the register one level up; "Parent fork issues", #89 (Future work);
-"Active handoff: Git trust, repository recovery and diagnostics" (Ongoing work).
+"Active handoff: Git trust, repository recovery, and diagnostics" (Ongoing
+work).
 
 ## Touch
 

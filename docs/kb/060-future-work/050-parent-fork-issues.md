@@ -4,7 +4,8 @@ summary: >-
   `asispts/neo-git-graph`, 18 open and 10 closed: does each one affect us, is
   it solved here, and is it worth doing. 16 need nothing here, 3 are weak
   ideas, and 9 leave work, led by a `git.path` bug that stops our activation.
-  These are recommendations for the maintainer; nothing is started.
+  Decided by the maintainer the same day: the work is written down as slices PF1
+  to PF10 (Ongoing work). Nothing is built yet.
 ---
 
 # Parent fork issues (`2026-12-24`)
@@ -13,33 +14,40 @@ The maintainer asked for a memorandum on
 [the issues of our parent fork](https://github.com/asispts/neo-git-graph/issues):
 does each one affect us, does it make sense, do we already have it, and what do
 we think of it. All 28 were read with their comments and checked against `main`
-at `0a8ffe11` (1.13.0). No code was changed. Every "to do" below is a
-recommendation that waits for the maintainer.
+at `0a8ffe11` (1.13.0). No code was changed.
+
+**Decided (maintainer, `2026-12-24`).** Everything in the list below is accepted,
+the optional parts included. So are three ideas from further down: color by type
+(#86), a whole comparison in one editor (#8) and a test for `\r` (#80). Our avatars
+stay (#84). The work, the decisions and the choices still open are in "Slices from
+the parent fork's issues (`2026-12-24`)" (Ongoing work). The slices are what to
+build from, and this memorandum is the background.
 
 **Issue numbers here are upstream's.** Ours are written "our #120".
 
 ## Worth doing, in this order
 
-1. **Accept every valid `git.path` (#89).** A bug in ours too, and the worst one
-   in this list: some paths stop the extension from starting. Small.
+1. **Accept every valid `git.path` (#89).** Slice PF1. A bug in ours too, and
+   the worst one in this list: some paths stop the extension from starting.
+   Small.
 2. **Badges that hide the commit message (#64).** This is our #120, already
    decided, and `sznorbert07` will do it after the holidays. Nothing to add.
-3. **Find repositories in subfolders by default (#85, #10).** Small to medium.
-4. **Show old file versions in the right encoding (#57).** Medium. Closes the
-   encoding item of Phase 10.
-5. **Add Keep to the reset dialogs (#60).** Small.
-6. **Wildcards in the dropdown filter (#61).** Tiny.
-7. **Selected branches first in the dropdown (#87).** Small, optional.
-8. **Markdown in commit details (#53).** Already open in Phase 10. Optional, and
-   only as an opt-in.
+3. **Find repositories in subfolders by default (#85, #10).** Slice PF2. Medium.
+4. **Show old file versions in the right encoding (#57).** Slice PF3. Medium.
+   Closes the encoding item of Phase 10.
+5. **Add Keep to the reset dialogs (#60).** Slice PF4. Small.
+6. **Wildcards in the dropdown filter (#61).** Slice PF5. Tiny.
+7. **Selected branches first in the dropdown (#87).** Slice PF6. Small.
+8. **Markdown in commit details (#53).** Slice PF10, after everything else.
+   Already open in Phase 10, and only as an opt-in.
 
 ## All 28 at a glance
 
 | Issue | State there | Here | Does it have a point? | To do |
 | --- | --- | --- | --- | --- |
-| [#8](https://github.com/asispts/neo-git-graph/issues/8) select several commits, compare them | Open | Solved | Yes | Nothing; one idea below |
+| [#8](https://github.com/asispts/neo-git-graph/issues/8) select several commits, compare them | Open | Solved | Yes | One idea: PF8 |
 | [#9](https://github.com/asispts/neo-git-graph/issues/9) some tags don't show | Open | Not affected | Yes, if real; never reproduced | Nothing |
-| [#10](https://github.com/asispts/neo-git-graph/issues/10) can't switch to submodules | Open | Submodules solved, **nested repositories not** | Yes | With #85 |
+| [#10](https://github.com/asispts/neo-git-graph/issues/10) can't switch to submodules | Open | Submodules solved, **nested repositories not** | Yes | PF2 |
 | [#11](https://github.com/asispts/neo-git-graph/issues/11) stashes | Open | Solved | Yes | Nothing |
 | [#14](https://github.com/asispts/neo-git-graph/issues/14) message at every start | Closed | Not affected | Yes | Nothing |
 | [#32](https://github.com/asispts/neo-git-graph/issues/32) graph colors from the theme | Closed | Missing | Weak | Nothing |
@@ -48,23 +56,23 @@ recommendation that waits for the maintainer.
 | [#50](https://github.com/asispts/neo-git-graph/issues/50) no button to open the graph | Closed | Solved | Yes | Nothing |
 | [#51](https://github.com/asispts/neo-git-graph/issues/51) the browser's menu covers ours | Closed | Not affected | Yes | Nothing |
 | [#52](https://github.com/asispts/neo-git-graph/issues/52) stashes, duplicate of #11 | Closed | Solved | Yes | Nothing |
-| [#53](https://github.com/asispts/neo-git-graph/issues/53) Markdown in commit messages | Open | **Missing** | Half | Phase 10, opt-in |
+| [#53](https://github.com/asispts/neo-git-graph/issues/53) Markdown in commit messages | Open | **Missing** | Half | PF10, opt-in |
 | [#55](https://github.com/asispts/neo-git-graph/issues/55) toolbar layout breaks | Closed | Not affected | Yes | Nothing |
-| [#57](https://github.com/asispts/neo-git-graph/issues/57) diffs ignore `files.encoding` | Open | **Affected** | Yes | Fix |
+| [#57](https://github.com/asispts/neo-git-graph/issues/57) diffs ignore `files.encoding` | Open | **Affected** | Yes | PF3 |
 | [#59](https://github.com/asispts/neo-git-graph/issues/59) search | Open | Solved | Yes | Nothing |
-| [#60](https://github.com/asispts/neo-git-graph/issues/60) `git reset --keep` | Open | **Missing** | Yes | Add |
-| [#61](https://github.com/asispts/neo-git-graph/issues/61) globs in the branch list | Open | Mostly solved, **small gap** | Yes | Small fix |
+| [#60](https://github.com/asispts/neo-git-graph/issues/60) `git reset --keep` | Open | **Missing** | Yes | PF4 |
+| [#61](https://github.com/asispts/neo-git-graph/issues/61) globs in the branch list | Open | Mostly solved, **small gap** | Yes | PF5 |
 | [#62](https://github.com/asispts/neo-git-graph/issues/62) checked-out branch in bold | Closed | Decided otherwise | A matter of taste | Nothing |
 | [#63](https://github.com/asispts/neo-git-graph/issues/63) rebase from the graph | Open | Solved | Yes | Nothing |
 | [#64](https://github.com/asispts/neo-git-graph/issues/64) long branch names hide the message | Closed | **Affected** (our #120) | Yes | Planned |
-| [#80](https://github.com/asispts/neo-git-graph/issues/80) `\r` in a message hides later commits | Open | Not affected | Yes | A test, when next there |
+| [#80](https://github.com/asispts/neo-git-graph/issues/80) `\r` in a message hides later commits | Open | Not affected | Yes | A test: PF7 |
 | [#82](https://github.com/asispts/neo-git-graph/issues/82) graph lines run over the text | Open | Not affected | Yes | Nothing |
-| [#84](https://github.com/asispts/neo-git-graph/issues/84) avatars | Open | Solved | Yes | Nothing |
-| [#85](https://github.com/asispts/neo-git-graph/issues/85) folder full of repositories | Open | **Affected** | Yes | Fix |
-| [#86](https://github.com/asispts/neo-git-graph/issues/86) avatars and colored messages from a fork | Open | Avatars solved, open row already colored | Weak | Nothing; one idea below |
-| [#87](https://github.com/asispts/neo-git-graph/issues/87) remotes of selected branches first | Open | Mostly solved, **small gap** | Half | Optional |
+| [#84](https://github.com/asispts/neo-git-graph/issues/84) avatars | Open | Solved | Yes | Nothing; ours stay |
+| [#85](https://github.com/asispts/neo-git-graph/issues/85) folder full of repositories | Open | **Affected** | Yes | PF2 |
+| [#86](https://github.com/asispts/neo-git-graph/issues/86) avatars and colored messages from a fork | Open | Avatars solved, open row already colored | Weak | One idea: PF9 |
+| [#87](https://github.com/asispts/neo-git-graph/issues/87) remotes of selected branches first | Open | Mostly solved, **small gap** | Half | PF6 |
 | [#88](https://github.com/asispts/neo-git-graph/issues/88) reopen the tab after a restart | Open | Solved | Yes | Nothing |
-| [#89](https://github.com/asispts/neo-git-graph/issues/89) `git.path` breaks repository detection | Open | **Affected** | Yes, with the wrong diagnosis | Fix first |
+| [#89](https://github.com/asispts/neo-git-graph/issues/89) `git.path` breaks repository detection | Open | **Affected** | Yes, with the wrong diagnosis | PF1, first |
 
 ## The nine that leave work
 
@@ -89,8 +97,15 @@ value still fail:
 - **An empty value**, which VS Code reads as "not set". `config.gitPath()` only
   replaces `null`, so `""` reaches simple-git, which throws in that same call.
 - **A list of paths**, which VS Code allows for `git.path`; it uses the first
-  one that works. `config.gitPath()` passes the list on as if it were one path,
-  so every check fails and no repository is found.
+  one that works. `config.gitPath()` passes the list on as if it were one path.
+  With two paths, the second becomes Git's first argument, so every check fails
+  and no repository is found. An empty list, or three and more paths, make
+  simple-git throw, and then nothing starts either.
+
+**The same call has a second problem, found while writing the slice.** It also
+gets the repository used last. If that folder is gone, simple-git throws, and the
+extension doesn't start in that workspace, whatever `git.path` says. PF1 fixes
+both and holds the table of all cases.
 
 **Fix:**
 
@@ -153,6 +168,8 @@ its own Git extension does. VS Code then decodes them by the user's settings.
 That is better than the "file encoding setting" still open in Phase 10, because
 it needs no setting. For the GGL Diff tab, `vscode.workspace.decode()` would do
 the same, but it came with VS Code 1.100 and we support 1.98. Neither was tried.
+PF3 also covers a bug found on the way: the diff of a file with `#` in its path is
+empty.
 
 ### #60: `git reset --keep`
 
@@ -201,7 +218,7 @@ default. The reporter wants it on, with a setting that turns it off.
   **Compare Selected Commits** compares two, and **Compare With…** takes any
   branch, tag or SHA. One idea in the thread is worth a thought: open a whole
   comparison in VS Code's multi-file diff editor. Its command, `vscode.changes`,
-  exists in 1.98, and we don't use it anywhere.
+  exists in 1.98, and we don't use it anywhere. Accepted, slice PF8.
 - **#9, some tags don't show.** Tags such as `Some/Label` and
   `ci/build/2026.12.24` all show here, loose or packed, on a branch or off it,
   with both backends.
@@ -227,8 +244,8 @@ default. The reporter wants it on, with a setting that turns it off.
 - **#63, rebase from the graph.** **Rebase current branch here…** on commits and
   branches, plain or interactive.
 - **#80, `\r` in a message.** Both backends still show every commit, but no test
-  covers it. The thread links to the source of post-MIT Git Graph. Don't open
-  that link (Licensing).
+  covers it. Slice PF7 adds one. The thread links to the source of post-MIT Git
+  Graph. Don't open that link (Licensing).
 - **#82, lines over the text.** Upstream's lines overlap until a column is
   resized. Ours don't: with nine branches side by side and no column ever
   resized, the text starts after the graph.
@@ -236,7 +253,7 @@ default. The reporter wants it on, with a setting that turns it off.
   the authors: GitLab gets the email address, GitHub a commit ID, and Gravatar,
   the fallback, a hash of the address. Upstream dropped avatars and is now
   asked to bring them back. "Upstream review, second pass" left the maintainer
-  the question of whether to drop ours; this is a good reason to keep them.
+  the question of whether to drop ours. Decided on `2026-12-24`: they stay.
 - **#88, reopen the tab.** `restoreTabOnStartup`, on by default.
 
 ## Not worth doing
@@ -256,7 +273,7 @@ default. The reporter wants it on, with a setting that turns it off.
   glows in its branch color, inside the graph column only, and the open row gets
   a stronger glow and a purple frame. Our open row already takes its branch
   color, so there is nothing to port.
-  - **One idea, if the maintainer wants color in the message itself:** color only
+  - **One idea, accepted by the maintainer (slice PF9):** color only
     the type word (`feat`, `fix`, `docs`), with the colors that the Reflog tab
     uses for its actions (`--ngg-reflog-kind-*`). 1,933 of our 2,208 subjects
     start with such a word, and 129 of upstream's 233. It needs a setting, off by

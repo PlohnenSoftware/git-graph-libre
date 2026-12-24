@@ -1,9 +1,9 @@
 ---
 summary: >-
   Now (`2026-12-24`): 1.13.0 is published as `v1.13.0`, with Rust engine `2.0.2`
-  on gitoxide `3f41593f`. The parent fork's 28 issues are reviewed; the
-  recommendations, led by a `git.path` bug that stops our activation, wait for
-  the maintainer. Open issues: `#120` (accepted, `sznorbert07` will do it) and
+  on gitoxide `3f41593f`. The parent fork's 28 issues are reviewed and decided:
+  ten slices, PF1 to PF10, are ready to build, led by a `git.path` bug that stops
+  our activation. Open issues: `#120` (accepted, `sznorbert07` will do it) and
   `#42` (on hold). Earlier (`2026-12-23`):
   release 1.12.4 is published as `v1.12.4` with UI1–UI4 and Rust engine `2.0.1`
   on gix `1535906`. Earlier records follow, newest first.
@@ -15,9 +15,14 @@ always_read: true
 **The parent fork's issues (`2026-12-24`).** All 28 issues of
 `asispts/neo-git-graph` were checked against ours. Most are solved here or don't
 affect us. The memorandum, "Parent fork issues (`2026-12-24`)" (Future work),
-recommends eight pieces of work, one of them our #120. First is a bug: some valid
-`git.path` values stop the extension from starting. Apart from our #120, all of
-it waits for the maintainer.
+recommends eight pieces of work, one of them our #120.
+
+**Decided the same day.** The maintainer accepted all of it, and three smaller
+ideas. The work is written down as ten slices, PF1 to PF10, in "Slices from the
+parent fork's issues (`2026-12-24`)" below in this group. None is started, and the
+agent isn't chosen yet. **PF1 comes first**, because it is a bug: some valid
+`git.path` values, or a last-used repository that is gone, stop the extension from
+starting.
 
 **Release 1.13.0 (`2026-12-24`), tagged `v1.13.0`, pushed and published.** It
 ships the pruning of merged branches
