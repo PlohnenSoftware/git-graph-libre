@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitCommitDetails, GitCommitNode, GitFileChange, GitRepoInfo } from "@/backend/types";
 import { DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY } from "@/contextMenuVisibility";
 import type { LocalizedStrings } from "@/extension/webviewL10n";
@@ -628,7 +628,35 @@ function latestRequest<T extends GGL.RequestMessage["command"]>(
   return message as Extract<GGL.RequestMessage, { command: T }>;
 }
 
+type TrackedListener = {
+  target: EventTarget;
+  type: string;
+  listener: EventListenerOrEventListenerObject;
+  options?: boolean | AddEventListenerOptions;
+};
+
+const trackedListeners: TrackedListener[] = [];
+
+function trackGlobalListeners() {
+  for (const target of [window, document]) {
+    const original = target.addEventListener.bind(target);
+    vi.spyOn(target, "addEventListener").mockImplementation((type, listener, options) => {
+      if (listener !== null) trackedListeners.push({ target, type, listener, options });
+      original(type, listener, options);
+    });
+  }
+}
+
+function cleanupTrackedListeners() {
+  for (const { target, type, listener, options } of trackedListeners.splice(0)) {
+    target.removeEventListener(type, listener, options);
+  }
+}
+
 async function bootGraph(commits: GitCommitNode[] = graphCommits) {
+  cleanupTrackedListeners();
+  vi.restoreAllMocks();
+  trackGlobalListeners();
   const vscode = createVscodeMock();
   setupHtml(graphViewState);
   await import("@/webview/main");
@@ -689,6 +717,10 @@ function headerText(): string | null | undefined {
 
 describe("comparison header in the graph view", () => {
   beforeEach(() => vi.resetModules());
+  afterEach(() => {
+    cleanupTrackedListeners();
+    vi.restoreAllMocks();
+  });
 
   it.each([
     ["branch", "feature/old", BRANCH_HASH],
@@ -901,6 +933,10 @@ describe("comparison header in the graph view", () => {
 
 describe("parent links in the graph view", () => {
   beforeEach(() => vi.resetModules());
+  afterEach(() => {
+    cleanupTrackedListeners();
+    vi.restoreAllMocks();
+  });
 
   function openDetails(hash: string, parents: string[]) {
     graphRow(hash).dispatchEvent(new MouseEvent("click", { bubbles: true }));
