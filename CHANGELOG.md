@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Deprecation warning on older VS Code versions.** On VS Code below 1.101,
+  the extension now shows a warning at startup: release 1.14.0 is planned to
+  require VS Code 1.101 or newer, so it will not install there. Please update
+  VS Code to keep receiving Git Graph Libre updates. Hosts on 1.101 or newer
+  never see the warning.
+
 ## [1.13.0] - 2026-12-24
 
 Prune the branches you have merged, step from a commit to its parents, and see
