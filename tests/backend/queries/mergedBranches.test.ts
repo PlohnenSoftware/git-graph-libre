@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import * as fs from "node:fs";
+import * as path from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { mergedBranches } from "@/backend/queries/mergedBranches";
 
-import { git, gitPath } from "../helpers";
-import { clientFor, makeMergedRepo, removeFixtures, tempDir } from "../mergedFixture";
+import { git, gitPath, makeRepo } from "../helpers";
+import { clientFor, commitOn, makeMergedRepo, removeFixtures, tempDir } from "../mergedFixture";
 
 vi.mock("@/l10n", () => ({ t: (key: string, ...args: string[]) => [key, ...args].join(" ") }));
 
@@ -78,5 +81,51 @@ describe("mergedBranches", () => {
     git(["symbolic-ref", "refs/heads/alias", "refs/heads/feat/one"], repo);
 
     expect((await find(repo, "main")).branches).toEqual(["feat/two"]);
+  });
+});
+
+describe("mergedBranches at the edges", () => {
+  it.each(["", "-D", "a\nb", "missing"])("refuses the target %j", async (target) => {
+    const result = await find(makeMergedRepo(), target);
+
+    expect(result.branches).toEqual([]);
+    expect(result.error?.message).toBe(`error.pruneMergedNoTarget ${target}`);
+  });
+
+  it("refuses an unborn target", async () => {
+    const repo = makeMergedRepo();
+    git(["checkout", "-q", "--orphan", "unborn"], repo);
+
+    expect((await find(repo, "unborn")).error).not.toBeNull();
+    expect((await find(repo, "main")).branches).toEqual(["feat/one", "feat/two"]);
+  });
+
+  it("keeps a branch that HEAD names in another letter case", async () => {
+    const repo = makeMergedRepo();
+    // What `git checkout Feat/One` leaves behind where file names ignore case.
+    fs.writeFileSync(path.join(repo, ".git", "HEAD"), "ref: refs/heads/Feat/One\n");
+
+    expect(await find(repo, "main")).toMatchObject({
+      branches: ["feat/two"],
+      skippedCheckedOut: ["feat/one"]
+    });
+  });
+
+  it("marks the branch a bare main repository's HEAD names as a default branch", async () => {
+    const source = makeRepo();
+    git(["branch", "trunk"], source);
+    commitOn(source, "topic", "main");
+    const root = tempDir();
+    const bare = gitPath(root, "bare.git");
+    const linked = gitPath(root, "linked");
+    git(["clone", "-q", "--bare", source, bare], root);
+    git(["symbolic-ref", "HEAD", "refs/heads/trunk"], bare);
+    git(["worktree", "add", linked, "topic"], bare);
+
+    expect(await find(linked, "topic")).toMatchObject({
+      branches: ["main", "trunk"],
+      defaultBranches: ["main", "trunk"]
+    });
+    fs.rmSync(source, { recursive: true, force: true });
   });
 });
