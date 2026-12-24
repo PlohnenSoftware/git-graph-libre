@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Commit details, comparison and file content through the engine (Phase 16,
  * slice 16.6).
@@ -87,15 +89,15 @@ export function parseEngineCommitDetails(text: string): EngineCommitDetails | nu
     return null;
   }
   return {
-    hash: details.hash as string,
-    parents: details.parents as string[],
-    author: details.author as string,
-    authorEmail: details.authorEmail as string,
-    authorDate: details.authorDate as number,
-    committer: details.committer as string,
-    committerEmail: details.committerEmail as string,
-    committerDate: details.committerDate as number,
-    body: trimTrailingBlankLines(details.body as string),
+    hash: details.hash,
+    parents: details.parents,
+    author: details.author,
+    authorEmail: details.authorEmail,
+    authorDate: details.authorDate,
+    committer: details.committer,
+    committerEmail: details.committerEmail,
+    committerDate: details.committerDate,
+    body: trimTrailingBlankLines(details.body),
     fileChanges: details.fileChanges as EngineFileChange[]
   };
 }

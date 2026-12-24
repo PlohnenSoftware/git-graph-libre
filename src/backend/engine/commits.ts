@@ -35,8 +35,8 @@
  */
 
 import type { CommitOrdering, DateType, GitCommitNode, GitRef } from "@/backend/types";
-import { selectedLogRefs, uniqueNonEmpty } from "@/backend/utils/logFilters";
 import { normalizeHiddenBranches } from "@/backend/utils/hiddenBranches";
+import { selectedLogRefs, uniqueNonEmpty } from "@/backend/utils/logFilters";
 import { normalizeHiddenRemotes } from "@/backend/utils/remoteRefs";
 import type { GraphLoadDecline } from "@/types";
 
@@ -232,11 +232,11 @@ export function parseEngineCommitData(text: string): EngineCommitData | null {
   if (error !== null && typeof error !== "string") return null;
   return {
     commits: commits as EngineCommit[],
-    head: head as string | null,
-    tags: tags as string[],
+    head,
+    tags,
     branches: (branches ?? null) as string[] | null,
     moreCommitsAvailable,
-    error: error as string | null
+    error
   };
 }
 
