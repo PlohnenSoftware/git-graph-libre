@@ -4,8 +4,11 @@ summary: >-
   integrated by a maintainer or one integrator. Each slice gets its own
   worktree and branch, both from the commit that holds the slice files, and is
   handed off by pull request, so that the generated release notes are complete
-  (maintainer, `2026-12-22`). The agent that submits a pull request also writes
-  its changelog entry and docs, not the integrator (maintainer, `2026-12-23`).
+  (maintainer, `2026-12-22`). Pull requests are only for features, fixes, and
+  user-facing changes — never for KB-only updates, which clutter generated
+  release notes (maintainer, `2026-12-24`). The agent that submits a pull
+  request also writes its changelog entry and docs, not the integrator
+  (maintainer, `2026-12-23`).
   The agent protocol: read first, claim one slice,
   work in the workspace the orchestrator prepared, hard safety rules, coding
   rules, slice checks against integration gates, small signed commits that name
@@ -50,6 +53,13 @@ them from the pull requests merged since the last tag, so work that lands
 without one is missing from them. This holds for every agent, whatever its tool
 or model. Until then slice agents never pushed, and the files of older releases
 still say so.
+
+**Pull requests are only for features, fixes, and user-facing changes — never
+for KB-only updates (maintainer, `2026-12-24`).** Because GitHub generates the
+release notes from merged pull requests, internal knowledge-base updates and
+audit notes must not go through a pull request (doing so clutters the release
+notes, as `#116` did). Commit KB-only work directly on `main` or the local
+integration branch instead.
 
 **Whoever submits the pull request writes its changelog entry and docs
 (maintainer, `2026-12-23`).** That is the slice's agent, not the integrator. See

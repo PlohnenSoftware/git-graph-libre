@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { readdir, stat } from "node:fs/promises";
 
 import type { SimpleGit } from "simple-git";
@@ -6,7 +8,11 @@ import { deleteBranch } from "@/backend/actions/branch";
 import { loadWorktrees } from "@/backend/queries/worktrees";
 import type { ActionPayload, GitWorktree, QueryResult } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
-import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
+import {
+  type GitCommandOptions,
+  type GitCommandRecorder,
+  runGitRaw
+} from "@/backend/utils/gitRunner";
 import { toGitQueryError } from "@/backend/utils/queryError";
 
 /** The most paths `worktreeChanges` names; the confirmation says when there are more. */
@@ -361,6 +367,37 @@ function parseStatusPaths(stdout: string): string[] {
   return paths;
 }
 
+/** Runs one Git command and answers its output, as `runGitRaw` does on a client. */
+export type GitRun = (command: GitCommandOptions) => Promise<string>;
+
+/**
+ * The uncommitted and untracked paths of one worktree, at most
+ * {@link MAX_WORKTREE_CHANGES} of them. This reads whatever folder it is given,
+ * so the caller first checks `path` against the worktree list. Rejects when Git
+ * fails.
+ *
+ * `--untracked-files=normal` overrides `status.showUntrackedFiles`. With that
+ * setting at `no`, even `git worktree remove` without `--force` deletes the
+ * untracked files it does not see, so they must be named here. `normal` also
+ * names an untracked folder once, not every file in it.
+ */
+export async function readWorktreeChanges(
+  run: GitRun,
+  target: { repo: string; path: string; recordGitCommand?: GitCommandRecorder }
+): Promise<{ files: string[]; truncated: boolean }> {
+  const stdout = await run({
+    label: "worktree.changes",
+    args: ["-C", target.path, "status", "--porcelain", "-z", "--untracked-files=normal"],
+    repo: target.repo,
+    record: target.recordGitCommand
+  });
+  const paths = parseStatusPaths(stdout);
+  return {
+    files: paths.slice(0, MAX_WORKTREE_CHANGES),
+    truncated: paths.length > MAX_WORKTREE_CHANGES
+  };
+}
+
 /**
  * The uncommitted and untracked files a forced removal would delete, read from
  * the worktree itself with a bounded `git status`. Only a worktree Git lists is
@@ -381,19 +418,11 @@ export async function worktreeChanges(
     if (target.prunable !== null) {
       return { path: target.path, files: [], truncated: false, error: null };
     }
-    const stdout = await runGitRaw(git, {
-      label: "worktree.changes",
-      args: ["-C", target.path, "status", "--porcelain", "-z"],
-      repo: input.repo,
-      record: input.recordGitCommand
+    const changes = await readWorktreeChanges((command) => runGitRaw(git, command), {
+      ...input,
+      path: target.path
     });
-    const paths = parseStatusPaths(stdout);
-    return {
-      path: target.path,
-      files: paths.slice(0, MAX_WORKTREE_CHANGES),
-      truncated: paths.length > MAX_WORKTREE_CHANGES,
-      error: null
-    };
+    return { path: target.path, ...changes, error: null };
   } catch (error: unknown) {
     return {
       path: input.path,

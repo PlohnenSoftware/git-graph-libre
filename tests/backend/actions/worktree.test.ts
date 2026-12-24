@@ -134,6 +134,22 @@ describe("removeWorktree", () => {
     expect(fs.existsSync(featPath)).toBe(false);
   });
 
+  it("names untracked files Git was told to hide, since a plain remove deletes them", async () => {
+    const { repo, featPath, client } = makeFixture();
+    git(["config", "status.showUntrackedFiles", "no"], repo);
+    fs.mkdirSync(path.join(featPath, "folder"));
+    for (const name of ["one", "two"]) fs.writeFileSync(path.join(featPath, "folder", name), "x");
+    fs.writeFileSync(path.join(featPath, "notes é.txt"), "work");
+
+    const changes = await worktreeChanges(client, { repo, path: featPath });
+
+    expect(changes.error).toBeNull();
+    expect(changes.files.toSorted()).toEqual(["folder/", "notes é.txt"]);
+    // Git's own check obeys the setting, so nothing else would stop the loss.
+    await removeWorktree(client, { repo, path: featPath, force: false, unlock: false });
+    expect(fs.existsSync(path.join(featPath, "notes é.txt"))).toBe(false);
+  });
+
   it("bounds the files it names", async () => {
     const { repo, featPath, client } = makeFixture();
     for (let index = 0; index < MAX_WORKTREE_CHANGES + 5; index++) {

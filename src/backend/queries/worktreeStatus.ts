@@ -1,11 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { SimpleGit } from "simple-git";
 
-import { worktreeChanges } from "@/backend/actions/worktree";
+import { type GitRun, readWorktreeChanges } from "@/backend/actions/worktree";
 import { loadWorktrees } from "@/backend/queries/worktrees";
 import type { GitWorktree, QueryResult, WorktreeChangeStatus } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
-import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
-import { mapSequential } from "@/backend/utils/sequential";
+import {
+  type GitCommandRecorder,
+  GitTimeoutError,
+  runGitRaw,
+  runGitWithTimeout
+} from "@/backend/utils/gitRunner";
+import { evalPromises } from "@/backend/utils/promise";
 
 /** How long one worktree's read may take before its status says unknown. */
 export const WORKTREE_STATUS_TIMEOUT_MS = 5000;
@@ -15,26 +22,39 @@ export const WORKTREE_STATUS_CONCURRENCY = 3;
 
 const UNKNOWN: WorktreeChangeStatus = { state: "unknown", count: 0, truncated: false };
 
-/**
- * Turns W21's `worktreeChanges` answer into a status. A failed read, or one
- * that timed out (`null`), is unknown: an empty answer is only clean when the
- * read succeeded.
- */
-function toStatus(result: QueryResult<"worktreeChanges"> | null): WorktreeChangeStatus {
-  if (result?.error !== null) return UNKNOWN;
-  if (result.files.length === 0 && !result.truncated) {
-    return { state: "clean", count: 0, truncated: false };
-  }
-  return { state: "dirty", count: result.files.length, truncated: result.truncated };
+type WorktreeStatusInput = {
+  repo: string;
+  paths: string[];
+  recordGitCommand?: GitCommandRecorder;
+  /** The resolved Git binary; see {@link boundedRun}. */
+  binary?: string;
+  timeoutMs?: number;
+};
+
+function toStatus(changes: { files: string[]; truncated: boolean }): WorktreeChangeStatus {
+  const { files, truncated } = changes;
+  if (files.length === 0 && !truncated) return { state: "clean", count: 0, truncated: false };
+  return { state: "dirty", count: files.length, truncated };
 }
 
-/** Resolves to `null` when `work` has not settled after `ms`. The late result is ignored. */
-function withTimeout<T>(work: Promise<T>, ms: number): Promise<T | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), ms);
-  });
-  return Promise.race([work, expired]).finally(() => clearTimeout(timer));
+/**
+ * Runs a read's Git command, and rejects once it has taken `timeoutMs`. With
+ * the Git binary known, the command is a process of its own, which is killed
+ * then. Without it, the shared client runs the command, and giving up on it
+ * leaves Git running.
+ */
+function boundedRun(git: SimpleGit, input: WorktreeStatusInput): GitRun {
+  const { binary, timeoutMs = WORKTREE_STATUS_TIMEOUT_MS } = input;
+  if (binary !== undefined) {
+    return (command) => runGitWithTimeout({ ...command, binary, timeoutMs });
+  }
+  return (command) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new GitTimeoutError(command.args, timeoutMs)), timeoutMs);
+    });
+    return Promise.race([runGitRaw(git, command), expired]).finally(() => clearTimeout(timer));
+  };
 }
 
 /** Worktrees keyed by canonical path, so a path the webview sends matches however Git spelled it. */
@@ -48,59 +68,44 @@ async function listedByPath(worktrees: GitWorktree[]): Promise<Map<string, GitWo
 /**
  * Reads one path. Only a worktree Git lists, that is not stale or bare, is
  * read: anything else has no folder to inspect, so it is unknown rather than
- * clean. The read itself is W21's `worktreeChanges`, which lists again.
+ * clean. So is a read that fails or times out: an empty answer is only clean
+ * when the read succeeded.
  */
 async function statusOf(
   git: SimpleGit,
-  repo: string,
-  path: string,
+  input: WorktreeStatusInput,
   listed: Map<string, GitWorktree>,
-  options: ReadOptions
+  path: string
 ): Promise<WorktreeChangeStatus> {
   const target = listed.get(await canonicalizePath(path));
   if (target?.prunable !== null || target.bare) return UNKNOWN;
-  const read = worktreeChanges(git, {
-    repo,
-    path: target.path,
-    recordGitCommand: options.recordGitCommand
-  });
-  return toStatus(await withTimeout(read, options.timeoutMs ?? WORKTREE_STATUS_TIMEOUT_MS));
-}
-
-type ReadOptions = { recordGitCommand?: GitCommandRecorder; timeoutMs?: number };
-
-function chunked<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    chunks.push(items.slice(index, index + size));
+  try {
+    const { repo, recordGitCommand } = input;
+    const worktree = { repo, path: target.path, recordGitCommand };
+    return toStatus(await readWorktreeChanges(boundedRun(git, input), worktree));
+  } catch {
+    return UNKNOWN;
   }
-  return chunks;
 }
 
 /**
  * The uncommitted-changes status of the given worktrees, read on demand when
- * the Worktrees popup opens (Y20 (a)). Reads run a few at a time, each with a
- * timeout, and nothing is read for a path Git does not list.
+ * the Worktrees popup opens (Y20 (a)). The worktrees are listed once, whatever
+ * the number of paths. A few reads run at a time, each with a timeout, and the
+ * next one starts as soon as any of them ends, so a slow worktree only holds
+ * its own slot. Nothing is read for a path Git does not list.
  */
 export async function worktreeStatus(
   git: SimpleGit,
-  input: {
-    repo: string;
-    paths: string[];
-    recordGitCommand?: GitCommandRecorder;
-    timeoutMs?: number;
-  }
+  input: WorktreeStatusInput
 ): Promise<QueryResult<"worktreeStatus">> {
   const listing = await loadWorktrees(git, input.repo, input.recordGitCommand);
   const listed: Map<string, GitWorktree> =
     listing.error === null ? await listedByPath(listing.value) : new Map();
-  const paths = [...new Set(input.paths)];
-  const rows = await mapSequential(chunked(paths, WORKTREE_STATUS_CONCURRENCY), (chunk) =>
-    Promise.all(
-      chunk.map(
-        async (path) => [path, await statusOf(git, input.repo, path, listed, input)] as const
-      )
-    )
+  const rows = await evalPromises(
+    [...new Set(input.paths)],
+    WORKTREE_STATUS_CONCURRENCY,
+    async (path) => [path, await statusOf(git, input, listed, path)] as const
   );
-  return { statuses: Object.fromEntries(rows.flat()) };
+  return { statuses: Object.fromEntries(rows) };
 }

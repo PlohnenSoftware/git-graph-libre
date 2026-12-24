@@ -86,6 +86,13 @@ recommendation stands: keep it on hold. Two notes for when it is picked up:
   about. The unfilled variant tried for `#97` fell below 3:1 on some default
   lanes, so a light style does need the contrast fallback described above.
 
+## Re-check (`78474f81`, `2026-12-24`)
+
+Still zero comments (`updatedAt: 2026-12-15T20:40:08Z`, labels `enhancement`
+and `on-hold`). No code change on `media/refs.css` since `2026-12-22`.
+Recommendation unchanged: keep parked on hold; not worth prioritizing over
+bugs (`#111`, `#114`) or low-maintenance UX wins (`#110`).
+
 ## Open questions, for when it is picked up again
 
 - Pursue it at all? If so, as an opt-in style or as a new default?
