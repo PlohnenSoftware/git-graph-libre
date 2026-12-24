@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { answer, boot, menuItems, openMenu, sent } from "./pruneMergedFixture";
 import { REPO, viewState } from "./pruneMergedState";
+import { receive } from "./setup";
 
 const ITEM = "Prune Merged Branches\u2026";
 const dialog = () => document.getElementById("dialog") as HTMLElement;
@@ -82,5 +83,68 @@ describe("the confirmation", () => {
     leave();
     expect(dialog().className).toBe("");
     expect(sent(vscode, "pruneMergedBranches")).toEqual([]);
+  });
+});
+
+describe("without a confirmation", () => {
+  it("says that nothing can be pruned, and which branches are checked out where", async () => {
+    const vscode = await ask("feature");
+    answer(vscode, { skippedCheckedOut: ["held", "main"] });
+    expect(dialog().textContent).toContain("No local branches merged into feature can be pruned.");
+    expect(notes()).toEqual([
+      "Merged, but kept because they are checked out: held (wt-held), main"
+    ]);
+    expect(document.getElementById("dialogAction")).toBeNull();
+    expect(dialog().querySelector(".dialogErrorIcon")).toBeNull();
+  });
+
+  it("shows a failed search as an error", async () => {
+    const vscode = await ask("main");
+    answer(vscode, { error: { message: "boom", stderr: null, exitCode: 1, task: null } });
+    expect(dialog().textContent).toContain("Unable to Prune Merged Branches");
+    expect(dialog().textContent).toContain("boom");
+  });
+
+  it("ignores an answer that is stale, for another repository, or dismissed", async () => {
+    const vscode = await ask("main");
+    answer(vscode, { requestId: -5, branches: ["a"] });
+    answer(vscode, { repo: "/other", branches: ["a"] });
+    expect(boxes()).toHaveLength(0);
+    document.getElementById("dialogDismiss")?.click();
+    answer(vscode, { branches: ["a"] });
+    expect(dialog().className).toBe("");
+  });
+});
+
+describe("the outcome", () => {
+  it("reports what Git kept and what is gone, and refreshes", async () => {
+    const vscode = await ask("main");
+    const loads = sent(vscode, "loadBranches").length;
+    const failed = [{ branch: "b", reason: "error: <no>\nhint: x" }];
+    receive({ command: "pruneMergedBranches", status: "b: no", deleted: ["a"], failed });
+
+    expect(dialog().textContent).toContain("Some Branches Were Not Deleted");
+    const lists = [...dialog().querySelectorAll(".dialogList")].map((list) => list.textContent);
+    expect(lists).toEqual(["b: error: <no>\nhint: x", "a"]);
+    expect(sent(vscode, "loadBranches")).toHaveLength(loads + 1);
+  });
+
+  it("does not refresh when nothing was deleted", async () => {
+    const vscode = await ask("main");
+    const loads = sent(vscode, "loadBranches").length;
+    const failed = [{ branch: "b", reason: "no" }];
+    receive({ command: "pruneMergedBranches", status: "b: no", deleted: [], failed });
+
+    expect(dialog().querySelectorAll(".dialogList")).toHaveLength(1);
+    expect(sent(vscode, "loadBranches")).toHaveLength(loads);
+  });
+
+  it("closes the dialog and refreshes after a full success", async () => {
+    const vscode = await ask("main");
+    const loads = sent(vscode, "loadBranches").length;
+    receive({ command: "pruneMergedBranches", status: null });
+
+    expect(dialog().className).toBe("");
+    expect(sent(vscode, "loadBranches")).toHaveLength(loads + 1);
   });
 });
