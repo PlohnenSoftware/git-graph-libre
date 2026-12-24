@@ -49,6 +49,7 @@
   "config.customBranchGlobPatterns.glob": "Git 參照 glob 模式，例如 heads/feature/* 或 refs/remotes/origin/release/*。",
   "config.contextMenuActionsVisibility": "控制 Git 圖形內容選單中顯示的操作。將已知 group/action 布林值設為 false 可隱藏操作。",
   "config.contextMenuActionsVisibility.title": "內容選單操作",
+  "config.contextMenuActionsVisibility.branch.pruneMerged": "在本機分支的右鍵選單中顯示「清理已合併的分支…」。",
   "config.repository.showRemoteBranches": "預設顯示遠端分支。存放庫設定可依存放庫覆寫此值。",
   "config.repository.showRemoteBranches.title": "顯示遠端分支",
   "config.repository.hideBranches": "圖譜從不顯示的分支名稱和 glob 模式（例如 `gh-pages` 或 `dependabot/*`）：不作為提交標籤、不出現在分支下拉式清單中，也不作為「顯示全部」載入時的歷史起點。目前簽出的分支一律顯示。",
