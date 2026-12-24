@@ -14,7 +14,10 @@ summary: >-
   third (`2026-12-22`, Windows) checked `2.0.1` on gix `3a268c2` against the
   shipped `2.0.0`: identical output, about the same speed and memory. The fourth
   (`2026-12-23`) repeated it on gix `1535906`, which 1.12.4 ships: identical
-  again. Names the one changed answer that no dataset can show.
+  again. Names the one changed answer that no dataset can show. The fifth
+  (`2026-12-24`, Windows) evaluated `status.rs` `thread_limit = Some(2)`
+  (reverted: 1.32–2.19× slower on this repository) and `lto = "fat"` (kept:
+  -6.03 % Windows addon size, 0.99× focused geometric mean, identical output).
 ---
 
 # Benchmarking two engine builds (`2026-11-29`)
@@ -232,3 +235,43 @@ repository with this setting now gets the full walk for untracked files on every
 load, as it already did with the CLI backend. Commits and tags that end after
 their headers, and ignored folders, which gix also handles differently now, gave
 the same answers in all three builds.
+
+## Fifth run: `status.rs` `thread_limit = Some(2)` and `lto = "fat"` (`2026-12-24`)
+
+Evaluated two performance/footprint knobs from the fifth upstream engine review
+on the Windows 11 laptop (16 cores, Node `26.15.0`, Rust `1.98.1`) against a
+clean local `lto = "thin"` release baseline (`6,625,792` bytes, clean build
+`94.37 s` / `1m 24s` cargo, sha256 `f79086dc…`, containing the 10-minute idle
+handle eviction and pre-prepared search author-pattern changes). Datasets: the
+generated fixture (`2,007` commits) and this repository (`2,060` commits).
+
+- **`status.rs` `thread_limit = Some(2)` (reverted).** Identical output on all
+  44 fixture and 43 repository operations (`6,625,792` bytes, incremental
+  release build `57.84 s`). In a 7-round (35-sample) focused interleaved run on
+  the five status-bearing operations:
+  - On the small fixture (~350 files): faster across the board (`0.55–0.89×`,
+    geomean `0.62×`, peak RSS `54.6 -> 51.4 MiB`), avoiding Windows thread-spawn
+    overhead.
+  - On this repository: **slower on every single operation** (`1.32–2.19×`,
+    geomean `1.54×`, peak RSS `58.0 -> 55.4 MiB`): `load_commits (250)`
+    `69.3 -> 91.3 ms` (`1.32×`), `compare_commits (HEAD..worktree)`
+    `40.3 -> 58.7 ms` (`1.46×`), `load_uncommitted_details` `40.4 -> 56.4 ms`
+    (`1.40×`), `count_uncommitted_changes (untracked)` `40.0 -> 59.8 ms`
+    (`1.49×`), and `count_uncommitted_changes (tracked)` `26.3 -> 57.7 ms`
+    (`2.19×`). Reverted because capping status threads hurts real NTFS working
+    trees.
+- **`lto = "fat"` vs `lto = "thin"` (kept).** Clean release build took
+  `179.75 s` (`2m 47s` cargo, `+85.4 s` vs `lto = "thin"`). The `win32-x64-msvc`
+  addon shrank from `6,625,792` to `6,226,432` bytes (**`-399,360` bytes /
+  `-6.03 %`**). Output was 100 % identical across all 44 fixture and 43
+  repository operations, with 0 blame mismatches out of `20,000` and `11,356`
+  lines. In a 7-round (35-sample) focused interleaved run across seven hot
+  operations (`load_commits (250)`, `load_commit_file`, `load_index_file`,
+  `load_blame`, `diff_texts`, `search_commits (term)`,
+  `count_uncommitted_changes (untracked)`), geometric mean was **`0.99×`** on
+  both the fixture and this repository (0 slower, 7 same on each; on this
+  repository `load_blame` `237 -> 227 ms`, `diff_texts` `431 -> 410 ms`,
+  `search_commits (term)` `38.4 -> 36.1 ms`,
+  `count_uncommitted_changes (untracked)` `33.1 -> 31.0 ms`), and peak RSS was
+  unchanged within `0.4 MiB` (`119.6 -> 119.3 MiB` fixture,
+  `157.3 -> 156.9 MiB` repo). Kept.
