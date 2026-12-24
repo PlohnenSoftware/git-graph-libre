@@ -13,7 +13,7 @@ import {
   runGitRaw,
   runGitWithTimeout
 } from "@/backend/utils/gitRunner";
-import { evalPromises } from "@/backend/utils/promise";
+import { evalPromises, withTimeout } from "@/backend/utils/promise";
 
 /** How long one worktree's read may take before its status says unknown. */
 export const WORKTREE_STATUS_TIMEOUT_MS = 5000;
@@ -52,11 +52,8 @@ function boundedRun(git: SimpleGit, input: WorktreeStatusInput): GitRun {
     return (command) => runGitWithTimeout({ ...command, binary, timeoutMs });
   }
   return (command) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const expired = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new GitTimeoutError(command.args, timeoutMs)), timeoutMs);
-    });
-    return Promise.race([runGitRaw(git, command), expired]).finally(() => clearTimeout(timer));
+    const expired = () => new GitTimeoutError(command.args, timeoutMs);
+    return withTimeout(runGitRaw(git, command), timeoutMs, expired);
   };
 }
 

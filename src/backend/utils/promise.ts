@@ -42,3 +42,23 @@ export function evalPromises<X, Y>(
     }
   });
 }
+
+/**
+ * Waits for `work` at most `timeoutMs`, then rejects with what `toError`
+ * returns. The work itself goes on: this only stops waiting for it.
+ */
+export async function withTimeout<T>(
+  work: Promise<T>,
+  timeoutMs: number,
+  toError: () => Error
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(toError()), timeoutMs);
+  });
+  try {
+    return await Promise.race([work, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
