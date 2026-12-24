@@ -2,7 +2,7 @@
 
 //! The state of the working tree: what `git status --porcelain` reports, without the process.
 //!
-//! Three questions are answered here, and they have very different costs:
+//! Four questions are answered here, and they have very different costs:
 //!
 //! - **How many things are uncommitted?** ([`count_changes`]) The graph needs only this to decide
 //!   whether to draw the "Uncommitted Changes" row, and it is on the critical path of every view
@@ -11,12 +11,18 @@
 //!   tree-to-tree diff, so the Commit Details view layers them on top of one.
 //! - **What changed against a revision?** ([`uncommitted_changes`]) The full file list, combining
 //!   the staged and unstaged sides.
+//! - **How much changed in one of several worktrees?** ([`worktree_change_summary`]) A list of
+//!   them needs a number for each, and only up to a limit.
 
 use std::collections::BTreeMap;
 
 use gix::bstr::ByteSlice;
 use gix::status::tree_index::TrackRenames;
 use serde::Serialize;
+
+mod summary;
+
+pub use summary::{worktree_change_summary, WorktreeChangeSummary};
 
 use crate::error::{Error, Result, ResultExt};
 use crate::repository::Repo;
