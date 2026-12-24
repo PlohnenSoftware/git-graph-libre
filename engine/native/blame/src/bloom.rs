@@ -4,7 +4,7 @@
 //!
 //! Implemented from scratch in pure Rust from Git's documented `commit-graph` binary
 //! format specification (chunks `OIDF`, `OIDL`, `BIDX`, `BDAT`) and the public-domain
-//! MurmurHash3 32-bit hash function (Austin Appleby). Uses no `unsafe` code and no C
+//! `MurmurHash3` 32-bit hash function (Austin Appleby). Uses no `unsafe` code and no C
 //! dependencies.
 //!
 //! Safety contract: [`BloomIndex::maybe_changed`] returns `false` **only** when a
@@ -381,7 +381,7 @@ fn read_be_u64(bytes: &[u8], offset: usize) -> Option<u64> {
     Some(u64::from_be_bytes(slice))
 }
 
-/// Public-domain MurmurHash3 32-bit (Austin Appleby), unsigned byte input.
+/// Public-domain `MurmurHash3` 32-bit (Austin Appleby), unsigned byte input.
 #[inline]
 fn murmur3_32(seed: u32, data: &[u8]) -> u32 {
     const C1: u32 = 0xcc9e_2d51;
