@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { spawn } from "node:child_process";
 
-import { killProcessTree } from "@/backend/queries/remoteTags";
 import {
   discoverUnreachableCommitHashes,
   type FsckRun,
@@ -8,6 +9,7 @@ import {
 } from "@/backend/queries/unreachableCommits";
 import type { GitQueryError } from "@/backend/types";
 import { type GitCommandRecorder, runGitCommand } from "@/backend/utils/gitRunner";
+import { killProcessTree } from "@/backend/utils/processTree";
 import { toGitQueryError } from "@/backend/utils/queryError";
 
 /** Default wall-clock budget for one lost-commit scan (fsck + commit metadata). */

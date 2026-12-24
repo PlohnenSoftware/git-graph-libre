@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,8 +7,9 @@ import { join } from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { killProcessTree, MAX_CONCURRENT_READS, remoteTags } from "@/backend/queries/remoteTags";
+import { MAX_CONCURRENT_READS, remoteTags } from "@/backend/queries/remoteTags";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
+import { killProcessTree } from "@/backend/utils/processTree";
 
 let repo: string;
 let remote: string;
