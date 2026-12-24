@@ -1,7 +1,10 @@
-import { type ChildProcess, spawn } from "node:child_process";
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { spawn } from "node:child_process";
 
 import type { QueryResult } from "@/backend/types";
 import { type GitCommandRecorder, runGitCommand } from "@/backend/utils/gitRunner";
+import { killProcessTree } from "@/backend/utils/processTree";
 import { toGitQueryError } from "@/backend/utils/queryError";
 
 /**
@@ -64,39 +67,6 @@ type ReadError = Error & { stderr?: string; exitCode?: number | null };
 
 function readError(message: string, stderr = "", exitCode: number | null = null): ReadError {
   return Object.assign(new Error(message), { stderr, exitCode });
-}
-
-/**
- * Ends a child and everything it started. Off Windows the child leads its own
- * process group (see `detached`), so one `SIGKILL` to the negative pid takes
- * the group. On Windows `kill()` ends only the direct child, so `taskkill /T`
- * walks the tree; it runs from the system directory, never through `PATH`.
- */
-export function killProcessTree(
-  child: Pick<ChildProcess, "pid" | "kill">,
-  platform: NodeJS.Platform = process.platform,
-  start: typeof spawn = spawn
-): void {
-  const pid = child.pid;
-  if (pid === undefined) return;
-  try {
-    if (platform === "win32") {
-      const root = process.env.SystemRoot ?? String.raw`C:\Windows`;
-      const killer = start(
-        String.raw`${root}\System32\taskkill.exe`,
-        ["/pid", String(pid), "/T", "/F"],
-        {
-          stdio: "ignore",
-          windowsHide: true
-        }
-      );
-      killer.on("error", () => child.kill());
-      return;
-    }
-    process.kill(-pid, "SIGKILL");
-  } catch {
-    child.kill("SIGKILL");
-  }
 }
 
 function runProcess(gitPath: string, args: string[], options: ProcessRunOptions): Promise<string> {

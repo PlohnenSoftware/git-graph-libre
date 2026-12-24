@@ -123,7 +123,7 @@ impl Mailmap {
     /// bytes shortlog would print raw.
     pub(crate) fn load(git: &gix::Repository) -> Result<Mailmap> {
         let config = git.config_snapshot();
-        let blob_spec = config.string("mailmap.blob").map(|value| value.to_owned());
+        let blob_spec = config.string("mailmap.blob");
         let file_path = config.trusted_path("mailmap.file").ok().flatten();
         // Read in the order Git overrides them, so a later source wins on merge.
         let sources = [

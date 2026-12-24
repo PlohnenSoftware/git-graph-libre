@@ -696,7 +696,7 @@ where
                         suspect_hunks,
                         parent.id,
                         index,
-                        BlobPair { id, previous_id },
+                        &BlobPair { id, previous_id },
                     )?;
                 }
                 TreeDiffChange::Rewrite {
@@ -712,7 +712,7 @@ where
                         parent.id,
                         index,
                         source_location,
-                        BlobPair {
+                        &BlobPair {
                             id,
                             previous_id: source_id,
                         },
@@ -721,7 +721,7 @@ where
             }
         }
 
-        self.settle_suspect_hunks(suspect.id, suspect_hunks, first_previous_origin);
+        self.settle_suspect_hunks(suspect.id, suspect_hunks, first_previous_origin.as_ref());
         Ok(ControlFlow::Continue(()))
     }
 
@@ -798,13 +798,13 @@ where
         suspect_hunks: Vec<UnblamedHunk>,
         parent_id: ObjectId,
         index: usize,
-        blobs: BlobPair,
+        blobs: &BlobPair,
     ) -> Result<Vec<UnblamedHunk>> {
         let suspect_hunks = self.diff_into_parent(
             suspect,
             suspect_hunks,
             parent_id,
-            &blobs,
+            blobs,
             suspect.path.as_ref(),
         )?;
         let Some(bp) = &mut self.blame_path else {
@@ -832,13 +832,13 @@ where
         parent_id: ObjectId,
         index: usize,
         source_location: BString,
-        blobs: BlobPair,
+        blobs: &BlobPair,
     ) -> Result<Vec<UnblamedHunk>> {
         let mut suspect_hunks = self.diff_into_parent(
             suspect,
             suspect_hunks,
             parent_id,
-            &blobs,
+            blobs,
             source_location.as_ref(),
         )?;
         let passed = rename_hunks_of(&mut suspect_hunks, &parent_id, &source_location);
@@ -925,14 +925,14 @@ where
         &mut self,
         suspect: ObjectId,
         suspect_hunks: Vec<UnblamedHunk>,
-        first_previous_origin: Option<(ObjectId, BString)>,
+        first_previous_origin: Option<&(ObjectId, BString)>,
     ) {
         for mut hunk in suspect_hunks {
             if hunk.suspects.len() == 1 {
                 if let Some(entry) = BlameEntry::from_unblamed_hunk(
                     &hunk,
                     suspect,
-                    first_previous_origin.clone(),
+                    first_previous_origin.cloned(),
                     false,
                 ) {
                     self.out.push(entry);
@@ -1049,12 +1049,12 @@ fn emit_all_hunks(
     hunks: Vec<UnblamedHunk>,
     out: &mut Vec<BlameEntry>,
     suspect: ObjectId,
-    previous: Option<(ObjectId, BString)>,
+    previous: Option<&(ObjectId, BString)>,
     boundary: bool,
 ) {
     for hunk in hunks {
         if let Some(entry) =
-            BlameEntry::from_unblamed_hunk(&hunk, suspect, previous.clone(), boundary)
+            BlameEntry::from_unblamed_hunk(&hunk, suspect, previous.cloned(), boundary)
         {
             out.push(entry);
         }

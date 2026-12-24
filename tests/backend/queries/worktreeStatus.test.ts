@@ -11,7 +11,7 @@ import { createSimpleGit } from "@/backend/gitClient";
 import { WORKTREE_STATUS_CONCURRENCY, worktreeStatus } from "@/backend/queries/worktreeStatus";
 import { canonicalizePath } from "@/backend/utils/git";
 
-import { git, gitPath, makeRepo, removeDir } from "../helpers";
+import { git, gitPath, makeRepo, removeDir, untilQuiet } from "../helpers";
 
 // `@/l10n` needs the `vscode` module, so the backend project gets the English
 // bundle in its place.
@@ -33,6 +33,7 @@ process.env.GIT_CONFIG_GLOBAL = path.join(configHome, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   // A read given up at its timeout leaves its Git process running for a moment.
   for (const dir of temporaryDirs.splice(0)) removeDir(dir);
 });
@@ -78,6 +79,7 @@ function interceptRaw(
 }
 
 const isStatus = (args: string[]) => args.includes("status");
+const isList = (args: string[]) => args[0] === "worktree" && args[1] === "list";
 
 describe("worktreeStatus", () => {
   it("marks a worktree with changes dirty, and one without changes clean", async () => {
@@ -94,6 +96,23 @@ describe("worktreeStatus", () => {
     expect(result.statuses[paths.other]).toEqual({ state: "clean", count: 0, truncated: false });
   });
 
+  it("lists the worktrees once, however many it reads", async () => {
+    const { repo, paths, client } = makeFixture();
+    const calls: string[][] = [];
+    const spy = interceptRaw(client, (args, real) => {
+      calls.push(args);
+      return real();
+    });
+
+    const result = await worktreeStatus(spy, { repo, paths: Object.values(paths) });
+
+    expect(Object.values(result.statuses).map(({ state }) => state)).toEqual(
+      Array.from({ length: 5 }, () => "clean")
+    );
+    expect(calls.filter(isList)).toHaveLength(1);
+    expect(calls.filter(isStatus)).toHaveLength(5);
+  });
+
   it("counts at most the path limit and says when there are more", async () => {
     const { repo, paths, client } = makeFixture();
     for (let index = 0; index < 25; index++) {
@@ -103,6 +122,23 @@ describe("worktreeStatus", () => {
     const result = await worktreeStatus(client, { repo, paths: [paths.feat] });
 
     expect(result.statuses[paths.feat]).toEqual({ state: "dirty", count: 20, truncated: true });
+  });
+
+  it.each(["no", "all"])("counts untracked files when Git shows %s of them", async (value) => {
+    const { repo, paths, client } = makeFixture();
+    git(["config", "status.showUntrackedFiles", value], repo);
+    const folder = path.join(paths.feat, "node_modules", "pkg é");
+    fs.mkdirSync(folder, { recursive: true });
+    for (let index = 0; index < 50; index++) {
+      fs.writeFileSync(path.join(folder, `${index}.js`), "x");
+    }
+    fs.writeFileSync(path.join(paths.feat, "new.txt"), "x");
+
+    const result = await worktreeStatus(client, { repo, paths: [paths.feat, paths.other] });
+
+    // The folder is one entry, however many files it holds.
+    expect(result.statuses[paths.feat]).toEqual({ state: "dirty", count: 2, truncated: false });
+    expect(result.statuses[paths.other]?.state).toBe("clean");
   });
 
   it("reads nothing for a path Git does not list, and says unknown rather than clean", async () => {
@@ -168,13 +204,54 @@ describe("worktreeStatus", () => {
     const result = await worktreeStatus(hanging, {
       repo,
       paths: [paths.feat, paths.other],
-      // Long enough for the real read beside it, which starts two Git processes.
+      // Long enough for the real read beside it.
       timeoutMs: 2000
     });
 
     expect(result.statuses[paths.feat]?.state).toBe("unknown");
     expect(result.statuses[paths.other]?.state).toBe("dirty");
   });
+
+  it("reads with the Git binary it is given, whatever repository the environment names", async () => {
+    const { repo, paths, client } = makeFixture();
+    fs.writeFileSync(path.join(paths.feat, "f"), "edited");
+    const listOnly = interceptRaw(client, (args, real) =>
+      isList(args) ? real() : Promise.reject(new Error("the shared client ran a status"))
+    );
+    vi.stubEnv("GIT_DIR", path.join(repo, "elsewhere"));
+
+    const result = await worktreeStatus(listOnly, {
+      repo,
+      paths: [paths.feat, paths.other],
+      binary: "git"
+    });
+
+    expect(result.statuses[paths.feat]).toEqual({ state: "dirty", count: 1, truncated: false });
+    expect(result.statuses[paths.other]).toEqual({ state: "clean", count: 0, truncated: false });
+  });
+
+  it("ends a hung read at the timeout, with the processes Git started for it", async () => {
+    const { repo, parent, paths, client } = makeFixture();
+    fs.writeFileSync(path.join(paths.other, "f"), "edited");
+    // Git asks this hook what changed in `feat`, and it answers only after a minute.
+    const beats = gitPath(parent, "beats");
+    const hook = gitPath(parent, "hook");
+    const wait = `i=0; while [ $i -lt 600 ]; do echo x >> '${beats}'; sleep 0.1; i=$((i+1)); done`;
+    fs.writeFileSync(hook, `#!/bin/sh\n${wait}\n`, { mode: 0o755 });
+    git(["config", "extensions.worktreeConfig", "true"], repo);
+    git(["config", "--worktree", "core.fsmonitor", hook], paths.feat);
+
+    const result = await worktreeStatus(client, {
+      repo,
+      paths: [paths.feat, paths.other],
+      binary: "git",
+      timeoutMs: 2000
+    });
+
+    expect(result.statuses[paths.feat]?.state).toBe("unknown");
+    expect(result.statuses[paths.other]?.state).toBe("dirty");
+    await untilQuiet(beats);
+  }, 60_000);
 
   it("reads at most a few worktrees at once", async () => {
     const { repo, paths, client } = makeFixture();
@@ -196,6 +273,32 @@ describe("worktreeStatus", () => {
     expect(Object.keys(result.statuses).toSorted()).toEqual(requested.toSorted());
     expect(peak).toBeGreaterThan(1);
     expect(peak).toBeLessThanOrEqual(WORKTREE_STATUS_CONCURRENCY);
+  });
+
+  it("reads the other worktrees while a slow one holds its slot", async () => {
+    const { repo, paths, client } = makeFixture();
+    const others = [paths.other, paths.spare, paths.extra, paths.more];
+    let finished = 0;
+    let release: () => void = () => undefined;
+    const othersDone = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // `feat` is asked for first and answers only after every other read has.
+    const staged = interceptRaw(client, async (args, real) => {
+      if (!isStatus(args)) return real();
+      if (args.includes(paths.feat)) await othersDone;
+      const output = await real();
+      finished++;
+      if (finished === others.length) release();
+      return output;
+    });
+
+    const result = await worktreeStatus(staged, { repo, paths: [paths.feat, ...others] });
+
+    expect(Object.values(result.statuses).map(({ state }) => state)).toEqual(
+      Array.from({ length: 5 }, () => "clean")
+    );
+    expect(Object.keys(result.statuses)).toEqual([paths.feat, ...others]);
   });
 
   it("answers a requested path as it was sent, when it differs from Git's spelling", async () => {

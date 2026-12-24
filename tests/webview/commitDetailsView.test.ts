@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitCommitDetails, GitCommitNode, GitFileChange, GitRepoInfo } from "@/backend/types";
 import { DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY } from "@/contextMenuVisibility";
 import type { LocalizedStrings } from "@/extension/webviewL10n";
@@ -15,12 +16,14 @@ import {
   renderGitFileListHtml,
   renderGitFileTreeHtml
 } from "@/webview/commitDetailsView";
+import { SHORT_REVEAL_HIGHLIGHT_MS } from "@/webview/utils/dom";
 
 import { createVscodeMock, receive, setupHtml } from "./setup";
 
 const l10n = {
   detailCommit: "Commit: ",
   detailParents: "Parents: ",
+  detailShowParent: "Show parent commit",
   detailAuthor: "Author: ",
   detailAuthorDate: "Author Date: ",
   detailDate: "Date: ",
@@ -76,6 +79,7 @@ function renderSummaryHost(
 ): HTMLTableRowElement {
   const host = document.createElement("tr");
   host.innerHTML = renderCommitDetailsRowHtml({
+    contentColumnCount: 5,
     commitDetails: details,
     fileTree: generateGitFileTree(details.fileChanges),
     fileView: { mode: "tree" },
@@ -106,6 +110,7 @@ describe("commit details view rendering", () => {
     const fileTree = generateGitFileTree(commitDetails.fileChanges);
     const host = document.createElement("tr");
     const html = renderCommitDetailsRowHtml({
+      contentColumnCount: 5,
       commitDetails,
       fileTree,
       fileView: { mode: "tree" },
@@ -222,6 +227,48 @@ describe("commit details view rendering", () => {
     expect(reordered.querySelector(".commitDetailsComparison")?.textContent).toBe("v2.0 ← main");
   });
 
+  it("renders each parent hash as a link to that commit", () => {
+    const host = renderSummaryHost({ ...commitDetails, parents: ["def456", "789abc"] });
+    const links = host.querySelectorAll<HTMLElement>(".commitDetailsParent");
+    expect(Array.from(links, (link) => link.dataset.hash)).toEqual(["def456", "789abc"]);
+    expect(Array.from(links, (link) => link.textContent)).toEqual(["def456", "789abc"]);
+    expect(links[0].getAttribute("title")).toBe("Show parent commit");
+    // A native button: Enter and Space both press it. No href, since VS
+    // Code's webview host scrolls to the top on a click of href="#".
+    expect(Array.from(links, (link) => link.tagName)).toEqual(["BUTTON", "BUTTON"]);
+    expect(links[0].getAttribute("type")).toBe("button");
+    expect(links[0].hasAttribute("href")).toBe(false);
+    // Wrapped together, so the list can break between hashes.
+    expect(links[0].parentElement?.classList.contains("commitDetailsParents")).toBe(true);
+    expect(links[1].parentElement).toBe(links[0].parentElement);
+
+    const root = renderSummaryHost({ ...commitDetails, parents: [] });
+    expect(root.querySelector(".commitDetailsParent")).toBeNull();
+  });
+
+  it("links only a stash's first parent, the commit it was taken from", () => {
+    const host = document.createElement("tr");
+    host.innerHTML = renderCommitDetailsRowHtml({
+      contentColumnCount: 5,
+      commitDetails: { ...commitDetails, parents: ["base111", "index222", "untracked333"] },
+      fileTree: generateGitFileTree(commitDetails.fileChanges),
+      avatars: {},
+      l10n,
+      sections: {
+        detailsHeight: COMMIT_DETAILS_DEFAULT_HEIGHT,
+        summaryOpen: true,
+        filesOpen: true
+      },
+      isStash: true
+    });
+    const links = host.querySelectorAll<HTMLElement>(".commitDetailsParent");
+    expect(Array.from(links, (link) => link.dataset.hash)).toEqual(["base111"]);
+    // The index and untracked-files commits still show, as plain text.
+    expect(host.querySelector(".commitDetailsSummaryKeyValues")?.textContent).toContain(
+      "base111, index222, untracked333"
+    );
+  });
+
   it("does not claim a first-parent comparison for a compared merge commit", () => {
     const merge = { ...commitDetails, parents: ["def456", "789abc"] };
     const host = renderSummaryHost(merge, { base: "def45678", compare: "HEAD" });
@@ -278,6 +325,7 @@ describe("commit details view rendering", () => {
     const host = document.createElement("tr");
 
     host.innerHTML = renderCommitDetailsRowHtml({
+      contentColumnCount: 5,
       commitDetails,
       fileTree,
       fileView: { mode: "tree" },
@@ -584,7 +632,35 @@ function latestRequest<T extends GGL.RequestMessage["command"]>(
   return message as Extract<GGL.RequestMessage, { command: T }>;
 }
 
-async function bootGraph() {
+type TrackedListener = {
+  target: EventTarget;
+  type: string;
+  listener: EventListenerOrEventListenerObject;
+  options?: boolean | AddEventListenerOptions;
+};
+
+const trackedListeners: TrackedListener[] = [];
+
+function trackGlobalListeners() {
+  for (const target of [window, document]) {
+    const original = target.addEventListener.bind(target);
+    vi.spyOn(target, "addEventListener").mockImplementation((type, listener, options) => {
+      if (listener !== null) trackedListeners.push({ target, type, listener, options });
+      original(type, listener, options);
+    });
+  }
+}
+
+function cleanupTrackedListeners() {
+  for (const { target, type, listener, options } of trackedListeners.splice(0)) {
+    target.removeEventListener(type, listener, options);
+  }
+}
+
+async function bootGraph(commits: GitCommitNode[] = graphCommits) {
+  cleanupTrackedListeners();
+  vi.restoreAllMocks();
+  trackGlobalListeners();
   const vscode = createVscodeMock();
   setupHtml(graphViewState);
   await import("@/webview/main");
@@ -608,7 +684,7 @@ async function bootGraph() {
   receive({
     command: "loadCommits",
     requestId: latestRequest(vscode.sentMessages, "loadCommits").requestId,
-    commits: graphCommits,
+    commits,
     head: HEAD_HASH,
     moreCommitsAvailable: false,
     hard: true,
@@ -645,6 +721,10 @@ function headerText(): string | null | undefined {
 
 describe("comparison header in the graph view", () => {
   beforeEach(() => vi.resetModules());
+  afterEach(() => {
+    cleanupTrackedListeners();
+    vi.restoreAllMocks();
+  });
 
   it.each([
     ["branch", "feature/old", BRANCH_HASH],
@@ -852,5 +932,306 @@ describe("comparison header in the graph view", () => {
     expect(document.querySelector("#dialog")?.textContent).toContain(
       "Unable to Open External Diff Tool"
     );
+  });
+});
+
+describe("parent links in the graph view", () => {
+  beforeEach(() => vi.resetModules());
+  afterEach(() => {
+    cleanupTrackedListeners();
+    vi.restoreAllMocks();
+  });
+
+  function openDetails(hash: string, parents: string[]) {
+    graphRow(hash).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    receive({
+      command: "commitDetails",
+      commitDetails: { ...commitDetails, hash, parents },
+      error: null
+    });
+  }
+
+  function clickParent(hash: string) {
+    const link = document.querySelector<HTMLElement>(
+      `#commitDetails .commitDetailsParent[data-hash="${hash}"]`
+    );
+    if (link === null) throw new Error(`Missing parent link ${hash}`);
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  }
+
+  it("opens the details of a parent that is already in the graph", async () => {
+    const vscode = await bootGraph();
+    openDetails(HEAD_HASH, [BRANCH_HASH]);
+
+    clickParent(BRANCH_HASH);
+
+    expect(latestRequest(vscode.sentMessages, "commitDetails")).toEqual({
+      command: "commitDetails",
+      repo: REPO,
+      commitHash: BRANCH_HASH
+    });
+    expect(vscode.getState()?.expandedCommit?.hash).toBe(BRANCH_HASH);
+  });
+
+  it("keeps the open details until the parent's replace them, in one step", async () => {
+    await bootGraph();
+    openDetails(HEAD_HASH, [BRANCH_HASH]);
+    const details = document.getElementById("commitDetails");
+    if (details === null) throw new Error("Missing commit details");
+    Object.defineProperty(details, "offsetHeight", { value: 250 });
+    const smoothScroll = vi.fn();
+    graphRow(BRANCH_HASH).scrollIntoView = smoothScroll;
+    const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+
+    clickParent(BRANCH_HASH);
+
+    // Until the reply, the old pane stays under its row: no gap, no scroll.
+    expect(document.getElementById("commitDetails")).toBe(details);
+    expect(details.previousElementSibling).toBe(graphRow(HEAD_HASH));
+    expect(smoothScroll).not.toHaveBeenCalled();
+    expect(scrollBy).not.toHaveBeenCalled();
+
+    receive({
+      command: "commitDetails",
+      commitDetails: { ...commitDetails, hash: BRANCH_HASH, parents: [TAG_HASH] },
+      error: null
+    });
+
+    // The reply swaps the panes and undoes the lift from removing the old one.
+    expect(document.querySelectorAll("#commitDetails")).toHaveLength(1);
+    expect(document.getElementById("commitDetails")?.previousElementSibling).toBe(
+      graphRow(BRANCH_HASH)
+    );
+    expect(scrollBy).toHaveBeenCalledWith(0, -250);
+    scrollBy.mockRestore();
+  });
+
+  it("drops the kept details when the parent's cannot be read", async () => {
+    await bootGraph();
+    openDetails(HEAD_HASH, [BRANCH_HASH]);
+
+    clickParent(BRANCH_HASH);
+    receive({
+      command: "commitDetails",
+      commitDetails: null,
+      error: { message: "boom", stderr: null, exitCode: 1, task: null }
+    });
+
+    expect(document.getElementById("commitDetails")).toBeNull();
+  });
+
+  it("opens only the last parent clicked when an earlier reply comes late", async () => {
+    const vscode = await bootGraph();
+    openDetails(HEAD_HASH, [BRANCH_HASH, TAG_HASH]);
+
+    clickParent(BRANCH_HASH);
+    clickParent(TAG_HASH);
+    receive({
+      command: "commitDetails",
+      commitDetails: { ...commitDetails, hash: BRANCH_HASH, parents: [TAG_HASH] },
+      error: null
+    });
+
+    // The late reply for the first click changes nothing: the old pane waits.
+    expect(document.getElementById("commitDetails")?.previousElementSibling).toBe(
+      graphRow(HEAD_HASH)
+    );
+    receive({
+      command: "commitDetails",
+      commitDetails: { ...commitDetails, hash: TAG_HASH, parents: [PLAIN_HASH] },
+      error: null
+    });
+    expect(document.querySelectorAll("#commitDetails")).toHaveLength(1);
+    expect(document.getElementById("commitDetails")?.previousElementSibling).toBe(
+      graphRow(TAG_HASH)
+    );
+    expect(vscode.getState()?.expandedCommit?.hash).toBe(TAG_HASH);
+  });
+
+  it("does not reopen details closed before the parent's reply", async () => {
+    await bootGraph();
+    openDetails(HEAD_HASH, [BRANCH_HASH]);
+
+    clickParent(BRANCH_HASH);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.getElementById("commitDetails")).toBeNull();
+
+    receive({
+      command: "commitDetails",
+      commitDetails: { ...commitDetails, hash: BRANCH_HASH, parents: [TAG_HASH] },
+      error: null
+    });
+    expect(document.getElementById("commitDetails")).toBeNull();
+  });
+
+  it("leaves a comparison for the parent's plain details", async () => {
+    const vscode = await bootGraph();
+    graphRow(BRANCH_HASH).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    clickMenuItem("Compare with HEAD");
+    receiveComparison(BRANCH_HASH, [TAG_HASH]);
+    expect(headerText()).toBe("Comparing bbbbbbbb → HEAD");
+
+    clickParent(TAG_HASH);
+
+    expect(latestRequest(vscode.sentMessages, "commitDetails")).toEqual({
+      command: "commitDetails",
+      repo: REPO,
+      commitHash: TAG_HASH
+    });
+    expect(vscode.getState()?.expandedCommit?.comparison).toBeNull();
+    receive({
+      command: "commitDetails",
+      commitDetails: { ...commitDetails, hash: TAG_HASH, parents: [PLAIN_HASH] },
+      error: null
+    });
+    expect(headerText()).toBeUndefined();
+  });
+
+  it("links only the base of a stash row's parents", async () => {
+    const stashHash = "ffffffff66666666";
+    await bootGraph([
+      ...graphCommits.slice(0, 3),
+      { ...graphCommit(stashHash, [PLAIN_HASH]), stash: { ref: "stash@{0}" } },
+      graphCommits[3]
+    ]);
+    const stashRow = document.querySelector<HTMLElement>(
+      `tr.stashGraphRow[data-hash="${stashHash}"]`
+    );
+    if (stashRow === null) throw new Error("Missing stash row");
+
+    stashRow.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    receive({
+      command: "commitDetails",
+      commitDetails: { ...commitDetails, hash: stashHash, parents: [PLAIN_HASH, "1111", "2222"] },
+      error: null
+    });
+
+    const links = document.querySelectorAll<HTMLElement>("#commitDetails .commitDetailsParent");
+    expect(Array.from(links, (link) => link.dataset.hash)).toEqual([PLAIN_HASH]);
+  });
+
+  it("reports a parent the graph cannot show, and forgets to open it later", async () => {
+    const vscode = await bootGraph();
+    const unreachable = "eeeeeeee55555555";
+    openDetails(PLAIN_HASH, [unreachable]);
+
+    // Hidden by something clearing filters does not lift, such as
+    // onlyFollowFirstParent: the full graph comes back without it.
+    clickParent(unreachable);
+    receive({
+      command: "loadCommits",
+      requestId: latestRequest(vscode.sentMessages, "loadCommits").requestId,
+      commits: graphCommits,
+      head: HEAD_HASH,
+      moreCommitsAvailable: false,
+      hard: true,
+      error: null
+    });
+    expect(document.querySelector("#dialog")?.textContent).toContain(
+      "Unable to show selected commit"
+    );
+    expect(latestRequest(vscode.sentMessages, "commitDetails").commitHash).toBe(PLAIN_HASH);
+
+    // A later Show in Graph of the same commit only reveals it.
+    receive({
+      command: "showCommit",
+      repo: REPO,
+      commitHash: unreachable,
+      enableIncludeReflog: false
+    });
+    receive({
+      command: "loadCommits",
+      requestId: latestRequest(vscode.sentMessages, "loadCommits").requestId,
+      commits: [...graphCommits, graphCommit(unreachable, [])],
+      head: HEAD_HASH,
+      moreCommitsAvailable: false,
+      hard: true,
+      error: null
+    });
+    expect(graphRow(unreachable).classList.contains("blinking")).toBe(true);
+    expect(latestRequest(vscode.sentMessages, "commitDetails").commitHash).toBe(PLAIN_HASH);
+  });
+
+  it("forgets to open a parent whose reveal failed to load", async () => {
+    const vscode = await bootGraph();
+    const hiddenParent = "eeeeeeee55555555";
+    openDetails(PLAIN_HASH, [hiddenParent]);
+
+    clickParent(hiddenParent);
+    receive({
+      command: "loadCommits",
+      requestId: latestRequest(vscode.sentMessages, "loadCommits").requestId,
+      commits: [],
+      head: null,
+      moreCommitsAvailable: false,
+      hard: true,
+      error: { message: "boom", stderr: null, exitCode: 1, task: null }
+    });
+
+    receive({
+      command: "showCommit",
+      repo: REPO,
+      commitHash: hiddenParent,
+      enableIncludeReflog: false
+    });
+    receive({
+      command: "loadCommits",
+      requestId: latestRequest(vscode.sentMessages, "loadCommits").requestId,
+      commits: [...graphCommits, graphCommit(hiddenParent, [])],
+      head: HEAD_HASH,
+      moreCommitsAvailable: false,
+      hard: true,
+      error: null
+    });
+    expect(graphRow(hiddenParent).classList.contains("blinking")).toBe(true);
+    expect(latestRequest(vscode.sentMessages, "commitDetails").commitHash).toBe(PLAIN_HASH);
+  });
+
+  it("blinks the parent briefly, where other reveals blink until reached", async () => {
+    await bootGraph();
+    openDetails(HEAD_HASH, [BRANCH_HASH]);
+    vi.useFakeTimers();
+    try {
+      clickParent(BRANCH_HASH);
+      expect(graphRow(BRANCH_HASH).classList.contains("blinking")).toBe(true);
+      vi.advanceTimersByTime(SHORT_REVEAL_HIGHLIGHT_MS);
+      expect(graphRow(BRANCH_HASH).classList.contains("blinking")).toBe(false);
+
+      // Show in Graph keeps the persistent blink.
+      receive({
+        command: "showCommit",
+        repo: REPO,
+        commitHash: TAG_HASH,
+        enableIncludeReflog: false
+      });
+      vi.advanceTimersByTime(SHORT_REVEAL_HIGHLIGHT_MS * 4);
+      expect(graphRow(TAG_HASH).classList.contains("blinking")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reloads the graph for a parent it does not show, then opens its details", async () => {
+    const vscode = await bootGraph();
+    const hiddenParent = "eeeeeeee55555555";
+    openDetails(PLAIN_HASH, [hiddenParent]);
+    const loadsBefore = vscode.sentMessages.filter((m) => m.command === "loadCommits").length;
+
+    clickParent(hiddenParent);
+
+    expect(vscode.sentMessages.filter((m) => m.command === "loadCommits")).toHaveLength(
+      loadsBefore + 1
+    );
+    receive({
+      command: "loadCommits",
+      requestId: latestRequest(vscode.sentMessages, "loadCommits").requestId,
+      commits: [...graphCommits, graphCommit(hiddenParent, [])],
+      head: HEAD_HASH,
+      moreCommitsAvailable: false,
+      hard: true,
+      error: null
+    });
+
+    expect(latestRequest(vscode.sentMessages, "commitDetails").commitHash).toBe(hiddenParent);
   });
 });

@@ -2,9 +2,11 @@
 summary: >-
   Standing rules: release by fast-forwarding `main` to `AI-dev`; session-start
   reading order; workflow (direct requests in the local checkout, never a new
-  worktree; rebase not merge, signing, strict Biome, OKLCH, American English,
-  gate order up to SonarQube `OK`, Rust arm on `engine/**`; agents working for
-  the maintainer tick the license boxes in pull requests); handoff rules.
+  worktree; pull requests only for features, fixes, and user-facing changes,
+  never KB-only updates; rebase not merge, signing, strict Biome, OKLCH,
+  American English, gate order up to SonarQube `OK`, Rust arm on `engine/**`;
+  agents working for the maintainer tick the license boxes in pull requests);
+  handoff rules.
 always_read: true
 ---
 
@@ -57,6 +59,13 @@ Workflow rules:
   stops and asks rather than falling back to a worktree. The rule was written
   after three direct tasks went to new branches in new worktrees; the
   maintainer wants to see and use the result in their own checkout.
+- **Pull requests are only for features, fixes, and user-facing changes — never
+  for KB-only updates (maintainer, `2026-12-24`).** Because `publish.yml` lets
+  GitHub auto-generate release notes from merged pull requests, opening a pull
+  request for knowledge-base updates, audit notes, or other internal
+  documentation clutters the published release notes (as `#116` did). Commit
+  KB-only updates directly on `main` (or the local integration branch) instead
+  of opening a pull request.
 - Work through the documented phases and slices unless the maintainer changes
   priority.
 - Treat slices as the unit of progress. Plan remaining microsteps before coding,

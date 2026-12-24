@@ -48,6 +48,17 @@ jobs:
       - name: cargo fmt
         run: pnpm run engine:fmt
 
+  deny:
+    name: cargo deny (advisories, bans, licenses, sources)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: cargo deny check
+        uses: EmbarkStudios/cargo-deny-action@v2.1.5
+        with:
+          manifest-path: engine/Cargo.toml
+
   # Phase 17 (22h, 22i): the five-arm differential Vitest suite needs both of
   # our builds, the WebAssembly one and the native addon; without either it
   # skips every pair involving ours, so both are built and checked first.

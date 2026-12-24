@@ -161,17 +161,19 @@ function trackGlobalListeners() {
 
 function setLayout(
   element: HTMLElement,
-  metrics: { offsetHeight?: number; offsetTop?: number; clientHeight?: number }
+  metrics: { height?: number; top?: number; clientHeight?: number }
 ) {
-  if (metrics.offsetHeight !== undefined) {
+  if (metrics.height !== undefined || metrics.top !== undefined) {
+    const current = element.getBoundingClientRect();
+    const rect = new DOMRect(0, metrics.top ?? current.top, 0, metrics.height ?? current.height);
+    element.getBoundingClientRect = () => rect;
+    // Browsers round these two to whole pixels.
     Object.defineProperty(element, "offsetHeight", {
-      value: metrics.offsetHeight,
+      value: Math.round(rect.height),
       configurable: true
     });
-  }
-  if (metrics.offsetTop !== undefined) {
     Object.defineProperty(element, "offsetTop", {
-      value: metrics.offsetTop,
+      value: Math.round(rect.top),
       configurable: true
     });
   }
@@ -247,10 +249,10 @@ async function bootTopBar(options: BootOptions = {}) {
 
   if (strip !== null) {
     if (options.hideStatusStrip) strip.hidden = true;
-    setLayout(strip, { offsetHeight: options.stripHeight ?? 24 });
+    setLayout(strip, { height: options.stripHeight ?? 24 });
   }
-  setLayout(controls, { offsetTop: options.controlsOffsetTop ?? 144 });
-  setLayout(topBar, { offsetHeight: options.topBarHeight ?? 184 });
+  setLayout(controls, { top: options.controlsOffsetTop ?? 144 });
+  setLayout(topBar, { height: options.topBarHeight ?? 184 });
 
   await import("@/webview/main");
 
@@ -304,10 +306,28 @@ describe("top bar sticky scroll offset", () => {
 
     // When a rebase banner adds height below #controls, the fold stays the same
     // and only the pinned height grows.
-    setLayout(topBar, { offsetHeight: 220 });
+    setLayout(topBar, { height: 220 });
     window.dispatchEvent(new Event("resize"));
     expect(topBar.style.top).toBe("-144px");
     expect(stickyTopVar()).toBe("76px");
+  });
+
+  it("keeps fractional heights so the column headers meet the bar at any zoom", async () => {
+    // At 150% a 1px border is 0.667px high. Rounding the height up would leave
+    // a gap under the toolbar through which the rows show.
+    const { topBar } = await bootTopBar({
+      stripHeight: 23.75,
+      controlsOffsetTop: 23.75,
+      topBarHeight: 92.625
+    });
+
+    expect(topBar.style.top).toBe("-23.75px");
+    expect(stickyTopVar()).toBe("68.875px");
+
+    setStatusStrip("loading", "Refreshing graph");
+    await flushMicrotasks();
+    expect(topBar.style.top).toBe("0px");
+    expect(stickyTopVar()).toBe("92.625px");
   });
 
   it("recomputes the offset and --ngg-sticky-top when data-state changes on #statusStrip", async () => {
@@ -396,8 +416,8 @@ describe("top bar sticky scroll offset", () => {
       topBarHeight: 184
     });
     strip?.remove();
-    setLayout(controls, { offsetTop: 120 });
-    setLayout(topBar, { offsetHeight: 160 });
+    setLayout(controls, { top: 120 });
+    setLayout(topBar, { height: 160 });
     window.dispatchEvent(new Event("resize"));
     expect(topBar.style.top).toBe("-120px");
     expect(stickyTopVar()).toBe("40px");
@@ -429,7 +449,7 @@ describe("top bar sticky scroll offset", () => {
       expect(topBar.style.top).toBe("-144px");
       expect(stickyTopVar()).toBe("40px");
 
-      setLayout(topBar, { offsetHeight: 210 });
+      setLayout(topBar, { height: 210 });
       for (const trigger of resizeCallbacks) trigger();
       expect(topBar.style.top).toBe("-144px");
       expect(stickyTopVar()).toBe("66px");
@@ -441,9 +461,9 @@ describe("top bar sticky scroll offset", () => {
       expect(stickyTopVar()).toBe("90px");
 
       if (strip === null) throw new Error("Missing #statusStrip");
-      setLayout(strip, { offsetHeight: 0 });
-      setLayout(controls, { offsetTop: 120 });
-      setLayout(topBar, { offsetHeight: 186 });
+      setLayout(strip, { height: 0 });
+      setLayout(controls, { top: 120 });
+      setLayout(topBar, { height: 186 });
       strip.hidden = true;
       await flushMicrotasks();
       expect(topBar.style.top).toBe("-120px");

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -19,6 +21,23 @@ export function isGitTrustError(message: string): boolean {
     message.includes("unsafe repository") ||
     message.includes("not owned by current user")
   );
+}
+
+const GIT_NOT_REPOSITORY_ERRORS = [
+  "not a git repository",
+  "gitfile does not point to a valid repository",
+  "invalid gitfile format",
+  "no path in gitfile",
+  "too large to be a .git file"
+] as const;
+
+/**
+ * Whether Git itself answered that the path is not a valid repository,
+ * including broken or malformed `.git` gitfiles whose wording changed in
+ * Git 2.54+.
+ */
+export function isGitNotRepositoryError(message: string): boolean {
+  return GIT_NOT_REPOSITORY_ERRORS.some((pattern) => message.includes(pattern));
 }
 
 export type RepositoryProbeOptions = {
@@ -95,7 +114,7 @@ async function explainRevParseFailure(
       detail
     };
   }
-  if (detail.includes("not a git repository")) {
+  if (isGitNotRepositoryError(detail)) {
     // A damaged/inaccessible marker is an access problem, not evidence
     // that a previously known repository and its settings should disappear.
     if (marker !== false) return { ...base, state: "error", detail };

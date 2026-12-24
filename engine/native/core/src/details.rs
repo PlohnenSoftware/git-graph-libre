@@ -242,7 +242,7 @@ pub fn tag_details(repo: &Repo, tag_name: &str) -> Result<GitTagDetails> {
                 tagger_date: tagger.map(|t| t.seconds()).unwrap_or(0),
                 // The decoded message excludes the signature, which is what the message the
                 // dialogue shows must exclude.
-                message: strip_trailing_blank_lines(tag.message.to_string()),
+                message: strip_trailing_blank_lines(&tag.message.to_string()),
                 signature: tag.signature.map(|_| unverified_signature()),
             })
         }
@@ -253,13 +253,13 @@ pub fn tag_details(repo: &Repo, tag_name: &str) -> Result<GitTagDetails> {
             // `encoding` header; `for-each-ref %(contents)` prints the raw bytes instead).
             text::ensure_utf8_output(&git)?;
             let commit = object.try_into_commit().map_err(|_| not_a_tag())?;
-            let message = CommitText::of(&commit)?.message(&commit)?.into_owned();
+            let message = CommitText::of(&commit)?.message(&commit)?;
             Ok(GitTagDetails {
                 hash: id.to_string(),
                 tagger_name: String::new(),
                 tagger_email: String::new(),
                 tagger_date: 0,
-                message: strip_trailing_blank_lines(message),
+                message: strip_trailing_blank_lines(&message),
                 signature: None,
             })
         }
@@ -308,7 +308,7 @@ fn strip_one_newline(mut body: String) -> String {
 
 /// Remove the trailing blank lines of a message, as the original's tag-details parsing did before
 /// handing the message to the dialogue.
-fn strip_trailing_blank_lines(message: String) -> String {
+fn strip_trailing_blank_lines(message: &str) -> String {
     // Split the way the original's `EOL_REGEX` (`\r\n|\r|\n`) splits, drop the trailing empty
     // lines, and re-join with plain newlines.
     let mut lines: Vec<&str> = message

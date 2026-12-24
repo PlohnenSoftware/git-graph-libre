@@ -1,16 +1,16 @@
 ---
 summary: >-
-  Upstream engine audits through `22fdc23` (`origin/main`, `2026-12-16`) and
-  `20598b2` (`origin/dev`, unchanged since `2026-11-28`). All `2026-12-05`
-  candidates were taken as engine `1.0.34`. The `2026-12-16` review audited 4
-  new `native/` commits (`2912c59`, `d3ec237`, `53d8bef`, `2dd15d2`): licensing
-  and all 9 Mission markers are clean. Taken the same day and released as
-  engine `2.0.0` in 1.12.3: `borrow_uncached()`, the compact Tokio runtime,
-  normalized `RepoManager` keys with an LRU cap of 16 (`ConfigStamp`/`is_gone`
-  kept), and a GGL-designed parallel `line_counts` with its parity suite. Still
-  open: an upstream gitoxide fix for Windows `map_copy_read_only` in
-  `gix-commitgraph` and `gix-index` (`gix-pack` is already fixed in GGL's
-  `99660380`). `submodule_tree` is unwired and skipped.
+  Upstream engine audits through `22fdc23` (`origin/main`, re-verified
+  `2026-12-24`) and `20598b2` (`origin/dev`, unchanged since `2026-11-28`).
+  All `2026-12-05` candidates were taken as engine `1.0.34`, and the
+  `2026-12-16` selections (`borrow_uncached`, compact Tokio runtime,
+  normalized LRU=16 `RepoManager`, GGL-designed parallel `line_counts`)
+  shipped as engine `2.0.0` in 1.12.3. The fifth audit (`2026-12-24`,
+  subsection `020-upstream-engine-review-2026-12-24.md`) confirmed zero new
+  upstream commits, unchanged `LICENSE`, and `0/16` Mission markers, and
+  audited all remaining `main` leftovers and all 21 non-Gerrit `dev` commits
+  against engine `2.0.1` (`gix 1535906`), confirming `gix-commitgraph` and
+  `gix-index` still use `map_copy_read_only` in upstream gitoxide `3f41593f`.
 ---
 
 # Upstream engine review, first pass (`2026-10-16`)
@@ -488,6 +488,16 @@ Not taken: the `OBJECT_CACHE_BYTES` cut and the `status` thread cap
 (unmeasured), `53d8bef`'s vendored crates and `2dd15d2`. The release
 numbered the engine `2.0.0` (maintainer request, `2026-12-16`) so that
 Git Graph Libre's engine reads apart from upstream's `1.0.x`; see
-"Renames and relicensing since these notes were written". Measurements
-against the shipped `1.0.34` are in "Benchmarking two engine builds" and
-"Benchmarking the two backends".
+"Renames and relicensing since these notes were written". Measurements against the shipped `1.0.34` are in "Benchmarking two engine
+builds" and "Benchmarking the two backends".
+
+## Follow-up review (`2026-12-24`)
+
+Recorded in its own subsection to keep file size readable:
+[Upstream engine review (`2026-12-24`)](230-upstream-engine-review-first-pass/020-upstream-engine-review-2026-12-24.md).
+Confirmed `origin/main` (`22fdc23`) and `origin/dev` (`20598b2`) have zero new
+commits since `2026-12-16` (`0` open PRs, `LICENSE` unchanged, `0/16` Mission
+markers hit), audited all remaining `main` leftovers and all 21 non-Gerrit
+`native/` commits on `dev` against GGL engine `2.0.1` (`gix 1535906`), and
+re-verified that upstream `GitoxideLabs/gitoxide` `main` (`3f41593f`) still
+calls `map_copy_read_only` in `gix-commitgraph` and `gix-index`.
