@@ -365,7 +365,8 @@ function counted(answerFor: (worktree: string) => string) {
   const read = async (worktree: string) => {
     running++;
     seen.peak = Math.max(seen.peak, running);
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    // Long enough to overlap with the next read on a busy machine as well.
+    await new Promise((resolve) => setTimeout(resolve, 25));
     running--;
     return answerFor(worktree);
   };
@@ -408,7 +409,9 @@ describe("worktreeStatus through the engine", () => {
     const { statuses, gitReads } = await readBehind(engine);
 
     expect(gitReads).toEqual([]);
-    expect(calls).toEqual(paths.map((worktree) => [worktree, 20, 5000]));
+    // In any order: two reads start at the same time.
+    expect(calls).toHaveLength(paths.length);
+    expect(calls).toEqual(expect.arrayContaining(paths.map((worktree) => [worktree, 20, 5000])));
     expect(statuses).toEqual([
       { state: "clean", count: 0, truncated: false },
       { state: "dirty", count: 3, truncated: false },
