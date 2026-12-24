@@ -83,6 +83,7 @@ import {
   didEngineServeRead,
   engineUnavailableReason
 } from "@/backend/engine/index";
+import { readMergedRefs } from "@/backend/engine/mergedBranches";
 import { readWorktrees as readWorktreeList } from "@/backend/engine/worktrees";
 import type { GitClient } from "@/backend/gitClient";
 import { createSimpleGit } from "@/backend/gitClient";
@@ -1597,7 +1598,8 @@ export function registerMessageHandlers(
         repo: msg.repo,
         targetBranch: msg.targetBranch,
         recordGitCommand,
-        readWorktrees
+        readWorktrees,
+        readMergedRefs: (repo, target) => readMergedRefs(repo, target, worktreeGate)
       }))
     });
   });
