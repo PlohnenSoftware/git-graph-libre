@@ -10873,7 +10873,7 @@ function showFormDialog(
   actioned: (values: string[]) => void,
   sourceElem: HTMLElement | null
 ) {
-  const { html, textRefInput } = renderDialogForm(message, inputs);
+  const { html, textRefInput } = renderDialogForm(dialogTitleHtml(message), inputs);
   showDialog(
     html,
     actionName,
@@ -11004,14 +11004,14 @@ function bindLockedDialogInputs(inputs: DialogInput[]) {
     });
   }
 }
-function renderDialogForm(message: string, inputs: DialogInput[]) {
+function renderDialogForm(titleHtml: string, inputs: DialogInput[]) {
   // No inputs, no table: an empty form still counted as content after the
   // title, so `.dialogTitle:not(:last-child)` added its gap and the buttons
   // sat well below the text of a message-only form dialog.
-  if (inputs.length === 0) return { html: dialogTitleHtml(message), textRefInput: -1 };
+  if (inputs.length === 0) return { html: titleHtml, textRefInput: -1 };
   const multiElementForm = inputs.length > 1;
   let textRefInput = -1;
-  let html = `${dialogTitleHtml(message)}<table class="dialogForm ${multiElementForm ? "multi" : "single"}">`;
+  let html = `${titleHtml}<table class="dialogForm ${multiElementForm ? "multi" : "single"}">`;
   for (let i = 0; i < inputs.length; i++) {
     if (inputs[i].type === "text-ref") textRefInput = i;
     html += renderDialogInputRow(inputs[i], i, multiElementForm, inputs);
