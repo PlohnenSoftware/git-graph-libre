@@ -1516,6 +1516,7 @@ export function registerMessageHandlers(
       ...(await worktreeStatus(gitClient.getInstance(), {
         repo: msg.repo,
         paths: msg.paths,
+        binary: config.gitPath(),
         recordGitCommand
       }))
     });

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -38,7 +40,7 @@ afterEach(() => {
 });
 
 /** A repository whose worktree `feat` (a path with a space and an accent) is a known repository. */
-function setup() {
+function setup(gitBinary = "git") {
   const repo = makeRepo();
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-wt-"));
   temporaryDirs.push(repo, parent);
@@ -59,7 +61,7 @@ function setup() {
     }
   } as unknown as WebviewBridge;
   registerMessageHandlers(bridge, {
-    config: { gitPath: () => "git", backend: () => "git-cli" } as unknown as Config,
+    config: { gitPath: () => gitBinary, backend: () => "git-cli" } as unknown as Config,
     gitClient: {
       getInstance: () => createSimpleGit({ baseDir: repo, allowWorktreeDirFlag: true })
     } as unknown as GitClient,
@@ -369,6 +371,23 @@ describe("worktree handlers", () => {
       { command: "revealWorktree", status: null },
       { command: "switchGraphToWorktree", status: null }
     ]);
+  });
+
+  it.each([
+    ["git", "clean"],
+    ["no-such-git", "unknown"]
+  ])("reads the popup's statuses with the configured binary, here %s", async (binary, state) => {
+    const { repo, featPath, handlers, posts } = setup(binary);
+
+    await handlers.get("worktreeStatus")?.({
+      command: "worktreeStatus",
+      repo,
+      paths: [featPath],
+      requestId: 5
+    });
+
+    const statuses = { [featPath]: { state, count: 0, truncated: false } };
+    expect(posts).toEqual([{ command: "worktreeStatus", requestId: 5, repo, statuses }]);
   });
 
   it("answers the changes query with the files a forced removal would delete", async () => {
