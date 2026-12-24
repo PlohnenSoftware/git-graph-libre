@@ -10,6 +10,31 @@
  */
 
 import type { WorktreeChangeStatus } from "@/backend/types";
+import { logBackendRoute } from "@/backend/utils/operationLog";
+import type { EngineBackend } from "@/types";
+import { type EngineAddon, loadEngineAddon } from "./addon";
+import { isEngineFallbackError } from "./index";
+
+/** The slice of the engine addon that a worktree's status needs. */
+export type WorktreeStatusAddon = Pick<EngineAddon, "worktreeChangeSummary">;
+
+/** What lets the engine read the worktrees of a repository. */
+export type WorktreeStatusGate = {
+  /** Read live for every request, so flipping the backend needs no reload. */
+  backend?: () => EngineBackend;
+  addonProvider?: () => WorktreeStatusAddon | null;
+  /** Whether Git confirmed it accepts the repository; see `RepoSearch.isVerified`. */
+  isVerified?: (repo: string) => boolean;
+};
+
+/** Reads one worktree, or answers null when `git status` has to. */
+export type EngineStatusReader = (
+  worktree: string,
+  limit: number,
+  timeoutMs: number
+) => Promise<WorktreeChangeStatus | null>;
+
+const OPERATION = "worktreeStatus";
 
 export const UNKNOWN_STATUS: WorktreeChangeStatus = {
   state: "unknown",
@@ -20,6 +45,51 @@ export const UNKNOWN_STATUS: WorktreeChangeStatus = {
 export function statusOfCount(count: number, truncated: boolean): WorktreeChangeStatus {
   const isClean = count === 0 && !truncated;
   return { state: isClean ? "clean" : "dirty", count, truncated };
+}
+
+function viaCli(reason: string): null {
+  logBackendRoute(OPERATION, `backend=cli reason=${reason}`);
+  return null;
+}
+
+/**
+ * The engine's reader for the worktrees of `repo`, or null when the CLI must
+ * read all of them: the git-cli preference, an unverified repository, no
+ * loadable addon, or an addon without the export.
+ */
+export function engineStatusReader(
+  repo: string,
+  gate: WorktreeStatusGate
+): EngineStatusReader | null {
+  const backend = gate.backend ?? (() => "git-cli");
+  if (backend() !== "auto") return viaCli("setting");
+  const isVerified = gate.isVerified ?? (() => false);
+  if (!isVerified(repo)) return viaCli("unverified");
+  const addon = (gate.addonProvider ?? (() => loadEngineAddon()))();
+  if (addon === null) return viaCli("engineUnavailable");
+  const summarize = addon.worktreeChangeSummary;
+  if (typeof summarize !== "function") return viaCli("noWorktreeChangeSummary");
+  return async (worktree, limit, timeoutMs) => {
+    let payload: string;
+    try {
+      payload = await summarize(worktree, limit, timeoutMs);
+    } catch (error: unknown) {
+      return afterThrow(error);
+    }
+    const status = parseEngineStatus(payload, limit);
+    if (status === null) return viaCli("malformedPayload");
+    logBackendRoute(OPERATION, "backend=engine");
+    return status;
+  };
+}
+
+/** A timeout is the answer: Git would only take as long again. Git answers the rest. */
+function afterThrow(error: unknown): WorktreeChangeStatus | null {
+  if (error instanceof Error && error.message.startsWith("Cancelled:")) {
+    logBackendRoute(OPERATION, "backend=engine reason=timedOut");
+    return UNKNOWN_STATUS;
+  }
+  return viaCli(isEngineFallbackError(error) ? "declined" : "engineThrew");
 }
 
 /** Strictly the engine's shape, with a count within `limit`. Anything else is null. */
