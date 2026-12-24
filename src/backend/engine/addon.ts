@@ -66,7 +66,8 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * search author filter patterns once per walk, enforces workspace lints and
  * `cargo-deny`, and builds release binaries with `lto = "fat"`. It also counts
  * a worktree's changes for the Worktrees popup (`worktree_change_summary`) and
- * spells the main worktree's path as Git does on Windows, without `\\?\`.
+ * spells the main worktree's path as Git does on Windows, without `\\?\`, and
+ * finds the branches merged into another one (`merged_branches`).
  */
 export const EXPECTED_ENGINE_VERSION = "2.0.2";
 
@@ -167,6 +168,15 @@ export type EngineAddon = {
    * `Unsupported` one wherever Git's answer could differ.
    */
   worktreeChangeSummary?(worktreePath: string, limit: number, timeoutMs: number): Promise<string>;
+  /**
+   * `merged_branches` encoded as JSON: every local branch and remote `HEAD`,
+   * and which branches are merged into the local branch `target`. Optional and
+   * deliberately absent from the shape check below, like `listWorktrees`:
+   * binaries built before it still load and the reader falls back to
+   * `git for-each-ref` — no engine version bump. It rejects with an
+   * `Unsupported` error wherever Git's answer could differ.
+   */
+  mergedBranches?(repoPath: string, target: string): Promise<string>;
   /**
    * `load_reflog` encoded as JSON: one page of a ref's reflog as
    * `git log -g` reports it, `limit` shown entries after `offset` shown
