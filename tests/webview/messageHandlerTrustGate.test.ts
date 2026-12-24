@@ -81,11 +81,13 @@ vi.mock("@/backend/queries/loadBranches", () => ({
 
 function register(
   repoSearch?: Partial<Pick<RepoSearch, "searchWorkspaceForRepos">> &
-    Pick<RepoSearch, "isVerified" | "forgetVerification">
+    Pick<RepoSearch, "isVerified" | "forgetVerification">,
+  instance: unknown = {}
 ) {
   const handlers = new Map<RequestMessage["command"], (msg: RequestMessage) => unknown>();
+  const posts: ResponseMessage[] = [];
   const bridge = {
-    post: (_msg: ResponseMessage) => {},
+    post: (msg: ResponseMessage) => posts.push(msg),
     onMessage: (command: RequestMessage["command"], handler: (msg: RequestMessage) => unknown) => {
       handlers.set(command, handler);
     }
@@ -98,7 +100,7 @@ function register(
       hideBranches: () => [],
       showUncommittedChanges: () => false
     } as unknown as Config,
-    gitClient: { getInstance: () => ({}), setRepo: vi.fn() } as unknown as GitClient,
+    gitClient: { getInstance: () => instance, setRepo: vi.fn() } as unknown as GitClient,
     repoManager: { getRepos: () => ({}) } as unknown as RepoManager,
     repoSearch: repoSearch as RepoSearch | undefined,
     extensionState: { setLastActiveRepo: vi.fn() } as unknown as ExtensionState,
@@ -107,7 +109,7 @@ function register(
   });
   const send = (msg: Record<string, unknown>) =>
     handlers.get(msg.command as RequestMessage["command"])?.(msg as RequestMessage);
-  return { send };
+  return { send, posts };
 }
 
 const loadCommits = (repo: string) => ({ command: "loadCommits", repo, requestId: 1, hard: false });
@@ -181,7 +183,7 @@ describe("the engine trust gate", () => {
   });
 });
 
-describe("the worktree reader the handler gives loadBranches", () => {
+describe("the worktree reads behind the handler's gate", () => {
   let savedGlobal: string | undefined;
   let root: string;
   let confirmed: string;
@@ -268,5 +270,36 @@ describe("the worktree reader the handler gives loadBranches", () => {
     } finally {
       log.dispose();
     }
+  });
+
+  it("reads the statuses of the popup, asking the setting and the confirmation each time", async () => {
+    // Needs the built engine (`pnpm run engine:build`), as the W03 parity tests do.
+    const linked = path.join(root, "linked wt");
+    fs.writeFileSync(path.join(linked, "new.txt"), "new");
+    const verified = new Set([confirmed]);
+    const { send, posts } = register(
+      { isVerified: (repo) => verified.has(repo), forgetVerification: vi.fn() },
+      simpleGit(confirmed)
+    );
+    const request = { command: "worktreeStatus", requestId: 6, repo: confirmed, paths: [linked] };
+
+    const routes: string[] = [];
+    const log = setOperationLog((line) => {
+      if (line.includes("operation=worktreeStatus")) routes.push(line.replace(/^.* backend=/, ""));
+    });
+    try {
+      await send(request);
+      verified.clear();
+      await send(request);
+      backendSetting.value = "git-cli";
+      await send(request);
+    } finally {
+      log.dispose();
+    }
+
+    expect(routes).toEqual(["engine", "cli reason=unverified", "cli reason=setting"]);
+    const statuses = { [linked]: { state: "dirty", count: 1, truncated: false } };
+    const answer = { command: "worktreeStatus", requestId: 6, repo: confirmed, statuses };
+    expect(posts).toEqual([answer, answer, answer]);
   });
 });
