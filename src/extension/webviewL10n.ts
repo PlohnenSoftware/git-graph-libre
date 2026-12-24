@@ -875,6 +875,7 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
 
     detailCommit: translate("detail.commit"),
     detailParents: translate("detail.parents"),
+    detailShowParent: translate("detail.showParent"),
     detailAuthor: translate("detail.author"),
     detailAuthorDate: translate("detail.authorDate"),
     detailDate: translate("detail.date"),

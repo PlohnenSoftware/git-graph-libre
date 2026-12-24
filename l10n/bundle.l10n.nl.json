@@ -607,6 +607,7 @@
   "diff.deletedIn": "Verwijderd in {0}",
   "detail.commit": "Commit: ",
   "detail.parents": "Parents: ",
+  "detail.showParent": "Bovenliggende commit tonen",
   "detail.author": "Auteur: ",
   "detail.authorDate": "Auteursdatum: ",
   "detail.date": "Datum: ",
