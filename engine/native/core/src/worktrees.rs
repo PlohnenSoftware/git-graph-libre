@@ -17,6 +17,7 @@ use std::cmp::Ordering;
 use std::fs;
 use std::path::Path;
 
+use crate::config::strip_verbatim_prefix;
 use crate::error::{Error, Result};
 use crate::repository::Repo;
 
@@ -84,7 +85,10 @@ fn main_entry(git: &gix::Repository, common: &Path) -> Result<Worktree> {
     } else {
         return Err(decline("the git directory is not named .git"));
     };
-    let path = path_to_string(&path)?;
+    let path = path
+        .to_str()
+        .map(as_git_prints)
+        .ok_or_else(|| decline("a path is not UTF-8"))?;
 
     if bare {
         return Ok(Worktree {
@@ -231,10 +235,19 @@ fn read_head(git: &gix::Repository, name: &str) -> Result<Head> {
     }
 }
 
-fn path_to_string(path: &Path) -> Result<String> {
-    path.to_str()
-        .map(str::to_string)
-        .ok_or_else(|| decline("a path is not UTF-8"))
+/// A canonical path, spelled as Git prints it.
+fn as_git_prints(path: &str) -> String {
+    if cfg!(windows) {
+        without_windows_spelling(path)
+    } else {
+        // A backslash is part of a name here.
+        path.to_string()
+    }
+}
+
+/// `C:/repo` for `\\?\C:\repo`, and `//server/share` for `\\?\UNC\server\share`.
+fn without_windows_spelling(path: &str) -> String {
+    strip_verbatim_prefix(path.to_string()).replace('\\', "/")
 }
 
 /// Git's `fspathcmp`: byte order, or `strcasecmp` order when `core.ignorecase` is on.
@@ -245,5 +258,29 @@ fn compare_paths(a: &str, b: &str, ignore_case: bool) -> Ordering {
             .cmp(b.bytes().map(|c| c.to_ascii_lowercase()))
     } else {
         a.as_bytes().cmp(b.as_bytes())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{as_git_prints, without_windows_spelling};
+
+    #[test]
+    fn a_canonical_windows_path_reads_as_git_prints_it() {
+        for (canonical, printed) in [
+            (r"\\?\C:\repos\my repo é", "C:/repos/my repo é"),
+            (r"\\?\C:\", "C:/"),
+            (r"\\?\UNC\server\share\repo", "//server/share/repo"),
+            (r"C:\repos\main", "C:/repos/main"),
+            ("C:/repos/main", "C:/repos/main"),
+        ] {
+            assert_eq!(without_windows_spelling(canonical), printed);
+        }
+    }
+
+    #[test]
+    fn a_backslash_is_a_separator_on_windows_only() {
+        let printed = if cfg!(windows) { "/a/b" } else { r"/a\b" };
+        assert_eq!(as_git_prints(r"/a\b"), printed);
     }
 }

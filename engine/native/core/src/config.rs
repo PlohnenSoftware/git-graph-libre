@@ -126,7 +126,7 @@ fn submodule_root(root: &Path, path: &str) -> Option<String> {
 /// Windows prefixes canonical paths with `\\?\`, which nothing comparing these strings
 /// expects. A UNC path (a submodule on a network share) keeps the drive-less `\\server\share`
 /// spelling rather than the invalid `UNC\server\share` the plain prefix strip would leave.
-fn strip_verbatim_prefix(text: String) -> String {
+pub(crate) fn strip_verbatim_prefix(text: String) -> String {
     text.strip_prefix(r"\\?\UNC\")
         .map(|rest| format!(r"\\{rest}"))
         .or_else(|| text.strip_prefix(r"\\?\").map(str::to_string))
