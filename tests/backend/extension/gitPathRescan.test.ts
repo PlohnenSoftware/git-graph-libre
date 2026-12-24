@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -189,6 +190,7 @@ function makeContext() {
   return {
     subscriptions: [] as { dispose(): void }[],
     logUri: { fsPath: path.join(logRoot, "logs") },
+    globalState: { get: () => undefined, update: async () => {} },
     extensionPath: "",
     extension: { packageJSON: { version: "1.5.1" } }
   } as unknown as import("vscode").ExtensionContext;

@@ -31,7 +31,8 @@ export const CONTRIBUTOR_ERAS: readonly ContributorEra[] = [
       "Kristjan ESPERANTO",
       "Arezimt (Arezim)",
       "Thomas KT Chan (cktgh)",
-      "Raphaël Balet (rbalet)"
+      "Raphaël Balet (rbalet)",
+      "Norbert Székely (sznorbert07)"
     ]
   },
   {

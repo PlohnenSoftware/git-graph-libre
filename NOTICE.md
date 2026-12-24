@@ -35,6 +35,7 @@ rosters in [LICENSE.mit](LICENSE.mit) instead):
   Arezimt (Arezim)                                 2026-09-22
   Thomas KT Chan (cktgh)                           2026-10-15
   Raphaël Balet (rbalet)                           2026-11-05
+  Norbert Székely (sznorbert07)                    2026-12-24
 
 Deliberately **not** recorded in [LICENSE.mit](LICENSE.mit): that file
 preserves the MIT notices and the rosters of the MIT-licensed material this

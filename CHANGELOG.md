@@ -7,40 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- **Rust engine memory, commit search, and binary size.** Idle repository
-  handles in the Rust engine are now evicted after 10 minutes of inactivity so
-  long multi-repository sessions release unused packfile mappings,
-  author-filtered commit searches prepare their author patterns once per walk
-  instead of per commit, and release builds enable full link-time optimization
-  (`lto = "fat"`), trimming the Windows x64 addon binary by about 6% (~390 KiB)
-  with identical outputs and no runtime regression.
-
-### Fixed
-
-- **Gap above the column headers.** At some zoom levels, such as 150%, a thin
-  line of the graph showed between the toolbar and the column headers while
-  scrolling. The two now meet without a gap.
-  
 ### Added
 
 - **Go to a parent commit from the commit details**
-  ([#110](https://github.com/PlohnenSoftware/git-graph-libre/issues/110)).
+  ([#110](https://github.com/PlohnenSoftware/git-graph-libre/issues/110),
+  [#119](https://github.com/PlohnenSoftware/git-graph-libre/pull/119)).
   Each hash after **Parents** in the commit details is now a link: click it,
   or focus it and press Enter or Space, to open that commit's details. A
   parent that isn't loaded yet, or is hidden by a filter, is found the way
   **Show in Graph** finds a commit. The open details stay in place until the
   parent's replace them, the view scrolls once, and the parent row blinks
   briefly. On a stash, only the commit it was taken from is a link: its other
-  parents hold the stash's index and untracked files and are not in the graph
+  parents hold the stash's index and untracked files and are not in the graph.
+  Thanks to @sznorbert07
+
+### Changed
+
+- **Rust engine memory, commit search, and binary size (engine `2.0.2`).**
+  Idle repository handles in the Rust engine are now evicted after 10 minutes
+  of inactivity so long multi-repository sessions release unused packfile
+  mappings, author-filtered commit searches prepare their author patterns once
+  per walk instead of per commit, and release builds enable full link-time
+  optimization (`lto = "fat"`), trimming the Windows x64 addon binary by about
+  6% (~390 KiB) with identical outputs and no runtime regression
 
 ### Fixed
 
-- **Column widths when commit details open.** With a column hidden, as Signature
-  is by default, and resized columns, opening a commit's details or the
-  uncommitted changes shrank the Description column and left an empty strip on
-  the right. The columns now keep their widths
+- **Column widths when commit details open**
+  ([#111](https://github.com/PlohnenSoftware/git-graph-libre/issues/111),
+  [#112](https://github.com/PlohnenSoftware/git-graph-libre/pull/112)). With a
+  column hidden, as Signature is by default, and resized columns, opening a
+  commit's details or the uncommitted changes shrank the Description column and
+  left an empty strip on the right. The columns now keep their widths. Thanks
+  to @sznorbert07
+- **Gap above the column headers**
+  ([#114](https://github.com/PlohnenSoftware/git-graph-libre/issues/114),
+  [#115](https://github.com/PlohnenSoftware/git-graph-libre/pull/115)). At some
+  zoom levels, such as 150%, a thin line of the graph showed between the
+  toolbar and the column headers while scrolling. The two now meet without a
+  gap. Thanks to @sznorbert07
+- **Broken and malformed `.git` gitfile probing on Git 2.54+**
+  ([#113](https://github.com/PlohnenSoftware/git-graph-libre/pull/113)).
+  Repository probing now recognizes Git 2.54+'s updated broken and malformed
+  gitfile messages as definitive Git access errors without consulting the Rust
+  engine. Thanks to @sznorbert07
+- **Worktrees popup status checks.** Reading uncommitted-change badges in the
+  Worktrees popup now lists worktrees once instead of once per sibling, runs
+  with sliding-window concurrency, terminates timed-out Git child processes
+  cleanly, and reports untracked files even when `status.showUntrackedFiles` is
+  set to `no`
 
 ## [1.12.5] - 2026-12-23
 

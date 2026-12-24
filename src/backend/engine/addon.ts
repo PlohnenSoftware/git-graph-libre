@@ -62,8 +62,11 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * number of uncommitted changes includes untracked files even where
  * `status.showUntrackedFiles` is `no`, as on the CLI path. From here on, every
  * change to the binary takes a new number, so one version is one binary.
+ * `2.0.2` evicts idle repository handles after 10 minutes, prepares commit
+ * search author filter patterns once per walk, enforces workspace lints and
+ * `cargo-deny`, and builds release binaries with `lto = "fat"`.
  */
-export const EXPECTED_ENGINE_VERSION = "2.0.1";
+export const EXPECTED_ENGINE_VERSION = "2.0.2";
 
 /**
  * The napi surface slice 16.3 uses. Extended read by read in later slices —
