@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * The telemetry consent question.
  *
@@ -152,20 +154,20 @@ export function createConsentPrompt(deps: ConsentPromptDeps): ConsentPrompt {
     // Accept is passed first because a notification's first button is its
     // accented one; the order is the styling.
     //
-    // The loop exists because clicking the details button closes the
+    // It asks again because clicking the details button closes the
     // notification: the user has gone to read what is collected and has still
     // not answered, so the question has to come back when they return.
-    let choice: string | undefined;
-    do {
-      choice = await windowApi.showInformationMessage(
-        l10n.t("telemetry.consent.question"),
-        { modal: PROMPT_MODAL },
-        accept,
-        reject,
-        details
-      );
-      if (choice === details) await openDisclosure(TELEMETRY_DISCLOSURE_URL);
-    } while (choice === details);
+    const choice = await windowApi.showInformationMessage(
+      l10n.t("telemetry.consent.question"),
+      { modal: PROMPT_MODAL },
+      accept,
+      reject,
+      details
+    );
+    if (choice === details) {
+      await openDisclosure(TELEMETRY_DISCLOSURE_URL);
+      return ask();
+    }
 
     if (choice === accept) {
       await updateConsent("enabled");
