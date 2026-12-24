@@ -147,7 +147,7 @@ export class Dropdown {
   }
 
   private selectClickedOption(target: HTMLElement) {
-    const option = <HTMLElement | null>target.closest(".dropdownOption");
+    const option = target.closest<HTMLElement>(".dropdownOption");
     if (option?.parentNode !== this.optionsElem || option.dataset.id === undefined) {
       return;
     }
@@ -431,7 +431,7 @@ export class Dropdown {
     let matches = false;
     for (let i = 0; i < this.options.length; i++) {
       const match = this.optionMatchesFilter(i);
-      (<HTMLElement>this.optionsElem.children[i]).style.display = match ? "block" : "none";
+      (this.optionsElem.children[i] as HTMLElement).style.display = match ? "block" : "none";
       if (match) matches = true;
     }
     this.filterInput.style.display = "block";

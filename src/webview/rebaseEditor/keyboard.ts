@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { TodoAction } from "@/backend/rebase/todo";
 
 import {
@@ -147,10 +149,10 @@ export function trapFocusInContainer(
   activeElement: Element | null = document.activeElement
 ): HTMLElement | null {
   const focusables = getFocusableElements(container);
-  if (focusables.length === 0) return null;
+  const first = focusables.at(0);
+  const last = focusables.at(-1);
+  if (first === undefined || last === undefined) return null;
 
-  const first = focusables[0];
-  const last = focusables[focusables.length - 1];
   const currentIndex =
     activeElement instanceof HTMLElement ? focusables.indexOf(activeElement) : -1;
 

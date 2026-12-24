@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { findSquashGroups, isSquashGroupTarget, type TodoAction } from "@/backend/rebase/todo";
 
 import type { RebaseEditorRow } from "./model";
@@ -26,9 +28,9 @@ export function combinedGroupMessage(
   targetIndex: number,
   memberIndices: readonly number[]
 ): string {
-  const parts = [originalMessageOf(rows[targetIndex] as RebaseEditorRow)];
+  const parts = [originalMessageOf(rows[targetIndex])];
   for (const index of memberIndices) {
-    const member = rows[index] as RebaseEditorRow;
+    const member = rows[index];
     if (member.action === "squash") {
       parts.push(originalMessageOf(member));
     } else if (member.action === "fixup" && member.fixupFlag === "-C") {
@@ -60,11 +62,12 @@ function editorForGroup(
   targetIndex: number,
   memberIndices: readonly number[]
 ): RebaseMessageEditor | null {
-  const target = rows[targetIndex] as RebaseEditorRow;
-  if (memberIndices.length > 0 && carriesGroupMessage(target.action)) {
+  const target = rows[targetIndex];
+  const lastMember = memberIndices.at(-1);
+  if (lastMember !== undefined && carriesGroupMessage(target.action)) {
     const fallback = combinedGroupMessage(rows, targetIndex, memberIndices);
     return {
-      afterIndex: memberIndices[memberIndices.length - 1] as number,
+      afterIndex: lastMember,
       targetHash: target.hash,
       kind: "group",
       text: target.message ?? fallback,
@@ -107,7 +110,7 @@ export function groupMemberIndices(rows: readonly RebaseEditorRow[]): ReadonlySe
 
 /** Whether any row carries a typed message with no text in it. */
 export function hasEmptyRebaseMessage(rows: readonly RebaseEditorRow[]): boolean {
-  return rows.some((row) => row.message !== undefined && row.message.trim() === "");
+  return rows.some((row) => row.message?.trim() === "");
 }
 
 /**
@@ -143,7 +146,7 @@ export function messageAfterActionChange(
   index: number,
   nextAction: TodoAction
 ): string | undefined {
-  const row = rows[index] as RebaseEditorRow;
+  const row = rows[index];
   if (nextAction === "reword") return row.message;
   if (nextAction === "pick" && hasMembers(rows, index)) return row.message;
   return undefined;

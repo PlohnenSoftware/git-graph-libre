@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { arrangeAutosquash, hasAutosquashMarkers } from "@/backend/rebase/autosquash";
 import { effectiveRebasePreflight } from "@/backend/rebase/preflight";
 import type { TodoAction, TodoEntry, TodoFixupFlag } from "@/backend/rebase/todo";
@@ -372,7 +374,7 @@ export function toInteractiveRebasePayload(
       action: row.action,
       hash: row.hash,
       ...(row.action === "fixup" && row.fixupFlag === "-C" ? { fixupFlag: "-C" as const } : {}),
-      ...(messages.has(row.hash) ? { message: messages.get(row.hash) as string } : {})
+      ...(messages.has(row.hash) ? { message: messages.get(row.hash) } : {})
     })),
     rangeHashes: [...state.initialHashes],
     ...(state.autostash ? { autostash: true } : {})
