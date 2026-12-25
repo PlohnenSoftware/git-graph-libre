@@ -303,9 +303,7 @@ function comparisonChangesTitle(input: ViewComparisonChangesInput): string {
     input.shortHashLength
   );
   const workingTree = l10n.t("diff.workingTree");
-  return side === "new"
-    ? `${revisionLabel} ↔ ${workingTree}`
-    : `${workingTree} ↔ ${revisionLabel}`;
+  return side === "new" ? `${revisionLabel} ↔ ${workingTree}` : `${workingTree} ↔ ${revisionLabel}`;
 }
 
 type WorktreeSide = "new" | "old";

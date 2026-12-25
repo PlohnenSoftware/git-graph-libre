@@ -206,8 +206,7 @@ describe("commit details view rendering", () => {
     expect(external?.getAttribute("aria-label")).toBe("Open in External Diff Tool");
     expect(external?.querySelector("svg.octicon-link-external")).not.toBeNull();
     expect(external).not.toBe(swap);
-    const openAll =
-      host.querySelector<HTMLButtonElement>(".commitDetailsComparisonOpenAllChanges");
+    const openAll = host.querySelector<HTMLButtonElement>(".commitDetailsComparisonOpenAllChanges");
     expect(openAll?.getAttribute("title")).toBe("Open All Changes");
     expect(openAll?.getAttribute("aria-label")).toBe("Open All Changes");
     expect(openAll?.querySelector("svg.octicon-versions")).not.toBeNull();

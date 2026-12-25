@@ -6,9 +6,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
 import {
-  commands,
   ConfigurationTarget,
   clipboardWrites,
+  commands,
   configurationGlobalValues,
   configurationUpdateErrors,
   configurationUpdates,
@@ -1469,7 +1469,8 @@ describe("registerMessageHandlers", () => {
     const command = executedCommands[executedCommands.length - 1];
     expect(command?.[0]).toBe("vscode.changes");
     expect(command?.[1]).toBe("abcd ↔ HEAD");
-    const resources = command?.[2] as Array<[unknown, unknown, unknown]>;
+    if (command === undefined) throw new Error("Expected a vscode.changes command");
+    const resources = command[2] as Array<[unknown, unknown, unknown]>;
     // Every entry has exactly the three parts the command asks for, in the
     // comparison's own order.
     expect(resources.map((entry) => entry.length)).toEqual([3, 3, 3, 3]);
@@ -1508,7 +1509,8 @@ describe("registerMessageHandlers", () => {
 
     const command = executedCommands[executedCommands.length - 1];
     expect(command?.[1]).toBe("HEAD ↔ abcd");
-    const [entry] = command?.[2] as Array<[unknown, unknown, unknown]>;
+    if (command === undefined) throw new Error("Expected a vscode.changes command");
+    const [entry] = command[2] as Array<[unknown, unknown, unknown]>;
     expect(entry[1]).toMatchObject(
       expect.objectContaining({ query: expect.stringContaining("commit=HEAD") })
     );
@@ -1541,7 +1543,8 @@ describe("registerMessageHandlers", () => {
     const command = executedCommands[executedCommands.length - 1];
     expect(command?.[0]).toBe("vscode.changes");
     expect(command?.[1]).toBe("abcd ↔ Working Tree");
-    const [changed, deleted] = command?.[2] as Array<[unknown, unknown, unknown]>;
+    if (command === undefined) throw new Error("Expected a vscode.changes command");
+    const [changed, deleted] = command[2] as Array<[unknown, unknown, unknown]>;
     expect(changed[1]).toMatchObject({ path: "/src/example.ts" });
     expect(changed[2]).toMatchObject({ fsPath: path.join(repo, "src/example.ts") });
     expect(changed[0]).toBe(changed[2]);
@@ -1558,7 +1561,8 @@ describe("registerMessageHandlers", () => {
     });
     const swapped = executedCommands[executedCommands.length - 1];
     expect(swapped?.[1]).toBe("Working Tree ↔ abcd");
-    const [swappedEntry] = swapped?.[2] as Array<[unknown, unknown, unknown]>;
+    if (swapped === undefined) throw new Error("Expected a vscode.changes command");
+    const [swappedEntry] = swapped[2] as Array<[unknown, unknown, unknown]>;
     expect(swappedEntry[1]).toMatchObject({ fsPath: path.join(repo, "src/example.ts") });
     expect(swappedEntry[2]).toMatchObject({ path: "/src/example.ts" });
   });
