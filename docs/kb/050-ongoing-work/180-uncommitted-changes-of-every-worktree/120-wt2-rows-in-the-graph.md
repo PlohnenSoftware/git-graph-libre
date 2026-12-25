@@ -13,7 +13,7 @@ Status: done — awaiting integration
 
 Needs: —. WT3 adds what a click shows. Until then, a click opens the row's menu.
 
-Branch: `feat/worktree-change-rows`
+Branch: `feat/wt2-worktree-change-rows`
 
 Pull request title: `feat(worktrees): show each worktree's uncommitted changes in
 the graph`
@@ -310,9 +310,10 @@ Each can be a commit of its own:
   `c5dfca48 G feat(worktrees): watch other worktrees' indexes and re-read on focus (WT2)`;
   `96fde94b G feat(worktrees): report worktree rows once per session and document them (WT2)`;
   `84a11caa G test(worktrees): cover the queued status read (WT2)`;
-  this report's commit follows.
-- **Pull request:** to be opened with `slice-pr` after this report; the
-  number is recorded in a follow-up commit.
+  `07a43db0 G docs(kb): report WT2 done (WT2)`; the commit recording the
+  pull request follows.
+- **Pull request:** [#140](https://github.com/PlohnenSoftware/git-graph-libre/pull/140),
+  opened with `slice-pr`.
 - **Changelog and docs:** `CHANGELOG.md` `[Unreleased]` → Added ("See other
   worktrees' uncommitted changes in the graph"); `README.md` settings table,
   Worktrees bullet and Telemetry section; `telemetry.json`; "Telemetry"
