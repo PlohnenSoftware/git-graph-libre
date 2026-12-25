@@ -109,17 +109,47 @@ impl Fixture {
     /// A page of each size is right, and read with the file or without it as told.
     #[track_caller]
     fn assert_pages(&self, engine: &Repo, refusal: Option<Refusal>, with_file: bool) {
+        self.assert_pages_in_order(
+            engine,
+            CommitOrdering::Topo,
+            "--topo-order",
+            refusal,
+            with_file,
+        );
+    }
+
+    /// The same in author-date order.
+    #[track_caller]
+    fn assert_author_date_pages(&self, engine: &Repo, refusal: Option<Refusal>, with_file: bool) {
+        self.assert_pages_in_order(
+            engine,
+            CommitOrdering::AuthorDate,
+            "--author-date-order",
+            refusal,
+            with_file,
+        );
+    }
+
+    #[track_caller]
+    fn assert_pages_in_order(
+        &self,
+        engine: &Repo,
+        ordering: CommitOrdering,
+        flag: &str,
+        refusal: Option<Refusal>,
+        with_file: bool,
+    ) {
         for limit in [PAGE, 1000] {
             let before = engine.commit_graph_usage().pages;
             let options = WalkOptions {
                 limit,
-                ordering: CommitOrdering::Topo,
+                ordering,
                 ..Default::default()
             };
             let limit = limit.to_string();
             assert_eq!(
                 rows(engine, &options),
-                self.expected(&["--topo-order", "--branches", "-n", &limit]),
+                self.expected(&[flag, "--branches", "-n", &limit]),
                 "{limit} rows"
             );
             let usage = engine.commit_graph_usage();
@@ -135,6 +165,19 @@ impl Fixture {
         damage(self, &mut file);
         file.write();
         self.assert_pages(&self.open(), Some(refusal), false);
+    }
+
+    /// The same in author-date order.
+    #[track_caller]
+    fn assert_author_date_refused(
+        &self,
+        refusal: Refusal,
+        damage: impl FnOnce(&Fixture, &mut GraphFile),
+    ) {
+        let mut file = GraphFile::read(self.file());
+        damage(self, &mut file);
+        file.write();
+        self.assert_author_date_pages(&self.open(), Some(refusal), false);
     }
 }
 
@@ -240,6 +283,29 @@ fn every_page_size_is_right_and_the_file_is_checked_once() {
 }
 
 #[test]
+fn every_author_date_page_size_is_right_and_the_file_is_checked_once() {
+    require_git!();
+    let with_file = Fixture::with_file();
+    let engine = with_file.open();
+    let all = with_file.expected(&["--author-date-order", "--branches"]);
+    for limit in 1..=all.len() + 1 {
+        let options = WalkOptions {
+            limit,
+            ordering: CommitOrdering::AuthorDate,
+            ..Default::default()
+        };
+        assert_eq!(rows(&engine, &options), all[..limit.min(all.len())]);
+    }
+    let usage = engine.commit_graph_usage();
+    assert_eq!((usage.checks, usage.refusal), (1, None));
+    assert_eq!(usage.pages as usize, all.len() + 1);
+
+    // Without the file the same rows come from the normal traversal.
+    let without = fixture();
+    without.assert_author_date_pages(&without.open(), None, false);
+}
+
+#[test]
 fn filtered_pages_match_git() {
     require_git!();
     let fixture = Fixture::with_file();
@@ -267,6 +333,46 @@ fn filtered_pages_match_git() {
 }
 
 #[test]
+fn filtered_author_date_pages_match_git() {
+    require_git!();
+    let fixture = Fixture::with_file();
+    let engine = fixture.open();
+    for limit in [3, 1000] {
+        let count = limit.to_string();
+        let by_author = WalkOptions {
+            limit,
+            ordering: CommitOrdering::AuthorDate,
+            authors: Some(vec!["Alice".to_string()]),
+            ..Default::default()
+        };
+        let args = [
+            "--author-date-order",
+            "--branches",
+            "-n",
+            &count,
+            "--author=Alice",
+        ];
+        assert_eq!(rows(&engine, &by_author), fixture.expected(&args));
+        let by_path = WalkOptions {
+            limit,
+            ordering: CommitOrdering::AuthorDate,
+            filter_paths: vec!["f.txt".to_string()],
+            ..Default::default()
+        };
+        let args = [
+            "--author-date-order",
+            "--branches",
+            "-n",
+            &count,
+            "--",
+            "f.txt",
+        ];
+        assert_eq!(rows(&engine, &by_path), fixture.expected(&args));
+    }
+    assert_eq!(engine.commit_graph_usage().pages, 4);
+}
+
+#[test]
 fn the_other_orders_never_use_the_file() {
     require_git!();
     let fixture = Fixture::with_file();
@@ -275,8 +381,8 @@ fn the_other_orders_never_use_the_file() {
         (CommitOrdering::Date, false, vec!["--date-order"]),
         (
             CommitOrdering::AuthorDate,
-            false,
-            vec!["--author-date-order"],
+            true,
+            vec!["--author-date-order", "--first-parent"],
         ),
         (
             CommitOrdering::Topo,
@@ -357,6 +463,25 @@ fn an_outdated_file_does_not_show_in_the_rows() {
 }
 
 #[test]
+fn an_outdated_file_does_not_show_in_author_date_rows() {
+    require_git!();
+    let mut fixture = Fixture::with_file();
+    let engine = fixture.open();
+    for index in 0..5 {
+        fixture.repo.commit(&format!("newer {index}"));
+    }
+    fixture.repo.git(&["branch", "side", &fixture.hashes[10]]);
+    fixture.assert_author_date_pages(&engine, None, true);
+    fixture.repo.git(&["branch", "-D", "one"]);
+    fixture.assert_author_date_pages(&engine, None, true);
+    fixture
+        .repo
+        .update_ref("refs/heads/two", &fixture.hashes[30]);
+    fixture.assert_author_date_pages(&engine, None, true);
+    assert_eq!(engine.commit_graph_usage().checks, 1);
+}
+
+#[test]
 fn a_file_in_several_parts_is_used_and_a_missing_part_is_noticed() {
     require_git!();
     let mut fixture = Fixture::with_file();
@@ -369,11 +494,13 @@ fn a_file_in_several_parts_is_used_and_a_missing_part_is_noticed() {
     assert_eq!(chain.lines().count(), 2, "two parts");
     let engine = fixture.open();
     fixture.assert_pages(&engine, None, true);
+    fixture.assert_author_date_pages(&engine, None, true);
 
     let part = parts.join(format!("graph-{}.graph", chain.lines().next().unwrap()));
     std::fs::rename(&part, fixture.repo.path().join(".git/away")).unwrap();
     // gitoxide reports a missing part like a missing file.
     fixture.assert_pages(&engine, None, false);
+    fixture.assert_author_date_pages(&engine, None, false);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -419,6 +546,38 @@ fn a_wrong_entry_with_a_right_checksum_is_noticed() {
 }
 
 #[test]
+fn a_damaged_file_is_not_used_for_author_date_order() {
+    require_git!();
+    let unopened = Fixture::with_file();
+    unopened.assert_author_date_refused(Refusal::Unreadable, |_, file| {
+        file.bytes.truncate(file.bytes.len() / 2);
+    });
+    let empty = Fixture::with_file();
+    empty.assert_author_date_refused(Refusal::Unreadable, |_, file| file.bytes.clear());
+
+    // One wrong bit, on the page and far below it.
+    for index in [43, 5] {
+        let fixture = Fixture::with_file();
+        fixture.assert_author_date_refused(Refusal::FailedCheck, |fixture, file| {
+            let at = file.fields(&fixture.hashes[index]) + 3;
+            file.bytes[at] ^= 1;
+        });
+    }
+
+    let wrong_parent = Fixture::with_file();
+    wrong_parent.assert_author_date_refused(Refusal::FailedCheck, |fixture, file| {
+        file.set_first_parent(&fixture.hashes[43], &fixture.hashes[20]);
+        file.reseal();
+    });
+    let wrong_date = Fixture::with_file();
+    wrong_date.assert_author_date_refused(Refusal::FailedCheck, |fixture, file| {
+        let at = file.fields(&fixture.hashes[43]) + 12;
+        file.bytes[at + 2] ^= 0x10;
+        file.reseal();
+    });
+}
+
+#[test]
 fn a_forged_file_that_fits_together_is_noticed_on_the_page() {
     require_git!();
     let fixture = Fixture::with_file();
@@ -431,6 +590,8 @@ fn a_forged_file_that_fits_together_is_noticed_on_the_page() {
     fixture.assert_pages(&engine, Some(Refusal::Contradicted), false);
     // It was judged once, and left alone after that.
     assert_eq!(engine.commit_graph_usage().checks, 1);
+    // The author-date walk notices the same forgery on its own page check.
+    fixture.assert_author_date_pages(&fixture.open(), Some(Refusal::Contradicted), false);
 
     // Git writes a good one, and it is used again.
     std::fs::remove_file(fixture.file()).unwrap();
@@ -452,6 +613,8 @@ fn a_commit_that_only_the_file_still_has_is_noticed() {
     // Git stops with an error here, so the traversal without the file says what is right.
     let expected = rows(&fixture.open(), &topo(PAGE));
     assert!(!expected.contains(&gone));
+    let expected_author_date = rows(&fixture.open(), &author_date(PAGE));
+    assert!(!expected_author_date.contains(&gone));
 
     std::fs::rename(&away, &object).unwrap();
     fixture.write_file();
@@ -460,6 +623,79 @@ fn a_commit_that_only_the_file_still_has_is_noticed() {
     assert_eq!(rows(&engine, &topo(PAGE)), expected);
     let usage = engine.commit_graph_usage();
     assert_eq!(usage.refusal, Some(Refusal::Contradicted));
+
+    // In author-date order the commit is first opened for its author date, and that is
+    // where the walk notices that only the file still has it.
+    let engine = fixture.open();
+    assert_eq!(rows(&engine, &author_date(PAGE)), expected_author_date);
+    let usage = engine.commit_graph_usage();
+    assert_eq!(usage.refusal, Some(Refusal::Contradicted));
+}
+
+#[test]
+fn a_commit_outside_the_file_that_cannot_be_read_takes_the_normal_traversal() {
+    require_git!();
+    let mut fixture = fixture();
+    let gone = fixture.repo.commit("gone");
+    fixture.repo.commit("its child");
+    let git_dir = fixture.repo.path().join(".git");
+    let object = git_dir.join("objects").join(&gone[..2]).join(&gone[2..]);
+    let away = git_dir.join("away");
+    std::fs::rename(&object, &away).unwrap();
+    // Without any file, the normal traversal leaves the unreadable commit out.
+    let expected = rows(&fixture.open(), &author_date(PAGE));
+    assert!(!expected.contains(&gone));
+
+    // A file that knows the older history only: the unreadable commit is outside it, so
+    // the author-date walk hands over to the normal traversal without refusing the file.
+    std::fs::rename(&away, &object).unwrap();
+    fixture.repo.git_stdin(
+        &["commit-graph", "write", "--stdin-commits"],
+        &fixture.hashes.join("\n"),
+    );
+    std::fs::rename(&object, &away).unwrap();
+    let engine = fixture.open();
+    assert_eq!(rows(&engine, &author_date(PAGE)), expected);
+    let usage = engine.commit_graph_usage();
+    assert_eq!((usage.checks, usage.pages, usage.refusal), (1, 0, None));
+}
+
+#[test]
+fn a_parent_listed_twice_matches_git_in_author_date_order() {
+    require_git!();
+    let fixture = fixture();
+    // A commit object listing the same parent twice, which git tolerates and the normal
+    // traversal counts twice. Written literally, because no porcelain writes one.
+    let date = BASE + 10_000;
+    let commit = format!(
+        "tree {}\nparent {}\nparent {}\nauthor A <a@example.com> {date} +0000\n\
+         committer A <a@example.com> {date} +0000\n\ntwice\n",
+        fixture.repo.rev_parse("two^{tree}"),
+        fixture.hashes[43],
+        fixture.hashes[43],
+    );
+    let write = [
+        "hash-object",
+        "-t",
+        "commit",
+        "-w",
+        "--literally",
+        "--stdin",
+    ];
+    let hash = fixture.repo.git_stdin(&write, &commit);
+    fixture.repo.update_ref("refs/heads/two", hash.trim());
+    let expected = fixture.expected(&["--author-date-order", "--branches"]);
+    fixture.write_file();
+    let engine = fixture.open();
+    assert_eq!(rows(&engine, &author_date(1000)), expected);
+    // Either the file lists the parent twice and the walk counts it twice with the
+    // file, or it lists it once and the page check refuses it: never a wrong row.
+    let usage = engine.commit_graph_usage();
+    assert!(
+        (usage.pages == 1 && usage.refusal.is_none())
+            || (usage.pages == 0 && usage.refusal == Some(Refusal::Contradicted)),
+        "unexpected usage {usage:?}"
+    );
 }
 
 #[test]
@@ -481,6 +717,29 @@ fn a_forgery_below_the_page_is_noticed_when_a_page_gets_there() {
     assert_eq!(engine.commit_graph_usage().refusal, None);
     let args = ["--topo-order", "--branches"];
     assert_eq!(rows(&engine, &topo(1000)), fixture.expected(&args));
+    let usage = engine.commit_graph_usage();
+    assert_eq!(
+        (usage.pages, usage.refusal),
+        (1, Some(Refusal::Contradicted))
+    );
+
+    // The same in author-date order, on a fresh handle: the newer commits have the
+    // newest author dates too, so they fill the first page the same way. This order also
+    // compares the commits that wait beside the page, so the forged one has to be further
+    // below: not the end of `one`, but the commit under the newer ones, and one row away.
+    file.set_first_parent(&fixture.hashes[42], &fixture.hashes[40]);
+    file.set_first_parent(&fixture.hashes[43], &fixture.hashes[40]);
+    file.reseal();
+    file.write();
+    let engine = fixture.open();
+    let args = ["--author-date-order", "--branches", "-n", "5"];
+    assert_eq!(
+        rows(&engine, &author_date(PAGE - 1)),
+        fixture.expected(&args)
+    );
+    assert_eq!(engine.commit_graph_usage().refusal, None);
+    let args = ["--author-date-order", "--branches"];
+    assert_eq!(rows(&engine, &author_date(1000)), fixture.expected(&args));
     let usage = engine.commit_graph_usage();
     assert_eq!(
         (usage.pages, usage.refusal),
@@ -513,12 +772,63 @@ fn a_date_the_file_cannot_hold_is_noticed() {
     fixture.repo.update_ref("refs/heads/two", hash.trim());
     fixture.write_file();
     fixture.assert_pages(&fixture.open(), Some(Refusal::Contradicted), false);
+    fixture.assert_author_date_pages(&fixture.open(), Some(Refusal::Contradicted), false);
+}
+
+/// The same date on a starting commit that the page ends before: nothing on the page is wrong
+/// then, only the order of the starting commits is, because their author dates are equal.
+#[test]
+fn a_date_the_file_cannot_hold_is_noticed_beside_an_author_date_page() {
+    require_git!();
+    let fixture = fixture();
+    let tree = fixture.repo.rev_parse("two^{tree}");
+    let author = BASE + 1_000_000;
+    let committed = [
+        ("near", author),
+        ("nearer", author + 1),
+        ("far", (1_i64 << 34) + 5),
+    ];
+    for (name, date) in committed {
+        let commit = format!(
+            "tree {tree}\nparent {}\nauthor A <a@example.com> {author} +0000\n\
+             committer A <a@example.com> {date} +0000\n\n{name}\n",
+            fixture.hashes[43],
+        );
+        let write = [
+            "hash-object",
+            "-t",
+            "commit",
+            "-w",
+            "--literally",
+            "--stdin",
+        ];
+        let hash = fixture.repo.git_stdin(&write, &commit);
+        fixture
+            .repo
+            .update_ref(&format!("refs/heads/{name}"), hash.trim());
+    }
+    fixture.write_file();
+    let far = fixture.repo.rev_parse("far");
+    let engine = fixture.open();
+    assert_eq!(rows(&engine, &author_date(1)), [far]);
+    assert_eq!(
+        engine.commit_graph_usage().refusal,
+        Some(Refusal::Contradicted)
+    );
 }
 
 fn topo(limit: usize) -> WalkOptions {
     WalkOptions {
         limit,
         ordering: CommitOrdering::Topo,
+        ..Default::default()
+    }
+}
+
+fn author_date(limit: usize) -> WalkOptions {
+    WalkOptions {
+        limit,
+        ordering: CommitOrdering::AuthorDate,
         ..Default::default()
     }
 }
@@ -530,6 +840,7 @@ fn random_damage_never_reaches_the_page() {
     let fixture = Fixture::with_file();
     let good = std::fs::read(fixture.file()).unwrap();
     let expected = fixture.expected(&["--topo-order", "--branches", "-n", "6"]);
+    let expected_author_date = fixture.expected(&["--author-date-order", "--branches", "-n", "6"]);
     let rounds = std::env::var("GGL_FUZZ_ROUNDS").map_or(60, |rounds| rounds.parse().unwrap());
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
     let mut random = |bound: usize| {
@@ -551,7 +862,9 @@ fn random_damage_never_reaches_the_page() {
         file.reseal();
         file.write();
         let engine = fixture.open();
-        if rows(&engine, &topo(PAGE)) != expected {
+        if rows(&engine, &topo(PAGE)) != expected
+            || rows(&engine, &author_date(PAGE)) != expected_author_date
+        {
             wrong.push(round);
         }
     }
@@ -731,7 +1044,7 @@ fn a_damaged_file_does_not_affect_filtered_date_walks_authors_search_or_statisti
 }
 
 #[test]
-fn load_commits_reports_commit_graph_refusal_only_for_plain_topological_order() {
+fn load_commits_reports_commit_graph_refusal_only_for_orders_that_use_the_file() {
     require_git!();
     let fixture = Fixture::with_file();
     let mut file = GraphFile::read(fixture.file());
@@ -754,29 +1067,48 @@ fn load_commits_reports_commit_graph_refusal_only_for_plain_topological_order() 
         Some("failedCheck")
     );
 
-    // First-parent topological order and the other orderings never consult the commit-graph file,
-    // so they must not report the earlier refusal.
-    let first_parent_page = load_commits(
+    // Plain author-date order consults the file as plain topological order does, so it
+    // reports the refusal too.
+    let author_date_page = load_commits(
         &engine,
         &LogOptions {
-            only_follow_first_parent: true,
+            commit_ordering: CommitOrdering::AuthorDate,
             ..base.clone()
         },
     )
-    .expect("first-parent topo load failed");
-    assert_eq!(first_parent_page.commit_graph_refused, None);
+    .expect("author-date load failed");
+    assert_eq!(
+        author_date_page.commit_graph_refused.as_deref(),
+        Some("failedCheck")
+    );
 
-    for ordering in [CommitOrdering::Date, CommitOrdering::AuthorDate] {
-        let page = load_commits(
+    // First-parent loads and date order never consult the commit-graph file for their
+    // page, so they must not report the earlier refusal.
+    for ordering in [CommitOrdering::Topo, CommitOrdering::AuthorDate] {
+        let first_parent_page = load_commits(
             &engine,
             &LogOptions {
                 commit_ordering: ordering,
+                only_follow_first_parent: true,
                 ..base.clone()
             },
         )
-        .expect("non-topo load failed");
-        assert_eq!(page.commit_graph_refused, None, "{ordering:?}");
+        .expect("first-parent load failed");
+        assert_eq!(
+            first_parent_page.commit_graph_refused, None,
+            "{ordering:?} first-parent"
+        );
     }
+
+    let date_page = load_commits(
+        &engine,
+        &LogOptions {
+            commit_ordering: CommitOrdering::Date,
+            ..base.clone()
+        },
+    )
+    .expect("date load failed");
+    assert_eq!(date_page.commit_graph_refused, None);
 
     // Removing the damaged file clears the refusal on the next topological load.
     std::fs::remove_file(fixture.file()).unwrap();
@@ -804,6 +1136,7 @@ fn a_damaged_split_layer_is_refused() {
 
     let engine = fixture.open();
     fixture.assert_pages(&engine, Some(Refusal::FailedCheck), false);
+    fixture.assert_author_date_pages(&fixture.open(), Some(Refusal::FailedCheck), false);
 }
 
 #[test]
@@ -825,6 +1158,7 @@ fn a_file_without_generations_is_refused() {
     file.write();
 
     fixture.assert_pages(&fixture.open(), Some(Refusal::FailedCheck), false);
+    fixture.assert_author_date_pages(&fixture.open(), Some(Refusal::FailedCheck), false);
 }
 
 #[test]
@@ -866,9 +1200,22 @@ commit refs/heads/main\nmark :6\nauthor A <a@example.com> 1600000300 +0000\ncomm
         .lines()
         .map(str::to_string)
         .collect();
+    let expected_author_date: Vec<String> = repo
+        .git(&[
+            "-c",
+            "core.commitGraph=false",
+            "log",
+            "--format=%H",
+            "--author-date-order",
+            "--branches",
+        ])
+        .lines()
+        .map(str::to_string)
+        .collect();
     let engine = Repo::discover(repo.path()).unwrap();
     assert_eq!(rows(&engine, &topo(100)), expected);
-    assert_eq!(engine.commit_graph_usage().pages, 1);
+    assert_eq!(rows(&engine, &author_date(100)), expected_author_date);
+    assert_eq!(engine.commit_graph_usage().pages, 2);
     assert_eq!(engine.commit_graph_usage().refusal, None);
 
     // Forge the 3rd parent in the EDGE chunk: replace p3 with p4 (same generation = 2) and reseal.
@@ -892,6 +1239,15 @@ commit refs/heads/main\nmark :6\nauthor A <a@example.com> 1600000300 +0000\ncomm
 
     let engine = Repo::discover(repo.path()).unwrap();
     assert_eq!(rows(&engine, &topo(100)), expected);
+    assert_eq!(
+        engine.commit_graph_usage().refusal,
+        Some(Refusal::Contradicted)
+    );
+
+    // The author-date walk reads its parents from the same EDGE chunk, and its page
+    // check catches the forged third parent the same way.
+    let engine = Repo::discover(repo.path()).unwrap();
+    assert_eq!(rows(&engine, &author_date(100)), expected_author_date);
     assert_eq!(
         engine.commit_graph_usage().refusal,
         Some(Refusal::Contradicted)

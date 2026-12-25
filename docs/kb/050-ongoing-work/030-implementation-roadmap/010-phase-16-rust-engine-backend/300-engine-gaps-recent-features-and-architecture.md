@@ -315,13 +315,15 @@ Since the `2026-09-23` audit (`170-the-engine-surface...md`), the addon grew to
   already exists in the error enum and N-API mapper, unused.)
 
 ### 3.6 Traversal ordering, scaling, and text decoding
-- **Unbounded full-history header walks for `topo` and `author-date`:** R03
-  measured 614 ms and 81 MB RSS on 150,000 commits (vs 1 ms windowed for
-  `date`). Bounding with commit-graph generation numbers (as Git does) isn't in a
-  release yet. For topological order, initial code on a branch uses a walk that
-  gitoxide has: 39 ms instead of 390 ms on 150,000 commits with old tags: slice FG1
-  in "Ideas from F-GitGraph" (`2026-12-25`). Author-date order is an open idea
-  (Future work).
+- **Full-history header walks for `topo` and `author-date` without a
+  commit-graph file:** R03 measured 614 ms and 81 MB RSS on 150,000 commits (vs
+  1 ms windowed for `date`). Engine `2.0.3` (not released yet) bounds both
+  orders by commit-graph generation numbers where Git keeps that file, as Git
+  does: topological order on a walk gitoxide has (39 ms instead of 390 ms on
+  150,000 commits with old tags), author-date order on this project's own walk
+  in `log/author_date.rs` (about 60 ms instead of about 400 ms on the same size
+  of history): slice FG1 in "Ideas from F-GitGraph" (`2026-12-25`). Without
+  the file, and for first-parent-only loads, the full-history walk remains.
 - **Two `date`-order parity divergences:** (1) filtered `date` walks are
   unranked (`log.rs`, recorded in `220-engine-upstream-integration.md`), and
   (2) windowed unfiltered `date` walks drop a skewed-clock side-branch child

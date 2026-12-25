@@ -39,7 +39,7 @@ vi.mock("vscode", () => ({
       vscodeMocks.configListener = listener;
       return { dispose: () => {} };
     },
-    registerTextDocumentContentProvider: () => ({ dispose: () => {} })
+    registerFileSystemProvider: () => ({ dispose: () => {} })
   },
   commands: {
     registerCommand: () => ({ dispose: () => {} }),

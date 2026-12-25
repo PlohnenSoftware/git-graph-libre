@@ -7,7 +7,6 @@ import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { loadEngineAddon } from "@/backend/engine/addon";
-import { createSimpleGit } from "@/backend/gitClient";
 import {
   findStashEntry,
   mapEngineFileChange,
@@ -24,6 +23,7 @@ import {
   resetEngineServedRead
 } from "@/backend/engine/index";
 import { readStagedFile } from "@/backend/engine/stagedFile";
+import { createSimpleGit } from "@/backend/gitClient";
 import { commitComparison } from "@/backend/queries/commitComparison";
 import { commitDetails } from "@/backend/queries/commitDetails";
 import { loadCommits } from "@/backend/queries/loadCommits";
@@ -1292,6 +1292,11 @@ describe("engine/CLI parity: repoInfo config", () => {
     }
   }
 
+  /** An include line. Git reads a backslash in a config value as an escape, so no Windows path. */
+  function includeOf(file: string): string {
+    return `[include]\n\tpath = ${file.replaceAll("\\", "/")}\n`;
+  }
+
   async function expectRepoInfoParity(
     repo: string,
     label: string,
@@ -1307,6 +1312,8 @@ describe("engine/CLI parity: repoInfo config", () => {
       loadRepoInfo(createSimpleGit(repo), { repo })
     ]);
     expect(didEngineServeRead(), `${label} served`).toBe(expectedServed);
+    // Two equal errors would pass the comparison below.
+    expect(direct.error, `${label} error`).toBeNull();
     expect(viaAuto, `${label} result`).toEqual(direct);
   }
 
@@ -1322,7 +1329,7 @@ describe("engine/CLI parity: repoInfo config", () => {
     fs.writeFileSync(included, "[user]\n\tname = Included\n");
     const localConfig = path.join(dir, ".git", "config");
     const original = fs.readFileSync(localConfig, "utf8");
-    fs.appendFileSync(localConfig, `[include]\n\tpath = ${included}\n`);
+    fs.appendFileSync(localConfig, includeOf(included));
     try {
       process.env.GIT_CONFIG_GLOBAL = globalFile;
       await expectRepoInfoParity(dir, "local include", false);
@@ -1337,7 +1344,7 @@ describe("engine/CLI parity: repoInfo config", () => {
     const withInclude = `${globalFile}-include`;
     const included = `${globalFile}-included`;
     fs.writeFileSync(included, "[user]\n\temail = included@x.com\n");
-    fs.writeFileSync(withInclude, `[include]\n\tpath = ${included}\n`);
+    fs.writeFileSync(withInclude, includeOf(included));
     try {
       process.env.GIT_CONFIG_GLOBAL = withInclude;
       await expectRepoInfoParity(dir, "global include", false);

@@ -404,9 +404,9 @@ belongs to the newer tips, and then the walk is as slow as today.
 
 ## Part 2: author-date order
 
-Status: ready (`2026-12-25`), after part 1 is merged.
+Status: done — awaiting integration
 
-Branch: `perf/engine-author-date-order`. A pull request of its own: `perf(engine):
+Branch: `perf/fg1p2-engine-author-date-order`. A pull request of its own: `perf(engine):
 use Git's commit-graph file for author-date order`
 
 The maintainer made this a part of FG1 on `2026-12-25`.
@@ -440,10 +440,23 @@ The cut has to answer these questions:
 
 #### Subslices
 
-None yet. The implementer fills this in.
+Cut decisions (implementer, `2026-12-25`, after reading part 1 as merged and
+`log/ranked.rs`): the new walk stands beside `ranked.rs` in its own module, so
+`ranked.rs` stays the unchanged normal traversal and its ready-set ordering
+(author date, then the order in which commits became ready) is reused, not
+copied. Topological order stays on gitoxide's walk; moving it, and with it
+first-parent-only coverage, is decided by measuring later and is not part of
+this cut, so author-date order with `first_parent_only` also keeps the normal
+traversal until then. The page check moves onto one shared page-step shape in
+`log.rs`, so the topological walk and the new walk feed the same
+`read_steps()` and the same check.
 
 | Subslice | What | Files | Proven by | Status |
 | --- | --- | --- | --- | --- |
+| FG1.1 | One page-step shape and one page check for every walk with the file: `read_steps()` takes steps that carry the parents and committer date the file stated (or that the commit was read without it). The topological walk is rewired onto it unchanged. Does not change any result or timing, and does not enable author-date order. | `engine/native/core/src/log.rs` | The existing `commit_graph` and topological `traversal_parity` tests, with `commit_graph_usage()` unchanged (pages, checks, refusals) | done |
+| FG1.2 | The author-date walk beside `ranked.rs`: generation-bounded counting of children from the checked file (`CommitGraphFile::checked()`, `Graph::lookup()`/`commit_at()`, `Commit::ancestry_generation()`; no usable generation means the normal traversal), commits outside the file read from the repository and counted above every generation, author dates read only when a commit becomes ready, start commits sorted by committer date newest first in the order given, parents readied in the order a commit lists them. Plain author-date order only: first-parent-only and every other order keep their current paths, and topological order stays on gitoxide's walk. A refusal in this order is reported by `load_commits` like one in topological order. | `engine/native/core/src/log/author_date.rs` (new), `engine/native/core/src/log.rs`, `engine/native/core/src/graph.rs`, `engine/native/core/src/log/ranked.rs` (ready-set shared) | `author_date_order_matches_git_on_generated_histories` and the two author-date page tests, each also with a half-outdated and a full file with `usage.pages` proving the file was used; a good-file author-date page in `commit_graph.rs` | done |
+| FG1.3 | The rest of the author-date proof, fixing what it exposes: the damage table for this order, many commits with the same author date and different committer dates and the reverse, author and path filters against the 250,000 limit, a parent listed twice, and a commit that cannot be read taking the normal traversal. Does not claim speed yet. | `engine/native/core/tests/commit_graph.rs`, `engine/native/core/tests/traversal_parity.rs`, the files of FG1.2 only for a fix a new test proves | The new cases pass against `git -c core.commitGraph=false log --author-date-order`, and each damage case checks `commit_graph_usage()` so it cannot pass on the normal traversal by accident | done |
+| FG1.4 | Measurement and the words around it: 250 author-date rows of a generated 150,000-commit repository with old tags before and after, the release addon build and smoke check, the changelog, and this page's report. The engine stays at `2.0.3`, which is not released yet. | `CHANGELOG.md`, this page, knowledge base pages the change makes wrong | The recorded timings, `bench:engines` evidence where it applies, and the focused gates listed in the report; the generated repository is deleted afterwards | done |
 
 ### Why
 
@@ -542,4 +555,42 @@ order when:
 
 ### Report
 
-Not started.
+- **Agent / date:** Muse Wonder Full 1.0 (muse), `2026-12-25 16:17`
+- **Branch and commits:** `perf/fg1p2-engine-author-date-order`
+  - `19564567 G docs(kb): cut FG1 part 2 into subslices (FG1P2)`
+  - `c618d686 G refactor(engine): share the commit-graph page step (FG1P2)` (FG1.1)
+  - `90592cb5 G perf(engine): use the commit-graph file for author-date order (FG1P2)` (FG1.2)
+  - `929a2c32 G test(engine): cover author-date order against a damaged file (FG1P2)` (FG1.3)
+  - `c114bab3 G docs: note faster author-date order (FG1P2)` (FG1.4)
+  - then this report commit, and the pull request number below
+- **Pull request:** #142, ready for review
+- **Changelog and docs:** `CHANGELOG.md` under `[Unreleased]` (`Changed`: author-date order opens faster with a commit-graph file on engine `2.0.3`, about 60 ms instead of about 400 ms for 150,000 commits with old tags; the damaged-file entry under `Fixed` now names author-date loads in the output-channel line). The traversal note in "Engine gaps: recent features and architecture" (3.6) no longer calls author-date order an open idea. The subslices table and this report. `README.md` needed no change: no setting, surface or documented number changed. The engine stays at `2.0.3` in all four places, which is not released yet.
+- **Files changed:** 9 files against `55cba7fd` before this report commit (`+1004 / -77`): `CHANGELOG.md` (+9/-2 with the touched line), `docs/kb/050-ongoing-work/030-implementation-roadmap/010-phase-16-rust-engine-backend/300-engine-gaps-recent-features-and-architecture.md`, this slice page, `engine/native/core/src/graph.rs` (+1/-1), `engine/native/core/src/log.rs`, `engine/native/core/src/log/author_date.rs` (new, +398), `engine/native/core/src/log/ranked.rs`, `engine/native/core/tests/commit_graph.rs`, `engine/native/core/tests/traversal_parity.rs`. `engine/native/core/src/repository.rs` was not touched. No TypeScript source changed: the output-channel line already prints any `commitGraphRefused` the engine sends.
+- **Tests added or changed:** `commit_graph` 23 → 29 tests (every author-date page size with the file checked once; filtered author-date pages; the damage table for this order — unopened/empty, wrong bits, resealed wrong entries, a forged entry on and below the page, a commit only the file still has, an outdated file, a split file and a missing part, a damaged split layer, no generations, a forged octopus `EDGE` parent, a date the file cannot hold, random damage also judged in author-date order; a parent listed twice; an unreadable commit outside the file taking the normal traversal with no refusal recorded; refusal reporting now also for plain author-date loads). `traversal_parity` 14 → 15 tests (generated author-date histories and the two author-date page tests now also with a half-outdated and a full file, each asserting `usage.pages`; new `author_date_order_matches_git_when_one_date_is_always_the_same`; the path-filtered author-date page also with the file). With the author-date walk disabled for one run, `every_author_date_page_size_is_right_and_the_file_is_checked_once` fails (`checks` 0 instead of 1), so the new tests cannot pass on the normal traversal; the walk was restored.
+- **Gates:** all through `slice-check`, one at a time, `CARGO_BUILD_JOBS=2`. Rust: `cargo fmt --all --check` pass; `cargo clippy --workspace --all-targets -- -D warnings` pass; `ggl-core --lib` 26 passed; `commit_graph` 29 passed; `traversal_parity` 15 passed (111 s); `log_and_refs` 23, `graph_and_diff` 36 and `git_parity` 18 passed. Release addon: `node engine/scripts/build-addon.mjs --release` built, `node engine/scripts/smoke-addon.mjs` passed (`2.0.3`). TypeScript: `tsc -p ./src --noEmit` and `tsc -p ./tests --noEmit` pass; backend Vitest (`addon`, `commits`, `reader`, `parity`, `--maxWorkers=2`) 192 passed, 2 failed — both `parity` repoInfo-config "carries includes" cases, which fail identically with the baseline addon in place, so they are pre-existing on this machine and outside this slice. Knowledge base housekeeping and `--check` pass. Measurement on a generated repository of 150,074 commits (150,000 trunk, a merged side commit every 2,000, a tag every 5,000) in the temp folder, deleted afterwards, release addons before/after through `loadCommits`: author-date page of 250 rows, same rows in every run, side by side first 578.3 ms and median of 7 at 399.2 ms before, first 75.0 ms and median 56.7 ms after; with the file moved away 395.1 ms before and 391.4 ms after; topological 43.3 ms to 42.0 ms and date order 5.1 ms to 5.0 ms (medians). Limited `bench:engines` (`--only load_commits`, 1 round, 2 reps) on that repository: 4 operations, every output identical, geometric mean 0.98x. Not run, left to the manager: the encoding suites, the remaining engine suites and the full test suite, coverage, SonarQube, and a look in VS Code. Sonar: integrator.
+- **Acceptance:**
+  - Same rows as Git in all cases above, and the file was really used: **met** (`traversal_parity` 15/15 and `commit_graph` 29/29, with `usage.pages`/`checks` asserted, against `git -c core.commitGraph=false log --author-date-order` where the file is damaged).
+  - 250 rows of 150,000 commits with old tags take at most a fifth of today's time after the first load: **met** (median 56.7 ms against 399.2 ms before, about one seventh; first loads 75.0 ms against 578.3 ms in the same side-by-side series).
+  - No change in results or timings without the file, and in the other orders: **met** (rows identical before/after in every measured order; without the file 391.4 ms against 395.1 ms; topological and date medians within run variance; `bench:engines` outputs identical).
+  - All engine tests, `bench:engines`, the full gate, and a look at it in VS Code: **partially met** — the focused suites, the release build and a limited `bench:engines` run pass as listed; the full gate and the VS Code look remain for the manager.
+- **Review by the manager (Claude Opus 5.6), 2026-12-25:** found and fixed one
+  gap: the committer date of a starting commit was taken from the file without
+  a check when that commit was not on the page itself. With a date the file
+  cannot hold (after the year 2514, or before 1970) and equal author dates, the
+  page began with the wrong commit. The walk opens every commit that becomes
+  ready anyway, so it now compares the whole entry there, which costs nothing.
+  `commit_graph` has 30 tests now, and the new one fails without the fix.
+  **Topological order has the same gap** (part 1, on `main`): there a check
+  costs one more read per branch and tag, so it is left as it is.
+  Compared with the engine of `main` on 121 random repositories (many equal
+  dates, the file covering a part of the history or all of it, one and two
+  generation numbers): 3,872 pages, no difference, and every whole list equal
+  to Git's. Times for 150,000 commits, best of 4, before and after: 250 rows
+  458 and 76 ms, 50,000 rows 735 and 426 ms, an author without commits 742 and
+  637 ms, so no case became slower. After the fix: fmt, clippy, all suites
+  listed above, release build and smoke check pass. **Tried in a real VS Code**
+  (1.152.0-insider): **Author Date Order** from the column menu shows the rows
+  Git shows, and with one wrong bit in the file the rows stay right and the
+  output channel says `commitGraph=ignored reason=failedCheck`.
+- **Deviations from the slice:** The cut recorded under Subslices: the walk stands beside `ranked.rs` reusing its `Ready` ranking; topological order stays on gitoxide's walk, and plain author-date only — first-parent-only author-date loads keep the normal traversal, as first-parent topological loads do, until moving topological order is decided by measuring. A commit in the file with no usable ancestry generation and a commit outside the file that cannot be read take the normal traversal without refusing the file (`FileWalkFailure::Unusable`), where the slice only names the outcome. The 250,000 filtered-walk limit is the shared `read_steps` bound and is exercised by the filtered cases, not by a dedicated at-the-boundary history. Facts that differed from the slice text: `Commit::ancestry_generation()` returns a result in the pinned gitoxide and its key is ordered through `topological_level()`/`corrected_commit_date()`; the part 2 branch is `perf/fg1p2-engine-author-date-order`, not the name the page held.
+- **Open questions / follow-ups:** Manager to run the encoding suites, the full test suite, coverage, SonarQube, and the VS Code check (a large repository after `git commit-graph write --reachable`, **Author-Date Order**, then a damaged file and its log line). Later, by measuring: whether topological order and first-parent-only loads should move to this walk.

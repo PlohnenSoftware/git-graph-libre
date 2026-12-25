@@ -9,7 +9,7 @@ summary: >-
 
 # PF8 — Open All Changes for a comparison
 
-Status: ready after PF3
+Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-25 16:05
 
 Needs: PF3, which decides how VS Code reads old file versions
 

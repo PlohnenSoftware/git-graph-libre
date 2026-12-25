@@ -3,23 +3,32 @@ summary: >-
   Partial. Done: issue linking, config sharing, archives, commit/tag
   signatures, staging panel (`1.5.0`), working-tree comparison and external
   directory diff (`1.9.0`), copyable diagnostics/logs (issue #31, `1.9.0`),
-  and the Components popup's two log links, each on its own line
-  (`2026-11-29`). Open: markdown/emoji, inline body, `.mailmap`, code review,
-  and encoding. Encoding and Markdown are slices PF3 and PF10 (Ongoing work).
+  the Components popup's two log links, each on its own line (`2026-11-29`),
+  and old file versions in the user's own encoding in VS Code's editors
+  (PF3, `2026-12-25`). Open: markdown/emoji, inline body, `.mailmap`, code
+  review, and encoding in the GGL Diff and Blame tabs. Markdown is slice
+  PF10 (Ongoing work).
 ---
 
 # Phase 10: Advanced History, Text, and Integrations
 
-**Status: partially complete** — issue linking, repo config export/import sharing (`7a18099`), ref archives (`b4d97fe`), commit signature status, tag signature status (Phase 15, `2026-07-29`), the staged/unstaged drag-drop staging panel (`1.5.0`, `2026-09-07`), working-tree comparison and external directory diff (`1.9.0`, D14–D15), and copyable diagnostics/logs ([issue #31](https://github.com/PlohnenSoftware/git-graph-libre/issues/31), `1.9.0`, D01 and D61–D63) are done, and so is the log-link spacing fix below (`2026-11-29`). Remaining: markdown/emoji message rendering, inline commit body, `.mailmap` support, code-review state, and the file encoding setting.
+**Status: partially complete** — issue linking, repo config export/import sharing (`7a18099`), ref archives (`b4d97fe`), commit signature status, tag signature status (Phase 15, `2026-07-29`), the staged/unstaged drag-drop staging panel (`1.5.0`, `2026-09-07`), working-tree comparison and external directory diff (`1.9.0`, D14–D15), and copyable diagnostics/logs ([issue #31](https://github.com/PlohnenSoftware/git-graph-libre/issues/31), `1.9.0`, D01 and D61–D63) are done, and so is the log-link spacing fix below (`2026-11-29`). Remaining: markdown/emoji message rendering, inline commit body, `.mailmap` support, code-review state, and encoding in the GGL Diff and Blame tabs. There will be no file encoding setting: PF3 (below) lets VS Code apply the user's own `files.encoding` to old file versions in its editors instead.
 
 **Fixed (`2026-11-29`; reported by the maintainer on `2026-11-23`, and again with a screenshot on `2026-11-29`): the Components popup's log links ran together.** The hover popup on the toolbar's component status showed "Copy diagnostics report" and "Open log file" with no gap, so they read as one link ("Copy diagnostics reportOpen log file") and were easy to mis-click. Cause: `renderLinks()` in `src/webview/componentStatus.ts` appends both anchors, inline, into one `<p class="componentStatusLinks">` with no separator, and `media/toolbar.css` had no rule for that class. Fix, as the maintainer asked (a line break between them): a `.componentStatusLinks` rule in `media/toolbar.css` stacks the anchors in a column, left-aligned so a click lands only on the words a link names, with a 2px gap, and swaps the paragraph's default margins for the 6px top margin the popup's note already uses. The links stay plain anchors, so they remain keyboard-reachable, and `renderLinks()`, its messages and its tests are unchanged. The layout is pinned by `puts each link on its own line` in `tests/webview/componentStatus.test.ts`, which reads the real stylesheet. A headless render (QtWebEngine, the real `media/toolbar.css` against a copy without the rule) reproduced the screenshot with the old stylesheet and showed one link per line with the new one. The startup screen's own log buttons are separate and not affected.
 
-**Encoding and Markdown are decided and written down as slices (maintainer,
-`2026-12-24`)**, in "Slices from the parent fork's issues (`2026-12-24`)" (Ongoing
-work). PF3 lets VS Code apply the user's own `files.encoding`, so there will be no
-encoding setting. It leaves out the GGL Diff tab and the Blame tab. PF10 formats
-the message in commit details, as a setting that is off by default. Emoji and the
-inline body stay open here.
+**Encoding in VS Code's editors is done (PF3, `2026-12-25`)**, as decided on
+`2026-12-24` in "Slices from the parent fork's issues (`2026-12-24`)" (Ongoing
+work). `DiffDocProvider` (`src/diffDocProvider.ts`) is now a read-only
+`FileSystemProvider`: VS Code receives the blob's raw bytes from both backends
+and decodes them with the user's own `files.encoding`, also a value set for one
+language only, so there is no encoding setting. The same change builds the
+address with `Uri.from`, which also fixes diffs of files whose path contains
+`#`, `?` or `%`. **Open rest: the GGL Diff tab and the Blame tab** still decode
+file text themselves as UTF-8 only and call a file in another encoding binary.
+`vscode.workspace.decode()` would decode for them, but it came with VS Code
+1.100 and this extension supports 1.98, so that part waits for a higher floor.
+PF10 formats the message in commit details, as a setting that is off by
+default. Emoji and the inline body stay open here.
 
 Goal: close feature gaps after the core UX is strong.
 

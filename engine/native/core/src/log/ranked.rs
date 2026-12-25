@@ -195,15 +195,32 @@ impl Graph {
     }
 }
 
-/// Ranking key for the ready set.
+/// Ranking key for the ready set, shared with the author-date walk beside this module so that
+/// both walks break a tie between equal dates the same way: the commit made ready first.
 #[derive(PartialEq, Eq)]
-struct Ready {
+pub(super) struct Ready {
     /// The date the ordering ranks by; zero for topological order.
     date: i64,
     /// When the commit was made ready; breaks ties and drives topological order.
     sequence: usize,
     index: u32,
     topo: bool,
+}
+
+impl Ready {
+    /// A ready commit of the author-date walk, ranked by its author date.
+    pub(super) fn by_author_date(date: i64, sequence: usize, index: u32) -> Self {
+        Self {
+            date,
+            sequence,
+            index,
+            topo: false,
+        }
+    }
+
+    pub(super) fn index(&self) -> u32 {
+        self.index
+    }
 }
 
 impl Ord for Ready {

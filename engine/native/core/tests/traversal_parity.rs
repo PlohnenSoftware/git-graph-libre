@@ -81,6 +81,12 @@ enum Clocks {
     Equal,
     /// Author and committer dates are independent and a child may be older than its parent.
     Skewed,
+    /// Every author date is the same, so author-date order is decided by when each commit
+    /// became ready — which the walk with the file seeds from the committer dates.
+    SameAuthor,
+    /// Every committer date is the same, so neither the visit order nor the seeding can
+    /// lean on it, and the author dates alone rank the ready commits.
+    SameCommitter,
 }
 
 /// One commit of a generated history: its parents (earlier indexes) and its two dates.
@@ -127,6 +133,8 @@ fn generate(seed: u64, count: usize, clocks: Clocks) -> Vec<Spec> {
                 BASE + index as i64 * 60 + rng.below(3000) as i64 - 1500,
                 BASE + index as i64 * 60 + rng.below(3000) as i64 - 1500,
             ),
+            Clocks::SameAuthor => (BASE, BASE + index as i64 * 60),
+            Clocks::SameCommitter => (BASE + index as i64 * 60, BASE),
         };
         specs.push(Spec {
             parents,
@@ -273,7 +281,7 @@ fn disagreements(case: &Case, clocks: Clocks, count: usize, seeds: u64) -> (usiz
             ..Default::default()
         };
         let mut got = engine_hashes(&repo, &tips, &options);
-        if case.ordering == CommitOrdering::Topo && got == expected {
+        if case.ordering != CommitOrdering::Date && got == expected {
             // Again with git's commit-graph file: first one that knows only the older half of the
             // history, then one that knows all of it.
             for known in [count / 2, count] {
@@ -636,6 +644,41 @@ fn author_date_order_matches_git_on_generated_histories() {
     );
 }
 
+#[test]
+fn author_date_order_matches_git_when_one_date_is_always_the_same() {
+    require_git!();
+    // The frequencies above pair equal author with equal committer dates. These split
+    // them, so the ready-set tie-breaks are exercised on their own — each history also
+    // with a half-outdated and a full commit-graph file, like the other generated cases.
+    std::thread::scope(|scope| {
+        for clocks in [Clocks::SameAuthor, Clocks::SameCommitter] {
+            scope.spawn(move || {
+                for limit in [1000, 12] {
+                    for subset in [false, true] {
+                        for author in [None, Some("Alice")] {
+                            let case = Case {
+                                ordering: CommitOrdering::AuthorDate,
+                                flag: "--author-date-order",
+                                subset,
+                                limit,
+                                author,
+                            };
+                            let (bad, first) = disagreements(&case, clocks, 60, 3);
+                            assert_eq!(
+                                bad,
+                                0,
+                                "--author-date-order {clocks:?} n=60 limit={limit} \
+                                 subset={subset} author={author:?}: {bad}/3 pages differ ({})",
+                                first.unwrap_or_default()
+                            );
+                        }
+                    }
+                }
+            });
+        }
+    });
+}
+
 /// 300 commits ticking a minute apart on one line, plus one out-of-band commit off the oldest:
 /// authored a day after the base (the newest author date of the repository, authored by `Bob`),
 /// committed a minute after it (among the oldest committer dates).
@@ -695,6 +738,28 @@ fn the_author_date_page_holds_the_commits_git_puts_on_it() {
     let got = engine_hashes(&repo, &tips, &options);
     assert_eq!(got, expected_date);
     assert!(!got.contains(&imported[300]));
+
+    // Again with git's commit-graph file: first one that knows only the older half of the
+    // history — the out-of-band commit is not in it, and still leads the page — then one
+    // that knows all of it.
+    for known in [specs.len() / 2, specs.len()] {
+        repo.git_stdin(
+            &["commit-graph", "write", "--stdin-commits"],
+            &imported[..known].join("\n"),
+        );
+        let options = WalkOptions {
+            limit: 10,
+            ordering: CommitOrdering::AuthorDate,
+            ..Default::default()
+        };
+        let (page, usage) = engine_page(&repo, &tips, &options);
+        assert_eq!(page, expected, "known={known}");
+        assert_eq!(
+            (usage.pages, usage.refusal),
+            (1, None),
+            "the file was not used (known={known})"
+        );
+    }
 }
 
 #[test]
@@ -738,6 +803,67 @@ fn filtered_author_date_pages_hold_the_commits_git_puts_on_them() {
             expected
         );
     }
+
+    // The same filtered pages with a half-outdated and a full commit-graph file. What git
+    // puts on them is taken before any file exists, so git reads them without one.
+    let by_author: Vec<(&str, usize, Vec<String>)> = [("Bob", 5), ("Alice", 10)]
+        .into_iter()
+        .map(|(name, limit)| {
+            let pattern = format!("--author={name} <");
+            let expected = repo.log_hashes(&[
+                "--author-date-order",
+                "--all",
+                "-n",
+                &limit.to_string(),
+                &pattern,
+            ]);
+            (name, limit, expected)
+        })
+        .collect();
+    let by_tip: Vec<(String, Vec<String>)> = tips
+        .iter()
+        .map(|tip| {
+            (
+                tip.clone(),
+                repo.log_hashes(&["--author-date-order", "-n", "10", tip]),
+            )
+        })
+        .collect();
+    for known in [specs.len() / 2, specs.len()] {
+        repo.git_stdin(
+            &["commit-graph", "write", "--stdin-commits"],
+            &imported[..known].join("\n"),
+        );
+        for (name, limit, expected) in &by_author {
+            let options = WalkOptions {
+                limit: *limit,
+                ordering: CommitOrdering::AuthorDate,
+                authors: Some(vec![name.to_string()]),
+                ..Default::default()
+            };
+            let (page, usage) = engine_page(&repo, &tips, &options);
+            assert_eq!(&page, expected, "{name} (known={known})");
+            assert_eq!(
+                (usage.pages, usage.refusal),
+                (1, None),
+                "the file was not used ({name}, known={known})"
+            );
+        }
+        for (tip, expected) in &by_tip {
+            let options = WalkOptions {
+                limit: 10,
+                ordering: CommitOrdering::AuthorDate,
+                ..Default::default()
+            };
+            let (page, usage) = engine_page(&repo, std::slice::from_ref(tip), &options);
+            assert_eq!(&page, expected, "known={known}");
+            assert_eq!(
+                (usage.pages, usage.refusal),
+                (1, None),
+                "the file was not used (known={known})"
+            );
+        }
+    }
 }
 
 #[test]
@@ -774,17 +900,27 @@ fn a_path_filtered_author_date_page_matches_git() {
         filter_paths: vec!["src".to_string()],
         ..Default::default()
     };
-    assert_eq!(
-        hashes(&repo, &options),
-        repo.log_hashes(&[
-            "--author-date-order",
-            "--full-history",
-            "--simplify-merges",
-            "--all",
-            "--",
-            "src",
-        ])
-    );
+    let expected = repo.log_hashes(&[
+        "--author-date-order",
+        "--full-history",
+        "--simplify-merges",
+        "--all",
+        "--",
+        "src",
+    ]);
+    assert_eq!(hashes(&repo, &options), expected);
+
+    // With the commit-graph file the same page comes out, and the file produced it.
+    repo.git(&["commit-graph", "write", "--reachable"]);
+    let engine = open(&repo);
+    let tips = log::all_tips(&engine, true, true).expect("could not resolve the tips");
+    let page: Vec<String> = log::walk(&engine, &tips, &options)
+        .expect("the walk failed")
+        .into_iter()
+        .map(|record| record.hash)
+        .collect();
+    assert_eq!(page, expected);
+    assert_eq!(engine.commit_graph_usage().pages, 1);
 }
 
 #[test]

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * One file's staged copy — what the index holds — through the engine or the
  * CLI (release 1.9.0, slice D43).
@@ -26,10 +28,7 @@ export type StagedFileAddon = Pick<EngineAddon, "loadIndexFile">;
  * blob is above `MAX_FILE_READ_BYTES`.
  */
 export type StagedFile =
-  | { text: string }
-  | { binary: true }
-  | { missing: true }
-  | { tooLarge: true };
+  { text: string } | { binary: true } | { missing: true } | { tooLarge: true };
 
 /**
  * The one ceiling for a single file read: 64 MiB, the CLI route's `maxBuffer`
@@ -125,7 +124,7 @@ async function readFromCli(repo: string, filePath: string, gitPath: string): Pro
   const object = `:${filePath}`;
   let bytes: Buffer;
   try {
-    bytes = await runGitCommand(() => showIndexFile(gitPath, repo, object), {
+    bytes = await runGitCommand(() => showGitObject(gitPath, repo, object), {
       label: "stagedFile.show",
       repo,
       args: ["show", object]
@@ -149,8 +148,13 @@ async function readFromCli(repo: string, filePath: string, gitPath: string): Pro
   }
 }
 
-/** `git show <object>` as raw bytes — the binary sniff needs bytes, not decoded text. */
-function showIndexFile(gitPath: string, repo: string, object: string): Promise<Buffer> {
+/**
+ * `git show <object>` as raw bytes, capped at `MAX_FILE_READ_BYTES`. Shared
+ * by every reader that needs a blob's bytes rather than decoded text: the
+ * staged copy above, the GGL Diff tab's revision sides, and the read-only
+ * file system that hands old file versions to VS Code for decoding.
+ */
+export function showGitObject(gitPath: string, repo: string, object: string): Promise<Buffer> {
   return new Promise<Buffer>((resolve, reject) => {
     execFile(
       gitPath,

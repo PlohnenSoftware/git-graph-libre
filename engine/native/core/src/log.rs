@@ -11,16 +11,17 @@
 //! a Kahn-style topological sort whose ready set is ranked according to the requested ordering.
 //! Topological and author-date pages read the whole reachable history's headers, because neither
 //! can be decided from a date-ordered prefix (see `walk_ranked`). With git's commit-graph file, a
-//! topological walk ends where its page does (see `walk_with_file`). A committer-date page reads a
+//! topological or author-date walk ends where its page does (see `walk_with_file`). A committer-date page reads a
 //! **window**, a multiple of the requested page, which is what makes the first screen of a
 //! million-commit repository affordable: ordering is exact within the window, and commits beyond
 //! it are not considered.
 
 use std::collections::{HashMap, HashSet};
 
-use gix::traverse::commit::{topo, Info, Parents};
+use gix::traverse::commit::{topo, Parents};
 use gix::ObjectId;
 
+mod author_date;
 mod authors;
 mod ranked;
 
@@ -159,16 +160,41 @@ fn uses_ranked_walk(ordering: CommitOrdering, searching: bool) -> bool {
     }
 }
 
-/// Read a page in topological order with Git's commit-graph file, and only as much history as the
-/// page needs: a commit's generation is higher than that of each of its ancestors, so the walk knows
-/// when no child of a commit on the page can still turn up.
+/// One commit in the order a walk with the commit-graph file puts it, with what the file said
+/// about it: the page check ([`agrees`]) compares the parents and the committer date with the
+/// commit itself, so every such walk reports them the same way. A commit the file does not know
+/// is read from the repository instead and has nothing to be checked against (`from_file` is
+/// false), as a commit gitoxide's walk read without the file has no generation.
+struct PageStep {
+    id: ObjectId,
+    parent_ids: Vec<ObjectId>,
+    commit_time: Option<i64>,
+    from_file: bool,
+}
+
+/// Why a page was not read with the commit-graph file after all.
+enum FileWalkFailure {
+    /// The file is at fault and is left alone until it changes.
+    Refused(Refusal),
+    /// The file cannot answer this order for this history (a generation it cannot bound, a
+    /// commit outside it that cannot be read), without being wrong: the normal traversal
+    /// answers, and nothing is recorded against the file.
+    Unusable,
+}
+
+/// Read a page in topological or author-date order with Git's commit-graph file, and only as
+/// much history as the page needs: a commit's generation is higher than that of each of its
+/// ancestors, so the walk knows when no child of a commit on the page can still turn up.
 ///
 /// `None` when there is no such file, or when it is not to be trusted: the caller takes the normal
 /// traversal. The tips come from the refs, so commits the file does not know are read as always.
 ///
-/// Plain topological order only. Following first parents, git's own order depends on whether the file
-/// exists; in date order, gitoxide breaks ties between equal dates differently from git; and it has
-/// no author-date order.
+/// Plain orders only, following every parent. Following first parents, git's own topological
+/// order depends on whether the file exists, so that case keeps the normal traversal in both
+/// orders; in date order, gitoxide breaks ties between equal dates differently from git, and
+/// the windowed walk is fast without the file. Topological order runs on gitoxide's walk and
+/// author-date order on this project's own ([`author_date`]), because gitoxide has no
+/// author-date order; both feed the same [`read_steps`] and page check.
 fn walk_with_file(
     repo: &Repo,
     git: &gix::Repository,
@@ -178,34 +204,58 @@ fn walk_with_file(
     patterns: Option<&AuthorPatterns>,
     visited_parents: &mut Vec<(String, Vec<String>)>,
 ) -> Result<Option<Vec<CommitRecord>>> {
-    if options.ordering != CommitOrdering::Topo || options.first_parent_only {
+    if options.ordering == CommitOrdering::Date || options.first_parent_only {
         return Ok(None);
     }
     let Some((graph, stamp)) = repo.commit_graph.checked(git) else {
         return Ok(None);
     };
-    // Reversed: gitoxide sorts the tips by date and takes them from the end, so among equal dates the
-    // last one given comes first. git starts with the first.
-    let walk = topo::Builder::new(&git.objects)
-        .with_tips(tips.iter().rev().copied())
-        .sorting(topo::Sorting::TopoOrder)
-        .parents(Parents::All)
-        .with_commit_graph(Some(graph))
-        .build();
-    let page = match walk {
-        Ok(walk) => {
-            let steps = walk.map(std::result::Result::ok);
-            read_steps(git, steps, options, shallow, patterns, visited_parents)?
+    let page = match options.ordering {
+        CommitOrdering::Date => unreachable!("returned above"),
+        CommitOrdering::Topo => {
+            // Reversed: gitoxide sorts the tips by date and takes them from the end, so among
+            // equal dates the last one given comes first. git starts with the first.
+            let walk = topo::Builder::new(&git.objects)
+                .with_tips(tips.iter().rev().copied())
+                .sorting(topo::Sorting::TopoOrder)
+                .parents(Parents::All)
+                .with_commit_graph(Some(graph))
+                .build();
+            match walk {
+                Ok(walk) => {
+                    let steps = walk.map(|step| {
+                        step.map(|info| PageStep {
+                            id: info.id,
+                            parent_ids: info.parent_ids.iter().copied().collect(),
+                            commit_time: info.commit_time,
+                            from_file: info.generation.is_some(),
+                        })
+                        .map_err(|_| FileWalkFailure::Refused(Refusal::WalkFailed))
+                    });
+                    read_steps(git, steps, options, shallow, patterns, visited_parents)?
+                }
+                Err(_) => Err(FileWalkFailure::Refused(Refusal::WalkFailed)),
+            }
         }
-        Err(_) => Err(Refusal::WalkFailed),
+        CommitOrdering::AuthorDate => match author_date::Walk::new(git, graph, shallow, tips) {
+            Ok(mut walk) => {
+                let steps = std::iter::from_fn(move || walk.next_step().transpose());
+                read_steps(git, steps, options, shallow, patterns, visited_parents)?
+            }
+            Err(failure) => Err(failure),
+        },
     };
     match page {
         Ok(records) => {
             repo.commit_graph.count_page();
             Ok(Some(records))
         }
-        Err(refusal) => {
+        Err(FileWalkFailure::Refused(refusal)) => {
             repo.commit_graph.refuse(stamp, refusal);
+            visited_parents.clear();
+            Ok(None)
+        }
+        Err(FileWalkFailure::Unusable) => {
             visited_parents.clear();
             Ok(None)
         }
@@ -215,12 +265,12 @@ fn walk_with_file(
 /// Read the page's commits in the order of `steps`, and compare each with what the file said.
 fn read_steps(
     git: &gix::Repository,
-    steps: impl Iterator<Item = Option<Info>>,
+    steps: impl Iterator<Item = std::result::Result<PageStep, FileWalkFailure>>,
     options: &WalkOptions,
     shallow: &Shallow,
     patterns: Option<&AuthorPatterns>,
     visited_parents: &mut Vec<(String, Vec<String>)>,
-) -> Result<std::result::Result<Vec<CommitRecord>, Refusal>> {
+) -> Result<std::result::Result<Vec<CommitRecord>, FileWalkFailure>> {
     let searching = !options.filter_paths.is_empty() || patterns.is_some();
     let mut records = Vec::new();
     for (judged, step) in steps.enumerate() {
@@ -228,14 +278,15 @@ fn read_steps(
         if searching && judged >= FILTERED_WALK_LIMIT {
             break;
         }
-        let Some(step) = step else {
-            return Ok(Err(Refusal::WalkFailed));
+        let step = match step {
+            Ok(step) => step,
+            Err(failure) => return Ok(Err(failure)),
         };
         let Ok(commit) = git.find_commit(step.id) else {
-            return Ok(Err(Refusal::Contradicted));
+            return Ok(Err(FileWalkFailure::Refused(Refusal::Contradicted)));
         };
         if !agrees(&step, &commit) {
-            return Ok(Err(Refusal::Contradicted));
+            return Ok(Err(FileWalkFailure::Refused(Refusal::Contradicted)));
         }
         if !passes_filters(git, &commit, shallow, options, patterns, visited_parents)? {
             continue;
@@ -249,9 +300,9 @@ fn read_steps(
 }
 
 /// Does what the commit-graph file said about a commit agree with the commit itself?
-fn agrees(step: &Info, commit: &gix::Commit<'_>) -> bool {
-    // Without a generation the walk read the commit, not the file.
-    if step.generation.is_none() {
+fn agrees(step: &PageStep, commit: &gix::Commit<'_>) -> bool {
+    // Without the file the walk read the commit itself, so there is nothing to compare.
+    if !step.from_file {
         return true;
     }
     let date = commit

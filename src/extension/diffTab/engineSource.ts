@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * The engine-backed `DiffTabSource` (release 1.9.0, slice D45): both texts
  * read in process where the engine can serve them, the diff computed by the
@@ -8,7 +10,6 @@
  * throws to the panel: every read answers text, binary or an error result.
  */
 
-import { execFile } from "node:child_process";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
@@ -28,6 +29,7 @@ import {
   MAX_FILE_READ_BYTES,
   readRevisionGitlink,
   readStagedFile,
+  showGitObject,
   startsLikeCommitHeader
 } from "@/backend/engine/stagedFile";
 import { runGitCommand } from "@/backend/utils/gitRunner";
@@ -69,10 +71,7 @@ const BYTES_PER_MEBIBYTE = 1024 * 1024;
 const READ_CHUNK_BYTES = BYTES_PER_MEBIBYTE;
 
 type SideText =
-  | { text: string }
-  | { binary: true }
-  | { tooLarge: true }
-  | { error: string; reason: string };
+  { text: string } | { binary: true } | { tooLarge: true } | { error: string; reason: string };
 
 /** The tab's engine-backed source; wire it with the extension's live deps. */
 export function createEngineDiffTabSource(deps: EngineDiffTabSourceDeps = {}): DiffTabSource {
@@ -371,21 +370,6 @@ function decodeBytes(bytes: Buffer): SideText {
   } catch {
     return { binary: true };
   }
-}
-
-/** `git show <object>` as raw bytes — the binary sniff needs bytes. */
-function showGitObject(gitPath: string, repo: string, object: string): Promise<Buffer> {
-  return new Promise<Buffer>((resolve, reject) => {
-    execFile(
-      gitPath,
-      ["show", object],
-      { cwd: repo, encoding: "buffer", maxBuffer: MAX_FILE_READ_BYTES },
-      (error, stdout) => {
-        if (error instanceof Error) reject(error);
-        else resolve(stdout);
-      }
-    );
-  });
 }
 
 /* ---------- Settings and size ---------- */
