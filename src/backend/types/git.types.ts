@@ -57,6 +57,8 @@ export type GitCommitNode = {
    * whenever a stash is dropped or popped.
    */
   stash?: { ref: string };
+  /** Only on the page's own rows for another worktree's uncommitted changes. */
+  worktreeChanges?: { path: string; count: number; truncated: boolean };
 };
 
 export type GitLogEntry = {

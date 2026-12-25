@@ -15,6 +15,7 @@ import type {
 } from "@/backend/types";
 
 import { parseDialogChecklistValue } from "./dialogChecklist";
+import { isCommitRow } from "./worktreeRows";
 
 /** The mode the dialogs' "Merge as" select names (MM5); the chain unless it says lane or octopus. */
 export function multiMergeModeOf(value: string | undefined): GitMultiMergeMode {
@@ -87,12 +88,11 @@ export function commitSourceOf(commit: GitCommitNode): GitMultiMergeSource {
   return { kind: "commit", hash: commit.hash, branch: commitBranchLabel(commit) };
 }
 
-/** The multi-selection rows a multi-merge can take: real commits, not the uncommitted row or stashes. */
+/** The multi-selection rows a multi-merge can take: real commits only, never an uncommitted-changes row or a stash. */
 export function mergeableSelection(
   commits: readonly (GitCommitNode | undefined)[]
 ): GitCommitNode[] {
   return commits.filter(
-    (commit): commit is GitCommitNode =>
-      commit !== undefined && commit.hash !== "*" && commit.stash === undefined
+    (commit): commit is GitCommitNode => commit !== undefined && isCommitRow(commit)
   );
 }

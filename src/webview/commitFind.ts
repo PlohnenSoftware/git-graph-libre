@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import type { GitCommitNode } from "@/backend/types";
 import { abbrevCommit } from "@/backend/utils/string";
 
@@ -29,7 +30,9 @@ export function findCommitIndexes(
   const matches: number[] = [];
   for (let i = 0; i < commits.length; i++) {
     const commit = commits[i];
-    if (commit.hash === "*") continue;
+    // The uncommitted rows, the open worktree's and the other worktrees',
+    // stay out of Find: neither is a commit to land on.
+    if (commit.hash === "*" || commit.worktreeChanges !== undefined) continue;
     const matched = commitSearchFields(commit, shortHashLength).some((field) =>
       normalizeFindText(field).includes(normalizedQuery)
     );

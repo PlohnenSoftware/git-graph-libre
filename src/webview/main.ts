@@ -136,6 +136,7 @@ import {
   WorktreePopup,
   type WorktreeRowAction
 } from "./worktreeList";
+import { isCommitRow } from "./worktreeRows";
 
 const searchHistoryMaxResults = 50;
 const failureScreens = createFailureScreenReporter(sendMessage);
@@ -2797,7 +2798,11 @@ class GitGraphView {
 
   private navigateCommitDetails(delta: number) {
     if (this.expandedCommit === null) return;
-    const targetId = (this.expandedCommit.id + delta).toString();
+    // A worktree change row opens no details, so stepping lands on the
+    // commit or stash beyond it instead of stopping at it.
+    let id = this.expandedCommit.id + delta;
+    while (this.commits[id]?.worktreeChanges !== undefined) id += delta;
+    const targetId = id.toString();
     const targetRow = document.querySelector<HTMLElement>(
       `tr.commit[data-id="${targetId}"],tr.stashGraphRow[data-id="${targetId}"]`
     );
@@ -4931,9 +4936,10 @@ class GitGraphView {
     const last = Math.max(anchorIndex, targetIndex);
     for (let index = first; index <= last; index++) {
       const commit = this.commits[index];
-      // Stash rows between the endpoints stay out of the selection: they have
-      // their own menu and no compare semantics.
-      if (commit.hash !== "*" && commit.stash === undefined) {
+      // Stash rows and other worktrees' change rows between the endpoints
+      // stay out of the selection: they have their own menus and no compare
+      // semantics, and a worktree row's "hash" names no commit at all.
+      if (isCommitRow(commit)) {
         this.setCommitSelected(commit.hash, true);
       }
     }
@@ -8063,7 +8069,15 @@ class GitGraphView {
 
     const ancestors = this.loadedHeadAncestors();
     for (const commit of this.commits) {
-      if (commit.hash !== "*" && !ancestors.has(commit.hash)) muted.add(commit.hash);
+      // A worktree change row is no ancestor of HEAD by construction, so
+      // counting it here would leave it muted in every graph.
+      if (
+        commit.hash !== "*" &&
+        commit.worktreeChanges === undefined &&
+        !ancestors.has(commit.hash)
+      ) {
+        muted.add(commit.hash);
+      }
     }
     return muted;
   }
