@@ -35,8 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repository, Branches, Authors, Tags, and Remotes dropdowns, `*` now matches
   any text, including none and across `/`, and `?` matches one character. The
   filter still finds its text anywhere in a name and ignores case:
-  `feature/*login` finds `feature/kim/login`, and `v1.?` finds `v1.2` and `v1.20`. Pressing Enter
-  or clicking **Invert selection** toggles the matching rows.
+  `feature/*login` finds `feature/kim/login`, and `v1.?` finds `v1.2` and
+  `v1.20`. Pressing Enter or clicking **Invert selection** toggles the matching
+  rows.
 
 ### Changed
 
@@ -82,12 +83,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   When a graph load in topological order ignores the file, the Git Graph Libre
   output channel says why.
 - **Working with a translated Git.** Some Git packages, for example on Linux,
-  print their messages in your language, such as German, French, Polish, Spanish,
-  or Chinese. With those, scanning for lost or unreachable commits now finds
-  them instead of returning an empty list. Deleting a remote branch that is already
-  gone on the remote succeeds and removes its remote-tracking branch. Checking a
-  folder without a repository with the Git CLI says "not a repository" instead of
-  reporting an access error.
+  print their messages in your language, such as German, French, Polish,
+  Spanish, or Chinese. With those, scanning for lost or unreachable commits now
+  finds them instead of returning an empty list. Deleting a remote branch that
+  is already gone on the remote succeeds and removes its remote-tracking branch.
+  Checking a folder without a repository with the Git CLI says "not a
+  repository" instead of reporting an access error.
 - **Deleting a remote branch that shares its name with a remote tag.** The
   branch is now deleted by its full name, `refs/heads/<branch>`, and the tag
   stays untouched.
