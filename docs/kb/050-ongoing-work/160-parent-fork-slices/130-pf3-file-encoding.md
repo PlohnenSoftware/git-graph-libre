@@ -125,8 +125,7 @@ The commands are in the register.
   `f1d466b7 G docs(diff): record encoding in VS Code editors as done (PF3)`;
   `8904da90 G fix(diff): do not keep a failed old-version load (PF3)`.
   The two claim commits above them (`a7244e8a`, `68149103`) predate this work.
-- **Pull request:** opened right after this report was committed; the number
-  is added in the commit that follows it.
+- **Pull request:** #139
 - **Changelog and docs:** two entries under Fixed in `[Unreleased]`
   (old versions use the VS Code encoding; diffs for paths with special
   characters). Phase 10 records encoding in VS Code's editors as done and
@@ -196,6 +195,22 @@ The commands are in the register.
     `C#`, `?` and `R&D` paths; an image old version in the image viewer
     and that no old version can be edited or saved; and a diff editor
     restored after a window reload.
+- **Review by the manager (Claude Opus 5.6), 2026-12-25:** bytes that VS Code
+  asked the size of but never read stayed in memory for the whole session; they
+  now go after 30 seconds (one new test, 26 pass). **Tried in a real VS Code**
+  (1.152.0-insider, throwaway profile, this branch's build, driven by a script
+  through VS Code's own API), once with `auto` and once with `git-cli`, 13
+  checks each, all pass: a Shift-JIS file with `files.encoding`; a Latin-1 file
+  with an encoding for one language only; UTF-8 with a byte order mark;
+  `src/C#/a.cs` and `100%25.txt` in a repository folder named `R&D`; an added
+  and a deleted file with one empty side; the size from `stat`; a diff of two
+  versions; a diff with the working tree, where both sides read alike; no edit
+  and no write possible; an image in the image viewer; an image diff opens. The
+  log shows that the engine served the UTF-8 files and one Git read per
+  version. Not tried: clicks in the graph itself, a file with `?` (Windows
+  doesn't allow it), and a diff restored after a window reload. The two
+  `gitPathRescan` and `parity` failures on `main` are faults in the tests, not
+  in the extension.
 - **Deviations from the slice:** (1) The constructor no longer takes the
   shared Git client: the CLI route is the shared byte reader with the
   program from `config.gitPath()`, as the slice requires, so there is no
