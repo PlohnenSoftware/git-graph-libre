@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Working with a translated Git.** On systems whose Git package translates
+  messages into the user's language (for example German, French, Polish,
+  Spanish, or Chinese on Linux), scanning for lost or unreachable commits now
+  finds them instead of returning an empty list, deleting a remote branch that
+  is already gone on the remote succeeds and removes its remote-tracking
+  branch, and checking a non-repository folder with the Git CLI reports "not a
+  repository" instead of an access error. Deleting a remote branch now uses its
+  full `refs/heads/<branch>` ref name, which also fixes deleting a remote
+  branch when a remote tag has the same name, leaving the tag untouched
+
 ## [1.13.0] - 2026-12-24
 
 Prune the branches you have merged, step from a commit to its parents, and see
