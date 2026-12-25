@@ -404,7 +404,7 @@ belongs to the newer tips, and then the walk is as slow as today.
 
 ## Part 2: author-date order
 
-Status: ready (`2026-12-25`), after part 1 is merged.
+Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-25 15:31
 
 Branch: `perf/engine-author-date-order`. A pull request of its own: `perf(engine):
 use Git's commit-graph file for author-date order`
