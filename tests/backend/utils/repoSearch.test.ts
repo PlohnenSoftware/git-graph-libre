@@ -4,8 +4,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { git, gitPath } from "@tests/backend/helpers";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { searchDirectoryForRepos } from "@/backend/utils/repoSearch";
+import * as repositoryProbe from "@/backend/utils/repositoryProbe";
 
 // Directory layout created in beforeAll:
 //   tmpDir/
@@ -182,5 +183,140 @@ describe("searchDirectoryForRepos", () => {
   it("does not return .git subdirectory as a repo", async () => {
     const result = await searchDirectoryForRepos(tmpDir, 2, "git", []);
     expect(result.every((r) => !r.includes("/.git"))).toBe(true);
+  });
+
+  it("probes only the entry folder when a directory has 50 plain subfolders", async () => {
+    const root = gitPath(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-search-plain-50-")));
+    try {
+      for (let i = 0; i < 50; i++) {
+        fs.mkdirSync(path.join(root, `folder-${i}`));
+      }
+      const probed: string[] = [];
+      const result = await searchDirectoryForRepos(root, 1, "git", [], async (candidate) => {
+        probed.push(candidate);
+        return false;
+      });
+      expect(result).toEqual([]);
+      expect(probed).toEqual([root]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("still probes a subfolder when hasGitMarker cannot determine whether .git exists", async () => {
+    const root = gitPath(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-search-null-marker-")));
+    const sub = gitPath(root, "unreadable");
+    fs.mkdirSync(sub);
+    const spy = vi.spyOn(repositoryProbe, "hasGitMarker").mockResolvedValueOnce(null);
+    try {
+      const probed: string[] = [];
+      await searchDirectoryForRepos(root, 1, "git", [], async (candidate) => {
+        probed.push(candidate);
+        return false;
+      });
+      expect(probed).toEqual([root, sub]);
+    } finally {
+      spy.mockRestore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("skips node_modules and anything below it", async () => {
+    const root = gitPath(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-search-nm-")));
+    const parent = gitPath(root, "app");
+    const rootNmRepo = gitPath(root, "node_modules", "pkg-a");
+    const repoNmRepo = gitPath(parent, "node_modules", "pkg-b");
+    try {
+      initRepo(parent);
+      initRepo(rootNmRepo);
+      initRepo(repoNmRepo);
+
+      const probed: string[] = [];
+      const result = await searchDirectoryForRepos(root, 3, "git", [], async (candidate) => {
+        probed.push(candidate);
+        return candidate === parent || candidate === rootNmRepo || candidate === repoNmRepo;
+      });
+
+      expect(result).toEqual([parent]);
+      expect(probed.some((entry) => entry.includes("node_modules"))).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("finds a repository directly inside another repository at depth 1, and not at depth 0", async () => {
+    const parent = gitPath(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-search-nested-")));
+    const inner = gitPath(parent, "inner-repo");
+    const deeper = gitPath(parent, "group", "deep-repo");
+    try {
+      initRepo(parent);
+      initRepo(inner);
+      initRepo(deeper);
+
+      expect(await searchDirectoryForRepos(parent, 0, "git", [])).toEqual([parent]);
+      expect((await searchDirectoryForRepos(parent, 1, "git", [])).toSorted()).toEqual(
+        [parent, inner].toSorted()
+      );
+      expect((await searchDirectoryForRepos(parent, 2, "git", [])).toSorted()).toEqual(
+        [parent, inner, deeper].toSorted()
+      );
+      // knownRepoPaths skips reporting parent itself without blocking the walk below it.
+      expect(await searchDirectoryForRepos(parent, 1, "git", [parent])).toEqual([inner]);
+      expect(await searchDirectoryForRepos(gitPath(parent, "group"), 1, "git", [parent])).toEqual([
+        deeper
+      ]);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("finds submodules at any depth and lists each submodule once even when within maxDepth", async () => {
+    const parent = gitPath(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-sub-dedup-parent-")));
+    const directSrc = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-sub-dedup-direct-"));
+    const deepSrc = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-sub-dedup-deep-"));
+    const nestedSrc = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-sub-dedup-nested-"));
+    try {
+      initRepo(parent);
+      initRepo(directSrc);
+      initRepo(deepSrc);
+      initRepo(nestedSrc);
+      git(
+        ["-c", "protocol.file.allow=always", "submodule", "add", nestedSrc, "leaf/grandchild"],
+        deepSrc
+      );
+      git(["commit", "-m", "add nested submodule"], deepSrc);
+      git(
+        ["-c", "protocol.file.allow=always", "submodule", "add", directSrc, "direct-sub"],
+        parent
+      );
+      git(
+        ["-c", "protocol.file.allow=always", "submodule", "add", deepSrc, "a/b/deep-sub"],
+        parent
+      );
+      git(
+        ["-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive"],
+        parent
+      );
+
+      const directPath = gitPath(parent, "direct-sub");
+      const deepPath = gitPath(parent, "a/b/deep-sub");
+      const grandchildPath = gitPath(parent, "a/b/deep-sub/leaf/grandchild");
+
+      const resultDepth1 = await searchDirectoryForRepos(parent, 1, "git", []);
+      expect(resultDepth1.toSorted()).toEqual(
+        [parent, directPath, deepPath, grandchildPath].toSorted()
+      );
+      expect(new Set(resultDepth1).size).toBe(resultDepth1.length);
+
+      const resultDepth0 = await searchDirectoryForRepos(parent, 0, "git", []);
+      expect(resultDepth0.toSorted()).toEqual(
+        [parent, directPath, deepPath, grandchildPath].toSorted()
+      );
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+      fs.rmSync(directSrc, { recursive: true, force: true });
+      fs.rmSync(deepSrc, { recursive: true, force: true });
+      fs.rmSync(nestedSrc, { recursive: true, force: true });
+    }
   });
 });

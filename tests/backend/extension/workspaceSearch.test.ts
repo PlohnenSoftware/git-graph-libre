@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const workspaceState = vi.hoisted(() => ({
@@ -382,5 +384,29 @@ describe("createRepoSearch worktree discovery (W32)", () => {
     searchUtilMock.mockResolvedValue([]);
     await search.searchDirectoryForRepos("/workspace/empty", 2);
     expect(reconcile).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds nested repositories returned by the directory walk without duplicating ready paths", async () => {
+    workspaceState.folders = [{ uri: { fsPath: "/workspace" } }];
+    probeStates.set("/workspace/parent", "ready");
+    probeStates.set("/workspace/parent/inner", "ready");
+    searchUtilMock.mockImplementation(
+      async (_dir: string, _depth: number, _git: string, _known: string[], probe: never) => {
+        const run = probe as (d: string) => Promise<boolean>;
+        await run("/workspace");
+        await run("/workspace/parent");
+        await run("/workspace/parent/inner");
+        return ["/workspace/parent", "/workspace/parent/inner"];
+      }
+    );
+    const repoManager = makeRepoManager();
+    const search = createRepoSearch(repoManager as never, makeConfig(), makeLogger());
+
+    await search.searchWorkspaceForRepos();
+
+    expect(Object.keys(repoManager.getRepos()).toSorted()).toEqual([
+      "/workspace/parent",
+      "/workspace/parent/inner"
+    ]);
   });
 });

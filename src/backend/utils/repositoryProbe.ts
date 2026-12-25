@@ -47,7 +47,7 @@ export type RepositoryProbeOptions = {
   engineRoot?: (directory: string) => Promise<string>;
 };
 
-async function hasGitMarker(directory: string): Promise<boolean | null> {
+export async function hasGitMarker(directory: string): Promise<boolean | null> {
   try {
     await fs.lstat(path.join(directory, ".git"));
     return true;

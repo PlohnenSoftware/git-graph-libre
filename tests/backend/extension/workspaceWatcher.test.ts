@@ -28,6 +28,7 @@ import type { Config } from "@/config";
 import { createRepoManager } from "@/extension/repoManager";
 import { createRepoSearch } from "@/extension/workspaceSearch";
 import { createRepoWatcher } from "@/extension/workspaceWatcher";
+import { createWorktreeDiscovery } from "@/extension/worktreeDiscovery";
 import type { ExtensionState } from "@/extensionState";
 import type { GitRepoSet } from "@/types";
 
@@ -50,7 +51,7 @@ function initRepo(dir: string) {
   git(["commit", "-m", "init"], dir);
 }
 
-function setupWatch(root: string) {
+function setupWatch(root: string, maxDepth = 2, withWorktrees = false) {
   ws.folders = [{ uri: { fsPath: root } }];
   let stored: GitRepoSet = {};
   const extensionState = {
@@ -62,10 +63,23 @@ function setupWatch(root: string) {
   const config = {
     gitPath: () => "git",
     backend: () => "git-cli",
-    maxDepthOfRepoSearch: () => 2
+    maxDepthOfRepoSearch: () => maxDepth,
+    worktreesOutsideWorkspace: () => false
   } as unknown as Config;
   const manager = createRepoManager(extensionState, { setNumRepos: () => {} } as never, config);
-  const search = createRepoSearch(manager, config, { log: () => {}, warn: () => {} });
+  const worktreeDiscovery = withWorktrees
+    ? createWorktreeDiscovery({
+        repoManager: manager,
+        config,
+        roots: () => [gitPath(root)]
+      })
+    : undefined;
+  const search = createRepoSearch(
+    manager,
+    config,
+    { log: () => {}, warn: () => {} },
+    worktreeDiscovery
+  );
 
   const handles: { fireCreate: Fire; fireChange: Fire; fireDelete: Fire }[] = [];
   const workspace = {
@@ -96,6 +110,7 @@ function setupWatch(root: string) {
   watcher.startWatching();
   return {
     manager,
+    search,
     watcher,
     known: () => Object.keys(manager.getRepos()),
     fireCreate: (p: string) => handles[0].fireCreate({ fsPath: p }),
@@ -181,6 +196,70 @@ describe("createRepoWatcher discovery (real Git)", () => {
       watcher.dispose();
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers an ordinary nested repository created inside another repository", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ngg-watch-nested-"));
+    try {
+      const parent = path.join(root, "parent");
+      initRepo(parent);
+      const { watcher, fireCreate, known } = setupWatch(root, 1);
+      fireCreate(parent);
+      await waitFor(() => known().includes(gitPath(parent)));
+
+      const nested = path.join(parent, "nested");
+      initRepo(nested);
+      fireCreate(nested);
+      await waitFor(() => known().includes(gitPath(nested)));
+      watcher.dispose();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("lists a linked worktree and a submodule inside a repository once each, grouped cleanly", async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-scan-nested-")));
+    const subSrc = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-scan-subsrc-")));
+    try {
+      const main = path.join(root, "main");
+      initRepo(main);
+      initRepo(subSrc);
+      git(["-c", "protocol.file.allow=always", "submodule", "add", subSrc, "sub-direct"], main);
+      git(["commit", "-m", "add submodule"], main);
+      const wt = path.join(main, "wt-inside");
+      git(["worktree", "add", wt, "-b", "wt-branch"], main);
+      const ordinary = path.join(main, "ordinary-nested");
+      initRepo(ordinary);
+      const ignored = path.join(main, "node_modules", "ignored-pkg");
+      initRepo(ignored);
+
+      // Workspace root IS the parent repository, scanned at depth 1.
+      const { manager, search, watcher } = setupWatch(main, 1, true);
+      await search.searchWorkspaceForRepos();
+
+      const repos = Object.keys(manager.getRepos());
+      const mainPath = gitPath(main);
+      const subPath = gitPath(path.join(main, "sub-direct"));
+      const wtPath = gitPath(wt);
+      const ordinaryPath = gitPath(ordinary);
+
+      expect(repos.toSorted()).toEqual([mainPath, subPath, wtPath, ordinaryPath].toSorted());
+      expect(new Set(repos).size).toBe(4);
+      const layout = manager.getLayout();
+      expect(layout.worktrees[wtPath]).toMatchObject({
+        commonDir: layout.worktrees[mainPath]?.commonDir,
+        linked: true,
+        branch: "wt-branch"
+      });
+      expect(layout.worktrees[ordinaryPath]?.linked).toBe(false);
+      expect(layout.worktrees[ordinaryPath]?.commonDir).not.toBe(
+        layout.worktrees[mainPath]?.commonDir
+      );
+      watcher.dispose();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(subSrc, { recursive: true, force: true });
     }
   });
 });
