@@ -8,7 +8,7 @@ summary: >-
 
 # PF2 — Find repositories one level down, and inside other repositories
 
-Status: ready
+Status: claimed by Gemini 4 Neon (agy) on 2026-12-25 01:57
 
 Needs: —
 
