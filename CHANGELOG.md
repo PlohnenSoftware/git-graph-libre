@@ -36,8 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   any text, including none and across `/`, and `?` matches one character. The
   filter still finds its text anywhere in a name and ignores case:
   `feature/*login` finds `feature/kim/login`, and `v1.?` finds `v1.2` and
-  `v1.20`. Pressing Enter or clicking **Invert selection** toggles the matching
   rows.
+- **Selected entries first in the dropdowns.** When you open the Branches,
+  Authors, Tags, or Remotes list, the entries you selected are at the top,
+  after Show All. Rows do not move while the list is open.
 
 ### Changed
 
