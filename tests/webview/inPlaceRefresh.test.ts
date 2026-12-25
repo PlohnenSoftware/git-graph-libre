@@ -1064,6 +1064,24 @@ describe("worktree change rows on refresh (WT2)", () => {
     expect(document.querySelector("tr.worktreeChangesRow")).toBeNull();
   });
 
+  it("keeps one status read at a time and queues exactly one more", async () => {
+    const { vscodeMock } = await bootWebview({
+      showWorktreeChanges: true,
+      worktrees: [makeWorktree(), otherWorktree()]
+    });
+
+    // The boot read is still out; two more asks must not add a second read.
+    receive({ command: "refreshWorktreeChanges" });
+    receive({ command: "refreshWorktreeChanges" });
+    expect(countRequests(vscodeMock.sentMessages, "worktreeStatus")).toBe(1);
+
+    answerWorktreeStatus(vscodeMock.sentMessages, dirtyStatus(3));
+    expect(countRequests(vscodeMock.sentMessages, "worktreeStatus")).toBe(2);
+
+    answerWorktreeStatus(vscodeMock.sentMessages, dirtyStatus(3));
+    expect(countRequests(vscodeMock.sentMessages, "worktreeStatus")).toBe(2);
+  });
+
   it("re-reads only the statuses on a focus refresh, without loading the graph", async () => {
     const { vscodeMock } = await bootWithWorktreeRow();
     const commitsBefore = countRequests(vscodeMock.sentMessages, "loadCommits");
