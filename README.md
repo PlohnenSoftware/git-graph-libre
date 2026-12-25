@@ -50,7 +50,11 @@
   and keep their widths per repository. Recover an entry by creating a branch or
   tag there, checking it out, or resetting the current branch to it, and find
   commits that nothing reaches with **Scan for Lost Commits…**.
-- **Commit details**: Click a commit to see message, files, and diffs
+- **Commit details**: Click a commit to see message, files (with icons from your
+  VS Code file icon theme, `workbench.iconTheme`), and diffs
+- **Filter dropdowns**: Filter the repository, Branches, Authors, Tags, and
+  Remotes dropdowns with `*` and `?` wildcards; selected entries appear at the
+  top when a list opens
 - **Compare anything**: Ctrl/Cmd-click two commits and choose **Compare
   Selected Commits**, or use **Compare With…** on a commit, branch or tag to
   compare it with any SHA, branch, tag or expression such as `HEAD~2`. A
@@ -109,7 +113,8 @@
     unsigned by definition and carry no message; annotated tags follow your git
     signing configuration (`tag.gpgSign`, `user.signingkey`, `gpg.format`) and
     may have an optional message
-- **Commit actions**: Checkout, cherry-pick, revert, and reset
+- **Commit actions**: Checkout, cherry-pick, revert, and reset (soft, mixed,
+  keep, or hard)
 - **Stashes**: See stashes in a list above the graph, as rows beside the commit
   each was taken from, or both; apply, pop, drop, or branch from any of them
 - **Staging**: Click the uncommitted-changes row to stage and unstage files, or
@@ -181,7 +186,8 @@ wider here than on a Linux machine.
 
 The Rust engine handles supported reads in process and falls back to the Git
 CLI whenever a repository layout or option requires Git's own behavior (for
-example working-tree blame, `-w`/`-M`/`-C`, or shallow clones). Statistics is
+example working-tree blame, `-w`/`-M`/`-C`, shallow clones, or
+`.git/info/grafts`). Statistics is
 engine-only and has no CLI equivalent. Reproduce this table with
 `GGL_BENCH_REPO=/path/to/repo GGL_BENCH_BASELINE_ADDON=/path/to/git-graph-libre.node pnpm run bench:backends`
 (omit `GGL_BENCH_BASELINE_ADDON` to compare only the current engine against the

@@ -1,16 +1,15 @@
 ---
 summary: >-
-  Ready to build, nothing started: a row of uncommitted changes in the graph for
-  each worktree that has some. Three slices: WT1 a bug fix that must come first,
-  because reading an old file version can move our shared Git client into
-  another repository's folder; WT2 the rows; WT3 the files behind a row, to look
-  at only. Holds the design, the choices the maintainer can still change, and
-  why the setting is off by default.
+  In progress (`2026-12-25`, `main` `d4a488d5`): WT1 and WT2 are merged; WT3 is
+  claimed (no code yet). A row of uncommitted changes in the graph for each
+  worktree that has some. Holds the design, the choices the maintainer can
+  still change, and why the setting is off by default.
 ---
 
 # Uncommitted changes of every worktree (`2026-12-25`)
 
-Status: planned. No code has been changed.
+Status: in progress (`2026-12-25`, `main` `d4a488d5`). WT1 and WT2 are merged;
+WT3 is claimed (no code yet).
 
 Today, the graph has one row "Uncommitted Changes", for the worktree that is open.
 Work that waits in another worktree shows only as a number in the Worktrees list.
@@ -27,11 +26,11 @@ commit it is on:
 
 ## Slices
 
-| Slice | What | Size | Needs |
-| --- | --- | --- | --- |
-| WT1 | Reading an old file version must not move the Git client | Small, **a bug today** | — |
-| WT2 | The rows in the graph, and the setting | Medium | — |
-| WT3 | A click shows the row's files, to look at only | Medium | WT1, WT2 |
+| Slice | What | Size | Needs | Status |
+| --- | --- | --- | --- | --- |
+| WT1 | Reading an old file version must not move the Git client | Small, **a bug today** | — | Merged |
+| WT2 | The rows in the graph, and the setting | Medium | — | Merged |
+| WT3 | A click shows the row's files, to look at only | Medium | WT1, WT2 | Claimed (no code yet) |
 
 WT1 is worth doing now, whatever happens to the others.
 

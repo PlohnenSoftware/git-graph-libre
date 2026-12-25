@@ -1,13 +1,19 @@
 ---
 summary: >-
-  Paused `2026-12-25`: eleven slices were given to headless `agy` agents, one
-  worktree and branch each. WT1, PF4, PF5, PF7 and FG5 are done and reviewed;
-  PF1, PF2, PF9, FG2 and FG4 are unfinished; FG1 has only its earlier initial
-  code. Nothing is pushed or integrated. Holds the state of each branch, how to
-  go on, the order of the later slices, and what went wrong.
+  Paused `2026-12-25` and later mostly merged (`main` `d4a488d5`): PF1–PF7,
+  PF9, FG1 (parts 1 and 2), FG2, FG4, FG5, WT1, WT2, and OI1 are on `main`;
+  PF8 and WT3 are claimed with no code yet; PF10, OI2, and OI3 are unstarted.
+  Keeps the earlier paused-run record below.
 ---
 
 # Progress of the slice agents (`2026-12-25`)
+
+**Updated `2026-12-25` (`main` `d4a488d5`).** Later the same day, PF1–PF7,
+PF9, FG1 (parts 1 and 2), FG2, FG4, FG5, WT1, WT2, and OI1 were merged onto
+`main`, together with MM6 (multi-merge sort date), CFG (included Git config
+identity), and pruning merged branches of leftover worktrees. PF8 and WT3 have
+claim commits only (no code yet); PF10, OI2, and OI3 are not started. The
+section below is the earlier paused-run record.
 
 The maintainer asked for the slices to be built by headless `agy` agents, with
 Google's models and the Claude models inside `agy`. Work stopped because both

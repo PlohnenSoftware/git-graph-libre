@@ -63,7 +63,17 @@ export const COAUTHOR_AGENTS: readonly CoauthorAgent[] = [
   },
   { name: "Codex", maker: "OpenAI", variants: [] },
   { name: "Muse Code", maker: "Meta", variants: ["Muse Spark", "muse-wonder-full-1.0"] },
-  { name: "Antigravity", maker: "Google", variants: ["Gemini 4 Neon", "Gemini 4 Argon"] },
+  {
+    name: "Antigravity",
+    maker: "Google",
+    variants: [
+      "Gemini 4 Neon",
+      "Gemini 4 Argon",
+      "Gemini 4 Hydrogen",
+      "Gemini 4 Carbon",
+      "Gemini Helium"
+    ]
+  },
   { name: "GitHub Copilot", maker: "GitHub", variants: ["Copilot coding agent"] },
   { name: "ZCode", maker: "Z.ai", variants: [] },
   { name: "Kilo", variants: [] }

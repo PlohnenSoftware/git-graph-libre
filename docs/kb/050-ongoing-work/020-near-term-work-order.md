@@ -1,16 +1,27 @@
 ---
 summary: >-
-  Now (`2026-12-24`): 1.13.0 is published as `v1.13.0`, with Rust engine `2.0.2`
-  on gitoxide `3f41593f`. The parent fork's 28 issues are reviewed and decided:
-  ten slices, PF1 to PF10, are ready to build, led by a `git.path` bug that stops
-  our activation. Open issues: `#120` (accepted, `sznorbert07` will do it) and
-  `#42` (on hold). Earlier (`2026-12-23`):
-  release 1.12.4 is published as `v1.12.4` with UI1–UI4 and Rust engine `2.0.1`
-  on gix `1535906`. Earlier records follow, newest first.
+  Now (`2026-12-25`): `main` (`d4a488d5`) merges PF1–PF7, PF9, FG1 (parts 1 and
+  2), FG2, FG4, FG5, WT1, WT2, OI1, MM6 (multi-merge sort date), CFG (included
+  Git config identity), and pruning merged branches of leftover worktrees on
+  Rust engine `2.0.3` (unreleased past `v1.13.0`). Remaining: PF8 and WT3
+  (claimed), PF10, OI2, OI3, open issues `#120` (detailed memo in Future work,
+  `sznorbert07` will build it) and `#42` (on hold). Earlier (`2026-12-24`):
+  1.13.0 published as `v1.13.0`, with Rust engine `2.0.2` on gitoxide
+  `3f41593f`. Earlier records follow, newest first.
 always_read: true
 ---
 
 # Near-Term Work Order
+
+**Updated `2026-12-25` (`main` at `d4a488d5`, unreleased past `v1.13.0`).**
+Merged onto `main`: PF1–PF7, PF9, FG1 (parts 1 and 2, engine `2.0.3`), FG2,
+FG4, FG5, WT1, WT2, OI1, MM6 (multi-merge sort date), CFG (included Git config
+identity), pruning merged branches of leftover worktrees, and the detailed
+`#120` memorandum (Future work). `src/webview/contributors.ts` now also lists
+`Gemini 4 Hydrogen`, `Gemini 4 Carbon`, and `Gemini Helium` under Antigravity.
+Still unbuilt: PF8 and WT3 (claimed only, no code merged), PF10 (last), OI2,
+OI3 (lowest priority), and open GitHub issues `#120` (`sznorbert07`) and `#42`
+(on hold).
 
 **The parent fork's issues (`2026-12-24`).** All 28 issues of
 `asispts/neo-git-graph` were checked against ours. Most are solved here or don't

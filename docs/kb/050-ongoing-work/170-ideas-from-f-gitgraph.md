@@ -1,11 +1,10 @@
 ---
 summary: >-
   F-GitGraph 1.4.0 (MIT) read on `2026-12-24` and its F# engine compared with
-  ours. Four slices are ready to build: FG1 Git's commit-graph file as a checked
-  shortcut, with initial code on a branch; FG2 the icons of the user's icon theme;
-  FG4 no reading of Git's translated messages; FG5 a faster Find. FG3 holds the
-  measured cost of drawing every row. Also holds technical notes on how they solve
-  things we may build later, and their weak spots, so that we don't copy them.
+  ours. Updated `2026-12-25` (`main` `d4a488d5`): FG1 (parts 1 and 2, engine
+  `2.0.3`), FG2, FG4, and FG5 are merged. FG3 holds the measured cost of
+  drawing every row. Also holds technical notes on how they solve things we may
+  build later, and their weak spots, so that we don't copy them.
 ---
 
 # Ideas from F-GitGraph (`2026-12-24`)
@@ -35,11 +34,11 @@ The maintainer accepted FG1, FG2 and FG4 and asked for the measurement in FG3 on
 
 | Slice | What | Size | Needs | Status |
 | --- | --- | --- | --- | --- |
-| FG1 | Git's commit-graph file as a checked shortcut | Medium | — | Part 1: ready, initial code on `perf/engine-commit-graph`. Part 2, author-date order: after it, with subslices by the implementer |
-| FG2 | Files in commit details with the icons of the user's icon theme | Medium | — | Ready |
+| FG1 | Git's commit-graph file as a checked shortcut | Medium | — | Merged (parts 1 and 2, engine `2.0.3`) |
+| FG2 | Files in commit details with the icons of the user's icon theme | Medium | — | Merged |
 | FG3 | What drawing every row costs | — | — | Measured. Follow-up 1 is FG5; follow-up 2 is dropped |
-| FG4 | Don't depend on the language Git speaks | Small | — | Ready |
-| FG5 | Find marks rows without drawing the table | Small | — | Ready |
+| FG4 | Don't depend on the language Git speaks | Small | — | Merged |
+| FG5 | Find marks rows without drawing the table | Small | — | Merged |
 
 FG4 and FG5 first: both are small, and both repair something that is broken today.
 

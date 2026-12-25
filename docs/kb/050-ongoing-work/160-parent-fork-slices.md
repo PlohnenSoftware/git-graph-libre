@@ -1,17 +1,15 @@
 ---
 summary: >-
-  Ready to build, nothing started: ten slices, PF1 to PF10, from the parent
-  fork's issues. The maintainer decided all twelve questions on `2026-12-24`:
-  ten pieces of work, and we keep our avatars. PF1 comes first: valid
-  `git.path` values, or a last repository that is gone, stop the extension from
-  starting. Holds the decisions, the choices still open to change, shared files,
+  In progress (`2026-12-25`, `main` `d4a488d5`): PF1–PF7 and PF9 are merged
+  (unreleased past `v1.13.0`); PF8 is claimed (no code yet) and PF10 comes
+  last. Holds the decisions, the choices still open to change, shared files,
   checks, order and the log.
 ---
 
 # Slices from the parent fork's issues (`2026-12-24`)
 
-Status: decided and written down. No code has been changed, and no slice is
-claimed.
+Status: in progress (`2026-12-25`, `main` `d4a488d5`). PF1–PF7 and PF9 are
+merged; PF8 is claimed (no code yet); PF10 is not started.
 
 The background to every slice, with what was measured, is in "Parent fork
 issues (`2026-12-24`)" (Future work). Multi-agent releases (Rules) applies. A
@@ -80,15 +78,15 @@ Chosen while writing the slices, and open to change by the maintainer:
 
 | ID | Work | Upstream issue | Size | Needs | State |
 | --- | --- | --- | --- | --- | --- |
-| PF1 | Start with any `git.path`, and without the last repository | #89 | Small | — | ready |
-| PF2 | Find repositories one level down, and inside other repositories | #85, #10 | Medium | — | ready |
-| PF3 | Show old file versions in the right encoding | #57 | Medium | — | ready |
-| PF4 | Keep in the reset dialogs | #60 | Small | — | ready |
-| PF5 | `*` and `?` in the dropdown filter | #61 | Tiny | — | ready |
-| PF6 | Selected entries first in the dropdowns | #87 | Small | PF5 | ready after PF5 |
-| PF7 | A test for `\r` in commit messages | #80 | Tiny | — | ready |
-| PF8 | Open All Changes for a comparison | #8 | Small to medium | PF3 | ready after PF3 |
-| PF9 | Color commit types | #86 | Small | — | ready |
+| PF1 | Start with any `git.path`, and without the last repository | #89 | Small | — | merged |
+| PF2 | Find repositories one level down, and inside other repositories | #85, #10 | Medium | — | merged |
+| PF3 | Show old file versions in the right encoding | #57 | Medium | — | merged |
+| PF4 | Keep in the reset dialogs | #60 | Small | — | merged |
+| PF5 | `*` and `?` in the dropdown filter | #61 | Tiny | — | merged |
+| PF6 | Selected entries first in the dropdowns | #87 | Small | PF5 | merged |
+| PF7 | A test for `\r` in commit messages | #80 | Tiny | — | merged |
+| PF8 | Open All Changes for a comparison | #8 | Small to medium | PF3 | claimed (no code yet) |
+| PF9 | Color commit types | #86 | Small | — | merged |
 | PF10 | Format the message in commit details | #53 | Medium | PF1 to PF9 | last |
 
 Branch and pull request title are in each slice file. Build PF1 first. The rest
