@@ -3,14 +3,14 @@ summary: >-
   FG3, measured `2026-12-24`: we draw every loaded row again on each change. Up to
   1,000 rows that is fine, except in Find, where every key redraws the whole table
   (84 ms at 1,000 rows, 483 ms at 5,000). Changing only the marked rows takes
-  16 ms and 43 ms. Proposes that small fix now, and drawing only visible rows
-  later, if at all.
+  16 ms and 43 ms. That small fix is now the slice FG5; drawing only visible rows
+  comes later, if at all.
 ---
 
 # FG3 — What drawing every row costs
 
-Status: measured `2026-12-24`. Nothing is built. Both follow-ups below wait for the
-maintainer.
+Status: measured `2026-12-24`. Nothing is built. Follow-up 1 is the slice FG5 since
+`2026-12-25`. Follow-up 2 waits for the maintainer.
 
 ## Question
 
@@ -43,7 +43,9 @@ Milliseconds until the new picture is ready. An empty change already takes up to
 - Memory isn't a reason to change: 19 MB of script memory at 10,000 rows. That
   leaves out what the browser itself needs for the 151,000 nodes.
 
-## Follow-up 1, recommended: Find marks rows without drawing
+## Follow-up 1: Find marks rows without drawing
+
+Planned in "FG5 — Find marks rows without drawing".
 
 Small. A key in Find changes only which rows carry `findMatch` and
 `findMatchActive`. Changing just those classes on all rows took:
@@ -57,16 +59,7 @@ Small. A key in Find changes only which rows carry `findMatch` and
 
 Finding the matches (1 ms at 2,500 rows) and scrolling to one (7 ms) come on top.
 
-How: `updateFindQuery()`, `navigateFind()` and `clearFind()` call a new function
-that changes the classes, instead of `renderTable()` and `renderGraph()`.
-
-Traps:
-
-- `renderTable()` resets `pendingTableRender`. The new function must not.
-- Stash rows carry the classes too.
-- `renderCommitRow()` must keep setting them, for every other redraw.
-- Opening and closing the Find bar changes the height of the top bar. Check that
-  the graph still lines up with the rows.
+How to do it, and what must not change, is in FG5.
 
 ## Follow-up 2, not now: draw only the visible rows
 
@@ -78,6 +71,8 @@ enough. What it would put at risk:
   keyboard, details, reveal
 - column widths, which the browser takes from all rows
 - screen readers, which would see only part of the table
+
+How F-GitGraph does it is in "Technical notes from F-GitGraph", parts 1 and 2.
 
 Look at it again if pages of 5,000 rows become common. Showing a commit that is far
 down can load such a page: each try doubles the number of rows.

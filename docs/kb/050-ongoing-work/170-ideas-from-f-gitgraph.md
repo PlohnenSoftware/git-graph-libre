@@ -1,10 +1,11 @@
 ---
 summary: >-
   F-GitGraph 1.4.0 (MIT) read on `2026-12-24` and its F# engine compared with
-  ours. Three accepted ideas are ready to build: FG1 Git's commit-graph file as a
-  checked shortcut, with initial code on a branch; FG2 the icons of the user's icon
-  theme; FG4 no reading of Git's translated messages. FG3 holds the measured cost of drawing every row.
-  Also lists their weak spots, so that we don't copy them.
+  ours. Four slices are ready to build: FG1 Git's commit-graph file as a checked
+  shortcut, with initial code on a branch; FG2 the icons of the user's icon theme;
+  FG4 no reading of Git's translated messages; FG5 a faster Find. FG3 holds the
+  measured cost of drawing every row. Also holds technical notes on how they solve
+  things we may build later, and their weak spots, so that we don't copy them.
 ---
 
 # Ideas from F-GitGraph (`2026-12-24`)
@@ -30,16 +31,21 @@ in Vietnamese; ours are in American English.
 ## Slices
 
 The maintainer accepted FG1, FG2 and FG4 and asked for the measurement in FG3 on
-`2026-12-24`.
+`2026-12-24`, and asked for FG5 on `2026-12-25`.
 
 | Slice | What | Size | Needs | Status |
 | --- | --- | --- | --- | --- |
 | FG1 | Git's commit-graph file as a checked shortcut | Medium | — | Ready. Initial code on `perf/engine-commit-graph` |
 | FG2 | Files in commit details with the icons of the user's icon theme | Medium | — | Ready |
-| FG3 | What drawing every row costs | — | — | Measured. Its two follow-ups wait for the maintainer |
+| FG3 | What drawing every row costs | — | — | Measured. Follow-up 1 is FG5; follow-up 2 waits |
 | FG4 | Don't depend on the language Git speaks | Small | — | Ready |
+| FG5 | Find marks rows without drawing the table | Small | — | Ready |
 
-FG4 first: it is the smallest, and it repairs something that is broken today.
+FG4 and FG5 first: both are small, and both repair something that is broken today.
+
+"Technical notes from F-GitGraph" is not a slice. It says how F-GitGraph solves things
+that we may build one day: drawing only visible rows, ahead and behind in one Git call,
+committing from the graph.
 
 ## Weak spots, and what not to copy
 
