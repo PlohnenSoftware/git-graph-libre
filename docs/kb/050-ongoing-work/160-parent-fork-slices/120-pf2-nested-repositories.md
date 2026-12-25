@@ -117,7 +117,7 @@ The commands are in the register.
   - `d60793c6 G fix(telemetry): exclude ordinary nested repositories from submodule signals (PF2)`
   - `25767173 G docs(repositories): document default search depth 1 and nested repository discovery (PF2)`
   - plus this report commit
-- **Pull request:** none yet (opened by the manager)
+- **Pull request:** #131, ready for review
 - **Changelog and docs:** Added `[Unreleased] -> Changed` entry in `CHANGELOG.md`; updated `README.md` (`Multi-repo` feature bullet and `maxDepthOfRepoSearch` row in the Configuration table). `package.nls*.json` descriptions and `README.md` telemetry prose needed no wording change.
 - **Files changed:** `CHANGELOG.md` (+10), `README.md` (+6/−3), `package.json` (+1/−1), `src/backend/utils/repoSearch.ts` (+94/−72), `src/backend/utils/repositoryProbe.ts` (+1/−1), `src/config.ts` (+1/−1), `src/extension/worktreeDiscovery.ts` (+7/−5), `src/telemetry/viewFeatures.ts` (+35/−17), `tests/backend/config.test.ts` (+15/−1), `tests/backend/extension/workspaceSearch.test.ts` (+26), `tests/backend/extension/workspaceWatcher.test.ts` (+82/−3), `tests/backend/telemetry/viewFeatures.test.ts` (+89/−63), `tests/backend/utils/repoSearch.test.ts` (+137/−1), `tests/webview/messageHandler.test.ts` (+16/−9), plus this slice file (`Status:` and `## Report`).
 - **Tests added or changed:**
