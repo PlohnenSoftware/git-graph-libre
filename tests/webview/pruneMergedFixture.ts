@@ -102,6 +102,7 @@ export function answer(
     branches: [],
     defaultBranches: [],
     skippedCheckedOut: [],
+    worktreeBranches: [],
     error: null,
     ...result
   });
