@@ -12,14 +12,14 @@ type FakePanel = {
     html: string;
     cspSource: string;
     asWebviewUri: (uri: { fsPath: string; path: string }) => { toString(): string };
-    postMessage: ReturnType<typeof vi.fn>;
+    postMessage: ReturnType<typeof vi.fn<(msg: unknown) => Promise<boolean>>>;
     onDidReceiveMessage: (cb: (msg: unknown) => void | Promise<void>) => { dispose(): void };
     options: Record<string, unknown>;
   };
   visible: boolean;
   iconPath: unknown;
-  reveal: ReturnType<typeof vi.fn>;
-  dispose: ReturnType<typeof vi.fn>;
+  reveal: ReturnType<typeof vi.fn<() => void>>;
+  dispose: ReturnType<typeof vi.fn<() => void>>;
   onDidDispose: (cb: () => void) => { dispose(): void };
   onDidChangeViewState: (cb: () => void) => { dispose(): void };
   receiveMessage: (msg: unknown) => Promise<void>;
