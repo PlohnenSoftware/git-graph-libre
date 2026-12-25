@@ -514,6 +514,35 @@ describe("diff file system provider on the engine backend", () => {
     expect(loads).toBe(2);
   });
 
+  it("does not keep the bytes when only the size was asked for", async () => {
+    vi.useFakeTimers();
+    try {
+      const addon = fileAddon(JSON.stringify({ contents: "engine text\n", binary: false }));
+      let loads = 0;
+      const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
+      const provider = new DiffDocProvider({
+        backend: () => "auto",
+        isVerified: () => true,
+        addonProvider: () => {
+          loads += 1;
+          return addon.provider();
+        }
+      });
+      const uri = encodeDiffDocUri("/repo", "f", "HEAD") as never;
+
+      await provider.stat(uri);
+      await vi.advanceTimersByTimeAsync(29_000);
+      await provider.stat(uri);
+      expect(loads).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(2_000);
+      await provider.stat(uri);
+      expect(loads).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("falls back to the CLI on a malformed payload", async () => {
     const dir = makeRepo();
     try {

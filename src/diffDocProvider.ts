@@ -31,6 +31,9 @@ export type DiffDocProviderDeps = {
 
 const utf8Encoder = new TextEncoder();
 
+/** How long bytes read for `stat` wait for the `readFile` that usually follows at once. */
+const UNREAD_BYTES_KEPT_MS = 30_000;
+
 /**
  * Old file versions, handed to VS Code as the bytes Git holds for them.
  *
@@ -62,7 +65,8 @@ export class DiffDocProvider implements vscode.FileSystemProvider {
    * for `stat` and then for `readFile`, so the two share one Git read;
    * `readFile` drops the entry, because VS Code keeps the decoded text
    * itself and an image opens without a document whose close could free
-   * the bytes.
+   * the bytes. An entry nobody reads, because only the size was asked for,
+   * goes after `UNREAD_BYTES_KEPT_MS`.
    */
   private readonly loads = new Map<string, Promise<Uint8Array>>();
 
@@ -139,12 +143,14 @@ export class DiffDocProvider implements vscode.FileSystemProvider {
     const key = uri.toString();
     let load = this.loads.get(key);
     if (load === undefined) {
-      load = this.readBytes(decodeDiffDocUri(uri));
-      this.loads.set(key, load);
+      const started = this.readBytes(decodeDiffDocUri(uri));
+      load = started;
+      this.loads.set(key, started);
+      const forget = () => {
+        if (this.loads.get(key) === started) this.loads.delete(key);
+      };
       // A load that failed must not stay cached: the next ask retries.
-      void load.catch(() => {
-        if (this.loads.get(key) === load) this.loads.delete(key);
-      });
+      void started.then(() => setTimeout(forget, UNREAD_BYTES_KEPT_MS), forget);
     }
     return load;
   }
