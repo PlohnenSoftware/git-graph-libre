@@ -177,9 +177,17 @@ isn't released yet, keep it.
 - **Gates:** `cargo test -p ggl-core --test grafts` 5 passed; rustfmt check
   clean; clippy `-D warnings --workspace --all-targets` clean; release addon
   built, smoke OK at 2.0.3; vitest backend `grafts.test.ts` 1 passed; Biome
-  strict on the new test clean; `tsc -p ./tests` run. Not run: the other Rust
-  suites, encoding suites, `bench:engines`, coverage (manager); Sonar:
-  integrator.
+  strict on the new test clean; `tsc -p ./tests` run.
+- **Review by the manager (Claude Opus 5.6), 2026-12-25:** the files are now
+  stamped before `info/grafts` is read, so that a file written in between is
+  noticed at the next request. After that change: rustfmt and clippy clean;
+  the library tests of `ggl-core` and `ggl-node` and 24 Rust test files pass;
+  release addon rebuilt, smoke OK. TypeScript: `grafts`, `parity`, `reader`,
+  `linkedWorktree` and `lifecycle`, 125 of 127 pass. The two that fail
+  (`parity.test.ts`, "config carries includes") fail on `main` without OI1 too,
+  on Windows only: they write a path with backslashes into a Git config file.
+  Not run: the encoding suites, `bench:engines`, coverage, SonarQube, a try in
+  VS Code.
 - **Acceptance:** the example shows two rows and the CLI answers: met (Rust and
   TypeScript tests). Write and delete while open: met (`RepoManager` test).
   `bench:engines`: not run.
