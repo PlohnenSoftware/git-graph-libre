@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Wildcards in the toolbar dropdown filters.** In the repository, Branches,
+  Authors, Tags, and Remotes dropdown filters, `*` now matches any text
+  (including none and across `/`) and `?` matches a single character, while
+  keeping the filter a case-insensitive substring search — so `users/kim/*`
+  finds the same branches as `users/kim/`, `feature/*login` finds
+  `feature/kim/login`, and `v1.?` finds `v1.2` and `v1.20`. Pressing Enter or
+  clicking **Invert selection** toggles the matching rows.
+
 ## [1.13.0] - 2026-12-24
 
 Prune the branches you have merged, step from a commit to its parents, and see
