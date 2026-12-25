@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Showing an old file version of another repository no longer moves Git
+  there.** When the Git CLI reads the file (`git-graph-libre.backend` set to
+  `git-cli`, no engine for your platform, a repository Git has not confirmed
+  yet, a binary file, or an engine failure), opening a file version of another
+  repository, for example from a Blame tab or a restored diff tab, left the
+  graph's Git client in that repository's folder. The next stage, reset or
+  clean in the graph then ran there, and could change or delete files in the
+  wrong repository. The folder now applies only to reading that file
+
 ## [1.13.0] - 2026-12-24
 
 Prune the branches you have merged, step from a commit to its parents, and see
