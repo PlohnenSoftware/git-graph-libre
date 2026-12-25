@@ -353,7 +353,8 @@ belongs to the newer tips, and then the walk is as slow as today.
   - `6549b25e G fix(engine): harden commit-graph check concurrency and edge-case tests (FG1)`
   - `679a7e03 G test(engine): cover all refusal words, add SPDX header, clarify changelog (FG1)`
   - `b7a879b3 G style(engine): format blame and commit_graph tests with rustfmt (FG1)`
-- **Pull request:** pending (opening via `slice-pr`)
+  - `ea8aee46 G docs(kb): mark FG1 part 1 done and record verification report (FG1)`
+- **Pull request:** #136, ready for review
 - **Changelog and docs:** Updated `CHANGELOG.md` under `[Unreleased]` (`Changed` for faster topological order with commit-graph files on engine `2.0.3`; `Fixed` for checking commit-graph files before graph, Blame, and Prune Merged Branches reads and logging topological-load refusals in the output channel). Updated `Status` and `Report` in this slice file (Part 2 left untouched).
 - **Files changed:** 22 files changed against `4973d353` before this report commit (`+1483 / -86`):
   - `CHANGELOG.md` (+16)
