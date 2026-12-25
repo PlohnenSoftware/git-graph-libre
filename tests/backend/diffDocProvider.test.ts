@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 
+import * as cp from "node:child_process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
-import { git, makeRepo, removeDir } from "@tests/backend/helpers";
+import { git, gitPath, makeRepo, removeDir } from "@tests/backend/helpers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DiffDocProviderDeps } from "@/diffDocProvider";
 
@@ -295,6 +297,54 @@ describe("diff file system provider through the CLI", () => {
     } finally {
       removeDir(repoA);
       removeDir(repoB);
+    }
+  });
+
+  // WT3's acceptance, and WT1's bug by its new route: a diff of another
+  // worktree reads its committed side through this provider on the
+  // `git-cli` backend, and WT3's own status read runs in that folder too.
+  // Afterwards, staging through the graph's shared client must still stage
+  // in the open worktree, never in the other one.
+  it("keeps staging in the open worktree after reads in a linked one", async () => {
+    const repo = makeRepo();
+    const linked = gitPath(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-wt3-linked-")));
+    const gitOut = (args: string[], cwd: string) =>
+      cp.execFileSync("git", args, { cwd }).toString();
+    try {
+      git(["worktree", "add", "--detach", linked, "HEAD"], repo);
+      fs.writeFileSync(path.join(linked, "f"), "changed in the linked worktree");
+
+      const { gitClientFactory } = await import("@/backend/gitClient");
+      const { uncommittedDetails } = await import("@/backend/queries/uncommittedDetails");
+      const { stageFiles } = await import("@/backend/actions/stage");
+      const shared = gitClientFactory(repo, "git");
+
+      // WT3's panel read in the linked folder, then the diff's left side.
+      const other = await uncommittedDetails(shared.getInstance(), {
+        repo,
+        worktree: linked,
+        binary: "git"
+      });
+      expect(other.changes?.unstaged.map((file) => file.path)).toEqual(["f"]);
+      const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
+      const provider = new DiffDocProvider({ backend: () => "git-cli" });
+      const committed = await provider.readFile(encodeDiffDocUri(linked, "f", "HEAD") as never);
+      expect(decodeText(committed)).toBe("x");
+
+      // Staging in the open worktree still stages there.
+      fs.writeFileSync(path.join(repo, "only-open.txt"), "staged in the open worktree");
+      await stageFiles(shared.getInstance(), { repo, filePaths: ["only-open.txt"] });
+
+      const topLevel = await shared.getInstance().raw(["rev-parse", "--show-toplevel"]);
+      expect(topLevel.trim().replaceAll("\\", "/").toLowerCase()).toBe(
+        repo.replaceAll("\\", "/").toLowerCase()
+      );
+      expect(gitOut(["diff", "--cached", "--name-only"], repo)).toContain("only-open.txt");
+      expect(gitOut(["diff", "--cached", "--name-only"], linked)).not.toContain("only-open.txt");
+      expect(gitOut(["diff", "--cached", "--name-only"], linked).trim()).toBe("");
+    } finally {
+      removeDir(linked);
+      removeDir(repo);
     }
   });
 });
