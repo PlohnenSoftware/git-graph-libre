@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import { git, makeRepo } from "@tests/backend/helpers";
@@ -11,6 +13,7 @@ import {
   type LoadCommitsArgs,
   resetEngineServedRead
 } from "@/backend/engine/index";
+import { commitDetails } from "@/backend/queries/commitDetails";
 import { loadCommits } from "@/backend/queries/loadCommits";
 
 /**
@@ -26,14 +29,18 @@ function run(args: string[], cwd: string, input?: Buffer): string {
   return cp.execFileSync("git", args, { cwd, input, stdio: "pipe" }).toString().trim();
 }
 
-function repoWithRawCommit(encoding: string | null, author: Buffer, message: Buffer): string {
-  const dir = makeRepo();
-  dirs.push(dir);
+function appendRawCommit(
+  dir: string,
+  encoding: string | null,
+  author: Buffer,
+  message: Buffer,
+  timestamp = 1700000000
+): string {
   const tree = run(["rev-parse", "HEAD^{tree}"], dir);
   const parent = run(["rev-parse", "HEAD"], dir);
   const identity = Buffer.concat([
     author,
-    Buffer.from(" <a@example.com> 1700000000 +0000\n", "latin1")
+    Buffer.from(` <a@example.com> ${timestamp} +0000\n`, "latin1")
   ]);
   const object = Buffer.concat([
     Buffer.from(`tree ${tree}\nparent ${parent}\nauthor `, "latin1"),
@@ -45,6 +52,13 @@ function repoWithRawCommit(encoding: string | null, author: Buffer, message: Buf
   ]);
   const hash = run(["hash-object", "-t", "commit", "-w", "--stdin", "--literally"], dir, object);
   git(["update-ref", "refs/heads/main", hash], dir);
+  return hash;
+}
+
+function repoWithRawCommit(encoding: string | null, author: Buffer, message: Buffer): string {
+  const dir = makeRepo();
+  dirs.push(dir);
+  appendRawCommit(dir, encoding, author, message);
   return dir;
 }
 
@@ -122,5 +136,56 @@ describe("engine/CLI parity: commit encodings", () => {
     const { engine, cli, served } = await bothBackends(repo);
     expect(engine).toEqual(cli);
     expect(served).toBe(false);
+  }, 60000);
+
+  it("keeps every commit when messages contain carriage returns", async () => {
+    // Line-based log parsing would split a lone `\r` and drop later commits;
+    // NUL-separated parsing must preserve all commits and match across backends.
+    const repo = makeRepo();
+    dirs.push(repo);
+    const baseTime = Number(run(["show", "-s", "--format=%ct", "HEAD"], repo));
+    const ann = Buffer.from("Ann");
+    appendRawCommit(repo, null, ann, Buffer.from("left\rright\n"), baseTime + 1);
+    const crlfHash = appendRawCommit(
+      repo,
+      null,
+      ann,
+      Buffer.from("crlf subject\r\n\r\nbody one\r\nbody two\r\n"),
+      baseTime + 2
+    );
+    appendRawCommit(repo, null, ann, Buffer.from("bare\r\rcr body\r"), baseTime + 3);
+    appendRawCommit(repo, null, ann, Buffer.from("after cr\n"), baseTime + 4);
+
+    const { engine, cli, served } = await bothBackends(repo);
+    expect(cli).toHaveLength(5);
+    expect(cli.map((commit) => commit.message)).toEqual([
+      "after cr",
+      "bare\r\rcr body",
+      "crlf subject",
+      "left\rright",
+      "init"
+    ]);
+    expect(engine).toEqual(cli);
+    if (engineBuilt) expect(served).toBe(true);
+
+    resetEngineServedRead();
+    const viaAutoDetails = await createRepoReader({
+      preference: "auto",
+      gitPath: "git"
+    }).loadCommitDetails({
+      repoPath: repo,
+      git: simpleGit(repo),
+      commitHash: crlfHash,
+      dateType: "Commit Date"
+    });
+    const detailsServed = didEngineServeRead();
+    const cliDetails = await commitDetails(simpleGit(repo), {
+      repo,
+      commitHash: crlfHash,
+      dateType: "Commit Date"
+    });
+    expect(cliDetails.commitDetails?.body).toBe("crlf subject\n\nbody one\nbody two");
+    expect(viaAutoDetails.commitDetails?.body).toBe(cliDetails.commitDetails?.body);
+    if (engineBuilt) expect(detailsServed).toBe(true);
   }, 60000);
 });
