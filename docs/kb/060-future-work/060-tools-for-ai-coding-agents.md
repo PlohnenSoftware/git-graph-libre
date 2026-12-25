@@ -3,7 +3,7 @@ summary: >-
   Memorandum (`2026-12-25`) on 25 ideas that make this extension useful to AI
   coding agents: can each one ship inside the extension as it is now, and can
   agents in a terminal use it? 9 are a go and 16 a go with a condition; only a
-  warm engine that outlives VS Code is a no-go. 20 work from any terminal. Holds
+  warm engine that outlives VS Code is a no-go. 19 work from any terminal. Holds
   the rules for every agent interface and two problems in today's code. Ideas
   only, no slices yet.
 ---
@@ -34,9 +34,11 @@ agreed on 11 and argued about the other 14 until they agreed on all:
 
 Astra then checked this page and corrected 19 statements that were too strong.
 
-**Added later the same day, by Claude alone:** the new verdict for 25 and
-everything about agents in a terminal. Astra had reached its usage limit and hasn't
-checked these parts yet.
+**Added later the same day:** the new verdict for 25, and everything about agents in
+a terminal. Astra had reached its usage limit, so Gemini 4 Neon took its place. It
+answered without seeing Claude's answers and agreed on 25 and on 21 of the 25 classes
+for terminal agents. Claude gave in on 11, 23 and 24, Gemini on 1. Gemini then checked
+this page and corrected 10 more statements.
 
 ## What the verdicts mean
 
@@ -53,7 +55,7 @@ They say what is possible, not what is worth it.
 
 | # | Idea | Verdict | Condition | Agents in a terminal |
 | --- | --- | --- | --- | --- |
-| 1 | One core behind all interfaces | ⚠️ Go, if | The MCP server can only register itself from VS Code 1.101; before that, setup is by hand | Anywhere |
+| 1 | One core behind all interfaces | ⚠️ Go, if | Only VS Code's own agent gets the MCP server by itself, from 1.101; everywhere else, setup is by hand | Anywhere |
 | 2 | Read-only `ggl` command | ⚠️ Go, if | Outside VS Code's terminals it needs one setup step | Anywhere |
 | 3 | Repository brief in one call | ✅ Go | – | Anywhere |
 | 4 | Size-limited diff and show | ⚠️ Go, if | Detecting moved code is a guess | Anywhere |
@@ -63,7 +65,7 @@ They say what is possible, not what is worth it.
 | 8 | Conflict check before merging | ⚠️ Go, if | Git 2.38 for merge, 2.40 for cherry-pick, 2.45 for rebase; commits only | Anywhere |
 | 9 | "Is this safe?" check | ⚠️ Go, if | Advice only, it can't stop raw Git | Anywhere |
 | 10 | Overlap warning | ⚠️ Go, if | Certain for file paths, not always for lines | Anywhere |
-| 11 | Safety policy file | ⚠️ Go, if | Binds only our own tools, not raw Git | Anywhere |
+| 11 | Safety policy file | ⚠️ Go, if | Binds only our own tools, not raw Git | Partly |
 | 12 | Conflict packet | ✅ Go | – | Anywhere |
 | 13 | Ancestry questions in one call | ⚠️ Go, if | A squashed branch is only a "likely" answer | Anywhere |
 | 14 | What would this branch contribute? | ⚠️ Go, if | Git 2.38 | Anywhere |
@@ -75,22 +77,23 @@ They say what is possible, not what is worth it.
 | 20 | Lost work finder | ✅ Go | – | Anywhere |
 | 21 | Agent proposes, human confirms | ⚠️ Go, if | VS Code must be open, with a protected local channel | Window |
 | 22 | Stale plans are refused | ⚠️ Go, if | Git can't lock files, so a gap stays | Window |
-| 23 | Checkpoints with one-click restore | ⚠️ Go, if | One worktree, never ignored files, refuses unsafe restores | Partly |
-| 24 | Worktree board | ✅ Go | – | Partly |
+| 23 | Checkpoints with one-click restore | ⚠️ Go, if | One worktree, never ignored files, refuses unsafe restores | Window |
+| 24 | Worktree board | ✅ Go | – | No, but see below |
 | 25 | Warm engine | ⚠️ Go, if | Only while VS Code is open. A process that outlives VS Code stays a ❌ no-go | Window |
 
 **Agents in a terminal** are Claude Code, Codex, Gemini, Muse and others like them:
 
-- **Anywhere** (20): from every terminal, also with VS Code closed, after one setup
+- **Anywhere** (19): from every terminal, also with VS Code closed, after one setup
   step.
-- **Partly** (2): some of it works anywhere, the rest needs an open VS Code window.
-- **Window** (3): only while a VS Code window with the repository is open.
+- **Partly** (1): some of it works anywhere, the rest needs an open VS Code window.
+- **Window** (4): only while a VS Code window with the repository is open.
+- **No** (1): 24 is a view for the person. An agent gets the same facts from 3 and 10.
 
 ## What each idea needs
 
 | # | Idea | What is there, what is missing |
 | --- | --- | --- |
-| 1 | **One core behind all interfaces.** One package with one data format; the command, a local MCP server and VS Code's agent tools are thin layers | The API for agent tools exists in 1.98, but VS Code's own agent uses them from 1.99. We can register an MCP server from 1.101; before that, people set it up by hand |
+| 1 | **One core behind all interfaces.** One package with one data format; the command, a local MCP server and VS Code's agent tools are thin layers | The API for agent tools exists in 1.98, but VS Code's own agent uses them from 1.99. From 1.101 we can register an MCP server for it. Before that, and for every agent in a terminal, people set it up by hand |
 | 2 | **Read-only `ggl` command.** Our reads as short text or JSON, without a window | It runs on VS Code's own program. It is on the path by itself only in VS Code's terminals; elsewhere it needs one setup step. Statistics need the engine |
 | 3 | **Repository brief in one call.** Branch, upstream, changes, running operation, stashes, worktrees, recent commits | Joins present queries. Ahead and behind is one new Git call |
 | 4 | **Size-limited diff and show.** Files with line counts first, hunks on request, a mark for what was left out. Moved code, lock files and generated files become one line | The size limit is simple. Finding moved code is a guess that can be wrong or miss a move |
@@ -109,34 +112,46 @@ They say what is possible, not what is worth it.
 | 17 | **Proof with exact IDs.** Full commit, tree and file IDs in every report | For a file on disk, a computed hash, marked as such |
 | 18 | **Search in history.** Commits that added or removed a text, code at any revision, a file through renames | Through the Git CLI, with a time limit. A search that was cut off, or that follows a file, can miss something and must say so |
 | 19 | **Why is this line here?** Commits, messages and earlier versions behind a line | Same guess as in 4: `git blame -M -C` misses short moves and can name the wrong origin |
-| 20 | **Lost work finder.** Reflog, stashes and unreachable commits by path, message or time | The scan of unreachable commits exists, without these filters; the reflog can be searched already. Only what Git still has can be found |
-| 21 | **Agent proposes, human confirms.** An operation as data, a commit with exact hunks or a rebase list, opens in our dialog | Needs an open VS Code window with the repository, and a protected local channel from the command to it. Exact hunks need a new dialog and an index of their own |
+| 20 | **Lost work finder.** Reflog, stashes and unreachable commits by path, message or time | The scan of unreachable commits exists, without these filters; the reflog can be searched by message already, not by path or time, and stashes not at all. Only what Git still has can be found |
+| 21 | **Agent proposes, human confirms.** An operation as data, a commit with exact hunks or a rebase list, opens in our dialog | Needs an open VS Code window with the repository, and a protected local channel from the command to it. A commit needs a new dialog, because we have none, and exact hunks need an index of their own |
 | 22 | **Stale plans are refused.** An approval holds only for the exact HEAD, refs and files that were shown | Only some operations can check refs in the same step as the change, and none can check files. A gap stays |
 | 23 | **Checkpoints with one-click restore.** Save refs and uncommitted work before a risky step | One worktree, never ignored files, after a click, and it refuses when something can't be restored safely. See below |
 | 24 | **Worktree board.** One row per worktree: branch, changes, ahead and behind, last activity, operation, conflicts | A tab like Reflog and Statistics. The newest reflog entry of HEAD shows the last commit or checkout, not the last edit |
-| 25 | **Warm engine.** A process that keeps repositories open for every agent | While a window is open, the extension holds a loaded engine and could share it through the channel of 21. It saves about 6 ms per question, see below |
+| 25 | **Warm engine.** A process that keeps repositories open for every agent | While a window is open, the extension could share its engine through the channel of 21. Not with the `git-cli` backend, in an untrusted workspace or on a platform without an engine. It saves about 7 ms per command here, see below |
 
 ## Agents in a terminal
 
 They have two ways in, and neither needs an open window: the `ggl` command (2), or
 the local MCP server (1), which the agent starts itself. Both ship inside the
-extension and run on VS Code's own program.
+extension and run on VS Code's own program, or on the Node of VS Code's server with
+WSL, SSH and containers.
 
-- **In VS Code's terminal** the command is there by itself.
+- **In VS Code's terminal** the command is there by itself, in a trusted workspace and
+  in terminals opened after the extension has started.
 - **In any other terminal** a person sets it up once, by path or as an MCP server.
   Claude Code, Codex, agy and Muse all have an `mcp add` command for that.
-- **The two that work partly.** 23: a checkpoint could be saved from anywhere, but by
-  our rule every write needs a click, so that needs a decision first. The restore
-  needs the click in any case. 24: an agent gets the same facts as text, and the board
-  itself is for the person.
-- **The three that need a window.** 21 and 22 end in a dialog in VS Code. With no
-  window open, the command has to say so and change nothing. 25 is only a shortcut:
-  without a window, the command loads the engine itself.
-- **Limits.** VS Code must be installed. The extension's folder changes with every
-  update, so the launcher needs a fixed place and has to be refreshed. An agent in a
-  sandbox may not be allowed to start the program. With WSL, SSH or a container, the
-  extension has to be installed on that side. And 16 needs its own place for
-  snapshots, because the command can't use VS Code's storage.
+- **The one that works partly.** 11: the checks (9) follow the policy anywhere.
+  Blocking a write only means something where our writes happen, in the window.
+- **The four that need a window.** 21 and 22 end in a dialog in VS Code. With no
+  window open, the command has to say so and change nothing. 23 writes when it saves
+  and when it restores, and by our rule every write of an agent needs a click. 25 is
+  only a shortcut: without a window, the command loads the engine itself.
+- **Open for the maintainer:** may an agent save a checkpoint without a click? It could
+  then save from anywhere, and only the restore would need the window.
+
+What to watch out for:
+
+- **Updates.** The extension's folder changes with every update, and on a VS Code
+  server so does the path of Node. The launcher needs a fixed place and has to be
+  refreshed. On Windows, an engine file that a running MCP server uses can't be
+  deleted before the server ends (tried).
+- **Sandboxes.** A sandboxed agent may not be allowed to start the program, to start
+  Git (`EPERM` was seen here), or to reach the channel to VS Code.
+- **WSL, SSH and containers.** The extension has to be installed on that side. A
+  folder shared between systems keeps the engine of only one of them, and the others
+  fall back to the Git CLI.
+- **Settings.** The command can't read VS Code's settings, such as `git.path`, or its
+  storage. So 16 needs its own place for snapshots.
 
 **Tried on Windows** with a small launcher script and VS Code 1.98.2, with its window
 closed: Bash, PowerShell and cmd get the answer and the exit code, and input works too,
@@ -159,7 +174,8 @@ one question that reads the refs, stashes and worktrees. Medians of 15 runs:
 So nearly all the time of a command is the start of the program, and a warm engine
 can't remove that. An MCP server is warm by itself for as long as the agent runs. The
 shared engine isn't worth a slice of its own; if the channel of 21 gets built, it can
-come along. A very large repository wasn't measured.
+come along. The gain may be larger in a very large repository, or for diffs and blame,
+which use the engine's cache. Neither was measured.
 
 ## What was checked
 
@@ -243,9 +259,9 @@ Found on the way, and neither is fixed yet:
 5. **The person stays in control**: 24, 21 with 22, then 23. 25 comes along with 21,
    if at all.
 
-Two things help at once and need no code: agents can lock the worktree they work in
-(`git worktree lock --reason`), and we show the reason already. That protects the
-worktree from being removed or moved, not from other agents' edits. And one small
+Two things help at once and need no code: agents can lock the linked worktree they
+work in (`git worktree lock --reason`), and we show the reason already. That protects
+the worktree from being removed or moved, not from other agents' edits. And one small
 changelog file per change would remove the most frequent merge conflict between
 slices.
 
