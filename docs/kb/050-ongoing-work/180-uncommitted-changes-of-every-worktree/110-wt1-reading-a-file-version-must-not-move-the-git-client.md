@@ -9,7 +9,7 @@ summary: >-
 
 # WT1 — Reading a file version must not move the Git client
 
-Status: claimed by Claude Sonnet 5.5 (agy) on 2026-12-25 01:57
+Status: done — awaiting integration
 
 Needs: —
 
@@ -92,4 +92,16 @@ on a Git client in `src/`.
 
 ## Report
 
-Not started.
+- **Agent / date:** Claude Sonnet 5.5 (agy), 2026-12-25 02:15
+- **Branch and commits:** `fix/diff-keeps-git-folder`
+  - `16430737 G fix(diff): keep Git in the graph's repository after showing a file of another one (WT1)`
+  - `cbbe087b G docs(changelog): note the file-version fix that kept Git in the wrong folder (WT1)`
+  - the report commit that holds this text
+- **Pull request:** none yet; the manager opens it. No `PR` line in the commits.
+- **Changelog and docs:** entry under `[Unreleased]` / Fixed in `CHANGELOG.md`. No other doc describes the changed call.
+- **Files changed:** `src/diffDocProvider.ts` (+16/−6), `tests/backend/diffDocProvider.test.ts` (+35/−1), `CHANGELOG.md` (+11), this slice file.
+- **Tests added or changed:** new `reads a file of another repository without moving the shared git client` (two real repositories, a real `gitClientFactory` client); the mock test now expects `cwd({ path, root: false })`. File: 19 → 20 tests, all pass.
+- **Gates:** `vitest --project backend tests/backend/diffDocProvider.test.ts`: 20 passed; `tsc -p ./src` and `-p ./tests`: clean; strict Biome on both touched files: clean (it prints a note that `biome.strict.jsonc` names schema 2.6.10 and the CLI is 2.6.12, not an error); `kb:check`/housekeeping run after this report; Sonar: integrator.
+- **Acceptance:** both tests pass: met. The new test fails on the old code: met (with `cwd(request.repo)` put back for one run, it failed: the client answered B's folder; the fix was restored). The check in a real VS Code with `backend` set to `git-cli`: not run, no VS Code here. Changelog says plainly what could happen: met.
+- **Deviations from the slice:** SPDX line `AGPL-3.0-or-later AND MIT` added to the two files (MIT-lineage files, rule of the KB). Biome reformatted the `runGitCommand(...)` call and the test imports. Line numbers matched the code.
+- **Open questions / follow-ups:** none.
