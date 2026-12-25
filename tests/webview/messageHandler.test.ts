@@ -359,15 +359,22 @@ describe("registerMessageHandlers", () => {
     // still registers.
     it("reports a submodule from the repository set the load ran against", async () => {
       const { handlers, telemetryEvents, repoStates } = registerHandlersForTest();
-      repoStates.set(`${repo}/modules/vendor-lib`, { columnWidths: null });
+      const submoduleDir = path.join(repo, "modules", "vendor-lib");
+      fs.mkdirSync(submoduleDir, { recursive: true });
+      fs.writeFileSync(path.join(submoduleDir, ".git"), "gitdir: ../../.git/modules/vendor-lib\n");
+      try {
+        repoStates.set(`${repo}/modules/vendor-lib`, { columnWidths: null });
 
-      await handlers.get("loadCommits")?.(makeLoadCommitsRequest() as RequestMessage);
+        await handlers.get("loadCommits")?.(makeLoadCommitsRequest() as RequestMessage);
 
-      expect(telemetryEvents).toEqual([{ feature: "view.submoduleRepo", ok: true }]);
-      // The paths that decided it stay inside the extension.
-      const serialized = JSON.stringify(telemetryEvents);
-      expect(serialized).not.toContain(repo);
-      expect(serialized).not.toContain("vendor-lib");
+        expect(telemetryEvents).toEqual([{ feature: "view.submoduleRepo", ok: true }]);
+        // The paths that decided it stay inside the extension.
+        const serialized = JSON.stringify(telemetryEvents);
+        expect(serialized).not.toContain(repo);
+        expect(serialized).not.toContain("vendor-lib");
+      } finally {
+        fs.rmSync(path.join(repo, "modules"), { recursive: true, force: true });
+      }
     });
 
     // The load path runs on every refresh and every watcher tick.
