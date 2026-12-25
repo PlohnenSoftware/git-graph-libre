@@ -287,8 +287,9 @@ pub fn search_commits(repo: &Repo, options: &SearchOptions) -> Result<Vec<GitSea
     let git = repo.borrow();
     text::ensure_utf8_output(&git)?;
     let shallow = Shallow::of(&git);
-    let walk = git
-        .rev_walk(tips.iter().copied())
+    let walk = repo
+        .commit_graph
+        .rev_walk(&git, tips.iter().copied())
         .sorting(gix::revision::walk::Sorting::ByCommitTime(
             gix::traverse::commit::simple::CommitTimeOrder::NewestFirst,
         ))

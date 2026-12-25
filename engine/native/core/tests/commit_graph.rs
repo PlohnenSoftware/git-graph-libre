@@ -14,7 +14,9 @@ use ggl_core::commit_graph::Refusal;
 use ggl_core::graph::load_commits;
 use ggl_core::log::{self, WalkOptions};
 use ggl_core::merged::merged_branches;
-use ggl_core::types::{CommitOrdering, LogOptions};
+use ggl_core::search::search_commits;
+use ggl_core::stats::{activity_heatmap, author_stats};
+use ggl_core::types::{CommitOrdering, LogOptions, SearchOptions};
 use ggl_core::Repo;
 
 use common::TestRepo;
@@ -616,7 +618,7 @@ fn git_can_replace_the_file_while_the_repository_is_open() {
 }
 
 #[test]
-fn a_damaged_file_does_not_affect_filtered_date_walks_or_authors() {
+fn a_damaged_file_does_not_affect_filtered_date_walks_authors_search_or_statistics() {
     require_git!();
     let fixture = fixture();
     // Add one commit by a distinct author below the tip so a damaged commit-graph that jumps
@@ -687,7 +689,45 @@ fn a_damaged_file_does_not_affect_filtered_date_walks_or_authors() {
         counted, 35,
         "count_commits_before must not read an unchecked commit-graph file"
     );
-    assert_eq!(engine.commit_graph_usage(), Default::default());
+
+    // The search and the statistics walk the same way.
+    let found = search_commits(
+        &engine,
+        &SearchOptions {
+            query: "by carol".to_string(),
+            max_results: 10,
+            ..Default::default()
+        },
+    )
+    .expect("search failed");
+    assert_eq!(found.len(), 1, "search must not read an unchecked file");
+    let stats = author_stats(&engine).expect("author stats failed");
+    assert!(
+        stats.iter().any(|stat| stat.name == "Carol"),
+        "author stats must not read an unchecked file: {stats:?}"
+    );
+    let cells = activity_heatmap(&engine).expect("heatmap failed");
+
+    let usage = engine.commit_graph_usage();
+    assert_eq!(usage.refusal, Some(Refusal::FailedCheck));
+    assert_eq!(usage.checks, 1, "one check has to do for all of them");
+
+    // With an intact file, every answer is the same, and the file is used: it was checked.
+    fixture.write_file();
+    let engine = fixture.open();
+    assert_eq!(
+        rows(&engine, &by_author),
+        fixture.expected(&["--date-order", "--branches", "--author=Alice"])
+    );
+    assert_eq!(
+        log::count_commits_before(&engine, None, &fixture.hashes[10], false, false).unwrap(),
+        counted
+    );
+    assert_eq!(log::authors(&engine).unwrap().len(), authors.len());
+    assert_eq!(author_stats(&engine).unwrap().len(), stats.len());
+    assert_eq!(activity_heatmap(&engine).unwrap().len(), cells.len());
+    let usage = engine.commit_graph_usage();
+    assert_eq!((usage.checks, usage.refusal), (1, None));
 }
 
 #[test]

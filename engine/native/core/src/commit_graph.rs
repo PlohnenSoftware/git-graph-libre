@@ -19,6 +19,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use gix::commitgraph::Graph;
+use gix::revision::walk::Platform;
+use gix::ObjectId;
 
 /// Why a commit-graph file is not used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,6 +128,22 @@ impl CommitGraphFile {
             }
         }
         Some((graph, stamp))
+    }
+
+    /// gitoxide's walk over the history of `tips`, with the file if [`Self::checked`] hands it out.
+    ///
+    /// Every plain walk starts here: left to itself, `git.rev_walk()` opens the file unchecked, and
+    /// a damaged one would drop or reorder commits without a word. Not using it at all would be safe
+    /// as well, but a walk that needs no more than the parents is several times slower then.
+    pub(crate) fn rev_walk<'git>(
+        &self,
+        git: &'git gix::Repository,
+        tips: impl IntoIterator<Item = ObjectId>,
+    ) -> Platform<'git, 'git> {
+        let graph = self.checked(git).map(|(graph, _)| graph);
+        git.rev_walk(tips)
+            .use_commit_graph(graph.is_some())
+            .with_commit_graph(graph)
     }
 
     /// Does `objects/info` on disk still match `stamp`? Callers that open a second view of the

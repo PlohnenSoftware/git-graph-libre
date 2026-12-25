@@ -126,14 +126,13 @@ pub fn walk(repo: &Repo, tips: &[ObjectId], options: &WalkOptions) -> Result<Vec
             )?,
         }
     } else {
-        let window = window_size(options.limit, searching);
         collect_window(
+            repo,
             &git,
             tips,
             options,
             &shallow,
             patterns.as_ref(),
-            window,
             &mut visited_parents,
         )?
     };
@@ -317,22 +316,21 @@ fn walk_ranked(
     Ok(records)
 }
 
-/// Read up to `window` commits in commit-time order, keeping the ones that pass the filters.
+/// Read up to [`window_size`] commits in commit-time order, keeping the ones that pass the filters.
 fn collect_window(
+    repo: &Repo,
     git: &gix::Repository,
     tips: &[ObjectId],
     options: &WalkOptions,
     shallow: &Shallow,
     patterns: Option<&AuthorPatterns>,
-    window: usize,
     visited_parents: &mut Vec<(String, Vec<String>)>,
 ) -> Result<Vec<CommitRecord>> {
     let searching = !options.filter_paths.is_empty() || patterns.is_some();
-    let mut platform = git
-        .rev_walk(tips.iter().copied())
-        // Date-order filtered walks never consult the commit-graph file: gix's `rev_walk` opens it
-        // unchecked by default, which would let a damaged file silently drop or reorder commits.
-        .use_commit_graph(false)
+    let window = window_size(options.limit, searching);
+    let mut platform = repo
+        .commit_graph
+        .rev_walk(git, tips.iter().copied())
         .sorting(gix::revision::walk::Sorting::ByCommitTime(
             gix::traverse::commit::simple::CommitTimeOrder::NewestFirst,
         ));
@@ -842,9 +840,9 @@ pub fn count_commits_before(
     // Everything reachable from the excluded commit is crossed out first, so that the counting
     // walk is a single pass that only tests set membership.
     let mut excluded: HashSet<ObjectId> = HashSet::new();
-    for info in git
-        .rev_walk([excluded_id])
-        .use_commit_graph(false)
+    for info in repo
+        .commit_graph
+        .rev_walk(&git, [excluded_id])
         .all()
         .git_ctx("Could not walk the commit graph")?
     {
@@ -857,9 +855,9 @@ pub fn count_commits_before(
     }
 
     let mut count = 0u64;
-    for info in git
-        .rev_walk(tips.iter().copied())
-        .use_commit_graph(false)
+    for info in repo
+        .commit_graph
+        .rev_walk(&git, tips.iter().copied())
         .all()
         .git_ctx("Could not walk the commit graph")?
     {
@@ -886,9 +884,9 @@ pub fn authors(repo: &Repo) -> Result<Vec<GitAuthor>> {
     let git = repo.borrow();
     text::ensure_utf8_output(&git)?;
     let mut counts: HashMap<(String, String), usize> = HashMap::new();
-    for info in git
-        .rev_walk(tips.iter().copied())
-        .use_commit_graph(false)
+    for info in repo
+        .commit_graph
+        .rev_walk(&git, tips.iter().copied())
         .all()
         .git_ctx("Could not walk the commit graph")?
     {

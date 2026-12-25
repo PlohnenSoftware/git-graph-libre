@@ -40,8 +40,9 @@ pub fn author_stats(repo: &Repo) -> Result<Vec<GitAuthorStat>> {
     let shallow = Shallow::of(&git);
 
     let mut raw_counts: HashMap<(String, String), usize> = HashMap::new();
-    for info in git
-        .rev_walk(tips.iter().copied())
+    for info in repo
+        .commit_graph
+        .rev_walk(&git, tips.iter().copied())
         .all()
         .git_ctx("Could not walk the commit graph")?
     {
@@ -318,8 +319,9 @@ pub fn activity_heatmap(repo: &Repo) -> Result<Vec<GitActivityCell>> {
     let shallow = Shallow::of(&git);
 
     let mut counts: HashMap<(u8, u8), usize> = HashMap::new();
-    for info in git
-        .rev_walk(tips.iter().copied())
+    for info in repo
+        .commit_graph
+        .rev_walk(&git, tips.iter().copied())
         .all()
         .git_ctx("Could not walk the commit graph")?
     {
