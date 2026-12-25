@@ -35,6 +35,14 @@ const utf8Encoder = new TextEncoder();
 const UNREAD_BYTES_KEPT_MS = 30_000;
 
 /**
+ * How many version reads run at the same time. VS Code's multi-file diff
+ * editor asks for every file of a comparison at once, so one open can be
+ * hundreds of reads together; the Git clients cap their processes at six
+ * (`maxConcurrentProcesses`), and these reads stay inside the same bound.
+ */
+const MAX_CONCURRENT_READS = 6;
+
+/**
  * Old file versions, handed to VS Code as the bytes Git holds for them.
  *
  * Serving bytes through a file system, instead of finished text through a
@@ -69,6 +77,9 @@ export class DiffDocProvider implements vscode.FileSystemProvider {
    * goes after `UNREAD_BYTES_KEPT_MS`.
    */
   private readonly loads = new Map<string, Promise<Uint8Array>>();
+  /** Reads running now, and the reads waiting for a free slot, in ask order. */
+  private activeReads = 0;
+  private readonly waitingReads: Array<() => void> = [];
 
   constructor(deps: DiffDocProviderDeps = {}) {
     this.gitPath = deps.gitPath ?? (() => "git");
@@ -156,7 +167,26 @@ export class DiffDocProvider implements vscode.FileSystemProvider {
   }
 
   private async readBytes(request: DiffDocRequest): Promise<Uint8Array> {
-    return (await this.readFromEngine(request)) ?? this.readFromCli(request);
+    // One slot covers the whole version read, engine call and any CLI
+    // fallback together, so at most `MAX_CONCURRENT_READS` Git processes
+    // (and engine reads) run at the same time whichever route serves it. A
+    // finished read hands its slot straight to the longest-waiting read
+    // instead of freeing it first, so a read asked for in between can never
+    // slip past the queue and over the limit.
+    if (this.activeReads >= MAX_CONCURRENT_READS) {
+      await new Promise<void>((resolve) => {
+        this.waitingReads.push(resolve);
+      });
+    } else {
+      this.activeReads += 1;
+    }
+    try {
+      return (await this.readFromEngine(request)) ?? (await this.readFromCli(request));
+    } finally {
+      const next = this.waitingReads.shift();
+      if (next === undefined) this.activeReads -= 1;
+      else next();
+    }
   }
 
   /**

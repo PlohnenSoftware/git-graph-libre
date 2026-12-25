@@ -558,3 +558,81 @@ describe("diff file system provider on the engine backend", () => {
     }
   });
 });
+
+describe("diff file system provider read limit", () => {
+  afterEach(() => {
+    mockState.disposedEmitters = 0;
+    vi.resetModules();
+  });
+
+  // The multi-file diff editor reads every version at once, so one open can
+  // ask for hundreds of files together; the provider must not turn that into
+  // hundreds of Git reads together either.
+  it("runs at most six reads at the same time", async () => {
+    let active = 0;
+    let maxActive = 0;
+    let started = 0;
+    const releases: Array<() => void> = [];
+    const loadCommitFile = vi.fn(
+      (_repo: string, _commit: string, filePath: string) =>
+        new Promise<string>((resolve) => {
+          started += 1;
+          active += 1;
+          maxActive = Math.max(maxActive, active);
+          releases.push(() => {
+            active -= 1;
+            resolve(JSON.stringify({ contents: filePath, binary: false }));
+          });
+        })
+    );
+    const flush = async () => {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    };
+    const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
+    const provider = new DiffDocProvider({
+      backend: () => "auto",
+      isVerified: () => true,
+      addonProvider: () => ({ loadCommitFile })
+    });
+
+    const reads = Array.from({ length: 10 }, (_, index) =>
+      provider.readFile(encodeDiffDocUri("/repo", `f${index}`, "HEAD") as never)
+    );
+    await flush();
+
+    expect(started).toBe(6);
+    expect(maxActive).toBe(6);
+
+    // One finished read lets exactly one queued read start.
+    releases.shift()?.();
+    await flush();
+    expect(started).toBe(7);
+    expect(maxActive).toBe(6);
+
+    while (releases.length > 0) {
+      for (const release of releases.splice(0)) release();
+      await flush();
+    }
+    const results = await Promise.all(reads);
+
+    expect(results.map(decodeText)).toEqual([
+      "f0",
+      "f1",
+      "f2",
+      "f3",
+      "f4",
+      "f5",
+      "f6",
+      "f7",
+      "f8",
+      "f9"
+    ]);
+    expect(maxActive).toBe(6);
+    expect(loadCommitFile).toHaveBeenCalledTimes(10);
+  });
+});
