@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Color commit types in the graph.** Enable
+  `git-graph-libre.repository.colorCommitTypes` (**Settings → Extension → Graph
+  Appearance → Color Commit Types**, off by default) to color a leading
+  Conventional Commits type word (`feat`, `fix`, `docs`, `test`, `refactor`, or
+  `perf`) at the start of a commit message in the graph using the Reflog tab's
+  palette. Scopes, `!`, and the rest of the message keep the normal text color,
+  and muted rows stay muted.
+
 ## [1.13.0] - 2026-12-24
 
 Prune the branches you have merged, step from a commit to its parents, and see

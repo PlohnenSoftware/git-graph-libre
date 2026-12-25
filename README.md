@@ -249,6 +249,7 @@ All settings use the `git-graph-libre` prefix.
 | `loadMoreCommits`                              | `750`           | Commits to load on demand                        |
 | `maxDepthOfRepoSearch`                         | `0`             | Folder depth for repo search                     |
 | `repository.boldCheckedOutCommit`              | `false`         | Bold the checked-out commit's message            |
+| `repository.colorCommitTypes`                  | `false`         | Color leading commit type words (`feat`, `fix`, `docs`, `test`, `refactor`, `perf`) in the graph (opt-in) |
 | `repository.fetchTagsByDefault`                | `true`          | Pre-check "Fetch all tags" in the Fetch dialog   |
 | `repository.includeReflog`                     | `false`         | Include commits referenced only by reflogs       |
 | `repository.includeUnreachableCommits`         | `false`         | Scan for unreachable commits in Show All         |
