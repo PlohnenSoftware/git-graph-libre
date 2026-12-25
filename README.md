@@ -74,8 +74,8 @@
   Commits…**) into one branch as a diagonal chain of two-parent merges (each
   picked tip as parent 0, oldest first), or as one octopus merge whose parents
   are those commits oldest first (or newest first with **Reverse parent order**),
-  then fast-forward the branch to the result. **Sort by** picks the commit date or
-  the author date for that order and starts with the one your graph uses. Set
+  then fast-forward the branch to the result. **Sort by** picks the commit date
+  or the author date for that order and starts with the one your graph uses. Set
   `dialog.multiMerge.showLaneMode` to opt into a third single-lane chain mode
   that keeps the previous merge as parent 0. Nothing changes until that
   fast-forward: a conflict stops in your working tree with **Continue** and
