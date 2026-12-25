@@ -1064,6 +1064,19 @@ describe("worktree change rows on refresh (WT2)", () => {
     expect(document.querySelector("tr.worktreeChangesRow")).toBeNull();
   });
 
+  it("re-reads only the statuses on a focus refresh, without loading the graph", async () => {
+    const { vscodeMock } = await bootWithWorktreeRow();
+    const commitsBefore = countRequests(vscodeMock.sentMessages, "loadCommits");
+    const branchesBefore = countRequests(vscodeMock.sentMessages, "loadBranches");
+    const statusBefore = countRequests(vscodeMock.sentMessages, "worktreeStatus");
+
+    receive({ command: "refreshWorktreeChanges" });
+
+    expect(countRequests(vscodeMock.sentMessages, "worktreeStatus")).toBe(statusBefore + 1);
+    expect(countRequests(vscodeMock.sentMessages, "loadCommits")).toBe(commitsBefore);
+    expect(countRequests(vscodeMock.sentMessages, "loadBranches")).toBe(branchesBefore);
+  });
+
   it("keeps the view still when a row appears above the visible part", async () => {
     const { vscodeMock } = await bootWebview({
       showWorktreeChanges: true,

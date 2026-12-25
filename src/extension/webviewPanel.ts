@@ -260,6 +260,11 @@ export function createWebviewPanel(opts: {
     startHistorySearch() {
       bridge.post({ command: "startHistorySearch" });
     },
+    /** Re-reads the other worktrees' statuses, when the window is focused again. */
+    refreshWorktreeChanges() {
+      if (!isGraphViewLoaded) return;
+      bridge.post({ command: "refreshWorktreeChanges" });
+    },
     /** Opens file history for one repository-relative path in the graph's search results list. */
     showFileHistory(repo: string, filePath: string) {
       if (!webviewReady) {

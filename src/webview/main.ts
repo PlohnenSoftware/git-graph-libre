@@ -2009,6 +2009,15 @@ class GitGraphView {
     }
   }
 
+  /**
+   * Re-reads only the other worktrees' statuses, when the window is focused
+   * again: a file saved there trips no watcher in this window. The graph
+   * itself is not loaded again.
+   */
+  public refreshWorktreeChanges() {
+    this.requestWorktreeChangeStatuses();
+  }
+
   /* Refresh */
   public refresh(hard: boolean) {
     this.requestOperationState();
@@ -10918,6 +10927,7 @@ const responseHandlers: ResponseHandlerMap = {
   openFile: (msg) => handleSuccessFlagResponse(msg, l10n.unableToOpenFile),
   openSourceControl: (msg) => handleSuccessFlagResponse(msg, l10n.unableToOpenSourceControl),
   refresh: () => gitGraph.refresh(false),
+  refreshWorktreeChanges: () => gitGraph.refreshWorktreeChanges(),
   pickFolder: (msg) => finishFolderPick(msg),
   resolveRef: (msg) =>
     gitGraph.loadResolvedComparison(msg.requestId, msg.hash, formatQueryError(msg.error)),

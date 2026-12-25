@@ -33,7 +33,8 @@ function createHarness(
     gitDir: `${repo}/.git`,
     commonDir: `${repo}/.git`
   }),
-  debounceDelay = 0
+  debounceDelay = 0,
+  watchWorktreeIndexes: () => boolean = () => false
 ) {
   const watcherHandles: WatcherHandle[] = [];
   const callback = vi.fn();
@@ -72,7 +73,8 @@ function createHarness(
     (base, pattern) => ({ base, pattern }) as unknown as vscode.GlobPattern,
     debounceDelay,
     0,
-    resolveDirs
+    resolveDirs,
+    watchWorktreeIndexes
   );
   return { watcher, watcherHandles, callback };
 }
@@ -191,6 +193,50 @@ describe("RepoFileWatcher", () => {
     sharedDir.fireChange(makeUri("/repo/.git/REBASE_HEAD"));
     await tick();
     expect(callback).toHaveBeenCalledTimes(1);
+    watcher.stop();
+  });
+
+  it("watches a linked worktree's index only while its changes are shown (WT2)", async () => {
+    let shown = false;
+    const { watcher, watcherHandles, callback } = createHarness(
+      (repo) => ({ gitDir: `${repo}/.git`, commonDir: `${repo}/.git` }),
+      0,
+      () => shown
+    );
+    watcher.start("/repo");
+
+    watcherHandles[1].fireChange(makeUri("/repo/.git/worktrees/linked/index"));
+    await tick();
+    expect(callback).not.toHaveBeenCalled();
+
+    shown = true;
+    watcherHandles[1].fireChange(makeUri("/repo/.git/worktrees/linked/index"));
+    await tick();
+    expect(callback).toHaveBeenCalledTimes(1);
+    watcher.stop();
+  });
+
+  it("watches the main and other linked indexes from a linked worktree only while shown (WT2)", async () => {
+    let shown = false;
+    const { watcher, watcherHandles, callback } = createHarness(
+      (repo) => ({ gitDir: `${repo}/.git/worktrees/linked`, commonDir: `${repo}/.git` }),
+      0,
+      () => shown
+    );
+    watcher.start("/repo");
+    const commonDir = watcherHandles[2];
+
+    commonDir.fireChange(makeUri("/repo/.git/index"));
+    commonDir.fireChange(makeUri("/repo/.git/worktrees/other/index"));
+    await tick();
+    expect(callback).not.toHaveBeenCalled();
+
+    shown = true;
+    commonDir.fireChange(makeUri("/repo/.git/index"));
+    await tick();
+    commonDir.fireChange(makeUri("/repo/.git/worktrees/other/index"));
+    await tick();
+    expect(callback).toHaveBeenCalledTimes(2);
     watcher.stop();
   });
 

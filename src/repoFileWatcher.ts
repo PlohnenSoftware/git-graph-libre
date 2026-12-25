@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 import * as vscode from "vscode";
 
 import { type GitDirs, resolveGitDirs } from "./backend/utils/gitDirs";
@@ -47,19 +48,28 @@ function shouldRefreshRepoPath(relativePath: string) {
   return relativePath !== ".git" && !relativePath.startsWith(".git/");
 }
 
-function isWorktreeAdminPath(relativePath: string) {
+function isWorktreeAdminPath(relativePath: string, watchWorktreeIndex: boolean) {
   if (!relativePath.startsWith(worktreesPrefix)) return false;
   const parts = relativePath.slice(worktreesPrefix.length).split("/");
   // `worktrees/<id>` appearing or vanishing is a worktree added or removed.
   if (parts.length === 1) return parts[0] !== "";
-  return parts.length === 2 && watchedWorktreeFiles.has(parts[1]);
+  // A linked worktree's index counts only while its changes are shown in the
+  // graph (WT2): staging there is otherwise invisible to this graph, and an
+  // index write per stage would refresh it for nothing.
+  return (
+    parts.length === 2 &&
+    (watchedWorktreeFiles.has(parts[1]) || (watchWorktreeIndex && parts[1] === "index"))
+  );
 }
 
-function shouldRefreshCommonPath(relativePath: string) {
+function shouldRefreshCommonPath(relativePath: string, watchWorktreeIndex: boolean) {
   return (
     watchedCommonFiles.has(relativePath) ||
+    // The main worktree's own index, while the graph is open in a linked
+    // one and shows the other worktrees' changes (WT2).
+    (watchWorktreeIndex && relativePath === "index") ||
     watchedCommonRefPrefixes.some((prefix) => relativePath.startsWith(prefix)) ||
-    isWorktreeAdminPath(relativePath)
+    isWorktreeAdminPath(relativePath, watchWorktreeIndex)
   );
 }
 
@@ -71,7 +81,11 @@ function isOperationStatePath(relativePath: string) {
   );
 }
 
-function shouldRefreshGitPath(kind: Exclude<WatcherKind, "repo">, relativePath: string) {
+function shouldRefreshGitPath(
+  kind: Exclude<WatcherKind, "repo">,
+  relativePath: string,
+  watchWorktreeIndex: boolean
+) {
   // Operation state lives in the per-worktree git dir, so it counts for the
   // `gitDir` and `sharedDir` watchers. In a linked worktree the main
   // worktree's state sits in the common dir but belongs to that worktree's
@@ -80,11 +94,11 @@ function shouldRefreshGitPath(kind: Exclude<WatcherKind, "repo">, relativePath: 
   if (kind === "gitDir") {
     return watchedGitDirFiles.has(relativePath) || isOperationStatePath(relativePath);
   }
-  if (kind === "commonDir") return shouldRefreshCommonPath(relativePath);
+  if (kind === "commonDir") return shouldRefreshCommonPath(relativePath, watchWorktreeIndex);
   return (
     watchedGitDirFiles.has(relativePath) ||
     isOperationStatePath(relativePath) ||
-    shouldRefreshCommonPath(relativePath)
+    shouldRefreshCommonPath(relativePath, watchWorktreeIndex)
   );
 }
 
@@ -94,6 +108,7 @@ export class RepoFileWatcher {
   private readonly workspace: WorkspaceApi;
   private readonly relativePattern: RelativePatternFactory;
   private readonly resolveDirs: ResolveGitDirs;
+  private readonly watchWorktreeIndexes: () => boolean;
   private readonly debounceDelay: number;
   private readonly resumeDelay: number;
   private watchers: vscode.FileSystemWatcher[] = [];
@@ -107,12 +122,16 @@ export class RepoFileWatcher {
     relativePattern: RelativePatternFactory = createRelativePattern,
     debounceDelay = 750,
     resumeDelay = 1500,
-    resolveDirs: ResolveGitDirs = resolveGitDirs
+    resolveDirs: ResolveGitDirs = resolveGitDirs,
+    // Read live, so a settings change needs no new watcher. Only the graph
+    // panel passes one; the other tabs never watch another worktree's index.
+    watchWorktreeIndexes: () => boolean = () => false
   ) {
     this.repoChangeCallback = repoChangeCallback;
     this.workspace = workspace;
     this.relativePattern = relativePattern;
     this.resolveDirs = resolveDirs;
+    this.watchWorktreeIndexes = watchWorktreeIndexes;
     this.debounceDelay = debounceDelay;
     this.resumeDelay = resumeDelay;
   }
@@ -185,7 +204,9 @@ export class RepoFileWatcher {
     const relativePath = this.relativePath(uri, kind);
     if (relativePath === null) return;
     if (kind === "repo" && !shouldRefreshRepoPath(relativePath)) return;
-    if (kind !== "repo" && !shouldRefreshGitPath(kind, relativePath)) return;
+    if (kind !== "repo" && !shouldRefreshGitPath(kind, relativePath, this.watchWorktreeIndexes())) {
+      return;
+    }
     if (Date.now() < this.resumeAt) return;
 
     if (this.refreshTimeout !== null) {

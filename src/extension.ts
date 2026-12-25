@@ -157,9 +157,18 @@ export function activate(context: vscode.ExtensionContext) {
       ]
     };
     let bridge!: WebviewBridge;
-    const repoFileWatcher = new RepoFileWatcher(() => {
-      if (panel.visible) bridge.post({ command: "refresh" });
-    });
+    const repoFileWatcher = new RepoFileWatcher(
+      () => {
+        if (panel.visible) bridge.post({ command: "refresh" });
+      },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      // While the rows are shown, staging in another worktree refreshes too.
+      () => config.showWorktreeChanges()
+    );
     bridge = webviewBridgeFactory(panel.webview, repoFileWatcher);
     avatarManager.registerBridge(bridge.post.bind(bridge));
     const { onPanelShown, dispose: disposeHandlers } = registerMessageHandlers(bridge, {
@@ -268,7 +277,11 @@ export function activate(context: vscode.ExtensionContext) {
       }
     }),
     vscode.window.onDidChangeWindowState((state) => {
-      if (state.focused) void repoSearch.searchWorkspaceForRepos();
+      if (!state.focused) return;
+      void repoSearch.searchWorkspaceForRepos();
+      // A file saved in another worktree trips no watcher in this window, so
+      // coming back to it re-reads the worktree statuses on its own (WT2).
+      currentPanel?.refreshWorktreeChanges();
     }),
     telemetry,
     ...commandManager.registerAll(),

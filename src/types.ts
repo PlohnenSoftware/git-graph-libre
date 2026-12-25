@@ -599,6 +599,14 @@ export type ResponseRefresh = {
   command: "refresh";
 };
 
+/**
+ * Posted when the VS Code window regains focus: re-read only the other
+ * worktrees' statuses for the graph's rows, without loading the graph again.
+ */
+export type ResponseRefreshWorktreeChanges = {
+  command: "refreshWorktreeChanges";
+};
+
 export type ResponseStartHistorySearch = {
   command: "startHistorySearch";
 };
@@ -848,6 +856,7 @@ export type ResponseMessage =
   | ResponseComponentStatus
   | ResponseOpenExternalDirDiff
   | ResponseRefresh
+  | ResponseRefreshWorktreeChanges
   | ResponseResolveRef
   | ResponseStartHistorySearch
   | ResponseShowFileHistory
