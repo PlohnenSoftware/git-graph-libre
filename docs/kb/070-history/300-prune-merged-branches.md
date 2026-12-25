@@ -5,7 +5,10 @@ summary: >-
   branches start unticked, why each branch gets its own `git branch -d`, the
   Git behavior that was tested (upstream or HEAD decides, not the target;
   letter case; symbolic branches; bare repositories), the engine's
-  `merged_branches` read with its timings, and one open question.
+  `merged_branches` read with its timings, and one open question. Since
+  `2026-12-25` a checkbox also prunes branches of leftover worktrees with those
+  worktrees: what must hold before a folder is deleted, and how `git branch -d`
+  is forecast from the refs.
 ---
 
 # Prune merged branches (`2026-12-24`)
@@ -30,6 +33,38 @@ summary: >-
   one command, only Git's translated text would say which one failed.
 - Branches that `repository.hideBranches` hides are listed like the others.
 
+## Branches of leftover worktrees (maintainer, `2026-12-25`)
+
+A checkbox, off at first, adds the merged branches that another worktree has
+checked out. Ticking it shows them in a list of their own, each with its folder
+and its own tick; default branches start unticked there too. The worktree is
+removed with the existing `removeWorktree()`, without `--force` and without
+unlocking, and then the branch goes with `git branch -d`.
+
+- **The order of the questions.** Removing a worktree deletes a folder, so
+  `src/backend/queries/mergedInWorktrees.ts` first makes sure that the branch can
+  go afterwards. A worktree stays when it is locked, when `git branch -d` would
+  refuse the branch, when it has uncommitted or untracked files, or when its
+  changes cannot be read. The dialog names each one that stays, with the reason.
+- **Only one linked worktree may hold the branch.** The main worktree, the one
+  the graph shows, and a branch that two worktrees hold are never offered.
+- **Asked again for each branch, right before it is removed.** If the worktree
+  has left the branch by then, the branch goes alone and the worktree stays.
+- **A folder that is already gone** has nothing to lose. `git worktree remove`
+  clears its record, which otherwise still blocks `git branch -d`.
+- **Ignored files go with the folder.** Git does not count them as changes, and
+  the dialog says so.
+- The report lists the removed worktrees, and the host forgets them as after any
+  other removal, also when another branch was kept.
+
+**The forecast.** `git branch -d` has no dry run, and for a checked-out branch it
+names only the worktree as the reason. So its rule is applied to the refs: the
+upstream decides if that ref exists, else HEAD. It is read with
+`git for-each-ref --merged=<upstream or HEAD>`, from the refs that are printed,
+because simple-git takes a silent exit code 1 for success. What is not printed
+counts as not deletable. `tests/backend/queries/mergedInWorktrees.test.ts` then
+runs the real `git branch -d` in nine situations and compares.
+
 ## What Git does (tested with 2.56.1 on Windows)
 
 - `git branch -d` compares a branch with its upstream, or with HEAD if it has
@@ -45,6 +80,13 @@ summary: >-
   bare repository's HEAD names. Both leave a HEAD without a commit.
 - A branch that is being rebased in another worktree is listed as detached
   there. It is offered, and Git refuses it.
+- `git worktree remove` without `--force` refuses changed and untracked files,
+  but deletes ignored ones without a word. With `status.showUntrackedFiles` set to
+  `no` it deletes untracked files too, so the changes are read with
+  `--untracked-files=normal`.
+- It does not follow a linked folder (a junction such as a shared
+  `node_modules`): the files behind the link stay. The worktree's folder can stay
+  behind with only the link in it.
 
 ## The engine
 

@@ -45,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   follows commits and checkouts in that worktree, staging included, and
   opens a menu to go to that worktree. Nothing is staged, reset or cleaned
   from it.
+- **Prune merged branches of leftover worktrees.** **Prune Merged Branches…** has
+  a new checkbox that also lists the merged branches that other worktrees have
+  checked out, and removes those worktrees together with their branches. It is off
+  at first. A worktree is removed only if it is not locked, has no uncommitted or
+  untracked files, and Git can delete its branch afterwards without force.
+  Otherwise both stay, and the dialog says why.
 - **Selected entries first in the dropdowns.** When you open the Branches,
   Authors, Tags, or Remotes list, the entries you selected are at the top,
   after Show All. Rows do not move while the list is open.
