@@ -460,6 +460,27 @@ describe("Dropdown", () => {
       expect(labels()).toEqual(["Show All", "a", "b", "d", "c", "e"]);
     });
 
+    it("opens at the top again after the list was scrolled", () => {
+      make(["b", "d"]);
+      open();
+      const list = document.querySelector<HTMLElement>(".dropdownOptions");
+      if (list === null) throw new Error("Missing option list");
+      list.scrollTop = 400;
+      open();
+      open();
+      expect(list.scrollTop).toBe(0);
+    });
+
+    it("does not scroll on a click while the list is open", () => {
+      make(["b", "d"]);
+      open();
+      const list = document.querySelector<HTMLElement>(".dropdownOptions");
+      if (list === null) throw new Error("Missing option list");
+      list.scrollTop = 400;
+      rows()[3].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      expect(list.scrollTop).toBe(400);
+    });
+
     it("keeps today's order when Show All is selected", () => {
       make([]);
       open();
