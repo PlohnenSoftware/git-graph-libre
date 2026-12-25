@@ -52,6 +52,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writes by default, the Rust engine (`2.0.3`) reads only as much history as the
   page needs. A history of 150,000 commits with old tags opens in about 40 ms
   instead of 390 ms. Without the file, nothing changes.
+- **Author-date order opens faster in large repositories.** The Rust engine
+  (`2.0.3`) now reads only as much history as an author-date page needs where
+  Git keeps a commit-graph file, as it already did for topological order. A
+  history of 150,000 commits with old tags opens in about 60 ms instead of
+  about 400 ms. Without the file, nothing changes.
 - **Faster Find in the graph.** Typing in Find, stepping between matches, and
   clearing Find now only change the highlights on the rows that are already
   there, instead of redrawing the whole table and graph on every key.
@@ -80,8 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   engine (`2.0.3`) now checks that file before it uses it, for the graph, the
   search, the statistics, the author list, **Blame**, and **Prune Merged
   Branches…**, and reads the commits themselves if something is wrong with it.
-  When a graph load in topological order ignores the file, the Git Graph Libre
-  output channel says why.
+  When a graph load in topological or author-date order ignores the file, the
+  Git Graph Libre output channel says why.
 - **Working with a translated Git.** Some Git packages, for example on Linux,
   print their messages in your language, such as German, French, Polish,
   Spanish, or Chinese. With those, scanning for lost or unreachable commits now
