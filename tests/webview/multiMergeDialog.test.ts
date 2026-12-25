@@ -8,8 +8,10 @@ import {
   commitBranchLabel,
   mergeableSelection,
   multiMergeBranchOptions,
+  multiMergeDateOf,
   multiMergeModeOf,
-  multiMergeTargetOptions
+  multiMergeTargetOptions,
+  suggestedMergeDate
 } from "@/webview/multiMergeDialog";
 
 function node(hash: string, refs: GitCommitNode["refs"], extra: Partial<GitCommitNode> = {}) {
@@ -87,5 +89,15 @@ describe("multi-merge dialog helpers", () => {
     expect(multiMergeModeOf("chain")).toBe("chain");
     expect(multiMergeModeOf(undefined)).toBe("chain");
     expect(multiMergeModeOf("fan")).toBe("chain");
+  });
+
+  it("suggests the date the graph's order uses, and falls back to it (MM6)", () => {
+    expect(suggestedMergeDate("date")).toBe("Commit Date");
+    expect(suggestedMergeDate("topo")).toBe("Commit Date");
+    expect(suggestedMergeDate("author-date")).toBe("Author Date");
+    expect(multiMergeDateOf("Author Date", "Commit Date")).toBe("Author Date");
+    expect(multiMergeDateOf("Commit Date", "Author Date")).toBe("Commit Date");
+    expect(multiMergeDateOf(undefined, "Author Date")).toBe("Author Date");
+    expect(multiMergeDateOf("Stardate", "Commit Date")).toBe("Commit Date");
   });
 });

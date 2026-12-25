@@ -195,6 +195,13 @@ function chooseMode(
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+/** The "Sort by" select (MM6) at the given place among the dialog's inputs. */
+function dateSelect(index: number): HTMLSelectElement {
+  const select = document.getElementById(`dialogInput${index}`) as HTMLSelectElement | null;
+  if (select === null) throw new Error(`Missing select ${index}`);
+  return select;
+}
+
 function toggleCheckbox(inputId: string) {
   const box = document.getElementById(inputId) as HTMLInputElement | null;
   if (box === null) throw new Error(`Missing checkbox ${inputId}`);
@@ -244,7 +251,8 @@ describe("multi-merge from the branch menu", () => {
         { kind: "branch", name: "feature", remote: false },
         { kind: "branch", name: "origin/dep-a", remote: true }
       ],
-      mode: "chain"
+      mode: "chain",
+      dateType: "Commit Date"
     });
   });
 
@@ -284,6 +292,7 @@ describe("multi-merge from the branch menu", () => {
     document.getElementById("dialogAction")?.click();
     expect(latestRequest(vscode.sentMessages, "multiMerge")).toMatchObject({
       mode: "octopus",
+      dateType: "Commit Date",
       reverseOctopus: true
     });
 
@@ -336,8 +345,65 @@ describe("multi-merge from the branch menu", () => {
 
     document.getElementById("dialogAction")?.click();
     expect(latestRequest(vscode.sentMessages, "multiMerge")).toMatchObject({
-      mode: "lane"
+      mode: "lane",
+      dateType: "Commit Date"
     });
+  });
+
+  it.each([
+    ["date", "Commit Date"],
+    ["topo", "Commit Date"],
+    ["author-date", "Author Date"]
+  ] as const)("suggests the date a graph in %s order uses (MM6)", async (commitOrdering, date) => {
+    const vscode = await boot({
+      ...viewState,
+      repos: { [REPO]: { columnWidths: null, commitOrdering } }
+    });
+    openBranchMenu("main");
+    menuItem(BRANCH_ITEM)?.click();
+    tick("feature");
+    tick("origin/dep-a");
+
+    expect(dateSelect(3).value).toBe(date);
+    expect(dateSelect(3).selectedOptions[0].textContent).toContain("suggested");
+    expect(Array.from(dateSelect(3).options, (option) => option.value)).toEqual([
+      "Commit Date",
+      "Author Date"
+    ]);
+    document.getElementById("dialogAction")?.click();
+    expect(latestRequest(vscode.sentMessages, "multiMerge").dateType).toBe(date);
+  });
+
+  it("follows an order picked since the last dialog, and sends another date when chosen (MM6)", async () => {
+    // The page writes the picked order into the repository's state, so this test has its own.
+    const vscode = await boot({ ...viewState, repos: { [REPO]: { columnWidths: null } } });
+    openBranchMenu("main");
+    menuItem(BRANCH_ITEM)?.click();
+    expect(dateSelect(3).value).toBe("Commit Date");
+    document.getElementById("dialogDismiss")?.click();
+
+    document
+      .querySelector(".tableColHeader")
+      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    menuItem("Author Date Order")?.click();
+    receive({
+      command: "loadCommits",
+      requestId: latestRequest(vscode.sentMessages, "loadCommits").requestId,
+      commits,
+      head: "head123",
+      moreCommitsAvailable: false,
+      hard: true,
+      error: null
+    });
+
+    openBranchMenu("main");
+    menuItem(BRANCH_ITEM)?.click();
+    tick("feature");
+    tick("origin/dep-a");
+    expect(dateSelect(3).value).toBe("Author Date");
+    dateSelect(3).value = "Commit Date";
+    document.getElementById("dialogAction")?.click();
+    expect(latestRequest(vscode.sentMessages, "multiMerge").dateType).toBe("Commit Date");
   });
 
   it("filters the checklist without confirming the dialog on Enter", async () => {
@@ -396,7 +462,8 @@ describe("multi-merge from the multi-selection (MM4)", () => {
         { kind: "commit", hash: DEP_A, branch: { name: "origin/dep-a", remote: true } },
         { kind: "commit", hash: DEP_B, branch: null }
       ],
-      mode: "chain"
+      mode: "chain",
+      dateType: "Commit Date"
     });
   });
 
@@ -420,11 +487,14 @@ describe("multi-merge from the multi-selection (MM4)", () => {
     expect(note()).toContain(
       "The commits become the parents of one octopus merge commit, newest first"
     );
+    expect(dateSelect(4).value).toBe("Commit Date");
+    dateSelect(4).value = "Author Date";
 
     document.getElementById("dialogAction")?.click();
     const request = latestRequest(vscode.sentMessages, "multiMerge");
     expect(request.mode).toBe("octopus");
     expect(request.reverseOctopus).toBe(true);
+    expect(request.dateType).toBe("Author Date");
     expect(request.target).toBe("main");
   });
 
@@ -446,6 +516,7 @@ describe("multi-merge from the multi-selection (MM4)", () => {
     document.getElementById("dialogAction")?.click();
     expect(latestRequest(vscode.sentMessages, "multiMerge")).toMatchObject({
       mode: "lane",
+      dateType: "Commit Date",
       target: "main"
     });
   });

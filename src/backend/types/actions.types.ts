@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 
 import type { TodoEntry } from "../rebase/todo";
-import type { GitResetMode } from "./git.types";
+import type { DateType, GitResetMode } from "./git.types";
 
 export type GitCommandStatus = string | null;
 export const GIT_PUSH_BRANCH_MODES = ["normal", "force-with-lease", "force"] as const;
@@ -208,6 +208,8 @@ type ActionPayloads = {
     target: string;
     sources: GitMultiMergeSource[];
     mode: GitMultiMergeMode;
+    /** Which date sorts the tips oldest first, as picked in the dialog (MM6). */
+    dateType: DateType;
     /** In octopus mode, map sorted tips to parent IDs in reverse (newest first). */
     reverseOctopus?: boolean;
   };

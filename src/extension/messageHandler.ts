@@ -1146,11 +1146,7 @@ export function registerMessageHandlers(
     )
   );
   registerAction("multiMerge", (msg) =>
-    startMultiMerge(
-      gitClient.getInstance(),
-      { ...msg, binary: config.gitPath(), dateType: config.dateType() },
-      recordGitCommand
-    )
+    startMultiMerge(gitClient.getInstance(), { ...msg, binary: config.gitPath() }, recordGitCommand)
   );
   registerAction("continueMultiMerge", (msg) =>
     continueMultiMerge(

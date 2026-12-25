@@ -201,5 +201,6 @@ export type GitRepoInfo = {
 };
 
 export type GitFileChangeType = "A" | "M" | "D" | "R" | "T";
-export type DateType = "Author Date" | "Commit Date";
+export const GIT_DATE_TYPES = ["Author Date", "Commit Date"] as const;
+export type DateType = (typeof GIT_DATE_TYPES)[number];
 export type GitResetMode = "soft" | "mixed" | "keep" | "hard";

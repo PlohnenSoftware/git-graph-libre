@@ -43,6 +43,7 @@ import { parseGitVersion, parseMergeTreeOutput } from "@/backend/queries/rebaseP
 import {
   type ActionPayload,
   type DateType,
+  GIT_DATE_TYPES,
   GIT_MULTI_MERGE_MODES,
   type GitMultiMergeBranch,
   type GitMultiMergeSource
@@ -74,8 +75,6 @@ export type MultiMergeInput = ActionPayload<"multiMerge"> & {
   repo?: string | null;
   /** Resolved git binary path (`config.gitPath()`). */
   binary: string;
-  /** Which date sorts the tips oldest first: the graph's own `dateType`. */
-  dateType: DateType;
   /** Whether Git can build the chain; defaults to `git --version` >= 2.38. Injectable for tests. */
   checkSupport?: () => Promise<boolean>;
 };
@@ -755,6 +754,9 @@ export async function startMultiMerge(
   const target = validBranchName(requireValue(input.target, "Target branch"), "Target branch");
   if (!GIT_MULTI_MERGE_MODES.includes(input.mode)) {
     throw new Error(`"${String(input.mode)}" is not a multi-merge mode.`);
+  }
+  if (!GIT_DATE_TYPES.includes(input.dateType)) {
+    throw new Error(`"${String(input.dateType)}" is not a date to sort by.`);
   }
   const supported = await (input.checkSupport ?? (() => supportsChain(ctx)))();
   if (!supported) throw new Error("Multi-merge needs Git 2.38 or newer.");

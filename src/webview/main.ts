@@ -2,6 +2,7 @@
 
 import type {
   CommitOrdering,
+  DateType,
   GitCommandStatus,
   GitCommitDetails,
   GitCommitNode,
@@ -76,8 +77,11 @@ import {
   commitSourceOf,
   mergeableSelection,
   multiMergeBranchOptions,
+  multiMergeDateInput,
+  multiMergeDateOf,
   multiMergeModeOf,
-  multiMergeTargetOptions
+  multiMergeTargetOptions,
+  suggestedMergeDate
 } from "./multiMergeDialog";
 import {
   keptBranchesNote,
@@ -6554,6 +6558,7 @@ class GitGraphView {
   }
   /** The branch menu's multi-merge (MM3): a checklist of the branches to merge into `target`. */
   private showMultiMergeBranchesDialog(target: string) {
+    const suggestedDate = suggestedMergeDate(this.getCommitOrdering());
     showFormDialog(
       l10n.dialogMultiMergeBranchesTitle.replace(
         "{0}",
@@ -6568,6 +6573,7 @@ class GitGraphView {
         },
         this.multiMergeModeInput(),
         this.multiMergeOctopusReverseInput(1),
+        multiMergeDateInput(suggestedDate),
         {
           type: "note",
           live: (values) => {
@@ -6586,6 +6592,7 @@ class GitGraphView {
           target,
           branchSourcesOf(values[0] ?? ""),
           mode,
+          multiMergeDateOf(values[3], suggestedDate),
           mode === "octopus" && values[2] === "checked"
         );
       },
@@ -6600,6 +6607,7 @@ class GitGraphView {
   private showMultiMergeCommitsDialog(commits: GitCommitNode[], sourceElem: HTMLElement) {
     const targets = this.multiMergeTargets();
     if (targets.length === 0) return;
+    const suggestedDate = suggestedMergeDate(this.getCommitOrdering());
     const defaultTarget =
       targets.find((target) => target.value === this.gitBranchHead)?.value ?? targets[0].value;
     showFormDialog(
@@ -6614,6 +6622,7 @@ class GitGraphView {
         },
         this.multiMergeModeInput(),
         this.multiMergeOctopusReverseInput(2),
+        multiMergeDateInput(suggestedDate),
         {
           type: "note",
           live: (values) => {
@@ -6630,6 +6639,7 @@ class GitGraphView {
           values[1] ?? defaultTarget,
           commits.map(commitSourceOf),
           mode,
+          multiMergeDateOf(values[4], suggestedDate),
           mode === "octopus" && values[3] === "checked"
         );
       },
@@ -6647,6 +6657,7 @@ class GitGraphView {
     target: string,
     sources: GitMultiMergeSource[],
     mode: GitMultiMergeMode,
+    dateType: DateType,
     reverseOctopus: boolean
   ) {
     sendMessage({
@@ -6655,6 +6666,7 @@ class GitGraphView {
       target,
       sources,
       mode,
+      dateType,
       ...(mode === "octopus" && reverseOctopus ? { reverseOctopus: true } : {})
     });
     showActionRunningDialog(l10n.statusMultiMerging);

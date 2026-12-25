@@ -235,6 +235,38 @@ describe("multi-merge without conflicts (real Git)", () => {
     expect(hasState(dir)).toBe(false);
   });
 
+  it("sorts by the date it is given, so a rebased branch keeps its place in the graph (MM6)", async () => {
+    // `s1` was written first and committed last, as a rebase leaves it.
+    const build = () => {
+      const dir = makeRepo();
+      branchWithCommit(dir, "s1", "f1.txt", "one\n", 2);
+      branchWithCommit(dir, "s2", "f2.txt", "two\n", 3);
+      branchWithCommit(dir, "s3", "f3.txt", "three\n", 4);
+      git(["checkout", "-q", "s1"], dir);
+      git(["commit", "-q", "--amend", "--no-edit"], dir, {
+        GIT_COMMITTER_DATE: "2026-01-09T10:00:00Z"
+      });
+      git(["checkout", "-q", "main"], dir);
+      return dir;
+    };
+    const sources = [branch("s1"), branch("s2"), branch("s3")];
+
+    const byAuthor = build();
+    await start(byAuthor, "main", sources, "chain", { dateType: "Author Date" });
+    expect(parents(byAuthor, "main")[0]).toBe(rev(byAuthor, "s3"));
+
+    const byCommit = build();
+    await start(byCommit, "main", sources, "chain", { dateType: "Commit Date" });
+    expect(parents(byCommit, "main")[0]).toBe(rev(byCommit, "s1"));
+
+    const refused = build();
+    const before = rev(refused, "main");
+    await expect(
+      start(refused, "main", sources, "chain", { dateType: "Stardate" as never })
+    ).rejects.toThrow("is not a date to sort by");
+    expect(rev(refused, "main")).toBe(before);
+  });
+
   it("moves a target checked out nowhere with update-ref and leaves HEAD alone", async () => {
     const dir = makeRepo();
     branchWithCommit(dir, "s1", "f1.txt", "one\n", 2);

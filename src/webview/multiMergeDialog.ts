@@ -4,10 +4,13 @@
  * What the multi-merge dialogs offer and send, kept apart from the view so
  * it can be tested on its own: the branches the branch menu's checklist
  * lists, the branches a target can be, how a selected commit is named, and
- * which mode is chosen. See "Multi-merge" in the knowledge base (MM3–MM5).
+ * which mode and sort date are chosen. See "Multi-merge" in the knowledge base
+ * (MM3–MM6).
  */
 
 import type {
+  CommitOrdering,
+  DateType,
   GitCommitNode,
   GitMultiMergeBranch,
   GitMultiMergeMode,
@@ -22,6 +25,40 @@ export function multiMergeModeOf(value: string | undefined): GitMultiMergeMode {
   if (value === "octopus") return "octopus";
   if (value === "lane") return "lane";
   return "chain";
+}
+
+/**
+ * The date the graph ranks branch tips by right now (MM6): the author date in
+ * author date order, else the commit date, which topological order uses for the
+ * tips too. A chain sorted by the other date can cross the graph's lines.
+ */
+export function suggestedMergeDate(ordering: CommitOrdering): DateType {
+  return ordering === "author-date" ? "Author Date" : "Commit Date";
+}
+
+/** The date the dialogs' "Sort by" select names. */
+export function multiMergeDateOf(value: string | undefined, suggested: DateType): DateType {
+  return value === "Author Date" || value === "Commit Date" ? value : suggested;
+}
+
+/** The dialogs' "Sort by" select, opened on the suggested date, which says that it is the one. */
+export function multiMergeDateInput(suggested: DateType): DialogSelectInput {
+  const labels: Record<DateType, string> = {
+    "Commit Date": l10n.dialogMultiMergeDateCommit,
+    "Author Date": l10n.dialogMultiMergeDateAuthor
+  };
+  return {
+    type: "select",
+    name: l10n.dialogMultiMergeDate,
+    options: (["Commit Date", "Author Date"] as const).map((value) => ({
+      name:
+        value === suggested
+          ? l10n.dialogMultiMergeDateSuggested.replace("{0}", () => labels[value])
+          : labels[value],
+      value
+    })),
+    default: suggested
+  };
 }
 
 /** How `loadBranches` lists a remote-tracking branch: `remotes/<remote>/<branch>`. */
