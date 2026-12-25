@@ -8,11 +8,11 @@ summary: >-
 
 # WT3 — The files behind a row
 
-Status: ready (`2026-12-25`)
+Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-25
 
 Needs: WT1, because the diffs of another folder set off that bug each time; WT2
 
-Branch: `feat/worktree-change-files`
+Branch: `feat/wt3-worktree-change-files`, from the finished branch of WT2
 
 Pull request title: `feat(worktrees): show the changed files of another worktree`
 
