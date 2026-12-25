@@ -2,16 +2,22 @@
 
 import type { SimpleGit } from "simple-git";
 
-import type { WorktreeReader } from "@/backend/queries/loadBranches";
+import { type WorktreeObstacleInput, worktreeObstacles } from "@/backend/queries/mergedInWorktrees";
 import { loadWorktrees } from "@/backend/queries/worktrees";
-import type { GitWorktree, MergedBranchesResult, QueryResult } from "@/backend/types";
-import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
+import type {
+  GitWorktree,
+  MergedBranchesResult,
+  MergedWorktreeBranch,
+  QueryResult
+} from "@/backend/types";
+import { runGitRaw } from "@/backend/utils/gitRunner";
 import {
   checkedOutMatcher,
   isSafeBranchName,
   LOCAL_PREFIX,
   localName,
   type MergedRefs,
+  onlyLinkedHolder,
   parseListedRefs,
   sortRefs
 } from "@/backend/utils/localRefs";
@@ -20,18 +26,22 @@ import { toGitQueryError } from "@/backend/utils/queryError";
 const COMMON_DEFAULT_BRANCHES = ["main", "master"];
 const byName = new Intl.Collator("en", { numeric: true });
 
-export type MergedBranchesInput = {
-  repo: string;
+export type MergedBranchesInput = WorktreeObstacleInput & {
   targetBranch: string;
-  recordGitCommand?: GitCommandRecorder;
-  /** The worktree list reader; without one, `git worktree list` answers. */
-  readWorktrees?: WorktreeReader;
   /** The engine's read; without one, or when it answers null, Git is asked. */
   readMergedRefs?: (repo: string, targetBranch: string) => Promise<MergedRefs | null>;
 };
 
-/** {@link MergedBranchesResult}, with every local branch that exists. */
-export type MergedBranches = MergedBranchesResult & { local: ReadonlySet<string> };
+/**
+ * {@link MergedBranchesResult} as far as the refs and the worktree list tell it,
+ * with every local branch that exists. `holders` has the linked worktree of each
+ * branch that could go together with it; {@link worktreeObstacles} says whether.
+ */
+export type MergedBranches = Omit<MergedBranchesResult, "worktreeBranches"> & {
+  local: ReadonlySet<string>;
+  holders: ReadonlyMap<string, GitWorktree>;
+  defaults: ReadonlySet<string>;
+};
 
 async function readWorktreeList(git: SimpleGit, input: MergedBranchesInput) {
   const read = input.readWorktrees ?? loadWorktrees;
@@ -122,17 +132,40 @@ export async function readMergedBranches(
     .toSorted(byName.compare);
   const isCheckedOut = checkedOutMatcher(refs, worktrees);
   const branches = candidates.filter((name) => !isCheckedOut(name));
-  const defaults = new Set([
-    ...COMMON_DEFAULT_BRANCHES,
-    ...refs.remoteDefaults,
-    await bareDefault(git, input, worktrees)
-  ]);
+  const defaults = new Set([...COMMON_DEFAULT_BRANCHES, ...refs.remoteDefaults]);
+  const bareHead = await bareDefault(git, input, worktrees);
+  if (bareHead !== null) defaults.add(bareHead);
+  const skippedCheckedOut = candidates.filter(isCheckedOut);
+  const holders = new Map<string, GitWorktree>();
+  for (const name of skippedCheckedOut) {
+    const holder = onlyLinkedHolder(refs, worktrees, name);
+    if (holder !== null) holders.set(name, holder);
+  }
   return {
     branches,
     defaultBranches: branches.filter((name) => defaults.has(name)),
-    skippedCheckedOut: candidates.filter(isCheckedOut),
-    local: refs.local
+    skippedCheckedOut,
+    local: refs.local,
+    holders,
+    defaults
   };
+}
+
+/** The branches that other worktrees hold, each with what keeps it there. */
+async function readWorktreeBranches(
+  git: SimpleGit,
+  input: MergedBranchesInput,
+  { holders, defaults }: MergedBranches
+): Promise<MergedWorktreeBranch[]> {
+  if (holders.size === 0) return [];
+  const obstacles = await worktreeObstacles(git, input, holders);
+  return [...holders].map(([branch, { path, prunable }]) => ({
+    branch,
+    path,
+    stale: prunable !== null,
+    isDefault: defaults.has(branch),
+    obstacle: obstacles.get(branch) ?? null
+  }));
 }
 
 /** {@link readMergedBranches} for the confirmation dialog, with a failure as data. */
@@ -141,13 +174,16 @@ export async function mergedBranches(
   input: MergedBranchesInput
 ): Promise<QueryResult<"mergedBranches">> {
   try {
-    const { branches, defaultBranches, skippedCheckedOut } = await readMergedBranches(git, input);
-    return { branches, defaultBranches, skippedCheckedOut, error: null };
+    const state = await readMergedBranches(git, input);
+    const { branches, defaultBranches, skippedCheckedOut } = state;
+    const worktreeBranches = await readWorktreeBranches(git, input, state);
+    return { branches, defaultBranches, skippedCheckedOut, worktreeBranches, error: null };
   } catch (error: unknown) {
     return {
       branches: [],
       defaultBranches: [],
       skippedCheckedOut: [],
+      worktreeBranches: [],
       error: toGitQueryError(error, "Unable to find merged branches")
     };
   }

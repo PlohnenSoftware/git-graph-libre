@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { git } from "@tests/backend/helpers";
+import { git, gitPath } from "@tests/backend/helpers";
 import {
   clientFor,
   localBranches,
   makeMergedRepo,
-  removeFixtures
+  removeFixtures,
+  tempDir
 } from "@tests/backend/mergedFixture";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -26,6 +27,8 @@ function setup() {
   const handlers = new Map<string, (msg: RequestMessage) => void | Promise<void>>();
   const posts: ResponseMessage[] = [];
   const features: [string, boolean][] = [];
+  const known = new Set<string>();
+  const forgotten: string[] = [];
   const bridge = {
     post: (msg: ResponseMessage) => posts.push(msg),
     onMessage: (command: string, handler: (msg: RequestMessage) => void | Promise<void>) => {
@@ -35,14 +38,18 @@ function setup() {
   registerMessageHandlers(bridge, {
     config: { gitPath: () => "git", backend: () => "git-cli" } as unknown as Config,
     gitClient: { getInstance: () => clientFor(repo) } as unknown as GitClient,
-    repoManager: { getRepos: () => ({ [repo]: {} }) } as unknown as RepoManager,
+    repoManager: {
+      getRepos: () => Object.fromEntries([repo, ...known].map((path) => [path, {}])),
+      removeRepo: (path: string) => forgotten.push(path),
+      sendRepos: vi.fn()
+    } as unknown as RepoManager,
     extensionState: {} as ExtensionState,
     avatarManager: { fetchAvatarImage: vi.fn() } as unknown as AvatarManager,
     repoFileWatcher: { mute: vi.fn(), unmute: vi.fn() } as unknown as RepoFileWatcher,
     telemetry: { logFeature: (name: string, ok: boolean) => features.push([name, ok]) }
   });
   const send = (msg: RequestMessage) => handlers.get(msg.command)?.(msg);
-  return { repo, posts, features, send };
+  return { repo, posts, features, known, forgotten, send };
 }
 
 describe("prune-merged handlers", () => {
@@ -59,6 +66,7 @@ describe("prune-merged handlers", () => {
         branches: ["feat/one", "feat/two"],
         defaultBranches: [],
         skippedCheckedOut: [],
+        worktreeBranches: [],
         error: null
       }
     ]);
@@ -73,6 +81,21 @@ describe("prune-merged handlers", () => {
     expect(posts).toEqual([{ command: "pruneMergedBranches", status: null }]);
     expect(features).toEqual([["pruneMergedBranches", true]]);
     expect(localBranches(repo)).toEqual(["main", "open"]);
+  });
+
+  it("forgets the worktrees it removed, also when another branch was kept", async () => {
+    const { repo, posts, known, forgotten, send } = setup();
+    const folder = gitPath(tempDir(), "wt");
+    git(["worktree", "add", "-q", folder, "feat/one"], repo);
+    const wanted = { branches: ["gone"], worktreeBranches: ["feat/one"] };
+    known.add(folder);
+
+    await send({ command: "pruneMergedBranches", repo, targetBranch: "main", ...wanted });
+
+    expect(forgotten).toEqual([folder]);
+    expect(posts).toMatchObject([
+      { deleted: ["feat/one"], failed: [{ branch: "gone" }], removedWorktrees: [folder] }
+    ]);
   });
 
   it("answers a partial prune with what is gone and what was kept", async () => {

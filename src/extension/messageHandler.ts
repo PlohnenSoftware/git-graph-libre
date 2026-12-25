@@ -995,9 +995,17 @@ export function registerMessageHandlers(
     deleteBranch(gitClient.getInstance(), msg, recordGitCommand)
   );
   registerAction("pruneMergedBranches", async (msg) => {
-    const { repo, targetBranch, branches } = msg;
-    const input = { repo, targetBranch, branches, recordGitCommand, readWorktrees };
-    const result = await pruneMergedBranches(gitClient.getInstance(), input);
+    const { repo, targetBranch, branches, worktreeBranches } = msg;
+    const result = await pruneMergedBranches(gitClient.getInstance(), {
+      repo,
+      targetBranch,
+      branches,
+      worktreeBranches,
+      binary: config.gitPath(),
+      recordGitCommand,
+      readWorktrees
+    });
+    if (result.removedWorktrees.length > 0) await forgetWorktrees(result.removedWorktrees);
     if (result.failed.length > 0) throw new PruneMergedPartialError(result);
   });
   registerAction("addWorktree", async (msg) => {
@@ -1643,6 +1651,7 @@ export function registerMessageHandlers(
       ...(await mergedBranches(gitClient.getInstance(), {
         repo: msg.repo,
         targetBranch: msg.targetBranch,
+        binary: config.gitPath(),
         recordGitCommand,
         readWorktrees,
         readMergedRefs: (repo, target) => readMergedRefs(repo, target, worktreeGate)

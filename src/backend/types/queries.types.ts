@@ -84,6 +84,25 @@ type NearestTagResult = {
 };
 
 /** The local branches that are merged into one target branch, sorted by name. */
+/**
+ * Why a merged branch stays with the worktree that has it checked out: the
+ * worktree is locked, has uncommitted changes, or cannot be read, or `git
+ * branch -d` would refuse the branch even without the worktree.
+ */
+export type MergedWorktreeObstacle = "locked" | "changed" | "unreadable" | "notDeletable";
+
+/** A merged branch that one other worktree has checked out. */
+export type MergedWorktreeBranch = {
+  branch: string;
+  path: string;
+  /** True when the worktree's folder is already gone. */
+  stale: boolean;
+  /** Looks like a default branch, so nobody deletes it by accident. */
+  isDefault: boolean;
+  /** Null when the worktree can be removed and the branch deleted after it. */
+  obstacle: MergedWorktreeObstacle | null;
+};
+
 export type MergedBranchesResult = {
   /** Those that may be deleted. */
   branches: string[];
@@ -91,6 +110,8 @@ export type MergedBranchesResult = {
   defaultBranches: string[];
   /** Those that are kept because a worktree, this one or another, has them checked out. */
   skippedCheckedOut: string[];
+  /** Those of `skippedCheckedOut` that a linked worktree, and nothing else, has checked out. */
+  worktreeBranches: MergedWorktreeBranch[];
 };
 
 type UncommittedDetailsResult = {

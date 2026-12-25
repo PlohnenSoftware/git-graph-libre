@@ -34,7 +34,11 @@ describe("pruneMergedBranches", () => {
 
     const { result, deletions } = await prune(repo, "main", ["feat/one", "feat/two", "feat/one"]);
 
-    expect(result).toEqual({ deleted: ["feat/one", "feat/two"], failed: [] });
+    expect(result).toEqual({
+      deleted: ["feat/one", "feat/two"],
+      failed: [],
+      removedWorktrees: []
+    });
     expect(deletions).toEqual([
       ["branch", "-d", "--", "feat/one"],
       ["branch", "-d", "--", "feat/two"]

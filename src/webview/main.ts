@@ -63,7 +63,6 @@ import {
   bindDialogChecklistFilter,
   dialogChecklistDefaultValue,
   dialogChecklistValue,
-  parseDialogChecklistValue,
   renderDialogChecklist
 } from "./dialogChecklist";
 import { Dropdown, type DropdownOption } from "./dropdown";
@@ -83,7 +82,9 @@ import {
   keptBranchesNote,
   pruneMergedInputs,
   pruneMergedReport,
-  pruneMergedTitle
+  pruneMergedSelection,
+  pruneMergedTitle,
+  removableWorktreeBranches
 } from "./pruneMergedDialog";
 import { renderRebaseBanner } from "./rebaseBanner";
 import {
@@ -6473,11 +6474,11 @@ class GitGraphView {
     this.showPruneMergedDialog(pending.targetBranch, msg);
   }
   private showPruneMergedDialog(targetBranch: string, result: MergedBranchesResult) {
-    const kept = keptBranchesNote(result.skippedCheckedOut, (branch) => {
+    const kept = keptBranchesNote(result, (branch) => {
       const path = this.otherWorktreePath(branch);
       return path === null ? null : worktreeFolderName(path);
     });
-    if (result.branches.length === 0) {
+    if (result.branches.length === 0 && removableWorktreeBranches(result).length === 0) {
       const title = pruneMergedTitle(l10n.dialogPruneMergedNone, targetBranch);
       showInfoDialog(dialogTitleHtml(title), kept);
       return;
@@ -6488,9 +6489,14 @@ class GitGraphView {
       pruneMergedInputs(result, { targetIsCheckedOut, kept }),
       l10n.dialogPruneMergedSubmit,
       (values) => {
-        const branches = parseDialogChecklistValue(values[0] ?? "");
-        const repo = this.currentRepo;
-        sendMessage({ command: "pruneMergedBranches", repo, targetBranch, branches });
+        const { branches, worktreeBranches } = pruneMergedSelection(result, values);
+        sendMessage({
+          command: "pruneMergedBranches",
+          repo: this.currentRepo,
+          targetBranch,
+          branches,
+          ...(worktreeBranches.length > 0 ? { worktreeBranches } : {})
+        });
         showActionRunningDialog(l10n.statusPruningMergedBranches);
       },
       null
@@ -10785,7 +10791,9 @@ function handleCreateBranchResponse(
 
 /** Some branches can be gone although others were kept, so this refreshes, then reports both. */
 function reportPrunedBranches(result: GitPrunedBranches) {
-  if (result.deleted.length > 0) gitGraph.refreshAfterAction();
+  if (result.deleted.length > 0 || result.removedWorktrees.length > 0) {
+    gitGraph.refreshAfterAction();
+  }
   setStatusStrip("error", l10n.someBranchesNotDeleted);
   showInfoDialog(errorDialogHtml(l10n.someBranchesNotDeleted, null), pruneMergedReport(result));
 }
@@ -10801,7 +10809,11 @@ function handleActionResponse(msg: GGL.ResponseMessage) {
     return true;
   }
   if (msg.command === "pruneMergedBranches" && msg.failed !== undefined) {
-    reportPrunedBranches({ deleted: msg.deleted ?? [], failed: msg.failed });
+    reportPrunedBranches({
+      deleted: msg.deleted ?? [],
+      failed: msg.failed,
+      removedWorktrees: msg.removedWorktrees ?? []
+    });
     return true;
   }
   if (msg.command === "addWorktree") {
@@ -10840,6 +10852,15 @@ function handleActionResponse(msg: GGL.ResponseMessage) {
       msg.reloadRequired
     );
     return true;
+  }
+
+  if (
+    (msg.command === "deleteUserDetails" || msg.command === "editUserDetails") &&
+    msg.status !== null
+  ) {
+    // One value can be changed although the other one could not be. Refresh
+    // first, as a hard refresh closes every open dialog, the error included.
+    gitGraph.refreshAfterAction();
   }
 
   const errorLabel = actionErrorLabels[msg.command as keyof typeof actionErrorLabels];

@@ -242,6 +242,18 @@ describe("repository settings widget actions", () => {
     }
   );
 
+  it.each(["deleteUserDetails", "editUserDetails"] as const)(
+    "reads the details again when %s changed only one of them",
+    async (command) => {
+      await bootWithSettingsOpen();
+
+      receive({ command, status: "user.name stayed" });
+
+      expect(latest("loadRepoInfo")).toBeDefined();
+      expect(document.getElementById("dialog")?.textContent).toContain("user.name stayed");
+    }
+  );
+
   it("opens the widget from the toolbar", async () => {
     await bootWithSettingsOpen();
 
