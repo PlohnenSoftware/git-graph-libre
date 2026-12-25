@@ -493,6 +493,7 @@ describe("extension settings grouping", () => {
       "workflowShortcuts"
     );
     expect(classifyExtensionSetting("showStatusStrip")).toBe("graphAppearance");
+    expect(classifyExtensionSetting("repository.colorCommitTypes")).toBe("graphAppearance");
   });
 
   it("routes unknown future setting keys to Engine, Telemetry & Advanced", () => {

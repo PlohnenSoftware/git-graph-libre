@@ -79,6 +79,8 @@
   "config.repository.muteMergeCommits.title": "淡化合并提交",
   "config.repository.boldCheckedOutCommit": "以粗体显示当前检出提交的提交信息。分支和标签名称始终保持常规字重。默认关闭。",
   "config.repository.boldCheckedOutCommit.title": "加粗当前检出的提交",
+  "config.repository.colorCommitTypes": "在图中为提交信息开头的类型词（feat、fix、docs、test、refactor、perf）着色。默认关闭。",
+  "config.repository.colorCommitTypes.title": "着色提交类型",
   "config.repository.fetchTagsByDefault": "在“抓取”对话框中预先勾选“抓取所有标签”。默认开启。",
   "config.repository.fetchTagsByDefault.title": "默认抓取标签",
   "config.repository.showTagRemotes": "选择使用 `git ls-remote` 检查哪些远程仓库，以便在每个标签徽章上显示远程仓库是否包含该标签。默认为 origin。",

@@ -59,6 +59,14 @@ describe("configuration", () => {
     expect(config.boldCheckedOutCommit()).toBe(true);
   });
 
+  it("keeps commit type coloring off until it is turned on", async () => {
+    const { config } = await import("@/config");
+    expect(config.colorCommitTypes()).toBe(false);
+
+    settings.set("git-graph-libre.repository.colorCommitTypes", true);
+    expect(config.colorCommitTypes()).toBe(true);
+  });
+
   it("checks origin only by default, honors off and all, and rejects anything else", async () => {
     const { config } = await import("@/config");
     expect(config.showTagRemotes()).toBe("origin");
@@ -400,6 +408,7 @@ describe("configuration", () => {
     { accessor: "muteCommitsNotAncestorsOfHead", expected: false },
     { accessor: "muteMergeCommits", expected: false },
     { accessor: "boldCheckedOutCommit", expected: false },
+    { accessor: "colorCommitTypes", expected: false },
     { accessor: "fetchTagsByDefault", expected: true },
     { accessor: "showTagRemotes", expected: "origin" },
     { accessor: "worktreesOutsideWorkspace", expected: true },

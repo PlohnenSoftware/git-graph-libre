@@ -166,6 +166,7 @@ describe("extension manifest", () => {
     ["git-graph-libre.explorer.addToGitignore", true],
     ["git-graph-libre.repository.muteMergeCommits", false],
     ["git-graph-libre.repository.boldCheckedOutCommit", false],
+    ["git-graph-libre.repository.colorCommitTypes", false],
     ["git-graph-libre.repository.fetchTagsByDefault", true],
     ["git-graph-libre.dialog.addTag.autoIncrementName", false],
     ["git-graph-libre.dialog.addTag.showPushTargets", false],

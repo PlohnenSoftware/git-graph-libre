@@ -163,6 +163,7 @@ function makeConfig(consent: TelemetryConsent): Config {
     muteCommitsNotAncestorsOfHead: () => false,
     muteMergeCommits: () => false,
     boldCheckedOutCommit: () => false,
+    colorCommitTypes: () => false,
     fetchTagsByDefault: () => false,
     showTagRemotes: () => "all",
     worktreePathTemplate: () => "",

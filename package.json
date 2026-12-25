@@ -703,6 +703,11 @@
           "default": false,
           "description": "%config.repository.boldCheckedOutCommit%"
         },
+        "git-graph-libre.repository.colorCommitTypes": {
+          "type": "boolean",
+          "default": false,
+          "description": "%config.repository.colorCommitTypes%"
+        },
         "git-graph-libre.repository.fetchTagsByDefault": {
           "type": "boolean",
           "default": true,

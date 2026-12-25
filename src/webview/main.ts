@@ -2998,6 +2998,9 @@ class GitGraphView {
       case "repository.boldCheckedOutCommit":
         this.config.boldCheckedOutCommit = value;
         return true;
+      case "repository.colorCommitTypes":
+        this.config.colorCommitTypes = value;
+        return true;
       case "repository.fetchTagsByDefault":
         this.config.fetchTagsByDefault = value;
         return true;
@@ -10219,6 +10222,7 @@ const gitGraph = new GitGraphView(
     muteCommitsNotAncestorsOfHead: viewState.muteCommitsNotAncestorsOfHead,
     muteMergeCommits: viewState.muteMergeCommits,
     boldCheckedOutCommit: viewState.boldCheckedOutCommit,
+    colorCommitTypes: viewState.colorCommitTypes ?? false,
     fetchTagsByDefault: viewState.fetchTagsByDefault,
     showTagRemotes: parseTagRemotesMode(viewState.showTagRemotes),
     worktreePathTemplate: normalizeWorktreePathTemplate(viewState.worktreePathTemplate),

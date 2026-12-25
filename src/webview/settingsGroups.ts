@@ -53,6 +53,7 @@ const EXACT_GROUP_BY_CONFIG_KEY: Readonly<Record<string, ExtensionSettingGroupId
   "repository.muteCommitsNotAncestorsOfHead": "graphAppearance",
   "repository.muteMergeCommits": "graphAppearance",
   "repository.boldCheckedOutCommit": "graphAppearance",
+  "repository.colorCommitTypes": "graphAppearance",
   "repository.onlyFollowFirstParent": "graphAppearance",
   showStatusBarItem: "graphAppearance",
   showStatusStrip: "graphAppearance",

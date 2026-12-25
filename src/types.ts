@@ -337,6 +337,7 @@ export type GitGraphViewState = {
   muteCommitsNotAncestorsOfHead: boolean;
   muteMergeCommits: boolean;
   boldCheckedOutCommit: boolean;
+  colorCommitTypes?: boolean;
   fetchTagsByDefault: boolean;
   showTagRemotes: TagRemotesMode;
   addTagAutoIncrementName?: boolean;

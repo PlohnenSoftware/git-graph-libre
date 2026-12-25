@@ -196,6 +196,7 @@ export const config = {
     getConfig("repository.muteCommitsNotAncestorsOfHead", false),
   muteMergeCommits: (): boolean => getConfig("repository.muteMergeCommits", false),
   boldCheckedOutCommit: (): boolean => getConfig("repository.boldCheckedOutCommit", false),
+  colorCommitTypes: (): boolean => getConfig("repository.colorCommitTypes", false),
   fetchTagsByDefault: (): boolean => getConfig("repository.fetchTagsByDefault", true),
   showTagRemotes: (): TagRemotesMode =>
     getStringUnionConfig("repository.showTagRemotes", "origin", ["off", "origin", "all"]),

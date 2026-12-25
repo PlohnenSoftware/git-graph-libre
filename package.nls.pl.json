@@ -79,6 +79,8 @@
   "config.repository.muteMergeCommits.title": "Wyciszanie commitów scalających",
   "config.repository.boldCheckedOutCommit": "Wyświetlaj wiadomość aktualnie wybranego commita pogrubioną czcionką. Etykiety gałęzi i tagów zawsze zachowują normalną grubość. Domyślnie wyłączone.",
   "config.repository.boldCheckedOutCommit.title": "Pogrubienie wybranego commita",
+  "config.repository.colorCommitTypes": "Koloruj słowo typu (feat, fix, docs, test, refactor, perf) na początku wiadomości commita w grafie. Domyślnie wyłączone.",
+  "config.repository.colorCommitTypes.title": "Kolorowanie typów commitów",
   "config.repository.fetchTagsByDefault": "Zaznaczaj wstępnie opcję „Pobierz wszystkie tagi” w oknie pobierania. Domyślnie włączone.",
   "config.repository.fetchTagsByDefault.title": "Domyślne pobieranie tagów",
   "config.repository.showTagRemotes": "Wybierz, które zdalne repozytoria są sprawdzane poleceniem `git ls-remote`, aby pokazać na plakietce każdego tagu, czy je zawierają. Domyślnie origin.",
