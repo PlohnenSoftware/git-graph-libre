@@ -493,6 +493,7 @@
   "error.unableToDeleteRemoteBranch": "无法删除远程分支",
   "error.unableToDeleteTag": "无法删除标签",
   "error.unableToDeleteUserDetails": "无法移除用户详情",
+  "error.configValueIncluded": "仍在 Git 配置所包含的文件中设置，请在该文件中更改：{0}",
   "error.unableToDropCommit": "无法删除提交",
   "error.unableToDropSelection": "无法删除所选",
   "error.unableToDropStash": "无法删除贮藏",

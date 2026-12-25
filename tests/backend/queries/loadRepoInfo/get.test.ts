@@ -360,4 +360,106 @@ describe("loadRepoInfo", () => {
       expect(result.error).not.toBeNull();
     });
   });
+
+  describe("included Git config files", () => {
+    const savedGlobal = process.env.GIT_CONFIG_GLOBAL;
+    let configDir: string;
+    let emptyGlobal: string;
+
+    beforeAll(() => {
+      configDir = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-cfg-include-"));
+      emptyGlobal = path.join(configDir, "empty-global");
+      fs.writeFileSync(emptyGlobal, "");
+    });
+
+    afterAll(() => {
+      fs.rmSync(configDir, { recursive: true, force: true });
+    });
+
+    afterEach(() => {
+      if (savedGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+      else process.env.GIT_CONFIG_GLOBAL = savedGlobal;
+    });
+
+    function includePath(file: string) {
+      // Git reads a backslash in an include path as an escape on Windows.
+      return file.replaceAll("\\", "/");
+    }
+
+    it("reads a name from a file that the local config includes", async () => {
+      const includeRepo = makeRepo();
+      try {
+        git(["config", "--unset", "user.name"], includeRepo);
+        const included = path.join(configDir, "local-included");
+        fs.writeFileSync(included, "[user]\n\tname = Included Local\n");
+        fs.appendFileSync(
+          path.join(includeRepo, ".git", "config"),
+          `[include]\n\tpath = ${includePath(included)}\n`
+        );
+        process.env.GIT_CONFIG_GLOBAL = emptyGlobal;
+
+        const records: GitCommandRecord[] = [];
+        const result = await loadRepoInfo(createSimpleGit(includeRepo), {
+          repo: includeRepo,
+          recordGitCommand: (record) => records.push(record)
+        });
+
+        expect(result.error).toBeNull();
+        expect(result.repoInfo.config.userName.local).toBe("Included Local");
+        expect(result.repoInfo.config.userEmail.local).toBe("t@t.com");
+        expect(
+          records.find((record) => record.label === "loadRepoInfo.config.local")?.args
+        ).toEqual(["config", "--list", "--local", "--includes", "-z"]);
+      } finally {
+        fs.rmSync(includeRepo, { recursive: true, force: true });
+      }
+    });
+
+    it("reads an email from a file that the global config includes", async () => {
+      const included = path.join(configDir, "global-included");
+      fs.writeFileSync(included, "[user]\n\temail = included-global@example.test\n");
+      const globalFile = path.join(configDir, "global-with-include");
+      fs.writeFileSync(globalFile, `[include]\n\tpath = ${includePath(included)}\n`);
+      process.env.GIT_CONFIG_GLOBAL = globalFile;
+
+      const result = await loadRepoInfo(createSimpleGit(repo), { repo });
+
+      expect(result.error).toBeNull();
+      expect(result.repoInfo.config.userEmail.global).toBe("included-global@example.test");
+      expect(result.repoInfo.config.userName.global).toBeNull();
+    });
+
+    it("lets a value in the file itself after the include win", async () => {
+      const includeRepo = makeRepo();
+      try {
+        git(["config", "--unset", "user.name"], includeRepo);
+        const included = path.join(configDir, "overridden-included");
+        fs.writeFileSync(included, "[user]\n\tname = Included\n");
+        fs.appendFileSync(
+          path.join(includeRepo, ".git", "config"),
+          `[include]\n\tpath = ${includePath(included)}\n[user]\n\tname = Local Wins\n`
+        );
+        process.env.GIT_CONFIG_GLOBAL = emptyGlobal;
+
+        const result = await loadRepoInfo(createSimpleGit(includeRepo), { repo: includeRepo });
+
+        expect(result.error).toBeNull();
+        expect(result.repoInfo.config.userName.local).toBe("Local Wins");
+      } finally {
+        fs.rmSync(includeRepo, { recursive: true, force: true });
+      }
+    });
+
+    it("reads a repository without includes as before", async () => {
+      process.env.GIT_CONFIG_GLOBAL = emptyGlobal;
+
+      const result = await loadRepoInfo(createSimpleGit(repo), { repo });
+
+      expect(result.error).toBeNull();
+      expect(result.repoInfo.config).toEqual({
+        userName: { local: "T", global: null },
+        userEmail: { local: "t@t.com", global: null }
+      });
+    });
+  });
 });

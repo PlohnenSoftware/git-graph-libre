@@ -493,6 +493,7 @@
   "error.unableToDeleteRemoteBranch": "Kan remote branch niet verwijderen",
   "error.unableToDeleteTag": "Kan tag niet verwijderen",
   "error.unableToDeleteUserDetails": "Kan gebruikersgegevens niet verwijderen",
+  "error.configValueIncluded": "Nog ingesteld in een bestand dat de Git-configuratie insluit, dus wijzig het daar: {0}",
   "error.unableToDropCommit": "Kan commit niet verwijderen",
   "error.unableToDropSelection": "Kan selectie niet verwijderen",
   "error.unableToDropStash": "Kan stash niet verwijderen",

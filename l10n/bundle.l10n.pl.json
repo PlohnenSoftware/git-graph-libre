@@ -493,6 +493,7 @@
   "error.unableToDeleteRemoteBranch": "Nie można usunąć zdalnej gałęzi",
   "error.unableToDeleteTag": "Nie można usunąć tagu",
   "error.unableToDeleteUserDetails": "Nie można usunąć danych użytkownika",
+  "error.configValueIncluded": "Nadal ustawione w pliku dołączanym przez konfigurację Git, więc zmień to tam: {0}",
   "error.unableToDropCommit": "Nie można usunąć commita",
   "error.unableToDropSelection": "Nie można usunąć zaznaczenia",
   "error.unableToDropStash": "Nie można usunąć stasha",

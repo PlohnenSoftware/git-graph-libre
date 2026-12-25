@@ -262,7 +262,7 @@ async function loadScopedConfig(
   try {
     const stdout = await runGitRaw(git, {
       label: `loadRepoInfo.config.${scope}`,
-      args: ["config", "--list", `--${scope}`, "-z"],
+      args: ["config", "--list", `--${scope}`, "--includes", "-z"],
       repo: context.repo,
       record: context.record
     });
