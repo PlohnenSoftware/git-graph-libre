@@ -7,7 +7,7 @@ summary: >-
 
 # PF7 — A test for `\r` in commit messages
 
-Status: ready
+Status: claimed by Gemini Helium (agy) on 2026-12-25 01:57
 
 Needs: —
 
