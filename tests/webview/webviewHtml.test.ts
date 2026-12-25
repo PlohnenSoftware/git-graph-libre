@@ -266,4 +266,29 @@ describe("webview HTML", () => {
     const expectedAvailable = isStatsTabAvailable({ backend: () => "auto" });
     expect(autoBtn.includes(" hidden>")).toBe(!expectedAvailable);
   });
+
+  it("allows data URIs for both file icon images and icon fonts in CSP", () => {
+    const result = buildWebviewHtml({
+      webview: {
+        cspSource: "vscode-webview:",
+        asWebviewUri: (uri: vscode.Uri) => `webview://${uri.fsPath}` as unknown as vscode.Uri
+      } as unknown as vscode.Webview,
+      config: makeConfig(),
+      extensionPath: "/extension",
+      extensionState: {
+        isAvatarStorageAvailable: () => true,
+        getLastActiveRepo: () => "/repo"
+      } as ExtensionState,
+      repoManager: {
+        getRepos: () => ({ "/repo": { columnWidths: null } }),
+        getLayout: () => ({ worktrees: {}, outside: [] })
+      } as unknown as RepoManager,
+      extensionVersion: "1.2.0"
+    });
+
+    const csp =
+      result.html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? "";
+    expect(csp).toContain("img-src data:;");
+    expect(csp).toContain("font-src data:;");
+  });
 });
