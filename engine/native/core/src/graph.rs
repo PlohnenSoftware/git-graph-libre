@@ -159,7 +159,7 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
         branches: Some(snapshot.branches),
         more_commits_available,
         error: None,
-        commit_graph_refused: (options.commit_ordering == CommitOrdering::Topo
+        commit_graph_refused: (options.commit_ordering != CommitOrdering::Date
             && !options.only_follow_first_parent)
             .then(|| repo.commit_graph_usage().refusal)
             .flatten()

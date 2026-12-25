@@ -109,17 +109,47 @@ impl Fixture {
     /// A page of each size is right, and read with the file or without it as told.
     #[track_caller]
     fn assert_pages(&self, engine: &Repo, refusal: Option<Refusal>, with_file: bool) {
+        self.assert_pages_in_order(
+            engine,
+            CommitOrdering::Topo,
+            "--topo-order",
+            refusal,
+            with_file,
+        );
+    }
+
+    /// The same in author-date order.
+    #[track_caller]
+    fn assert_author_date_pages(&self, engine: &Repo, refusal: Option<Refusal>, with_file: bool) {
+        self.assert_pages_in_order(
+            engine,
+            CommitOrdering::AuthorDate,
+            "--author-date-order",
+            refusal,
+            with_file,
+        );
+    }
+
+    #[track_caller]
+    fn assert_pages_in_order(
+        &self,
+        engine: &Repo,
+        ordering: CommitOrdering,
+        flag: &str,
+        refusal: Option<Refusal>,
+        with_file: bool,
+    ) {
         for limit in [PAGE, 1000] {
             let before = engine.commit_graph_usage().pages;
             let options = WalkOptions {
                 limit,
-                ordering: CommitOrdering::Topo,
+                ordering,
                 ..Default::default()
             };
             let limit = limit.to_string();
             assert_eq!(
                 rows(engine, &options),
-                self.expected(&["--topo-order", "--branches", "-n", &limit]),
+                self.expected(&[flag, "--branches", "-n", &limit]),
                 "{limit} rows"
             );
             let usage = engine.commit_graph_usage();
@@ -240,6 +270,29 @@ fn every_page_size_is_right_and_the_file_is_checked_once() {
 }
 
 #[test]
+fn every_author_date_page_size_is_right_and_the_file_is_checked_once() {
+    require_git!();
+    let with_file = Fixture::with_file();
+    let engine = with_file.open();
+    let all = with_file.expected(&["--author-date-order", "--branches"]);
+    for limit in 1..=all.len() + 1 {
+        let options = WalkOptions {
+            limit,
+            ordering: CommitOrdering::AuthorDate,
+            ..Default::default()
+        };
+        assert_eq!(rows(&engine, &options), all[..limit.min(all.len())]);
+    }
+    let usage = engine.commit_graph_usage();
+    assert_eq!((usage.checks, usage.refusal), (1, None));
+    assert_eq!(usage.pages as usize, all.len() + 1);
+
+    // Without the file the same rows come from the normal traversal.
+    let without = fixture();
+    without.assert_author_date_pages(&without.open(), None, false);
+}
+
+#[test]
 fn filtered_pages_match_git() {
     require_git!();
     let fixture = Fixture::with_file();
@@ -275,8 +328,8 @@ fn the_other_orders_never_use_the_file() {
         (CommitOrdering::Date, false, vec!["--date-order"]),
         (
             CommitOrdering::AuthorDate,
-            false,
-            vec!["--author-date-order"],
+            true,
+            vec!["--author-date-order", "--first-parent"],
         ),
         (
             CommitOrdering::Topo,
@@ -731,7 +784,7 @@ fn a_damaged_file_does_not_affect_filtered_date_walks_authors_search_or_statisti
 }
 
 #[test]
-fn load_commits_reports_commit_graph_refusal_only_for_plain_topological_order() {
+fn load_commits_reports_commit_graph_refusal_only_for_orders_that_use_the_file() {
     require_git!();
     let fixture = Fixture::with_file();
     let mut file = GraphFile::read(fixture.file());
@@ -754,29 +807,48 @@ fn load_commits_reports_commit_graph_refusal_only_for_plain_topological_order() 
         Some("failedCheck")
     );
 
-    // First-parent topological order and the other orderings never consult the commit-graph file,
-    // so they must not report the earlier refusal.
-    let first_parent_page = load_commits(
+    // Plain author-date order consults the file as plain topological order does, so it
+    // reports the refusal too.
+    let author_date_page = load_commits(
         &engine,
         &LogOptions {
-            only_follow_first_parent: true,
+            commit_ordering: CommitOrdering::AuthorDate,
             ..base.clone()
         },
     )
-    .expect("first-parent topo load failed");
-    assert_eq!(first_parent_page.commit_graph_refused, None);
+    .expect("author-date load failed");
+    assert_eq!(
+        author_date_page.commit_graph_refused.as_deref(),
+        Some("failedCheck")
+    );
 
-    for ordering in [CommitOrdering::Date, CommitOrdering::AuthorDate] {
-        let page = load_commits(
+    // First-parent loads and date order never consult the commit-graph file for their
+    // page, so they must not report the earlier refusal.
+    for ordering in [CommitOrdering::Topo, CommitOrdering::AuthorDate] {
+        let first_parent_page = load_commits(
             &engine,
             &LogOptions {
                 commit_ordering: ordering,
+                only_follow_first_parent: true,
                 ..base.clone()
             },
         )
-        .expect("non-topo load failed");
-        assert_eq!(page.commit_graph_refused, None, "{ordering:?}");
+        .expect("first-parent load failed");
+        assert_eq!(
+            first_parent_page.commit_graph_refused, None,
+            "{ordering:?} first-parent"
+        );
     }
+
+    let date_page = load_commits(
+        &engine,
+        &LogOptions {
+            commit_ordering: CommitOrdering::Date,
+            ..base.clone()
+        },
+    )
+    .expect("date load failed");
+    assert_eq!(date_page.commit_graph_refused, None);
 
     // Removing the damaged file clears the refusal on the next topological load.
     std::fs::remove_file(fixture.file()).unwrap();

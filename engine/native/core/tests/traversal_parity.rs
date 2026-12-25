@@ -273,7 +273,7 @@ fn disagreements(case: &Case, clocks: Clocks, count: usize, seeds: u64) -> (usiz
             ..Default::default()
         };
         let mut got = engine_hashes(&repo, &tips, &options);
-        if case.ordering == CommitOrdering::Topo && got == expected {
+        if case.ordering != CommitOrdering::Date && got == expected {
             // Again with git's commit-graph file: first one that knows only the older half of the
             // history, then one that knows all of it.
             for known in [count / 2, count] {
@@ -695,6 +695,28 @@ fn the_author_date_page_holds_the_commits_git_puts_on_it() {
     let got = engine_hashes(&repo, &tips, &options);
     assert_eq!(got, expected_date);
     assert!(!got.contains(&imported[300]));
+
+    // Again with git's commit-graph file: first one that knows only the older half of the
+    // history — the out-of-band commit is not in it, and still leads the page — then one
+    // that knows all of it.
+    for known in [specs.len() / 2, specs.len()] {
+        repo.git_stdin(
+            &["commit-graph", "write", "--stdin-commits"],
+            &imported[..known].join("\n"),
+        );
+        let options = WalkOptions {
+            limit: 10,
+            ordering: CommitOrdering::AuthorDate,
+            ..Default::default()
+        };
+        let (page, usage) = engine_page(&repo, &tips, &options);
+        assert_eq!(page, expected, "known={known}");
+        assert_eq!(
+            (usage.pages, usage.refusal),
+            (1, None),
+            "the file was not used (known={known})"
+        );
+    }
 }
 
 #[test]
@@ -737,6 +759,67 @@ fn filtered_author_date_pages_hold_the_commits_git_puts_on_them() {
             engine_hashes(&repo, std::slice::from_ref(tip), &options),
             expected
         );
+    }
+
+    // The same filtered pages with a half-outdated and a full commit-graph file. What git
+    // puts on them is taken before any file exists, so git reads them without one.
+    let by_author: Vec<(&str, usize, Vec<String>)> = [("Bob", 5), ("Alice", 10)]
+        .into_iter()
+        .map(|(name, limit)| {
+            let pattern = format!("--author={name} <");
+            let expected = repo.log_hashes(&[
+                "--author-date-order",
+                "--all",
+                "-n",
+                &limit.to_string(),
+                &pattern,
+            ]);
+            (name, limit, expected)
+        })
+        .collect();
+    let by_tip: Vec<(String, Vec<String>)> = tips
+        .iter()
+        .map(|tip| {
+            (
+                tip.clone(),
+                repo.log_hashes(&["--author-date-order", "-n", "10", tip]),
+            )
+        })
+        .collect();
+    for known in [specs.len() / 2, specs.len()] {
+        repo.git_stdin(
+            &["commit-graph", "write", "--stdin-commits"],
+            &imported[..known].join("\n"),
+        );
+        for (name, limit, expected) in &by_author {
+            let options = WalkOptions {
+                limit: *limit,
+                ordering: CommitOrdering::AuthorDate,
+                authors: Some(vec![name.to_string()]),
+                ..Default::default()
+            };
+            let (page, usage) = engine_page(&repo, &tips, &options);
+            assert_eq!(&page, expected, "{name} (known={known})");
+            assert_eq!(
+                (usage.pages, usage.refusal),
+                (1, None),
+                "the file was not used ({name}, known={known})"
+            );
+        }
+        for (tip, expected) in &by_tip {
+            let options = WalkOptions {
+                limit: 10,
+                ordering: CommitOrdering::AuthorDate,
+                ..Default::default()
+            };
+            let (page, usage) = engine_page(&repo, std::slice::from_ref(tip), &options);
+            assert_eq!(&page, expected, "known={known}");
+            assert_eq!(
+                (usage.pages, usage.refusal),
+                (1, None),
+                "the file was not used (known={known})"
+            );
+        }
     }
 }
 
