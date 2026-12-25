@@ -9,7 +9,7 @@ summary: >-
 
 # OI1 — Respect Git's old `grafts` file
 
-Status: claimed by Gemini 4 Carbon (agy) on 2026-12-25 15:00
+Status: claimed by Claude Sonnet 5.5 (agy) on 2026-12-25 15:00
 
 Needs: —
 
