@@ -9,7 +9,7 @@ summary: >-
 
 # WT2 — The rows in the graph
 
-Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-25 15:31
+Status: done — awaiting integration
 
 Needs: —. WT3 adds what a click shows. Until then, a click opens the row's menu.
 
@@ -300,4 +300,107 @@ Each can be a commit of its own:
 
 ## Report
 
-Not started.
+- **Agent / date:** Muse Wonder Full 1.0 (muse), 2026-12-25 16:12
+- **Branch and commits:** `feat/wt2-worktree-change-rows` —
+  `b0d0fccc G docs(kb): claim WT2 for Muse Wonder Full 1.0 (muse)`;
+  `d1045eca G feat(worktrees): add the showWorktreeChanges setting (WT2)`;
+  `2e5d9ef0 G feat(worktrees): build worktree change rows and keep them out of commit actions (WT2)`;
+  `14878969 G feat(worktrees): draw worktree change rows with their own menu (WT2)`;
+  `12d3409c G feat(worktrees): ask for worktree statuses and refresh rows quietly (WT2)`;
+  `c5dfca48 G feat(worktrees): watch other worktrees' indexes and re-read on focus (WT2)`;
+  `96fde94b G feat(worktrees): report worktree rows once per session and document them (WT2)`;
+  `84a11caa G test(worktrees): cover the queued status read (WT2)`;
+  this report's commit follows.
+- **Pull request:** to be opened with `slice-pr` after this report; the
+  number is recorded in a follow-up commit.
+- **Changelog and docs:** `CHANGELOG.md` `[Unreleased]` → Added ("See other
+  worktrees' uncommitted changes in the graph"); `README.md` settings table,
+  Worktrees bullet and Telemetry section; `telemetry.json`; "Telemetry"
+  (Reference) worktree-signals bullet. Setting title and description are in
+  all five `package.nls*.json` files (agent translations for nl, pl, zh-cn,
+  zh-tw).
+- **Files changed:** 88 files, +1751/−64 against `55cba7fd` before this
+  report. By area: setting (`package.json`, five `package.nls*.json`,
+  `src/config.ts`, `src/types.ts`, `src/extension/webviewHtml.ts`,
+  `src/webview/global.d.ts`); row and page (`src/webview/worktreeRows.ts`
+  new +82, `src/webview/main.ts` +336/−55 area, `src/webview/graph.ts`,
+  `src/webview/commitFind.ts`, `src/webview/multiMergeDialog.ts`,
+  `src/backend/types/git.types.ts`, `media/table.css`,
+  `media/commit-details.css`, `media/refs.css`); host
+  (`src/extension/messageHandler.ts`, `src/extension.ts`,
+  `src/extension/webviewPanel.ts`, `src/repoFileWatcher.ts`,
+  `src/telemetry/viewFeatures.ts`); 59 test files changed, of which about 50
+  gained only the new configuration field.
+- **Tests added or changed:** new `tests/webview/worktreeRows.test.ts` and
+  `tests/webview/worktreeChangesRow.test.ts`; new cases in
+  `tests/webview/graph.test.ts` (4), `tests/webview/inPlaceRefresh.test.ts`
+  (9, file now 24), `tests/webview/repoFileWatcher.test.ts` (2, file now
+  17), `tests/backend/telemetry/viewFeatures.test.ts` (file now 50),
+  `tests/backend/config.test.ts`, `tests/backend/manifest.test.ts`,
+  `tests/webview/webviewHtml.test.ts`; wait-for-answer updates in
+  `tests/webview/worktreeHandlers.test.ts` and
+  `tests/webview/messageHandlerTrustGate.test.ts`. 38 new `it` blocks in
+  total (one parameterized over the six no-row cases), plus new rows in two
+  existing `it.each` tables. The row tests were shown to fail with the
+  dangerous `unsavedChanges` class merge (2 failures), by undoing it for
+  one run and putting it back.
+- **Gates:** `tsc -p ./src`, `./src/webview` and `./tests` all `--noEmit`
+  clean; `scripts/check-l10n.js` complete (167/167 package keys, 1203/1203
+  bundle keys, every language); strict Biome clean on every touched `.ts`
+  file at each step. Tests run through `slice-check`, one group at a time:
+  backend config+manifest 149 passed; viewFeatures 50 passed; webviewHtml
+  6 passed; step-2 group (worktreeRows, multiMerge, findMarks,
+  keyboardNavigation, compareSelection) 52 passed; step-3 group (graph,
+  worktreeChangesRow, tableStyles) 69 passed; inPlaceRefresh 24 passed;
+  worktreeListPopup and messageHandlerTrustGate passed; settings group plus
+  keyboardNavigation 41 passed. Known Windows failures unchanged and not
+  caused here: `worktreeHandlers` 6 path-separator failures (as recorded in
+  the Windows test-suite findings) and one `repoFileWatcher` submodule
+  separator failure; the one test this slice edits in `worktreeHandlers`
+  passes. Whole suite, coverage: not run (integrator, per brief). Sonar:
+  integrator.
+- **Acceptance:**
+  - Setting off, nothing different and no extra Git command: met in tests —
+    zero `worktreeStatus` messages on boot and refresh, watcher cases off.
+  - On: rows follow the drawn graph and a change-free refresh draws nothing:
+    met in tests (asked after the draw; same-rows/same-counts draw nothing;
+    count-only rewrites one row's text; view held still by the row anchor).
+    Not measured: real speed in this repository with three worktrees.
+  - Removing a worktree or committing in it removes or moves its row: the
+    clean-answer removal is tested end to end and in `worktreeRows`;
+    removal takes the same path (candidates come from the current worktree
+    list, answers replace the remembered set) but has no dedicated test.
+  - Tried in a real VS Code (light, dark, high contrast, keyboard only):
+    not met — not run, per the brief's ban on starting VS Code.
+- **Deviations from the slice:**
+  - `withWorktreeRows()` takes the localized message template as a fourth
+    argument (the sketch's three would need the page's `l10n` global in a
+    module that must stay page-free).
+  - The stepping-over tests live in `worktreeChangesRow.test.ts`, not
+    `keyboardNavigation.test.ts`, whose whole file shares one boot; the
+    isolated boot keeps both directions covered without touching its
+    shared state.
+  - The staging-panel test puts the other worktree on HEAD so its row
+    stands directly below the open worktree's row, instead of literally
+    first on the page: in the real flow the `*` row always stays first.
+    The class separation itself is asserted separately (exactly one
+    `unsavedChanges` row).
+  - The focus re-read needed a host-to-page path the slice only pointed at:
+    a new `refreshWorktreeChanges` response, a `WebviewPanel` method, and
+    the page's `refreshWorktreeChanges()`. Statuses only, no graph load.
+  - The extracted `drawCommitPage()` is shared, but flush, reveal and the
+    load callback stay in `loadCommits()` only: a status answer must not
+    complete a load that is still out.
+  - `view.worktreeChanges` is recorded only while the setting is on. The
+    slice says "when an answer had changes"; a popup read with the setting
+    off shows no row, so counting it would count intent as use.
+  - The line numbers in the slice are from `44e4824f`; several had drifted
+    (for example `applyBooleanExtensionSetting` and the muted set). The
+    code was followed where they differed, as the brief allows.
+- **Open questions / follow-ups:**
+  - A real-editor pass is still owed: light, dark and high-contrast
+    themes, keyboard only, and speed with three worktrees (acceptance).
+  - WT3 replaces menu-on-click with the row's files, as the register page
+    already records.
+  - Whether the telemetry gate (setting on) matches the maintainer's
+    intent for "when an answer had changes".
