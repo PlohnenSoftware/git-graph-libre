@@ -41,8 +41,8 @@ pub struct Repo {
     git_dir: PathBuf,
     /// Is this a linked worktree, whose existence the `.git` file and the admin directory decide?
     linked: bool,
-    /// The configuration files the handle was opened with, as they were then.
-    config: ConfigStamp,
+    /// The files the handle was opened with, as they were then.
+    config: OpenStamp,
     /// The pack delta-base cache size for blame request handles ([`Repo::borrow_for_blame`]), read
     /// from `core.deltaBaseCacheLimit` at open like the rest of the configuration (see
     /// [`Repo::config_is_current`]). Zero means no cache.
@@ -108,7 +108,15 @@ impl Repo {
                 git_dir.display()
             )));
         }
-        let config = ConfigStamp::of(&repo);
+        // Declined for the same reason: Git replaces parents from this file, gitoxide does not, so
+        // the engine would show commits and lines that `git log` does not.
+        if has_grafts(repo.common_dir()) {
+            return Err(Error::unsupported(format!(
+                "{} replaces parents in info/grafts, which this engine does not read",
+                git_dir.display()
+            )));
+        }
+        let config = OpenStamp::of(&repo);
         let pack_cache_bytes =
             effective_pack_cache_bytes(repo.config_snapshot().integer("core.deltaBaseCacheLimit"));
         let linked = repo.kind() == gix::repository::Kind::LinkedWorkTree;
@@ -229,8 +237,8 @@ fn open_error(path: &Path, error: &gix::Error) -> Error {
     }
 }
 
-/// When each configuration file a handle depends on was last written, so a stale handle can be
-/// told from a current one.
+/// When each file a handle depends on was last written, so a stale handle can be told from a
+/// current one.
 ///
 /// gix reads the configuration once, when a repository is opened, and the handle then lives for
 /// the session. Refs and objects are re-read on every call, but remotes, their URLs and the user
@@ -243,11 +251,15 @@ fn open_error(path: &Path, error: &gix::Error) -> Error {
 /// local, `config.worktree` and anything they include — plus the local configuration and the
 /// worktree configuration whether or not they existed, since either can appear later. A file that
 /// is absent is stamped as absent, so creating it counts as a change.
+///
+/// `info/grafts` of the common directory is stamped the same way: [`has_grafts`] is answered only
+/// when a handle is opened, so a file that appears later must reopen the repository (and be
+/// declined), and a deleted one must bring the engine back.
 #[derive(Debug)]
-struct ConfigStamp(Vec<(PathBuf, Option<(SystemTime, u64)>)>);
+struct OpenStamp(Vec<(PathBuf, Option<(SystemTime, u64)>)>);
 
-impl ConfigStamp {
-    fn of(repo: &gix::Repository) -> ConfigStamp {
+impl OpenStamp {
+    fn of(repo: &gix::Repository) -> OpenStamp {
         let mut paths: Vec<PathBuf> = repo
             .config_snapshot()
             .plumbing()
@@ -256,9 +268,10 @@ impl ConfigStamp {
             .collect();
         paths.push(repo.common_dir().join("config"));
         paths.push(repo.git_dir().join("config.worktree"));
+        paths.push(grafts_path(repo.common_dir()));
         paths.sort();
         paths.dedup();
-        ConfigStamp(
+        OpenStamp(
             paths
                 .into_iter()
                 .map(|path| {
@@ -281,6 +294,27 @@ impl ConfigStamp {
 fn file_stamp(path: &Path) -> Option<(SystemTime, u64)> {
     let metadata = std::fs::metadata(path).ok()?;
     Some((metadata.modified().ok()?, metadata.len()))
+}
+
+/// Where Git looks for its old grafts file. A linked worktree uses the one of the main
+/// repository, so this is the common directory, never the worktree's private git directory.
+fn grafts_path(common_dir: &Path) -> PathBuf {
+    common_dir.join("info").join("grafts")
+}
+
+/// Does `info/grafts` give any commit other parents?
+///
+/// Git still obeys that deprecated file in every command, gitoxide does not read it. A line counts
+/// unless it is empty or a comment, as in Git. A file that cannot be read counts too, so that Git
+/// itself says what is wrong; no file at all does not.
+fn has_grafts(common_dir: &Path) -> bool {
+    match std::fs::read(grafts_path(common_dir)) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).lines().any(|line| {
+            let line = line.trim();
+            !line.is_empty() && !line.starts_with('#')
+        }),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 /// Does the repository store its refs in the [reftable] format?
@@ -531,7 +565,7 @@ impl RepoManager {
 
     /// Get the open handle for `path`, opening it if this is the first request for it — or
     /// reopening it when its configuration changed on disk since it was opened (see
-    /// [`ConfigStamp`]).
+    /// [`OpenStamp`]).
     ///
     /// A linked worktree that has vanished since (see [`Repo::is_gone`]) has its handle evicted
     /// and is reported as not a repository, rather than being reopened: searching upwards from
