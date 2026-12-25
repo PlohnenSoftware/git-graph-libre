@@ -926,6 +926,7 @@
   "dialog.multiMerge.dateCommit": "Commitdatum",
   "dialog.multiMerge.dateAuthor": "Auteursdatum",
   "dialog.multiMerge.dateSuggested": "{0} (voorgesteld: deze graph gebruikt die)",
+  "dialog.multiMerge.dateSuggestedCommon": "{0} (voorgesteld: meest gebruikt)",
   "dialog.multiMerge.branchesLaneNote": "De {0} branches worden van oud naar nieuw op één spoor gemerged (elke merge gebruikt de vorige merge als eerste parent), en daarna wordt {1} met een fast-forward naar de laatste merge gezet. Tot dan verandert er niets: bij een conflict stopt het zodat je het kunt oplossen, en afbreken laat alles zoals het was.",
   "dialog.multiMerge.commitsLaneNote": "De commits worden van oud naar nieuw op één spoor gemerged (elke merge gebruikt de vorige merge als eerste parent), en daarna wordt {0} met een fast-forward naar de laatste merge gezet. Een commit die al in een andere geselecteerde commit zit, wordt overgeslagen. Tot dan verandert er niets: bij een conflict stopt het zodat je het kunt oplossen, en afbreken laat alles zoals het was.",
   "dialog.multiMerge.branchesOctopusNote": "De {0} branches worden, van oud naar nieuw, de parents van één octopus-merge-commit, en daarna wordt {1} met een fast-forward naar die merge gezet. Tot dan verandert er niets: bij een conflict stopt het zodat je het kunt oplossen, en afbreken laat alles zoals het was.",

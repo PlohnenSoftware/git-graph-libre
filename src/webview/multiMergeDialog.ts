@@ -28,9 +28,9 @@ export function multiMergeModeOf(value: string | undefined): GitMultiMergeMode {
 }
 
 /**
- * The date the graph ranks branch tips by right now (MM6): the author date in
- * author date order, else the commit date, which topological order uses for the
- * tips too. A chain sorted by the other date can cross the graph's lines.
+ * The date to suggest for the graph's order (MM6): the one it sorts by, because
+ * a chain sorted by the other can cross the graph's lines. Topological order
+ * sorts by no date, so there it is the usual one, the commit date.
  */
 export function suggestedMergeDate(ordering: CommitOrdering): DateType {
   return ordering === "author-date" ? "Author Date" : "Commit Date";
@@ -41,8 +41,13 @@ export function multiMergeDateOf(value: string | undefined, suggested: DateType)
   return value === "Author Date" || value === "Commit Date" ? value : suggested;
 }
 
-/** The dialogs' "Sort by" select, opened on the suggested date, which says that it is the one. */
-export function multiMergeDateInput(suggested: DateType): DialogSelectInput {
+/** The dialogs' "Sort by" select, opened on the suggested date, which says why it is the one. */
+export function multiMergeDateInput(ordering: CommitOrdering): DialogSelectInput {
+  const suggested = suggestedMergeDate(ordering);
+  const suggestion =
+    ordering === "topo"
+      ? l10n.dialogMultiMergeDateSuggestedCommon
+      : l10n.dialogMultiMergeDateSuggested;
   const labels: Record<DateType, string> = {
     "Commit Date": l10n.dialogMultiMergeDateCommit,
     "Author Date": l10n.dialogMultiMergeDateAuthor
@@ -51,10 +56,7 @@ export function multiMergeDateInput(suggested: DateType): DialogSelectInput {
     type: "select",
     name: l10n.dialogMultiMergeDate,
     options: (["Commit Date", "Author Date"] as const).map((value) => ({
-      name:
-        value === suggested
-          ? l10n.dialogMultiMergeDateSuggested.replace("{0}", () => labels[value])
-          : labels[value],
+      name: value === suggested ? suggestion.replace("{0}", () => labels[value]) : labels[value],
       value
     })),
     default: suggested

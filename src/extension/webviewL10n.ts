@@ -555,6 +555,7 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     dialogMultiMergeDateCommit: translate("dialog.multiMerge.dateCommit"),
     dialogMultiMergeDateAuthor: translate("dialog.multiMerge.dateAuthor"),
     dialogMultiMergeDateSuggested: translate("dialog.multiMerge.dateSuggested"),
+    dialogMultiMergeDateSuggestedCommon: translate("dialog.multiMerge.dateSuggestedCommon"),
     dialogMultiMergeBranchesLaneNote: translate("dialog.multiMerge.branchesLaneNote"),
     dialogMultiMergeCommitsLaneNote: translate("dialog.multiMerge.commitsLaneNote"),
     dialogMultiMergeBranchesOctopusNote: translate("dialog.multiMerge.branchesOctopusNote"),

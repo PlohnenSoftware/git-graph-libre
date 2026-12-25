@@ -351,28 +351,32 @@ describe("multi-merge from the branch menu", () => {
   });
 
   it.each([
-    ["date", "Commit Date"],
-    ["topo", "Commit Date"],
-    ["author-date", "Author Date"]
-  ] as const)("suggests the date a graph in %s order uses (MM6)", async (commitOrdering, date) => {
-    const vscode = await boot({
-      ...viewState,
-      repos: { [REPO]: { columnWidths: null, commitOrdering } }
-    });
-    openBranchMenu("main");
-    menuItem(BRANCH_ITEM)?.click();
-    tick("feature");
-    tick("origin/dep-a");
+    ["date", "Commit Date", "Commit date (suggested: this graph uses it)"],
+    // Topological order sorts by no date, so the reason must not say that it does.
+    ["topo", "Commit Date", "Commit date (suggested: most commonly used)"],
+    ["author-date", "Author Date", "Author date (suggested: this graph uses it)"]
+  ] as const)(
+    "suggests a date for a graph in %s order, and says why (MM6)",
+    async (commitOrdering, date, label) => {
+      const vscode = await boot({
+        ...viewState,
+        repos: { [REPO]: { columnWidths: null, commitOrdering } }
+      });
+      openBranchMenu("main");
+      menuItem(BRANCH_ITEM)?.click();
+      tick("feature");
+      tick("origin/dep-a");
 
-    expect(dateSelect(3).value).toBe(date);
-    expect(dateSelect(3).selectedOptions[0].textContent).toContain("suggested");
-    expect(Array.from(dateSelect(3).options, (option) => option.value)).toEqual([
-      "Commit Date",
-      "Author Date"
-    ]);
-    document.getElementById("dialogAction")?.click();
-    expect(latestRequest(vscode.sentMessages, "multiMerge").dateType).toBe(date);
-  });
+      expect(dateSelect(3).value).toBe(date);
+      expect(dateSelect(3).selectedOptions[0].textContent).toBe(label);
+      expect(Array.from(dateSelect(3).options, (option) => option.value)).toEqual([
+        "Commit Date",
+        "Author Date"
+      ]);
+      document.getElementById("dialogAction")?.click();
+      expect(latestRequest(vscode.sentMessages, "multiMerge").dateType).toBe(date);
+    }
+  );
 
   it("follows an order picked since the last dialog, and sends another date when chosen (MM6)", async () => {
     // The page writes the picked order into the repository's state, so this test has its own.

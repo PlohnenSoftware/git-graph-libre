@@ -47,9 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from it.
 - **Choose the date a multi-merge sorts by.** Both multi-merge dialogs have a
   new **Sort by** list with the commit date and the author date. It starts with
-  the date that the graph's order uses at that moment. Until now, the author
-  date was used by default even where the graph is in commit date order, so a
-  rebased branch could be merged out of place, with lines crossing the chain.
+  the date that the graph is sorted by at that moment, or with the commit date
+  in topological order. Until now, the author date was used by default even
+  where the graph is in commit date order, so a rebased branch could be merged
+  out of place, with lines crossing the chain.
 - **Selected entries first in the dropdowns.** When you open the Branches,
   Authors, Tags, or Remotes list, the entries you selected are at the top,
   after Show All. Rows do not move while the list is open.

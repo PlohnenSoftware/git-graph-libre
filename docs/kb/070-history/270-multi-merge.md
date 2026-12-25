@@ -14,7 +14,7 @@ summary: >-
   single-lane mode is kept behind opt-in `dialog.multiMerge.showLaneMode`
   (default `false`), and octopus mode gains an optional reverse-parent-order
   checkbox (newest first). MM6 (`2026-12-25`): the dialogs choose the date that
-  sorts the tips, and suggest the one the graph's order uses.
+  sorts the tips, and suggest one that fits the graph's order.
 ---
 
 # Multi-merge (`2026-12-05`)
@@ -104,9 +104,10 @@ Git Graph Libre option that produces that pattern:
   not asked: chain stays the default and no setting remembers the choice.
 - **MM6 — the dialogs choose the sort date (maintainer, `2026-12-25`).** Both
   have a **Sort by** select: commit date or author date. It opens on the date
-  that the graph's order uses at that moment (`suggestedMergeDate()`): the
-  author date in author date order, else the commit date. Topological order
-  ranks the tips by commit date too. Before this, the setting `dateType` decided,
+  that the graph is sorted by at that moment (`suggestedMergeDate()`), and the
+  option says so. Topological order sorts by no date: there the commit date is
+  suggested because it is the most commonly used one, and the option gives that
+  reason instead. Before this, the setting `dateType` decided,
   which only says what the Date column shows. Its default is the author date, while
   the graph's default order is by commit date. A rebased or amended tip has an old
   author date and a new commit date, so it was merged early but drawn high up,

@@ -91,7 +91,7 @@ describe("multi-merge dialog helpers", () => {
     expect(multiMergeModeOf("fan")).toBe("chain");
   });
 
-  it("suggests the date the graph's order uses, and falls back to it (MM6)", () => {
+  it("suggests a date for the graph's order, and falls back to it (MM6)", () => {
     expect(suggestedMergeDate("date")).toBe("Commit Date");
     expect(suggestedMergeDate("topo")).toBe("Commit Date");
     expect(suggestedMergeDate("author-date")).toBe("Author Date");
