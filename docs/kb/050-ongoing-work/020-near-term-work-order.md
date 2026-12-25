@@ -28,7 +28,14 @@ starting.
 lost commits that a translated Git hides; FG2, file icons from the user's icon
 theme; and FG1, a faster topological order and a check that keeps a damaged
 commit-graph file out of the graph, blame and Prune Merged Branches. FG1 has initial
-code on `perf/engine-commit-graph` (`2026-12-25`).
+code on `perf/engine-commit-graph` (`2026-12-25`). New on `2026-12-25`: FG5, a faster
+Find that no longer starts Git with each key.
+
+**WT1 is a bug that can lose work (`2026-12-25`)**, found while planning. Showing an old
+version of a file from another repository through the Git CLI moves our shared Git client
+into that repository. The next stage, reset or clean in the graph then runs there. One
+line fixes it. It is in "Uncommitted changes of every worktree", which also plans a row in
+the graph for each worktree with changes (WT2, WT3).
 
 **Release 1.13.0 (`2026-12-24`), tagged `v1.13.0`, pushed and published.** It
 ships the pruning of merged branches

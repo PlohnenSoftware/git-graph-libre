@@ -1,9 +1,9 @@
 ---
 summary: >-
-  Ideas noted `2026-12-24`, none decided: a row of uncommitted changes for each
-  worktree, syncing a branch in one click, faster author-date order, less data
-  sent to the page, and Git's old `grafts` file, which the engine ignores. Each
-  with what we know, what is open and a rough size.
+  Ideas noted `2026-12-24`, none decided: syncing a branch in one click, faster
+  author-date order, less data sent to the page, and Git's old `grafts` file, which
+  the engine ignores. Each with what we know, what is open and a rough size. The
+  row of uncommitted changes for each worktree has slices since `2026-12-25`.
 ---
 
 # Open ideas for the graph and the engine (`2026-12-24`)
@@ -12,33 +12,14 @@ None of these is decided or planned. The maintainer picks.
 
 | Idea | Size | Worth it? |
 | --- | --- | --- |
-| Uncommitted changes of every worktree, in the graph | Medium | Yes. It continues our worktree features |
 | Sync a branch in one click | Medium | Yes |
 | Faster author-date order | Medium | After FG1 |
 | Send less data to the page | Medium | Measure first |
 | Respect the `grafts` file | Small | Rarely matters, but it is a wrong graph |
 
 Drawing only the visible rows is in "FG3 — What drawing every row costs" (Ongoing
-work), with measurements.
-
-## Uncommitted changes of every worktree, in the graph
-
-Today the graph has one row of uncommitted changes, for the worktree that is open.
-For the others, the Worktrees list says how many changes each has. In the graph,
-nobody sees that work is waiting in another folder.
-
-Each worktree with changes would get its own row, drawn from the commit that the
-worktree is on and labeled with its name. A click shows its files, and viewing or
-opening a file uses that worktree.
-
-Open:
-
-- It takes one `git status` for each worktree. Read them after the graph is drawn,
-  as the Worktrees list does.
-- A change in another worktree has to be noticed, also outside the workspace.
-- Is it a universal improvement, or a setting? Someone with ten worktrees may not
-  want ten rows at the top.
-- Staging, stashing and discarding: only in the open worktree, at least at first.
+work), with measurements. The first idea of this list has become "Uncommitted changes
+of every worktree" (Ongoing work), with the slices WT1 to WT3.
 
 ## Sync a branch in one click
 
@@ -55,6 +36,10 @@ then does what is safe:
 Rules: never force a push. If a rebase or merge conflicts, abort it, name the files
 and leave everything as it was. A branch that is checked out in another worktree is
 updated there, and only when that worktree is clean.
+
+Where the branch stands can come from the same Git call as the changed files, and for
+other branches from `git rev-list --left-right --count`. See "Technical notes from
+F-GitGraph" (Ongoing work), parts 4 and 9.
 
 Open: how it fits with our existing Pull, Push and Fetch into Local Branch actions,
 and with our banner for a rebase in progress, which lets the user solve conflicts
