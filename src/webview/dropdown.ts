@@ -72,6 +72,13 @@ export class Dropdown {
   private selectedOption: number = 0;
   private selectedOptions: Set<number> = new Set([0]);
   private dropdownVisible: boolean = false;
+  /**
+   * The values that were selected when a multi-select list opened. They decide
+   * which rows come first until the list closes, so a click never moves a row.
+   */
+  private openSelection: ReadonlySet<string> | null = null;
+  /** For each drawn row, the position in `options` of its entry. */
+  private rowOrder: number[] = [];
   private readonly showInfo: boolean;
   private readonly multiple: boolean;
   private readonly displayOptions: DropdownDisplayOptions;
@@ -187,6 +194,10 @@ export class Dropdown {
     this.dropdownVisible = !this.dropdownVisible;
     if (this.dropdownVisible) {
       this.filterInput.value = "";
+      if (this.multiple) {
+        this.openSelection = new Set(this.selectedValues());
+        this.renderRows();
+      }
       this.filter();
     }
     this.elem.classList.toggle("dropdownOpen");
@@ -391,13 +402,38 @@ export class Dropdown {
     const selectedDisplayNames = this.selectedDisplayNames();
     this.currentValueElem.innerHTML = escapeHtml(selectedDisplayNames);
     this.updateCurrentValueTitle(selectedNames, selectedDisplayNames);
-    this.optionsElem.className = this.showInfo ? "dropdownOptions showInfo" : "dropdownOptions";
-    this.optionsElem.innerHTML = this.options
-      .map((option, index) => this.renderOption(option, index))
-      .join("");
+    this.renderRows();
     this.filterInput.style.display = "none";
     this.noResultsElem.style.display = "none";
     if (this.dropdownVisible) this.filter();
+  }
+
+  private renderRows() {
+    this.optionsElem.className = this.showInfo ? "dropdownOptions showInfo" : "dropdownOptions";
+    this.rowOrder = this.computeRowOrder();
+    this.optionsElem.innerHTML = this.rowOrder
+      .map((index) => this.renderOption(this.options[index], index))
+      .join("");
+  }
+
+  /**
+   * While a multi-select list is open: the entries that clear all others, then
+   * the ones selected at opening, then the rest, each part in its own order.
+   */
+  private computeRowOrder() {
+    const natural = this.options.map((_, index) => index);
+    const opened = this.openSelection;
+    if (opened === null) return natural;
+    const exclusive: number[] = [];
+    const selected: number[] = [];
+    const rest: number[] = [];
+    for (const index of natural) {
+      const option = this.options[index];
+      if (option.header !== true && this.isExclusiveOption(index)) exclusive.push(index);
+      else if (option.header !== true && opened.has(option.value)) selected.push(index);
+      else rest.push(index);
+    }
+    return [...exclusive, ...selected, ...rest];
   }
 
   private updateCurrentValueTitle(selectedNames: string, selectedDisplayNames: string) {
@@ -476,9 +512,10 @@ export class Dropdown {
 
   private filter() {
     let matches = false;
-    for (let i = 0; i < this.options.length; i++) {
-      const match = this.optionMatchesFilter(i);
-      (this.optionsElem.children[i] as HTMLElement).style.display = match ? "block" : "none";
+    // Row `row` shows the entry `rowOrder[row]`, which is not `row` once selected entries lead.
+    for (let row = 0; row < this.rowOrder.length; row++) {
+      const match = this.optionMatchesFilter(this.rowOrder[row]);
+      (this.optionsElem.children[row] as HTMLElement).style.display = match ? "block" : "none";
       if (match) matches = true;
     }
     this.filterInput.style.display = "block";
@@ -510,5 +547,6 @@ export class Dropdown {
   public close() {
     this.elem.classList.remove("dropdownOpen");
     this.dropdownVisible = false;
+    this.openSelection = null;
   }
 }
