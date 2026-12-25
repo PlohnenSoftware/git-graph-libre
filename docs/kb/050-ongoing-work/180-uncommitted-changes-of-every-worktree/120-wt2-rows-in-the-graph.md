@@ -9,7 +9,7 @@ summary: >-
 
 # WT2 — The rows in the graph
 
-Status: ready (`2026-12-25`)
+Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-25 15:31
 
 Needs: —. WT3 adds what a click shows. Until then, a click opens the row's menu.
 
