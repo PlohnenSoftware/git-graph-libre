@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FSCK_LOST_COMMITS_LABEL,
   LOST_COMMITS_DETAILS_LABEL,
@@ -12,6 +14,30 @@ import {
 } from "@/backend/queries/lostCommits";
 import { FSCK_UNREACHABLE_ARGS } from "@/backend/queries/unreachableCommits";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
+
+const spawnCalls = vi.hoisted(
+  () =>
+    [] as Array<{
+      binary: string;
+      args: readonly string[];
+      env: NodeJS.ProcessEnv | undefined;
+    }>
+);
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return {
+    ...actual,
+    spawn: ((
+      command: string,
+      args?: readonly string[],
+      options?: cp.SpawnOptions
+    ): cp.ChildProcess => {
+      spawnCalls.push({ binary: command, args: args ? [...args] : [], env: options?.env });
+      return actual.spawn(command, args ?? [], options ?? {});
+    }) as typeof actual.spawn
+  };
+});
 
 const dirs: string[] = [];
 
@@ -24,6 +50,10 @@ function repo(): string {
 function revParse(ref: string, cwd: string): string {
   return cp.execFileSync("git", ["rev-parse", ref], { cwd, encoding: "utf8" }).trim();
 }
+
+beforeEach(() => {
+  spawnCalls.length = 0;
+});
 
 afterEach(() => {
   while (dirs.length > 0) {
@@ -257,5 +287,69 @@ describe("loadLostCommits (real Git)", () => {
       timeoutMs: 40
     });
     expect(timedOut.stopReason).toBe("timedOut");
+  });
+
+  it("layers env overrides over process.env in runBoundedGitProcess without altering callers without env", async () => {
+    const savedLcAll = process.env.LC_ALL;
+    const savedMarker = process.env.GGL_LOST_ENV_MARKER;
+    process.env.LC_ALL = "de_DE.UTF-8";
+    process.env.GGL_LOST_ENV_MARKER = "kept";
+    const script =
+      "process.stdout.write(JSON.stringify({ lcAll: process.env.LC_ALL ?? null, marker: process.env.GGL_LOST_ENV_MARKER ?? null }))";
+    try {
+      const overridden = await runBoundedGitProcess({
+        binary: process.execPath,
+        args: ["-e", script],
+        env: { LC_ALL: "C" },
+        timeoutMs: 10_000
+      });
+      expect(overridden.exitCode).toBe(0);
+      expect(JSON.parse(overridden.stdout)).toEqual({ lcAll: "C", marker: "kept" });
+
+      const inherited = await runBoundedGitProcess({
+        binary: process.execPath,
+        args: ["-e", script],
+        timeoutMs: 10_000
+      });
+      expect(inherited.exitCode).toBe(0);
+      expect(JSON.parse(inherited.stdout)).toEqual({ lcAll: "de_DE.UTF-8", marker: "kept" });
+    } finally {
+      if (savedLcAll === undefined) delete process.env.LC_ALL;
+      else process.env.LC_ALL = savedLcAll;
+      if (savedMarker === undefined) delete process.env.GGL_LOST_ENV_MARKER;
+      else process.env.GGL_LOST_ENV_MARKER = savedMarker;
+    }
+  });
+
+  it("runs fsck with LC_ALL=C and keeps the details log call on the inherited environment", async () => {
+    const dir = repo();
+    fs.writeFileSync(path.join(dir, "lost.txt"), "lost");
+    git(["add", "."], dir);
+    git(["commit", "-m", "lost work"], dir);
+    const lostHash = revParse("HEAD", dir);
+    git(["reset", "--hard", "HEAD~1"], dir);
+    git(["reflog", "expire", "--expire=now", "--all"], dir);
+
+    const savedLcAll = process.env.LC_ALL;
+    const savedLanguage = process.env.LANGUAGE;
+    process.env.LC_ALL = "de_DE.UTF-8";
+    process.env.LANGUAGE = "de";
+    try {
+      const result = await loadLostCommits({ repo: dir, gitPath: "git" });
+      expect(result.error).toBeNull();
+      expect(result.commits.map((commit) => commit.hash)).toContain(lostHash);
+
+      const fsckCall = spawnCalls.find((call) => call.args.includes("fsck"));
+      expect(fsckCall?.env?.LC_ALL).toBe("C");
+
+      const detailsCall = spawnCalls.find((call) => call.args.includes("log"));
+      expect(detailsCall).toBeDefined();
+      expect(detailsCall?.env).toBeUndefined();
+    } finally {
+      if (savedLcAll === undefined) delete process.env.LC_ALL;
+      else process.env.LC_ALL = savedLcAll;
+      if (savedLanguage === undefined) delete process.env.LANGUAGE;
+      else process.env.LANGUAGE = savedLanguage;
+    }
   });
 });

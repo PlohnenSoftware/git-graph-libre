@@ -94,6 +94,8 @@ type BoundedProcessRequest = {
   args: string[];
   cwd?: string;
   stdin?: string;
+  /** Extra environment variables layered over `process.env` for this process only. */
+  env?: Readonly<Record<string, string>>;
   timeoutMs: number;
   signal?: AbortSignal;
   platform?: NodeJS.Platform;
@@ -129,6 +131,7 @@ export function runBoundedGitProcess(request: BoundedProcessRequest): Promise<Bo
   return new Promise((resolve, reject) => {
     const child = spawn(request.binary, request.args, {
       cwd: request.cwd,
+      env: request.env === undefined ? undefined : { ...process.env, ...request.env },
       stdio: [request.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       windowsHide: true,
       detached: platform !== "win32"
@@ -316,10 +319,15 @@ export async function loadLostCommits(input: LostCommitsInput): Promise<GitLostC
     if (injectedFsck !== undefined) {
       return raceWithStop(() => injectedFsck(request), remainingMs(), input.signal, markStopped);
     }
+    // `parseUnreachableCommitHashes` matches Git's English `unreachable commit`
+    // and `dangling commit` words, which localized Git packages translate;
+    // `LC_ALL=C` keeps `fsck` output English (and overrides `LANGUAGE`) while
+    // `fsck` runs no hooks and shows nothing to the user.
     const run = await runBoundedGitProcess({
       binary: request.binary,
       args: request.args,
       cwd: request.cwd ?? undefined,
+      env: { LC_ALL: "C" },
       timeoutMs: remainingMs(),
       signal: input.signal
     });

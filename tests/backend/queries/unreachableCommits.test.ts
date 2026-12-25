@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import { git, makeRepo } from "@tests/backend/helpers";
@@ -7,6 +9,7 @@ import {
   discoverUnreachableCommitHashes,
   type FsckRun,
   MAX_FSCK_STDERR_CHARS,
+  spawnFsck,
   summarizeFsckStderr
 } from "@/backend/queries/unreachableCommits";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
@@ -158,6 +161,34 @@ describe("discoverUnreachableCommitHashes", () => {
       expect(result.hashes).toContain(dangling);
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("runs spawnFsck with LC_ALL=C while preserving the rest of the environment", async () => {
+    const savedLcAll = process.env.LC_ALL;
+    const savedLanguage = process.env.LANGUAGE;
+    const savedMarker = process.env.GGL_FSCK_ENV_MARKER;
+    process.env.LC_ALL = "de_DE.UTF-8";
+    process.env.LANGUAGE = "de";
+    process.env.GGL_FSCK_ENV_MARKER = "kept";
+    try {
+      const run = await spawnFsck({
+        binary: process.execPath,
+        args: [
+          "-e",
+          "process.stdout.write(JSON.stringify({ lcAll: process.env.LC_ALL ?? null, marker: process.env.GGL_FSCK_ENV_MARKER ?? null }))"
+        ],
+        cwd: null
+      });
+      expect(run.exitCode).toBe(0);
+      expect(JSON.parse(run.stdout)).toEqual({ lcAll: "C", marker: "kept" });
+    } finally {
+      if (savedLcAll === undefined) delete process.env.LC_ALL;
+      else process.env.LC_ALL = savedLcAll;
+      if (savedLanguage === undefined) delete process.env.LANGUAGE;
+      else process.env.LANGUAGE = savedLanguage;
+      if (savedMarker === undefined) delete process.env.GGL_FSCK_ENV_MARKER;
+      else process.env.GGL_FSCK_ENV_MARKER = savedMarker;
     }
   });
 

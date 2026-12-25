@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { spawn } from "node:child_process";
 
 import type { GitQueryError } from "@/backend/types";
@@ -143,11 +145,17 @@ export function classifyFsckRun(run: FsckRun): UnreachableScanResult {
  * apart and reports the numeric exit code, with the console hidden on
  * Windows as `remoteTags` does. `stderr` collection is capped; `stdout` is
  * the listing itself and is kept whole, as before.
+ *
+ * Runs with `LC_ALL=C` because {@link parseUnreachableCommitHashes} matches
+ * Git's `unreachable commit` / `dangling commit` words, which translated
+ * Linux Git packages localize; `fsck` runs no hooks and shows nothing to the
+ * user.
  */
 export const spawnFsck: FsckRunner = ({ binary, args, cwd }) =>
   new Promise((resolve, reject) => {
     const child = spawn(binary, args, {
       cwd: cwd ?? undefined,
+      env: { ...process.env, LC_ALL: "C" },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true
     });
