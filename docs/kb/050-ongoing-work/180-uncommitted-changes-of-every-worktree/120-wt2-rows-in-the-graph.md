@@ -373,6 +373,20 @@ Each can be a commit of its own:
     list, answers replace the remembered set) but has no dedicated test.
   - Tried in a real VS Code (light, dark, high contrast, keyboard only):
     not met — not run, per the brief's ban on starting VS Code.
+- **Review by the manager (Claude Opus 5.6), 2026-12-25:** found and fixed one
+  regression: the shared `drawCommitPage()` read the active Find match after
+  the commits were replaced, so a refresh with a new commit made Find jump to
+  another match, also with the setting off. The existing `findMarks` test
+  fails on that and had not been run again after the change; one new test
+  covers a row that arrives. All 58 test files this slice touches: everything
+  passes except the 7 Windows failures that `main` has too. **Tried in a real
+  VS Code** (1.152.0-insider, throwaway profile, three worktrees): rows above
+  the right commits, `20+` when capped, staging in another worktree updates
+  its count, a commit there removes its row, one `unsavedChanges` row only,
+  and the menu holds the four ways to go there. Screenshots in Dark Modern and
+  High Contrast look right. Not tried: keyboard only, speed in a large
+  repository. An open graph follows the setting only when it is changed in the
+  graph's own settings panel, like every other setting.
 - **Deviations from the slice:**
   - `withWorktreeRows()` takes the localized message template as a fourth
     argument (the sketch's three would need the page's `l10n` global in a
