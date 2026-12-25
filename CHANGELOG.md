@@ -60,6 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It is off at first. A worktree is removed only if it is not locked, has no
   uncommitted or untracked files, and Git can delete its branch afterwards
   without force. Otherwise both stay, and the dialog says why.
+- **Open all changes of a comparison in one editor.** A comparison's
+  header has a new **Open All Changes** button beside **Swap comparison**.
+  It opens every changed file in VS Code's multi-file diff editor. Added,
+  deleted and renamed files show the right sides, also against the working
+  tree and after swapping sides. Above 200 files it asks first, because
+  VS Code reads every file at once.
 
 ### Changed
 
