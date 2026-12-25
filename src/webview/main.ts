@@ -140,6 +140,10 @@ const HEAD_REF_VALUE = "HEAD";
 const REF_DROPDOWN_DISPLAY_CHARS = 40;
 const AUTHOR_DROPDOWN_DISPLAY_CHARS = 30;
 const DEFAULT_REVEAL_HIGHLIGHT_COLOR = "oklch(90% 0.25 150 / 0.42)";
+// Conventional Commits type prefix for graph-row coloring (PF9). Matches only
+// the six colored words at the start of the raw subject, followed by an
+// optional scope in parentheses, an optional "!", and ":".
+const COMMIT_TYPE_PREFIX_REGEX = /^(feat|fix|docs|test|refactor|perf)(?:\([^()\r\n]+\))?!?:/;
 /**
  * The most commits a reveal reads before it asks. A commit the graph can never
  * show (hidden by `onlyFollowFirstParent`, say) would otherwise make it read a
@@ -7865,16 +7869,20 @@ class GitGraphView {
         mutedHeadNonAncestors.has(commit.hash)
       );
     }
-    const message = escapeHtml(commit.message);
     const date = getCommitDate(commit.date);
     const isHeadCommit = commit.hash === this.commitHead;
+    const mutedByHeadAncestry = mutedHeadNonAncestors.has(commit.hash);
+    const isMuted =
+      commit.hash !== "*" &&
+      ((commit.parentHashes.length > 1 && this.config.muteMergeCommits) || mutedByHeadAncestry);
+    const message = this.renderCommitMessage(commit, isMuted);
     const rowAttributes = this.renderCommitRowAttributes(
       commit,
       index,
       isHeadCommit,
       findMatchIndexes,
       activeFindCommitIndex,
-      mutedHeadNonAncestors.has(commit.hash)
+      mutedByHeadAncestry
     );
     // The wrapper span is unconditional — the mute styling keys off it. Only the
     // bold weight is opt-in, and it is scoped to the commit message: ref labels
@@ -7895,6 +7903,17 @@ class GitGraphView {
       `</td><td title="${escapeHtml(commit.hash)}">${this.displayHash(commit.hash)}` +
       `</td>${this.renderCommitSignatureCell(commit)}</tr>`
     );
+  }
+  private renderCommitMessage(commit: GitCommitNode, isMuted: boolean) {
+    if (!this.config.colorCommitTypes || isMuted || commit.hash === "*") {
+      return escapeHtml(commit.message);
+    }
+    const match = COMMIT_TYPE_PREFIX_REGEX.exec(commit.message);
+    if (match === null) return escapeHtml(commit.message);
+    const type = match[1];
+    return `<span class="commitType commitType-${type}">${type}</span>${escapeHtml(
+      commit.message.slice(type.length)
+    )}`;
   }
   private renderStashGraphRow(
     index: number,

@@ -61,6 +61,7 @@ const defaultViewState: GGL.GitGraphViewState = {
   muteCommitsNotAncestorsOfHead: true,
   muteMergeCommits: false,
   boldCheckedOutCommit: false,
+  colorCommitTypes: false,
   // Deliberately off, unlike the manifest default: the fetch-dialog tests in
   // this file drive the tags checkbox explicitly and assert the "tags not
   // requested" path. The shipped default-on behavior is covered by
@@ -5645,6 +5646,251 @@ describe("webview rendering", () => {
     expect(headMessage()?.querySelector("b")).toBeNull();
     expect(headMessage()?.textContent).toBe("Add feature");
     expect(boldRefs()).toHaveLength(0);
+
+    receiveLoadedCommits(twoCommits, "abc123");
+  });
+
+  it("colors only the six Conventional Commits type words while repository.colorCommitTypes is on", () => {
+    const sampleCommits: GitCommitNode[] = [
+      {
+        hash: "ct-stash",
+        parentHashes: ["ct01"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_017,
+        message: "feat: wip stash",
+        refs: [],
+        stash: { ref: "stash@{0}" }
+      },
+      {
+        hash: "ct-merge",
+        parentHashes: ["ct01", "ct02"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_016,
+        message: "feat: merge branch",
+        refs: []
+      },
+      {
+        hash: "ct01",
+        parentHashes: ["ct02"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_015,
+        message: "feat: x",
+        refs: [{ hash: "ct01", name: "main", type: "head" }]
+      },
+      {
+        hash: "ct02",
+        parentHashes: ["ct03"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_014,
+        message: "feat(a): x",
+        refs: []
+      },
+      {
+        hash: "ct03",
+        parentHashes: ["ct04"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_013,
+        message: "feat!: x",
+        refs: []
+      },
+      {
+        hash: "ct04",
+        parentHashes: ["ct05"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_012,
+        message: "feat(a)!: x",
+        refs: []
+      },
+      {
+        hash: "ct05",
+        parentHashes: ["ct06"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_011,
+        message: "fix: <b>",
+        refs: []
+      },
+      {
+        hash: "ct06",
+        parentHashes: ["ct07"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_010,
+        message: "docs(kb): note",
+        refs: []
+      },
+      {
+        hash: "ct07",
+        parentHashes: ["ct08"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_009,
+        message: "test: add spec",
+        refs: []
+      },
+      {
+        hash: "ct08",
+        parentHashes: ["ct09"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_008,
+        message: "refactor(graph): simplify",
+        refs: []
+      },
+      {
+        hash: "ct09",
+        parentHashes: ["ct10"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_007,
+        message: "perf!: avoid copy",
+        refs: []
+      },
+      {
+        hash: "ct10",
+        parentHashes: ["ct11"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_006,
+        message: "feature: x",
+        refs: []
+      },
+      {
+        hash: "ct11",
+        parentHashes: ["ct12"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_005,
+        message: "Feat: x",
+        refs: []
+      },
+      {
+        hash: "ct12",
+        parentHashes: ["ct13"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_004,
+        message: "feat x",
+        refs: []
+      },
+      {
+        hash: "ct13",
+        parentHashes: ["ct14"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_003,
+        message: "my feat: x",
+        refs: []
+      },
+      {
+        hash: "ct14",
+        parentHashes: ["ct15"],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_002,
+        message: "chore(deps): bump",
+        refs: []
+      },
+      {
+        hash: "ct15",
+        parentHashes: [],
+        author: "Alice",
+        email: "alice@example.com",
+        date: 1_700_000_001,
+        message: "fix(<b>): <i>",
+        refs: []
+      },
+      {
+        hash: "ct-side",
+        parentHashes: [],
+        author: "Drew",
+        email: "drew@example.com",
+        date: 1_700_000_000,
+        message: "fix: side branch",
+        refs: []
+      }
+    ];
+
+    receiveLoadedCommits(sampleCommits, "ct01");
+
+    const rowOf = (hash: string) =>
+      document.querySelector<HTMLTableRowElement>(`tr[data-hash="${hash}"]`);
+    const messageOf = (hash: string) =>
+      rowOf(hash)?.querySelector<HTMLElement>(":scope > td:nth-child(2) > .commitMessage");
+
+    // Off by default: exact plain row HTML with no .commitType span anywhere.
+    const baselineHtml = new Map(sampleCommits.map((c) => [c.hash, rowOf(c.hash)?.outerHTML]));
+    expect(document.querySelectorAll(".commitType")).toHaveLength(0);
+
+    // Turning the setting on updates the open graph at once.
+    receiveExtensionSetting("repository.colorCommitTypes", true);
+
+    for (const [hash, expectedType, expectedText] of [
+      ["ct01", "feat", "feat: x"],
+      ["ct02", "feat", "feat(a): x"],
+      ["ct03", "feat", "feat!: x"],
+      ["ct04", "feat", "feat(a)!: x"],
+      ["ct05", "fix", "fix: <b>"],
+      ["ct06", "docs", "docs(kb): note"],
+      ["ct07", "test", "test: add spec"],
+      ["ct08", "refactor", "refactor(graph): simplify"],
+      ["ct09", "perf", "perf!: avoid copy"],
+      ["ct15", "fix", "fix(<b>): <i>"]
+    ] as const) {
+      const msg = messageOf(hash);
+      expect(msg, hash).not.toBeNull();
+      expect(msg?.textContent, hash).toBe(expectedText);
+      const badge = msg?.querySelector<HTMLElement>(`.commitType.commitType-${expectedType}`);
+      expect(badge?.textContent, hash).toBe(expectedType);
+      // Only the single type span is added; characters like <b> stay escaped text.
+      expect(msg?.querySelectorAll("*"), hash).toHaveLength(1);
+      expect(msg?.querySelector("b"), hash).toBeNull();
+      expect(msg?.querySelector("i"), hash).toBeNull();
+    }
+
+    // Non-matching prefixes, uncolored types, and stash rows stay plain.
+    for (const hash of ["ct10", "ct11", "ct12", "ct13", "ct14", "ct-stash"]) {
+      const msg = messageOf(hash);
+      expect(msg, hash).not.toBeNull();
+      expect(msg?.querySelector(".commitType"), hash).toBeNull();
+    }
+
+    // Muted rows stay muted: ct-side is not an ancestor of HEAD (ct01), and
+    // ct-merge is muted once repository.muteMergeCommits is on.
+    expect(findRow("ct-side")?.classList.contains("mutedCommit")).toBe(true);
+    expect(messageOf("ct-side")?.querySelector(".commitType")).toBeNull();
+
+    // ct-merge is also not an ancestor of ct01 (it's a child of ct01), so test
+    // merge muting with ct-merge as HEAD.
+    receiveLoadedCommits(sampleCommits, "ct-merge");
+    expect(findRow("ct-merge")?.classList.contains("mutedCommit")).toBe(false);
+    expect(messageOf("ct-merge")?.querySelector(".commitType-feat")?.textContent).toBe("feat");
+
+    receiveExtensionSetting("repository.muteMergeCommits", true);
+    expect(findRow("ct-merge")?.classList.contains("mutedCommit")).toBe(true);
+    expect(messageOf("ct-merge")?.querySelector(".commitType")).toBeNull();
+    receiveExtensionSetting("repository.muteMergeCommits", false);
+
+    // Checked-out bold commit wraps the colored span inside <b>.
+    receiveLoadedCommits(sampleCommits, "ct01");
+    receiveExtensionSetting("repository.boldCheckedOutCommit", true);
+    const boldMsg = messageOf("ct01");
+    expect(boldMsg?.querySelector("b")?.textContent).toBe("feat: x");
+    expect(boldMsg?.querySelector("b > .commitType.commitType-feat")?.textContent).toBe("feat");
+    receiveExtensionSetting("repository.boldCheckedOutCommit", false);
+
+    // Turning the setting back off restores the exact baseline row HTML.
+    receiveExtensionSetting("repository.colorCommitTypes", false);
+    expect(document.querySelectorAll(".commitType")).toHaveLength(0);
+    for (const c of sampleCommits) {
+      expect(rowOf(c.hash)?.outerHTML, c.hash).toBe(baselineHtml.get(c.hash));
+    }
 
     receiveLoadedCommits(twoCommits, "abc123");
   });
