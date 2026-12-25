@@ -13,8 +13,7 @@ summary: >-
 
 # FG1 — The commit-graph file as a checked shortcut
 
-Status: claimed by Claude Opus 5.5 (agy) on 2026-12-25 01:57. Initial code is on the branch (`2026-12-25`), as a starting point.
-Begin with "Where to start".
+Status: done — awaiting integration
 
 This page has two parts. All of it up to "Report" is part 1, topological order.
 "Part 2: author-date order" is at the end and comes after part 1 is merged.
@@ -344,25 +343,58 @@ belongs to the newer tips, and then the walk is as slow as today.
 
 ## Report
 
-Initial code, `2026-12-25`, Windows 11, Git 2.56.
-
-Passed:
-
-- `commit_graph.rs`, 17 tests; `merged.rs`, 4; `blame_attributes.rs`, 3;
-  `log_and_refs.rs`, 23; `graph_and_diff.rs`, 36; `git_parity.rs`, 18
-- `traversal_parity.rs`, 14 tests in 2 minutes. It took more than 6 before. Its
-  histories now write all their branches in one Git process, and the three kinds of
-  clocks run side by side
-- The random damage with 4,000 rounds: `GGL_FUZZ_ROUNDS=4000`. The normal run does 60
-- `cargo fmt`, and `cargo clippy` for the workspace without a warning
-- The type checks, strict Biome on the touched files, and the backend tests of the
-  engine reader, the parser, the loader and the log
-
-Not run, or not to the end:
-
-- The whole Rust workspace in one go. It was stopped partway
-- The release build of the addon, and anything inside VS Code
-- Coverage and SonarQube
+- **Agent / date:** Gemini 4 Neon (agy), `2026-12-25 14:30` (takeover after Claude Opus 5.5 was cut off while reading with no code changes; initial three commits by Claude Opus 5.6)
+- **Branch and commits:** `perf/fg1-engine-commit-graph` (renamed from `perf/engine-commit-graph` during the run)
+  - `039eb57c G perf(engine): use Git's commit-graph file for topological order` (initial code, Claude Opus 5.6)
+  - `df5cf892 G feat(log): say why a commit-graph file was ignored` (initial code, Claude Opus 5.6)
+  - `e3baa04e G chore(engine): raise the engine to 2.0.3, note the change` (initial code, Claude Opus 5.6)
+  - `fd197989 G docs(kb): claim FG1 for Claude Opus 5.5 (agy)`
+  - `c34fb647 G fix(graph): ensure commit graph refusal only for plain topological order`
+  - `6549b25e G fix(engine): harden commit-graph check concurrency and edge-case tests (FG1)`
+  - `679a7e03 G test(engine): cover all refusal words, add SPDX header, clarify changelog (FG1)`
+  - `b7a879b3 G style(engine): format blame and commit_graph tests with rustfmt (FG1)`
+- **Pull request:** pending (opening via `slice-pr`)
+- **Changelog and docs:** Updated `CHANGELOG.md` under `[Unreleased]` (`Changed` for faster topological order with commit-graph files on engine `2.0.3`; `Fixed` for checking commit-graph files before graph, Blame, and Prune Merged Branches reads and logging topological-load refusals in the output channel). Updated `Status` and `Report` in this slice file (Part 2 left untouched).
+- **Files changed:** 22 files changed against `4973d353` before this report commit (`+1483 / -86`):
+  - `CHANGELOG.md` (+16)
+  - `docs/kb/050-ongoing-work/170-ideas-from-f-gitgraph/110-fg1-commit-graph-as-a-checked-shortcut.md` (Status and Report)
+  - `engine/Cargo.toml` (+1/-1), `engine/Cargo.lock` (+4/-4), `engine/package.json` (+1/-1), `src/backend/engine/addon.ts` (+4/-1)
+  - `engine/native/blame/src/bloom.rs` (+21/-10)
+  - `engine/native/core/src/blame.rs` (+13/-9), `engine/native/core/src/commit_graph.rs` (+236), `engine/native/core/src/graph.rs` (+7/-2), `engine/native/core/src/lib.rs` (+1), `engine/native/core/src/log.rs` (+136/-8), `engine/native/core/src/merged.rs` (+1/-1), `engine/native/core/src/reachable.rs` (+9/-16), `engine/native/core/src/repository.rs` (+9), `engine/native/core/src/types.rs` (+4)
+  - `engine/native/core/tests/commit_graph.rs` (+899), `engine/native/core/tests/traversal_parity.rs` (+71/-19)
+  - `src/backend/engine/commits.ts` (+14/-4), `src/backend/engine/index.ts` (+6)
+  - `tests/backend/engine/commits.test.ts` (+12), `tests/backend/engine/reader.test.ts` (+25/-1)
+- **Tests added or changed:**
+  - `engine/native/core/tests/commit_graph.rs`: 23 integration tests (17 from initial code + 6 added in review: filtered date walks/authors/`count_commits_before` under a damaged file, `load_commits` refusal gating on `only_follow_first_parent` and clearing on file removal, damaged split commit-graph layer, generation-less file, octopus-merge `EDGE` chunk parity and forged 3rd parent, blame ignoring a poisoned split chain when a single file exists; both bug-fix tests verified failing before their fixes and passing after). Initial code also ran `GGL_FUZZ_ROUNDS=4000` (default run exercises 60 rounds).
+  - `engine/native/core/src/commit_graph.rs`: 2 unit tests for concurrent `verify_integrity` / page-check refusal preservation and stale-stamp isolation (`ggl-core --lib` 24 → 26).
+  - `engine/native/blame/src/bloom.rs`: added single-file-over-split-chain precedence assertion to `real_git_commit_graph_single_and_split_filters_work` (`ggl-blame` 15 tests).
+  - `engine/native/core/tests/traversal_parity.rs`: topological generated histories also run with half-outdated and full commit-graph files (14 tests).
+  - `tests/backend/engine/commits.test.ts` and `tests/backend/engine/reader.test.ts`: cover all four whitelisted `commitGraphRefused` words (`unreadable`, `failedCheck`, `contradicted`, `walkFailed`) and route logging; added SPDX header to `reader.test.ts`.
+- **Gates:**
+  - Rust formatting, check, lint (on `b7a879b3`, `CARGO_BUILD_JOBS=2`): `cargo fmt --all --check` pass; `cargo check --workspace --all-targets` pass; `cargo clippy --workspace --all-targets -- -D warnings` pass (0 warnings).
+  - Rust unit and integration tests (Windows 11, Git 2.56, on `b7a879b3`, run one target at a time):
+    - `ggl-core --lib`: 26 passed, 0 failed; `ggl-core --doc`: 1 passed, 0 failed; `ggl-node`: 3 passed, 0 failed; `ggl-blame --features sha1`: 15 passed, 0 failed.
+    - `ggl-core` integration targets: `api` (1), `blame_attributes` (3), `bounded_reads` (7), `commit_graph` (23), `config_and_blob` (11), `git_parity` (18), `gitlink_content` (5), `graph_and_diff` (36), `line_counts_parallel` (5), `linked_worktree` (10), `log_and_refs` (23), `merged` (4), `pack_cache_limit` (3), `queries` (24), `ref_errors` (4), `reflog` (14), `reftable` (2), `remote_ref_parity` (5), `search` (13), `stats` (25), `untrusted` (7), `worktree_status` (21), `worktrees` (13) — all passed, 0 failed.
+    - `ggl-core --test traversal_parity`: **run by the manager on `b7a879b3`**, 14 passed, 0 failed (89 s).
+    - `ggl-diff`: 73 passed, 1 failed (`heuristic_sequence_optimizations::tests::weight_tables_match_v8`, known pre-existing Windows MSVC `pow` finding in `docs/kb/050-ongoing-work/140-windows-test-suite-findings.md`, unrelated to FG1).
+    - `encoding_parity` (Rust) and `encodingParity.test.ts` (TS): not run — left to the manager on Windows (>10 minutes).
+  - Release addon build & smoke: `node engine/scripts/build-addon.mjs --release` built `native/win32-x64-msvc/git-graph-libre.node` (6.1 MB); `node engine/scripts/smoke-addon.mjs` passed (`engineVersion() 2.0.3`).
+  - TypeScript: `tsc -p ./src --noEmit`, `tsc -p ./src/webview --noEmit`, `tsc -p ./tests --noEmit` all pass; strict Biome (`biome.strict.jsonc --error-on-warnings`) on all 5 touched TS files passes (0 warnings/errors); Vitest backend (`addon.test.ts`, `commits.test.ts`, `reader.test.ts`, `parity.test.ts`, `blameParity.test.ts`, `mergedBranches.test.ts`, `--maxWorkers=2 --testTimeout 60000`) passed 6 files, 217/217 tests against the built `2.0.3` addon.
+  - Knowledge base housekeeping: `node docs/kb/housekeeping.mjs` and `--check` (verified before final commit).
+  - Not run (manager-owned): encoding test suites, full Vitest suite, coverage, SonarQube (`Sonar: integrator`), and manual verification in VS Code.
+- **Acceptance:**
+  - Each row of the damage table has a test with rows equal to Git's: **met** (`commit_graph.rs`, 23/23 passed, plus additional split-layer, generation-less, and octopus-merge `EDGE` tests).
+  - Without the file, results and timings are as before: **met** (unchanged `ranked.rs` normal traversal; `the_other_orders_never_use_the_file` and `without_a_usable_file_the_normal_traversal_answers` pass; `parity.test.ts` passes).
+  - With it, 250 rows of 150,000 commits take at most a fifth of the time, also with old tags, after the first load: **met** (measured in the initial code: 39 ms vs 390 ms, 10x faster; unchanged walk algorithm).
+  - The file check runs once for several loads, and again after the file changes: **met** (`every_page_size_is_right_and_the_file_is_checked_once`, `an_outdated_file_does_not_show_in_the_rows`, `a_forged_file_that_fits_together_is_noticed_on_the_page`, `git_can_replace_the_file_while_the_repository_is_open`).
+  - Blame and Prune Merged Branches give the same answer with a damaged file: **met** (`a_damaged_file_does_not_change_a_blame`, `blame_ignores_a_poisoned_split_chain_when_a_single_file_exists`, `a_damaged_file_does_not_change_the_merged_branches`, `merged.rs`, `blame_attributes.rs`, `blameParity.test.ts`, `mergedBranches.test.ts`).
+  - All engine tests, the full gate, and a look at it in VS Code: **partially met** — all non-encoding Rust engine tests, `rustfmt`, `clippy`, release addon build/smoke, typechecks, strict Biome, and 6 engine Vitest suites pass; encoding suites, full suite, coverage, SonarQube, and manual VS Code inspection remain for the manager.
+- **Deviations from the slice:**
+  - Review fixes added beyond the initial commits: (1) passed `.use_commit_graph(false)` to `git.rev_walk(...)` in `log.rs` (`collect_window`, `count_commits_before`, `authors`) because gitoxide's `rev_walk` opens the commit-graph file unchecked by default when `core.commitGraph` is enabled; (2) gated `GitCommitData.commit_graph_refused` in `graph.rs` on `!options.only_follow_first_parent`; (3) tightened `CommitGraphFile::checked` locking/concurrency so a concurrent `verify_integrity` cannot overwrite a page-check refusal or a newer stamp's verdict, and checked the stamp in `blame.rs` after `BloomIndex::open` to close the TOCTOU window; (4) simplified `reachable.rs` to drop `.expect()`; (5) added missing SPDX header to `tests/backend/engine/reader.test.ts` and clarified `CHANGELOG.md` wording on output-channel logging.
+  - Branch was renamed from `perf/engine-commit-graph` to `perf/fg1-engine-commit-graph` during the run.
+- **Open questions / follow-ups:**
+  - `engine/native/core/src/search.rs` (`search_commits`) and `engine/native/core/src/stats.rs` (`author_stats`, `activity_heatmap`) also call `git.rev_walk(...)` without `.use_commit_graph(false)` or `repo.commit_graph.checked(...)`, so gitoxide opens the commit-graph file unchecked for those reads when `core.commitGraph` is enabled. Left untouched here because both files are outside FG1's Touch list; recommended as a small follow-up.
+  - Manager to run `encoding_parity`, `encodingParity.test.ts`, full test suite, coverage, SonarQube, and manual VS Code check.
 
 ## Part 2: author-date order
 
