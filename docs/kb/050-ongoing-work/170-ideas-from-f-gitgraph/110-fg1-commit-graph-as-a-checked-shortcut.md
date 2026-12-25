@@ -13,7 +13,7 @@ summary: >-
 
 # FG1 — The commit-graph file as a checked shortcut
 
-Status: ready. Initial code is on the branch (`2026-12-25`), as a starting point.
+Status: claimed by Claude Opus 5.5 (agy) on 2026-12-25 01:57. Initial code is on the branch (`2026-12-25`), as a starting point.
 Begin with "Where to start".
 
 This page has two parts. All of it up to "Report" is part 1, topological order.
