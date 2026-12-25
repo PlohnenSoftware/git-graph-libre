@@ -4,6 +4,7 @@ import type { GitUncommittedChanges } from "@/backend/types";
 import type { LocalizedStrings } from "@/extension/webviewL10n";
 import {
   getStagingDropAction,
+  getWorktreeFileOpenAction,
   isUncommittedSection,
   renderUncommittedDetailsRowHtml
 } from "@/webview/uncommittedDetailsView";
@@ -47,6 +48,17 @@ describe("getStagingDropAction", () => {
     expect(getStagingDropAction("staged", "unstaged")).toBe("unstageFiles");
     expect(getStagingDropAction("staged", "staged")).toBeNull();
     expect(getStagingDropAction("unstaged", "unstaged")).toBeNull();
+  });
+
+  it("opens each read-only file kind the way the slice's table says", () => {
+    expect(getWorktreeFileOpenAction("work.txt", "M")).toEqual({ action: "viewDiff", type: "M" });
+    expect(getWorktreeFileOpenAction("gone.txt", "D")).toEqual({ action: "viewDiff", type: "D" });
+    expect(getWorktreeFileOpenAction("new.txt", "R")).toEqual({ action: "viewDiff", type: "R" });
+    expect(getWorktreeFileOpenAction("copy.txt", "C")).toEqual({ action: "viewDiff", type: "R" });
+    expect(getWorktreeFileOpenAction("link.txt", "T")).toEqual({ action: "viewDiff", type: "T" });
+    expect(getWorktreeFileOpenAction("added.txt", "A")).toEqual({ action: "openFile" });
+    expect(getWorktreeFileOpenAction("untracked.txt", "?")).toEqual({ action: "openFile" });
+    expect(getWorktreeFileOpenAction("sub/", "?")).toBeNull();
   });
 
   it("recognizes only the staged and unstaged section names", () => {
@@ -143,6 +155,45 @@ describe("renderUncommittedDetailsRowHtml", () => {
     expect(document.body.textContent).toContain("No staged changes");
     expect(document.body.textContent).toContain("No unstaged changes");
     expect(document.querySelector(".uncommittedFile")).toBeNull();
+  });
+
+  it("renders a read-only panel with no staging button and nothing to drag", () => {
+    const withFolder: GitUncommittedChanges = {
+      staged: changes.staged,
+      unstaged: [
+        { path: "src/work.txt", oldPath: null, stagedKind: null, unstagedKind: "M" },
+        { path: "sub/", oldPath: null, stagedKind: null, unstagedKind: "?" }
+      ]
+    };
+    const html = renderUncommittedDetailsRowHtml({
+      contentColumnCount: 5,
+      changes: withFolder,
+      l10n,
+      sections: { stagedOpen: true, unstagedOpen: true },
+      detailsHeight: 250,
+      readOnly: true
+    });
+    document.body.innerHTML = `<table><tr>${html}</tr></table>`;
+
+    expect(document.querySelector(".uncommittedMoveFile")).toBeNull();
+    expect(document.querySelector('[draggable="true"]')).toBeNull();
+    expect(document.querySelector(".uncommittedFolder")?.getAttribute("data-paths")).toBeNull();
+    // Files are keyboard-activatable buttons carrying their kind and old path.
+    const renamed = document.querySelector('.uncommittedFile[data-filepath="new.txt"]');
+    expect(renamed?.getAttribute("role")).toBe("button");
+    expect(renamed?.getAttribute("tabindex")).toBe("0");
+    expect(renamed?.getAttribute("data-kind")).toBe("R");
+    expect(decodeURIComponent(renamed?.getAttribute("data-oldfilepath") ?? "")).toBe("old.txt");
+    const added = document.querySelector('.uncommittedFile[data-filepath="added.txt"]');
+    expect(added?.getAttribute("data-kind")).toBe("A");
+    // An untracked folder does not look clickable.
+    const folder = [...document.querySelectorAll(".uncommittedFile")].find(
+      (item) => item.textContent?.includes("sub/") === true
+    );
+    expect(folder?.getAttribute("role")).toBeNull();
+    expect(folder?.getAttribute("tabindex")).toBeNull();
+    // The pane toggles stay, so the sections still collapse.
+    expect(document.getElementById("uncommittedStagedToggle")).not.toBeNull();
   });
 
   it("collapses closed panes and labels their toggles", () => {

@@ -593,6 +593,24 @@ body.commitDetailsResizing * {
 .uncommittedFolder {
   cursor: grab;
 }
+/* Another worktree's read-only panel: files open on activation instead of
+   dragging, so they take a pointer and a focus ring, and its folders keep
+   only the collapse header's affordance. */
+.uncommittedFileClickable {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.uncommittedFileClickable:hover {
+  background-color: var(--vscode-list-hoverBackground, var(--ngg-neutral-overlay-muted));
+}
+.uncommittedFileClickable:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+.uncommittedFolderStatic,
+.uncommittedFileStatic {
+  cursor: default;
+}
 .uncommittedFolderHeader {
   display: flex;
   align-items: center;
