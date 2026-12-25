@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Faster Find in the graph.** Typing in Find, stepping between matches, and
+  clearing Find now toggle the match highlights on the existing commit and
+  stash rows instead of redrawing the entire table and graph on every key
+
 ### Fixed
 
+- **Find with the staging panel open, on an error screen, or on stash rows.**
+  Typing or stepping in Find no longer re-queries `git status` and flickers
+  the open uncommitted-changes staging panel, no longer draws the previous
+  commit table over a load error message, and now scrolls to matching stash
+  rows in the graph
 - **Showing an old file version of another repository no longer moves Git
   there.** When the Git CLI reads the file (`git-graph-libre.backend` set to
   `git-cli`, no engine for your platform, a repository Git has not confirmed
@@ -17,6 +28,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   graph's Git client in that repository's folder. The next stage, reset or
   clean in the graph then ran there, and could change or delete files in the
   wrong repository. The folder now applies only to reading that file
+### Added
+
+- **Keep mode in Reset dialogs.** The **Reset current branch** dialog in the
+  graph and **Reset Current Branch to Here…** in the Reflog tab now offer
+  **Keep** (`git reset --keep`) between **Mixed** and **Hard**, moving files to
+  the target commit while keeping uncommitted changes (staged changes come out
+  unstaged). When Git refuses because an uncommitted file differs between the
+  two commits, the error dialog explains why nothing changed and shows Git's
+  message below.
+- **Wildcards in the toolbar dropdown filters.** In the repository, Branches,
+  Authors, Tags, and Remotes dropdown filters, `*` now matches any text
+  (including none and across `/`) and `?` matches a single character, while
+  keeping the filter a case-insensitive substring search — so `users/kim/*`
+  finds the same branches as `users/kim/`, `feature/*login` finds
+  `feature/kim/login`, and `v1.?` finds `v1.2` and `v1.20`. Pressing Enter or
+  clicking **Invert selection** toggles the matching rows.
 
 ## [1.13.0] - 2026-12-24
 

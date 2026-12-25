@@ -2193,16 +2193,14 @@ class GitGraphView {
     this.findControlElem.hidden = true;
     this.publishTopBarHeight();
     this.updateFindUi();
-    this.renderTable();
-    this.renderGraph();
+    this.markFindMatches();
   }
   private updateFindQuery(query: string) {
     this.findQuery = query;
     this.activeFindMatchIndex = -1;
     this.recomputeFindMatches(null);
     this.updateFindUi();
-    this.renderTable();
-    this.renderGraph();
+    this.markFindMatches();
     this.revealActiveFindMatch();
   }
   private recomputeFindMatches(preferredHash: string | null) {
@@ -2243,9 +2241,19 @@ class GitGraphView {
     this.activeFindMatchIndex =
       (this.activeFindMatchIndex + delta + this.findMatches.length) % this.findMatches.length;
     this.updateFindUi();
-    this.renderTable();
-    this.renderGraph();
+    this.markFindMatches();
     this.revealActiveFindMatch();
+  }
+  /** Shows the matches on the rows that are there; drawing them again isn't needed. */
+  private markFindMatches() {
+    const matches = new Set(this.findMatches);
+    const active = this.findMatches[this.activeFindMatchIndex] ?? -1;
+    const rows = this.tableElem.querySelectorAll<HTMLElement>("tr.commit, tr.stashGraphRow");
+    for (const row of rows) {
+      const index = Number(row.dataset.id);
+      row.classList.toggle("findMatch", matches.has(index));
+      row.classList.toggle("findMatchActive", index === active);
+    }
   }
   private updateFindUi() {
     const hasQuery = this.findQuery.trim() !== "";
@@ -2269,8 +2277,9 @@ class GitGraphView {
   private revealActiveFindMatch() {
     const activeCommitIndex = this.findMatches[this.activeFindMatchIndex];
     if (activeCommitIndex === undefined) return;
-    const row = document.querySelector<HTMLTableRowElement>(
-      `tr.commit[data-id="${activeCommitIndex.toString()}"]`
+    const id = activeCommitIndex.toString();
+    const row = this.tableElem.querySelector<HTMLTableRowElement>(
+      `tr.commit[data-id="${id}"],tr.stashGraphRow[data-id="${id}"]`
     );
     if (typeof row?.scrollIntoView === "function") {
       row.scrollIntoView({ block: "center" });
@@ -4507,7 +4516,7 @@ class GitGraphView {
         sendMessage({
           command: "resetUncommittedChanges",
           repo: this.currentRepo,
-          resetMode: mode as Exclude<GitResetMode, "soft">
+          resetMode: mode as "mixed" | "hard"
         });
         showActionRunningDialog(l10n.statusResettingChanges);
       },
@@ -5639,6 +5648,7 @@ class GitGraphView {
       [
         { name: l10n.dialogResetSoft, value: "soft" },
         { name: l10n.dialogResetMixed, value: "mixed" },
+        { name: l10n.dialogResetKeep, value: "keep" },
         { name: l10n.dialogResetHard, value: "hard" }
       ],
       l10n.dialogYesReset,

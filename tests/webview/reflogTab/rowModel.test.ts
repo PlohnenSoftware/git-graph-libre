@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it } from "vitest";
 import {
   defaultReflogQuery,
@@ -365,6 +367,19 @@ describe("reflog row model", () => {
       resetMode: "mixed",
       worktreePath: null
     });
+    expect(
+      normalizeReflogRecoveryAction({
+        kind: "resetToCommit",
+        commitHash: hash,
+        resetMode: "keep",
+        worktreePath: null
+      })
+    ).toEqual({
+      kind: "resetToCommit",
+      commitHash: hash,
+      resetMode: "keep",
+      worktreePath: null
+    });
 
     for (const bad of [
       null,
@@ -377,7 +392,7 @@ describe("reflog row model", () => {
       { kind: "createBranch", commitHash: hash, branchName: "ok", worktreePath: "/a\0b" },
       { kind: "addTag", commitHash: hash, tagName: "-d", lightweight: true },
       { kind: "addTag", commitHash: hash, tagName: "v1", lightweight: "yes" },
-      { kind: "resetToCommit", commitHash: hash, resetMode: "keep" }
+      { kind: "resetToCommit", commitHash: hash, resetMode: "merge" }
     ]) {
       expect(normalizeReflogRecoveryAction(bad), JSON.stringify(bad)).toBeNull();
     }

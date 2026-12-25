@@ -68,8 +68,8 @@ function requireCommitHashes(commitHashes: readonly string[], label: string, min
 }
 
 function requireResetMode(mode: string): asserts mode is GitResetMode {
-  if (mode !== "soft" && mode !== "mixed" && mode !== "hard") {
-    throw new Error("Reset mode must be soft, mixed, or hard.");
+  if (mode !== "soft" && mode !== "mixed" && mode !== "keep" && mode !== "hard") {
+    throw new Error("Reset mode must be soft, mixed, keep, or hard.");
   }
 }
 
@@ -138,6 +138,20 @@ export async function revertCommit(
   });
 }
 
+/**
+ * Explains why `git reset --keep` refused, keeping Git's own words below.
+ * Loaded on demand: `@/l10n` needs the `vscode` module, which a backend
+ * module that only runs Git must not require on import.
+ */
+async function keepResetFailure(error: unknown): Promise<Error> {
+  const { t } = await import("@/l10n");
+  const explanation = t("error.resetKeepFailed");
+  const detail = (error instanceof Error ? error.message : String(error)).trim();
+  return new Error(detail === "" ? explanation : `${explanation}\n\n${detail}`, {
+    cause: error
+  });
+}
+
 export async function resetToCommit(
   git: SimpleGit,
   input: CommitActionInput<"resetToCommit">,
@@ -145,13 +159,18 @@ export async function resetToCommit(
 ): Promise<void> {
   requireValue(input.commitHash, "Commit hash");
   requireResetMode(input.resetMode);
-  await runGitRaw(git, {
-    label: "commit.reset",
-    kind: "action",
-    args: ["reset", `--${input.resetMode}`, input.commitHash],
-    repo: input.repo ?? null,
-    record
-  });
+  try {
+    await runGitRaw(git, {
+      label: "commit.reset",
+      kind: "action",
+      args: ["reset", `--${input.resetMode}`, input.commitHash],
+      repo: input.repo ?? null,
+      record
+    });
+  } catch (error: unknown) {
+    if (input.resetMode === "keep") throw await keepResetFailure(error);
+    throw error;
+  }
 }
 
 /** A full object name: SHA-1 (40 digits) or SHA-256 (64 digits), either letter case. */

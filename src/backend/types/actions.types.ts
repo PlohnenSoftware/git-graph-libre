@@ -164,7 +164,7 @@ type ActionPayloads = {
     noVerify: boolean;
   };
   renameBranch: { oldName: string; newName: string };
-  resetUncommittedChanges: { resetMode: Exclude<GitResetMode, "soft"> };
+  resetUncommittedChanges: { resetMode: "mixed" | "hard" };
   resetFileToRevision: { commitHash: string; filePath: string };
   resetToCommit: { commitHash: string; resetMode: GitResetMode };
   rebaseCurrentBranch: {

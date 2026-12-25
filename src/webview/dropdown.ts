@@ -20,6 +20,53 @@ export interface DropdownDisplayOptions {
   truncation?: "middle" | "ref";
 }
 
+function codePointWidth(code: number): number {
+  return code > 0xffff ? 2 : 1;
+}
+
+function matchesWildcardPartAt(text: string, part: string, start: number): number {
+  let pos = start;
+  for (const partChar of part) {
+    const code = text.codePointAt(pos);
+    if (code === undefined) return -1;
+    if (partChar !== "?" && code !== partChar.codePointAt(0)) return -1;
+    pos += codePointWidth(code);
+  }
+  return pos;
+}
+
+function findPartEnd(text: string, part: string, fromIndex: number): number {
+  if (!part.includes("?")) {
+    const found = text.indexOf(part, fromIndex);
+    return found === -1 ? -1 : found + part.length;
+  }
+  let start = fromIndex;
+  for (let code = text.codePointAt(start); code !== undefined; code = text.codePointAt(start)) {
+    const end = matchesWildcardPartAt(text, part, start);
+    if (end !== -1) return end;
+    start += codePointWidth(code);
+  }
+  return -1;
+}
+
+/**
+ * Whether `name` contains `pattern` without regard to letter case, with `*`
+ * matching any text (including none and `/`) and `?` matching one character.
+ * Splits at `*` instead of building a `RegExp`, so repeated `*` over thousands
+ * of names stays linear and regex metacharacters need no escaping.
+ */
+export function matchesDropdownFilter(name: string, pattern: string): boolean {
+  if (pattern === "") return true;
+  const lowerName = name.toLowerCase();
+  let cursor = 0;
+  for (const part of pattern.toLowerCase().split("*")) {
+    if (part === "") continue;
+    cursor = findPartEnd(lowerName, part, cursor);
+    if (cursor === -1) return false;
+  }
+  return true;
+}
+
 export class Dropdown {
   private options: DropdownOption[] = [];
   private selectedOption: number = 0;
@@ -439,8 +486,7 @@ export class Dropdown {
   }
 
   private optionMatchesFilter(index: number) {
-    const val = this.filterInput.value.toLowerCase();
-    return this.options[index].name.toLowerCase().includes(val);
+    return matchesDropdownFilter(this.options[index].name, this.filterInput.value);
   }
 
   private toggleFilteredOptions() {

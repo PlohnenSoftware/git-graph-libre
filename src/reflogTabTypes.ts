@@ -247,7 +247,7 @@ export type ReflogDisplay = {
 };
 
 /** The reset modes the existing reset dialog offers (F1-06, RQ4). */
-export type ReflogResetMode = "soft" | "mixed" | "hard";
+export type ReflogResetMode = "soft" | "mixed" | "keep" | "hard";
 
 /**
  * A recovery write the Reflog tab runs through the existing backend
@@ -335,7 +335,10 @@ export function normalizeReflogRecoveryAction(value: unknown): ReflogRecoveryAct
   }
   if (
     raw.kind === "resetToCommit" &&
-    (raw.resetMode === "soft" || raw.resetMode === "mixed" || raw.resetMode === "hard")
+    (raw.resetMode === "soft" ||
+      raw.resetMode === "mixed" ||
+      raw.resetMode === "keep" ||
+      raw.resetMode === "hard")
   ) {
     return { kind: "resetToCommit", commitHash, resetMode: raw.resetMode, worktreePath };
   }
@@ -418,6 +421,7 @@ export type ReflogLabels = {
   labelCurrentBranch?: string;
   dialogResetSoft?: string;
   dialogResetMixed?: string;
+  dialogResetKeep?: string;
   dialogResetHard?: string;
   dialogYesReset?: string;
   dialogResetHardConfirm?: string;

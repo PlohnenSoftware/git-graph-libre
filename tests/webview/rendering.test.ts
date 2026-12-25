@@ -3316,7 +3316,13 @@ describe("webview rendering", () => {
     clickContextMenuItem("Reset Changes");
     const resetMode = document.getElementById("dialogInput0") as HTMLSelectElement | null;
     expect(resetMode).not.toBeNull();
-    if (resetMode !== null) resetMode.value = "hard";
+    if (resetMode !== null) {
+      expect(Array.from(resetMode.options).map((option) => option.value)).toEqual([
+        "mixed",
+        "hard"
+      ]);
+      resetMode.value = "hard";
+    }
     document.getElementById("dialogAction")?.dispatchEvent(new MouseEvent("click"));
     expect(vscodeMock.sentMessages[vscodeMock.sentMessages.length - 1]).toEqual({
       command: "resetUncommittedChanges",
@@ -3385,12 +3391,35 @@ describe("webview rendering", () => {
 
     openHeadCommitContextMenu();
     clickContextMenuItem("Reset current branch");
+    const commitResetSelect = document.getElementById("dialogInput0") as HTMLSelectElement | null;
+    expect(commitResetSelect).not.toBeNull();
+    if (commitResetSelect !== null) {
+      expect(Array.from(commitResetSelect.options).map((option) => option.value)).toEqual([
+        "soft",
+        "mixed",
+        "keep",
+        "hard"
+      ]);
+      expect(commitResetSelect.value).toBe("mixed");
+    }
     document.getElementById("dialogAction")?.dispatchEvent(new MouseEvent("click"));
     expect(vscodeMock.sentMessages[vscodeMock.sentMessages.length - 1]).toEqual({
       command: "resetToCommit",
       repo: REPO,
       commitHash: "abc123",
       resetMode: "mixed"
+    });
+
+    openHeadCommitContextMenu();
+    clickContextMenuItem("Reset current branch");
+    const keepSelect = document.getElementById("dialogInput0") as HTMLSelectElement | null;
+    if (keepSelect !== null) keepSelect.value = "keep";
+    document.getElementById("dialogAction")?.dispatchEvent(new MouseEvent("click"));
+    expect(vscodeMock.sentMessages[vscodeMock.sentMessages.length - 1]).toEqual({
+      command: "resetToCommit",
+      repo: REPO,
+      commitHash: "abc123",
+      resetMode: "keep"
     });
   });
 
