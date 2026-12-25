@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A damaged commit-graph file no longer leads to wrong results.** The engine
   now checks that file before it uses it, for the graph, for **Blame** and for
   **Prune Merged Branches…**, and reads the commits themselves if something is
-  wrong with it. The Git Graph Libre output channel then says why.
+  wrong with it. When a topological graph load ignores the file, the Git Graph
+  Libre output channel says why.
 
 ## [1.13.0] - 2026-12-24
 

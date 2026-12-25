@@ -242,8 +242,10 @@ describe("parseEngineCommitData", () => {
   });
 
   it.each([
+    ["unreadable", "unreadable"],
     ["failedCheck", "failedCheck"],
     ["contradicted", "contradicted"],
+    ["walkFailed", "walkFailed"],
     ["C:/secret/path", undefined],
     [7, undefined]
   ])("keeps the page and only a known commit-graph refusal: %s", (sent, kept) => {
