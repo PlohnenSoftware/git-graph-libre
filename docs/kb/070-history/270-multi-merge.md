@@ -13,7 +13,8 @@ summary: >-
   chain commit as parent 1 so the graph renders a diagonal ladder; the old
   single-lane mode is kept behind opt-in `dialog.multiMerge.showLaneMode`
   (default `false`), and octopus mode gains an optional reverse-parent-order
-  checkbox (newest first).
+  checkbox (newest first). MM6 (`2026-12-25`): the dialogs choose the date that
+  sorts the tips, and suggest the one the graph's order uses.
 ---
 
 # Multi-merge (`2026-12-05`)
@@ -101,6 +102,19 @@ Git Graph Libre option that produces that pattern:
   fmt-merge-msg` over every merged commit but the target's own tip, the title
   `git merge` would write (`Merge branches 'a', 'b' and 'c'`). Agent's call,
   not asked: chain stays the default and no setting remembers the choice.
+- **MM6 — the dialogs choose the sort date (maintainer, `2026-12-25`).** Both
+  have a **Sort by** select: commit date or author date. It opens on the date
+  that the graph's order uses at that moment (`suggestedMergeDate()`): the
+  author date in author date order, else the commit date. Topological order
+  ranks the tips by commit date too. Before this, the setting `dateType` decided,
+  which only says what the Date column shows. Its default is the author date, while
+  the graph's default order is by commit date. A rebased or amended tip has an old
+  author date and a new commit date, so it was merged early but drawn high up,
+  and its line crossed the ladder. Seen in this repository's `78ccbd26`, where
+  `d7a0e15a` was written at 23:15 and committed at 01:42. Checked with commits of
+  the same dates: sorted by author date, three rows are out of place; sorted by
+  commit date, none is. The date is part of the `multiMerge` message, and the host
+  refuses one it does not know. A stopped merge keeps the order it began with.
 
 ## Git facts verified (`2026-12-05`, Git 2.56.1, scratch repositories)
 
@@ -151,8 +165,8 @@ Git Graph Libre option that produces that pattern:
    Nothing left is the error "Everything selected is already merged".
 4. If no remaining tip contains the target's tip, add the target's tip as a
    commit of the chain (MM1).
-5. Sort oldest first by the graph's own `dateType` (author date by default,
-   `%at`/`%ct`), ties by name.
+5. Sort oldest first by the date the dialog sent (MM6, `%at`/`%ct`), ties by
+   name.
 6. Fold: `merge-tree --write-tree <chain> <tip>`, then `commit-tree -p
    <chain> -p <tip> -m <message> [-S]` for each clean merge. The first merge
    names both of its commits when the oldest is a source (`Merge branches 'a'
