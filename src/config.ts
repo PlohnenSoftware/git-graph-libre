@@ -191,7 +191,7 @@ export const config = {
   includeUnreachableCommits: (): boolean =>
     getConfig("repository.includeUnreachableCommits", false),
   loadMoreCommits: (): number => getConfig("loadMoreCommits", 750),
-  maxDepthOfRepoSearch: (): number => getConfig("maxDepthOfRepoSearch", 0),
+  maxDepthOfRepoSearch: (): number => getConfig("maxDepthOfRepoSearch", 1),
   muteCommitsNotAncestorsOfHead: (): boolean =>
     getConfig("repository.muteCommitsNotAncestorsOfHead", false),
   muteMergeCommits: (): boolean => getConfig("repository.muteMergeCommits", false),

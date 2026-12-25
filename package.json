@@ -843,7 +843,7 @@
         },
         "git-graph-libre.maxDepthOfRepoSearch": {
           "type": "number",
-          "default": 0,
+          "default": 1,
           "description": "%config.maxDepthOfRepoSearch%"
         },
         "git-graph-libre.showCurrentBranchByDefault": {

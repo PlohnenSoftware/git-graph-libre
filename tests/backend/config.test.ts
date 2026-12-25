@@ -396,7 +396,7 @@ describe("configuration", () => {
     { accessor: "includeReflog", expected: false },
     { accessor: "includeUnreachableCommits", expected: false },
     { accessor: "loadMoreCommits", expected: 750 },
-    { accessor: "maxDepthOfRepoSearch", expected: 0 },
+    { accessor: "maxDepthOfRepoSearch", expected: 1 },
     { accessor: "muteCommitsNotAncestorsOfHead", expected: false },
     { accessor: "muteMergeCommits", expected: false },
     { accessor: "boldCheckedOutCommit", expected: false },
@@ -474,6 +474,20 @@ describe("configuration", () => {
       value: "/usr/local/bin/git",
       accessor: "gitPath",
       expected: "/usr/local/bin/git"
+    },
+    {
+      name: "preserves an explicit maxDepthOfRepoSearch of 0",
+      setting: "git-graph-libre.maxDepthOfRepoSearch",
+      value: 0,
+      accessor: "maxDepthOfRepoSearch",
+      expected: 0
+    },
+    {
+      name: "preserves an explicit maxDepthOfRepoSearch above the default",
+      setting: "git-graph-libre.maxDepthOfRepoSearch",
+      value: 3,
+      accessor: "maxDepthOfRepoSearch",
+      expected: 3
     },
     {
       name: "falls back when the reveal highlight color is not a color",
