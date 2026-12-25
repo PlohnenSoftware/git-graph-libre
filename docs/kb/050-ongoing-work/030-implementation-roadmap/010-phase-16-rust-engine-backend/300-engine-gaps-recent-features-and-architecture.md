@@ -317,10 +317,11 @@ Since the `2026-09-23` audit (`170-the-engine-surface...md`), the addon grew to
 ### 3.6 Traversal ordering, scaling, and text decoding
 - **Unbounded full-history header walks for `topo` and `author-date`:** R03
   measured 614 ms and 81 MB RSS on 150,000 commits (vs 1 ms windowed for
-  `date`). Bounding with commit-graph generation numbers (as Git does) remains
-  unimplemented. For topological order it is ready to build with a walk that
-  gitoxide has, 4 ms instead of 657 ms on 150,000 commits: slice FG1 in "Ideas from
-  F-GitGraph" (`2026-12-24`). Author-date order is an open idea (Future work).
+  `date`). Bounding with commit-graph generation numbers (as Git does) isn't in a
+  release yet. For topological order, initial code on a branch uses a walk that
+  gitoxide has: 39 ms instead of 390 ms on 150,000 commits with old tags: slice FG1
+  in "Ideas from F-GitGraph" (`2026-12-25`). Author-date order is an open idea
+  (Future work).
 - **Two `date`-order parity divergences:** (1) filtered `date` walks are
   unranked (`log.rs`, recorded in `220-engine-upstream-integration.md`), and
   (2) windowed unfiltered `date` walks drop a skewed-clock side-branch child

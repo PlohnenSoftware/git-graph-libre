@@ -2,8 +2,8 @@
 summary: >-
   F-GitGraph 1.4.0 (MIT) read on `2026-12-24` and its F# engine compared with
   ours. Three accepted ideas are ready to build: FG1 Git's commit-graph file as a
-  checked shortcut, FG2 the icons of the user's icon theme, FG4 no reading of
-  Git's translated messages. FG3 holds the measured cost of drawing every row.
+  checked shortcut, with initial code on a branch; FG2 the icons of the user's icon
+  theme; FG4 no reading of Git's translated messages. FG3 holds the measured cost of drawing every row.
   Also lists their weak spots, so that we don't copy them.
 ---
 
@@ -34,7 +34,7 @@ The maintainer accepted FG1, FG2 and FG4 and asked for the measurement in FG3 on
 
 | Slice | What | Size | Needs | Status |
 | --- | --- | --- | --- | --- |
-| FG1 | Git's commit-graph file as a checked shortcut | Small to medium | — | Ready |
+| FG1 | Git's commit-graph file as a checked shortcut | Medium | — | Ready. Initial code on `perf/engine-commit-graph` |
 | FG2 | Files in commit details with the icons of the user's icon theme | Medium | — | Ready |
 | FG3 | What drawing every row costs | — | — | Measured. Its two follow-ups wait for the maintainer |
 | FG4 | Don't depend on the language Git speaks | Small | — | Ready |

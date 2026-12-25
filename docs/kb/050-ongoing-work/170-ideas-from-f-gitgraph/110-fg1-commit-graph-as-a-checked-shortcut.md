@@ -1,19 +1,23 @@
 ---
 summary: >-
-  FG1, small to medium, engine only: with Git's commit-graph file, read only as
-  much history as the page needs in topological order. 250 rows of 150,000 commits
-  take 4 ms instead of 657 ms, with a walk that gitoxide already has. The normal
-  traversal stays and takes over whenever the file is missing or fails a check.
-  Holds the rules, the two checks, the limits, and what damaged files did.
+  FG1, engine and one log line: with Git's commit-graph file, topological order
+  reads only as much history as the page needs, about 10 times faster in a large
+  repository with old tags. One shared check guards all three readers of the
+  file: the graph, blame and Prune Merged Branches. Initial code is on
+  `perf/engine-commit-graph`; the slice still has to be finished. Holds the
+  design file by file, how the walk works, the file format the tests need, each
+  trap we hit, what damaged files did, the measurements, the limits, and an idea
+  that would make it faster still.
 ---
 
 # FG1 — The commit-graph file as a checked shortcut
 
-Status: ready
+Status: ready. Initial code is on the branch (`2026-12-25`), as a starting point.
+Begin with "Where to start".
 
 Needs: —
 
-Branch: `perf/engine-commit-graph`
+Branch: `perf/engine-commit-graph`, local, in the worktree `.ggl-wt/ggl-fg1`
 
 Pull request title: `perf(engine): use Git's commit-graph file for topological order`
 
@@ -27,53 +31,87 @@ and architecture", 3.6 (Ongoing work, Phase 16).
 2. **We must be able to tell that the file isn't feeding us outdated or broken
    data.**
 
-## Touch
+## Where to start
 
-- `engine/native/core/src/log.rs`: `walk_ranked()` and its caller
-- `engine/native/core/src/reachable.rs`: it reads the file already, without the
-  file check. Share one check
-- `engine/native/core/src/repository.rs`: the place to keep the verdict
-- a new `engine/native/core/tests/commit_graph.rs`
-- `CHANGELOG.md`
+The branch holds three commits, and this page describes what they do:
 
-`log/ranked.rs` stays as it is: it is the normal traversal.
+| Commit | What |
+| --- | --- |
+| `perf(engine): use Git's commit-graph file for topological order` | The engine and its tests |
+| `feat(log): say why a commit-graph file was ignored` | The log line |
+| `chore(engine): raise the engine to 2.0.3, note the change` | Version and changelog |
+
+What is left:
+
+1. Rebase the branch onto `main`. Read the code with "Traps" beside it. Change what
+   you would do differently: it is a first version, and nobody has reviewed it.
+2. Run all engine tests. The whole workspace has not been run to its end; "Report"
+   says what has. On Windows, the encoding tests alone take over 10 minutes in a
+   debug build, so run the suites side by side.
+3. Build the addon with `node engine/scripts/build-addon.mjs --release` and check it
+   with `node engine/scripts/smoke-addon.mjs`. The loader refuses the old `2.0.2`.
+4. Look at it in VS Code, in a large repository after `git commit-graph write
+   --reachable`: right-click the table's header and choose **Topological Order**.
+   Then damage the file and look for the log line.
+5. The full gate with coverage and SonarQube, the pull request, and the maintainer's
+   own look.
+
+In that worktree, `node_modules` is a link to the one of the main checkout. Never run
+`pnpm install` there. Before removing the worktree, remove the link with
+`cmd /c rmdir node_modules`, so that nothing deletes the real folder through it.
+
+## In short
+
+| Situation | What runs |
+| --- | --- |
+| Topological order, file present and good | The walk with the file |
+| No file; `core.commitGraph` off; shallow clone; replaced commits; a part missing | The normal traversal |
+| File damaged or wrong | The normal traversal. The file is left alone until it changes |
+| File outdated | The walk with the file. Commits it doesn't have are read from Git |
+| Date order, author-date order, first parent only | The normal traversal, always |
 
 ## Why
 
-In topological order, a commit may appear only after all its children. Today the
-engine opens every commit of the history to be sure of that, before it shows the
-first row.
+In topological order, a commit may appear only after all its children. Without
+help, the engine has to open every commit of the history to be sure of that, before
+it shows the first row.
 
 Git keeps parents, dates and a *generation* for each commit in one file,
 `objects/info/commit-graph`, or in several below `commit-graphs/`. A commit's
-generation is always higher than its parents'. So a walk can stop as soon as no
+generation is always higher than those of its parents. So a walk knows when no
 commit further down can still be a child of one on the page. Git works like this,
 and gitoxide has the same walk: `gix::traverse::commit::topo`.
 
-Measured `2026-12-24` with the gitoxide version that we already use, engine
-`2.0.2`, Windows, median of 5, opening the repository included:
+`git gc` writes the file by default. A fresh clone usually has none.
 
-| Topological order | Today | gitoxide's walk with the file |
-| --- | --- | --- |
-| 150,000 made-up commits, 250 rows | 657 ms | 4 ms |
-| 150,000 made-up commits, 1,000 rows | 647 ms | 8 ms |
-| Our own history, 2,268 commits, 250 rows | 58 ms | 39 ms |
+## What it brings
 
-The file check adds 23 ms to the first load. `git gc` writes the file by default. A
-fresh clone usually has none.
+Measured `2026-12-25`, engine with this change, optimized build, Windows, median of
+5. The two large histories are made up: one trunk with merged side branches. "First" is the first load after the file
+changed, with the file check in it.
 
-## Where it may be used
+| 250 rows, topological order | Without the file | First | Later |
+| --- | --- | --- | --- |
+| 150,000 commits, a tag every 5,000 | 390 ms | 57 ms | 39 ms |
+| 150,000 commits, no old tag or branch | 460 ms | 23 ms | 2 ms |
+| 150,000 commits with tags, file knows only the older part | 390 ms | 182 ms | 165 ms |
+| 1,000,000 commits, a tag every 5,000 | 3,100 ms | 602 ms | 416 ms |
+| 1,000,000 commits, no old tag or branch | 3,100 ms | 231 ms | 3 ms |
+| This repository, 2,269 commits | 43 ms | 34 ms | 35 ms |
 
-Compared with `git log --all`, up to 2,000 rows (55 for the test with equal dates):
+- **Old tags decide.** The walk starts from every branch and tag. It has to count
+  children down to the oldest of them, so with a tag from the first year it goes
+  through nearly the whole file. Git does the same: `git log` takes 0.75 s on the
+  1,000,000 commits with tags, and 0.06 s for the branches alone. Real repositories
+  have old tags, so expect about 10 times, not 100. "An idea for later" is about this.
+- The file check takes 21 ms for 150,000 commits and 228 ms for 1,000,000.
+- Date order, our default, never touches the file. It takes 2 to 3 ms in the two
+  large histories.
 
-| View | Same order as Git? | Use it? |
-| --- | --- | --- |
-| Topological order | Yes, also with an outdated file and with equal dates | **Yes** |
-| Topological order, first parent only | Git's own order changes with the file. Today we match Git without it | No |
-| Date order | Not when many commits have the same date. Our own walk is right there | No. The first page takes 6 ms anyway |
-| Author-date order | gitoxide doesn't have it | No. See "Open ideas for the graph and the engine" (Future work) |
+An earlier version of this slice promised 4 ms for 150,000 commits. That was
+measured without old tags.
 
-## Can it be outdated?
+## Can the file be outdated?
 
 An entry can't. A commit's hash covers its parents and dates, so they never
 change. Only the *list* of commits gets old: new commits are missing, and commits
@@ -81,89 +119,243 @@ of deleted branches are still there. So:
 
 - **Never take the list from the file.** Start from the branches and tags that Git
   has now, and use the file only to look up a commit that the walk has reached.
-  gitoxide's walk does that.
 - **A commit that isn't in the file is read from the repository.** It counts as
-  newer than everything in the file.
+  higher than everything in the file.
 
 What is left is a damaged or wrongly written file. The two checks are for that.
 
-## Steps
+## The two checks
 
-1. **Get the file** with `commit_graph_if_enabled()`. It gives none when there is
-   none, when `core.commitGraph` is off, in a shallow clone and with replaced
-   commits. An error while opening it counts as no file.
-2. **File check, once per file.** `Graph::verify_integrity()` checks the checksum,
-   the generations and the dates. It takes 23 ms for 150,000 commits. Keep the
-   verdict until the path, size or time of the file changes.
-3. **Walk** with `topo::Builder`: the same start points as today,
-   `Sorting::TopoOrder`, `Parents::All` and the checked file. Take commits from it
-   until the page is full. An author or path filter works the same way, within
-   today's limit for filtered walks.
-4. **Page check, every time.** We read each commit of the page anyway. Compare its
-   parents and committer date with what the walk said. This costs nothing
-   measurable.
-5. **On any failure**, throw the result away and use the normal traversal. Don't
-   use that file again until it changes. Write one line to the log, and show
-   nothing to the user.
+**File check, once for each state of the file.** `Graph::verify_integrity()` checks
+the checksum, that each generation fits those of the parents, and the dates. It
+also refuses a file without generations, which some old versions of Git wrote.
+gitoxide compares no checksum when it opens the file, so without this step a wrong
+bit goes unnoticed. The verdict is kept in the repository handle, together with the
+path, size and time of every file involved. When one of those changes, the check
+runs again.
+
+**Page check, every time.** The engine reads each commit of the page anyway. It
+compares the parents and the committer date with what the file said. This costs
+nothing measurable.
+
+When either fails: throw the page away, use the normal traversal, and don't use
+the file again until it changes. The user sees nothing. The log gets a line:
+
+```text
+[route] … operation=loadCommits backend=engine commitGraph=ignored reason=failedCheck
+```
+
+| `reason` | Meaning |
+| --- | --- |
+| `unreadable` | It doesn't open: cut off, empty, or not such a file |
+| `failedCheck` | The file check found something |
+| `contradicted` | The page check found something, or the commit itself is gone |
+| `walkFailed` | gitoxide's walk ended with an error |
+
+## What changes, file by file
+
+All below `engine/native/core/` unless a full path is given.
+
+| File | Change |
+| --- | --- |
+| `src/commit_graph.rs`, new | `CommitGraphFile`: opens the file, checks it, keeps the verdict. `Refusal`: the four reasons. `Usage`: counters for the log and the tests |
+| `src/repository.rs` | `Repo` owns one `CommitGraphFile`, and `commit_graph_usage()` shows its counters |
+| `src/log.rs` | `walk_with_file()` tries the file, `read_steps()` reads the page, `agrees()` is the page check. `walk()` falls back to `walk_ranked()` |
+| `src/reachable.rs`, `src/merged.rs` | `reachable_from()` takes the `Repo` and asks for the checked file. Its own `usable_graph()` is gone |
+| `src/blame.rs` | The revision graph and the changed-path filters use the checked file only |
+| `engine/native/blame/src/bloom.rs` | `BloomIndex::open()` prefers the single file over the split one, like Git and gitoxide. Otherwise it could read one that nobody checked |
+| `src/graph.rs`, `src/types.rs` | `GitCommitData.commit_graph_refused`, sent only when there is something to say |
+| `src/backend/engine/commits.ts`, `index.ts` | Parse `commitGraphRefused` and write the log line. Only the four known words pass |
+| `tests/commit_graph.rs`, new | Every row of the damage table, and the other readers |
+| `tests/traversal_parity.rs` | Each generated topological history also runs with a half-outdated and a full file |
+| Engine version | `2.0.3` in its four places ("One version, one binary"). `2.0.2` is released |
+
+`src/log/ranked.rs` is untouched: it is the normal traversal.
+
+## How a load goes
+
+1. `walk()` prepares the filters as before. For topological and author-date order,
+   and for date order without a filter, it calls `walk_with_file()` first.
+2. `walk_with_file()` answers `None` at once unless the order is topological and
+   all parents are followed.
+3. `CommitGraphFile::checked()`:
+   1. Take the *stamp*: path, size and time of `info/commit-graph` and of
+      everything in `info/commit-graphs/`. No files: `None`.
+   2. The same stamp was refused before: `None`, without opening anything.
+   3. Open with `commit_graph_if_enabled()`. It gives none when the file is turned
+      off, in a shallow clone, with replaced commits, and when a part is missing.
+      An error means `unreadable`.
+   4. Take the stamp again. If it changed, Git has just written a new file that
+      nobody checked. Answer `None` this once.
+   5. A stamp without a verdict: run the file check and keep the verdict.
+4. Build the walk:
+
+   ```rust
+   topo::Builder::new(&git.objects)
+       .with_tips(tips.iter().rev().copied())
+       .sorting(topo::Sorting::TopoOrder)
+       .parents(Parents::All)
+       .with_commit_graph(Some(graph))
+       .build()
+   ```
+
+5. `read_steps()` takes commits from the walk until the page is full. For each: read
+   the commit, run the page check, apply the author and path filters, keep it. The
+   limit for filtered walks, 250,000 commits, is the same as before.
+6. Something was wrong: `refuse()` the stamp, clear `visited_parents`, answer
+   `None`. `walk()` then runs the normal traversal, as if there were no file.
+
+`visited_parents` has to be cleared, because a path filter uses it to connect the
+rows. Entries of the failed attempt would connect them wrongly.
+
+## Where it may be used
+
+| View | Same order as Git? | Use it? |
+| --- | --- | --- |
+| Topological order | Yes: all 252 generated cases, each with a half-outdated and a full file | **Yes** |
+| Topological order, first parent only | Git's own order changes with the file. Today we match Git without it | No |
+| Date order | Not when commits have the same date. Our own walk is right there | No. It is fast without the file |
+| Author-date order | gitoxide doesn't have it | No. See "Open ideas for the graph and the engine" (Future work) |
 
 ## Traps
 
-- gitoxide checks no checksum when it opens the file. Without step 2, one wrong bit
-  put wrong rows on the page.
-- The walk now depends on the generations too. Step 2 is what checks them, so never
-  skip it for speed.
-- When the file breaks in the middle of a walk, gitoxide goes on without it. That is
-  correct, but it reads the whole history. Log it.
-- A commit of the page that is in the file but not in the repository is a failure.
-- In tests, compare with `git -c core.commitGraph=false log`. Git trusts the file
-  without checking it, so it can show the same wrong rows. With replaced commits,
-  use `--branches`: `--all` also starts from `refs/replace/`.
-- The engine never writes. Don't create or refresh the file in the user's
+Each of these cost us time or would have been a bug.
+
+- **Hand over the tips in reverse.** gitoxide sorts them by date and takes them from
+  the end, so among equal dates the last one given comes first. Git starts with the
+  first. Without `.rev()`, all 12 histories with equal dates had another order than
+  Git, while histories with different dates looked fine. Git's own order is the same with
+  and without the file.
+- **Don't keep the opened file.** It would go on showing what Git has replaced since.
+  Keep the verdict only, and open the file again for each load; that is part of the 2
+  ms. Git isn't in the way either: with the file open, `git commit-graph write` and
+  `git gc` worked on Windows 11 with Git 2.56.
+- **A test can pass on the wrong path.** The normal traversal gives right rows for
+  every damaged file, so a test that compares only rows proves nothing about the
+  file. Check `commit_graph_usage()` as well: `pages`, `checks`, `refusal`.
+- **A missing part is not an error.** gitoxide reports it like a missing file. The
+  rows are right, but there is no log line.
+- **gitoxide can go on without the file.** If a parent's entry is broken in the
+  middle of a walk, it starts again from the repository by itself. That is correct
+  and slow. The file check prevents it, and we can't see it from outside.
+- **Dates have 34 bits in the file.** A commit dated after the year 2514 comes back
+  with another date. The page check notices, and that repository simply never uses
+  the file while such a commit is on the page.
+- **Compare with `git -c core.commitGraph=false log`.** Git trusts the file without
+  checking it, so with a damaged one it shows the same wrong rows. With replaced
+  commits, use `--branches`: `--all` also starts from `refs/replace/`.
+- **The engine never writes.** Don't create or refresh the file in the user's
   repository.
+
+## The file format, as far as the tests need it
+
+Git documents it in `gitformat-commit-graph`. `GraphFile` in
+`tests/commit_graph.rs` finds these places:
+
+| Part | Content |
+| --- | --- |
+| Header, 8 bytes | `CGPH`, version, hash version, number of chunks, number of base files |
+| Chunk table | 12 bytes each: a name of 4 bytes and an offset of 8. A name of zeros ends it |
+| `OIDL` | The sorted hashes, 20 bytes each. The position here is the commit's number |
+| `CDAT` | 36 bytes per commit: tree, 20; first parent, 4; second parent, 4; generation and date, 8 |
+| `BDAT` | The changed-path filters, after 12 bytes of settings. Only with `--changed-paths` |
+| Last 20 bytes | SHA-1 of everything before |
+
+- A parent is stored as its number, not as its hash.
+- Git makes the file read-only. On Windows, move it away before writing another.
+- To forge an entry that passes the file check, swap a parent for another commit
+  *with the same generation*, and calculate the checksum again. The test history
+  forks into two branches for that.
+- `git fast-import` on Windows refuses dates after 2106. Write such a commit with
+  `git hash-object -t commit -w --literally --stdin`.
 
 ## What damaged files did
 
-From an earlier prototype, which had the same two checks but read the whole history
-from the file. The new walk was tested with an intact and an outdated file only, so
-each row has to be tested again. 600 rows, topological and date order, compared with
-Git without the file:
+Compared with Git without the file, 6 rows and all rows. "Before" is what an early
+version did without the checks.
 
-| File | Without the checks | With them |
-| --- | --- | --- |
-| None; intact; in several parts | Right | Right |
-| Outdated: 25 newer commits, a deleted branch, a rewound branch | Right | Right |
-| Cut in half; empty; one part missing | Right | Right, normal traversal |
-| From another repository | Right | Right |
-| Shallow clone; replaced commit | Right | Right, normal traversal |
-| One wrong bit, on the page | **Wrong rows** | Right, by the file check |
-| One wrong bit, far below | Right | Right, by the file check |
-| Wrong date, with a new checksum | Right | Right, by the file check |
-| Wrong parent, with a new checksum | **Wrong rows** | Right, by the file check |
-| Forged so that everything fits, on the page | **Wrong rows** | Right, by the page check |
-| Forged so that everything fits, far below | Right | Right, not noticed |
+| File | Before | Now | Noticed by |
+| --- | --- | --- | --- |
+| Good; in several parts | Right | Right, with the file | |
+| Outdated: newer commits, a deleted branch, a rewound branch | Right | Right, with the file | |
+| Turned off; shallow clone; replaced commit; a part missing | Right | Right, without | |
+| Cut in half; empty | Right | Right, without | Opening |
+| One wrong bit, on the page | **Wrong rows** | Right, without | File check |
+| One wrong bit, far below | Right | Right, without | File check |
+| Wrong date or parent, with a new checksum | **Wrong rows** | Right, without | File check |
+| Forged so that everything fits, on the page | **Wrong rows** | Right, without | Page check |
+| Forged so that everything fits, below the page | Right | Right, with the file | Page check, once a page gets there |
+| A commit that only the file still has | | Right, without | Page check |
+| A date after 2514 | | Right, without | Page check |
+| Up to 3 random bytes changed, with a new checksum, 4,000 times | | Right, no crash | |
+| Blame: wrong changed-path filters | **Blames the wrong commit** | Right, without | File check |
+| Prune Merged Branches: a wrong parent | | Right, without | File check |
 
-The last row is the limit. Someone would have to forge the file on purpose, and
-could do so only with access to the `.git` folder.
+The blame row was a bug before this slice: blame read the file unchecked. In the
+test, wrong filters gave both lines of a file to the first commit.
 
-`reachable.rs` serves **Prune Merged Branches**. A damaged file can't delete a
-wrong branch there: the action asks Git again and uses `git branch -d`. It could
-show a wrong suggestion, which the shared check prevents.
+## Limits
 
-## Not in this slice
+- **A forgery made on purpose can go unnoticed.** Blame and Prune Merged Branches
+  have the file check only. In the graph, a forged entry below the page could move a
+  row on it. Someone would need access to the `.git` folder. Prune is safe anyway:
+  it asks Git again and uses `git branch -d`.
+- **The check can't see a file changed without a new size or time.** The page check
+  still runs.
+- It helps in topological order only, and only where the file exists.
 
-- Date order. For 10,000 rows, reading parents from the file took 80 ms instead of
-  149 ms. That is a rare case, and it would need our own walk.
+## An idea for later: leave old tags for last
+
+Not built. It would bring a repository with old tags close to the times without
+them, 2 to 3 ms.
+
+The walk takes the tips newest first. An old tag matters only once all newer lines
+are used up, and a page of 250 rows rarely gets there. So:
+
+1. Sort the tips by date, as the walk does. Split them into the newer ones and the
+   older rest. Every tip of the rest has to be in the file. Let `g` be the highest
+   generation in the rest.
+2. Walk from the newer tips only.
+3. A row whose generation is `g` or higher is certain. A child that only the rest
+   can reach would have a higher generation than the row, but nothing the rest
+   reaches is above `g`.
+4. If the page would take a row below `g`, or the walk ends before the page is full,
+   start again with all tips.
+
+Filtered pages go deep, so they should use all tips from the start. A new branch
+with few commits, such as `gh-pages`, has a low generation and a new date. It
+belongs to the newer tips, and then the walk is as slow as today.
 
 ## Acceptance
 
-- Each row of the table above is a test, with the rows equal to Git's. So are equal
-  dates and first parent only.
-- Without the file, the timings and the results are the same as today.
-- With it, 250 rows of 150,000 commits in topological order take at most a twentieth
-  of today's time, after the first load.
-- The file check runs once for several loads, and again after the file changes.
-- `merged.rs` passes, and has a new test with a damaged file.
+✔ means that the initial code does it.
+
+- Each row of the damage table has a test with rows equal to Git's. ✔
+- Without the file, results and timings are as before. ✔
+- With it, 250 rows of 150,000 commits take at most a fifth of the time, also with
+  old tags, after the first load. ✔ (a tenth)
+- The file check runs once for several loads, and again after the file changes. ✔
+- Blame and Prune Merged Branches give the same answer with a damaged file. ✔
+- All engine tests, the full gate, and a look at it in VS Code. Open
 
 ## Report
 
-Not started.
+Initial code, `2026-12-25`, Windows 11, Git 2.56.
+
+Passed:
+
+- `commit_graph.rs`, 17 tests; `merged.rs`, 4; `blame_attributes.rs`, 3;
+  `log_and_refs.rs`, 23; `graph_and_diff.rs`, 36; `git_parity.rs`, 18
+- `traversal_parity.rs`, 14 tests in 2 minutes. It took more than 6 before. Its
+  histories now write all their branches in one Git process, and the three kinds of
+  clocks run side by side
+- The random damage with 4,000 rounds: `GGL_FUZZ_ROUNDS=4000`. The normal run does 60
+- `cargo fmt`, and `cargo clippy` for the workspace without a warning
+- The type checks, strict Biome on the touched files, and the backend tests of the
+  engine reader, the parser, the loader and the log
+
+Not run, or not to the end:
+
+- The whole Rust workspace in one go. It was stopped partway
+- The release build of the addon, and anything inside VS Code
+- Coverage and SonarQube

@@ -25,8 +25,10 @@ agent isn't chosen yet. **PF1 comes first**, because it is a bug: some valid
 starting.
 
 **Also ready (`2026-12-24`)**, in "Ideas from F-GitGraph": FG4, a small fix for
-lost commits that a translated Git hides; FG1, which reads one page instead of the
-whole history in topological order; FG2, file icons from the user's icon theme.
+lost commits that a translated Git hides; FG2, file icons from the user's icon
+theme; and FG1, a faster topological order and a check that keeps a damaged
+commit-graph file out of the graph, blame and Prune Merged Branches. FG1 has initial
+code on `perf/engine-commit-graph` (`2026-12-25`).
 
 **Release 1.13.0 (`2026-12-24`), tagged `v1.13.0`, pushed and published.** It
 ships the pruning of merged branches
