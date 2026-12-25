@@ -250,6 +250,9 @@ may not define the token):
   `.dropdownOptions` scrolls; never put `overflow-y: auto` back on
   `.dropdownMenu`, which scrolls the header away together with the list
   (maintainer fix, `2026-10-16`; pinned in `dialogStyles.test.ts`).
+  A multi-select list draws the entries that clear all others first, then the
+  ones selected when it opened, then the rest (PF6); the order is frozen by
+  value until it closes, and `data-id` stays the position in `options`.
 - **Forced settings use a locked control, never prose and never a missing
   control.** When the git command behind a dialog does not let the user choose
   a value, show the **same control in the same place**, in its forced state,
