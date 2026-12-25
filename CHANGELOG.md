@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Starting with any valid `git.path` or after the last repository disappears.**
+  Setting `git.path` to a path with characters such as parentheses, brackets, or
+  accents (for example `C:/Program Files (x86)/Git/cmd/git.exe`), an empty
+  value, or a list of candidate paths — or reopening a workspace whose
+  last-used repository folder was deleted, moved, or disconnected — could stop
+  the extension from activating so none of its commands appeared. `git.path` is
+  now resolved the way VS Code's own Git extension resolves it (picking the
+  first existing entry from a list, and keeping a single missing path so the
+  startup screen can name it), unusual paths are accepted, missing remembered
+  folders fall back safely with a log line, and changing `git.path` live
+  switches and rescans immediately.
+
 ## [1.13.0] - 2026-12-24
 
 Prune the branches you have merged, step from a commit to its parents, and see
