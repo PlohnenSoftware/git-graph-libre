@@ -115,6 +115,14 @@ export function normalizeWorktreePathTemplate(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function isUsableGitPath(candidate: unknown): candidate is string {
+  return typeof candidate === "string" && candidate.trim() !== "";
+}
+
+function isBareCommandName(candidate: string): boolean {
+  return !/[\\/]/.test(candidate);
+}
+
 /**
  * Picks the Git program from the raw value of VS Code's `git.path`, the way
  * VS Code's own Git extension reads it: a string is used as written, a list
@@ -130,14 +138,11 @@ export function normalizeWorktreePathTemplate(value: unknown): string {
  * first argument.
  */
 export function pickGitPath(raw: unknown, exists: (candidate: string) => boolean): string {
-  const usable = (candidate: unknown): candidate is string =>
-    typeof candidate === "string" && candidate.trim() !== "";
-  if (typeof raw === "string") return usable(raw) ? raw : "git";
+  if (typeof raw === "string") return isUsableGitPath(raw) ? raw : "git";
   if (!Array.isArray(raw)) return "git";
-  const isBareName = (candidate: string) => !/[\\/]/.test(candidate);
   const found = raw.find(
     (candidate): candidate is string =>
-      usable(candidate) && (isBareName(candidate) || exists(candidate))
+      isUsableGitPath(candidate) && (isBareCommandName(candidate) || exists(candidate))
   );
   return found ?? "git";
 }
