@@ -9,7 +9,7 @@ summary: >-
 
 # PF1 — Start with any `git.path`, and without the last repository
 
-Status: ready
+Status: claimed by Claude Sonnet 5.5 (agy) on 2026-12-25 01:57
 
 Needs: —
 
