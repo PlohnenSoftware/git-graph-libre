@@ -1,4 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
+import * as fs from "node:fs";
+import { makeRepo, removeDir } from "@tests/backend/helpers";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { gitClientFactory } from "@/backend/gitClient";
 import type { DiffDocProviderDeps } from "@/diffDocProvider";
 
 type FakeUri = { path: string; query: string; toString: () => string };
@@ -90,7 +95,7 @@ describe("diff document provider", () => {
     );
 
     expect(content).toBe("line one\n");
-    expect(git.cwd).toHaveBeenCalledWith("/repo");
+    expect(git.cwd).toHaveBeenCalledWith({ path: "/repo", root: false });
     expect(git.show).toHaveBeenCalledWith(["abc123:f.ts"]);
   });
 
@@ -148,6 +153,35 @@ describe("diff document provider", () => {
     const { DiffDocProvider } = await import("@/diffDocProvider");
 
     expect(DiffDocProvider.scheme).toBe("git-graph-libre");
+  });
+});
+
+describe("diff document provider with real Git", () => {
+  afterEach(() => {
+    closeHandlers.registered.length = 0;
+    closeHandlers.disposed = 0;
+    vi.resetModules();
+  });
+
+  it("reads a file of another repository without moving the shared git client", async () => {
+    const repoA = makeRepo();
+    const repoB = makeRepo();
+    try {
+      const factory = gitClientFactory(repoA, "git");
+      const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
+      const provider = new DiffDocProvider(factory.getInstance);
+
+      const content = await provider.provideTextDocumentContent(
+        encodeDiffDocUri(repoB, "f", "HEAD") as never
+      );
+      const toplevel = await factory.getInstance().revparse(["--show-toplevel"]);
+
+      expect(content).toBe("x");
+      expect(fs.realpathSync(toplevel.trim())).toBe(fs.realpathSync(repoA));
+    } finally {
+      removeDir(repoA);
+      removeDir(repoB);
+    }
   });
 });
 
