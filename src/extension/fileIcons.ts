@@ -1090,13 +1090,23 @@ async function loadThemeState(
   };
 }
 
+function readVscodeExport<T>(getter: () => T): T | undefined {
+  try {
+    return getter();
+  } catch {
+    return undefined;
+  }
+}
+
 function mapColorThemeKind(kind: vscode.ColorThemeKind | undefined): FileIconColorThemeKind {
+  const kinds = readVscodeExport(() => vscode.ColorThemeKind);
+  if (kinds === undefined || kind === undefined) return "dark";
   switch (kind) {
-    case vscode.ColorThemeKind?.Light:
+    case kinds.Light:
       return "light";
-    case vscode.ColorThemeKind?.HighContrast:
+    case kinds.HighContrast:
       return "highContrast";
-    case vscode.ColorThemeKind?.HighContrastLight:
+    case kinds.HighContrastLight:
       return "highContrastLight";
     default:
       return "dark";
@@ -1105,34 +1115,39 @@ function mapColorThemeKind(kind: vscode.ColorThemeKind | undefined): FileIconCol
 
 /**
  * Default VS Code host adapter. Guards optional VS Code surfaces so tests with
- * minimal `vscode` mocks remain functional without subscribing to live events.
+ * partial `vscode` mocks remain functional without subscribing to live events.
  */
 export function createVscodeFileIconHost(): FileIconHost {
   return {
     getIconThemeId: () => {
-      const value = vscode.workspace
-        ?.getConfiguration?.("workbench")
-        ?.get<string | null>("iconTheme");
+      const workspaceApi = readVscodeExport(() => vscode.workspace);
+      const value = workspaceApi?.getConfiguration?.("workbench")?.get<string | null>("iconTheme");
       return typeof value === "string" && value.trim() !== "" ? value : null;
     },
-    getColorThemeKind: () => mapColorThemeKind(vscode.window?.activeColorTheme?.kind),
-    getExtensions: () => vscode.extensions?.all ?? [],
+    getColorThemeKind: () => {
+      const windowApi = readVscodeExport(() => vscode.window);
+      return mapColorThemeKind(windowApi?.activeColorTheme?.kind);
+    },
+    getExtensions: () => readVscodeExport(() => vscode.extensions)?.all ?? [],
     onDidChange: (listener) => {
       const subscriptions: Array<{ dispose: () => void }> = [];
-      if (typeof vscode.workspace?.onDidChangeConfiguration === "function") {
+      const workspaceApi = readVscodeExport(() => vscode.workspace);
+      const windowApi = readVscodeExport(() => vscode.window);
+      const extensionsApi = readVscodeExport(() => vscode.extensions);
+      if (typeof workspaceApi?.onDidChangeConfiguration === "function") {
         subscriptions.push(
-          vscode.workspace.onDidChangeConfiguration((event) => {
+          workspaceApi.onDidChangeConfiguration((event) => {
             if (event.affectsConfiguration("workbench.iconTheme")) {
               listener();
             }
           })
         );
       }
-      if (typeof vscode.window?.onDidChangeActiveColorTheme === "function") {
-        subscriptions.push(vscode.window.onDidChangeActiveColorTheme(() => listener()));
+      if (typeof windowApi?.onDidChangeActiveColorTheme === "function") {
+        subscriptions.push(windowApi.onDidChangeActiveColorTheme(() => listener()));
       }
-      if (typeof vscode.extensions?.onDidChange === "function") {
-        subscriptions.push(vscode.extensions.onDidChange(() => listener()));
+      if (typeof extensionsApi?.onDidChange === "function") {
+        subscriptions.push(extensionsApi.onDidChange(() => listener()));
       }
       return {
         dispose: () => {
