@@ -108,6 +108,9 @@ impl Repo {
                 git_dir.display()
             )));
         }
+        // Stamped before the grafts file is looked at: one written in between then no longer matches
+        // the stamp, and the next request opens the repository again.
+        let config = OpenStamp::of(&repo);
         // Declined for the same reason: Git replaces parents from this file, gitoxide does not, so
         // the engine would show commits and lines that `git log` does not.
         if has_grafts(repo.common_dir()) {
@@ -116,7 +119,6 @@ impl Repo {
                 git_dir.display()
             )));
         }
-        let config = OpenStamp::of(&repo);
         let pack_cache_bytes =
             effective_pack_cache_bytes(repo.config_snapshot().integer("core.deltaBaseCacheLimit"));
         let linked = repo.kind() == gix::repository::Kind::LinkedWorkTree;
