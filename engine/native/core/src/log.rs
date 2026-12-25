@@ -18,7 +18,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use gix::traverse::commit::{topo, Info, Parents};
+use gix::traverse::commit::{topo, Parents};
 use gix::ObjectId;
 
 mod authors;
@@ -159,6 +159,18 @@ fn uses_ranked_walk(ordering: CommitOrdering, searching: bool) -> bool {
     }
 }
 
+/// One commit in the order a walk with the commit-graph file puts it, with what the file said
+/// about it: the page check ([`agrees`]) compares the parents and the committer date with the
+/// commit itself, so every such walk reports them the same way. A commit the file does not know
+/// is read from the repository instead and has nothing to be checked against (`from_file` is
+/// false), as a commit gitoxide's walk read without the file has no generation.
+struct PageStep {
+    id: ObjectId,
+    parent_ids: Vec<ObjectId>,
+    commit_time: Option<i64>,
+    from_file: bool,
+}
+
 /// Read a page in topological order with Git's commit-graph file, and only as much history as the
 /// page needs: a commit's generation is higher than that of each of its ancestors, so the walk knows
 /// when no child of a commit on the page can still turn up.
@@ -194,7 +206,15 @@ fn walk_with_file(
         .build();
     let page = match walk {
         Ok(walk) => {
-            let steps = walk.map(std::result::Result::ok);
+            let steps = walk.map(|step| {
+                step.map(|info| PageStep {
+                    id: info.id,
+                    parent_ids: info.parent_ids.iter().copied().collect(),
+                    commit_time: info.commit_time,
+                    from_file: info.generation.is_some(),
+                })
+                .map_err(|_| Refusal::WalkFailed)
+            });
             read_steps(git, steps, options, shallow, patterns, visited_parents)?
         }
         Err(_) => Err(Refusal::WalkFailed),
@@ -215,7 +235,7 @@ fn walk_with_file(
 /// Read the page's commits in the order of `steps`, and compare each with what the file said.
 fn read_steps(
     git: &gix::Repository,
-    steps: impl Iterator<Item = Option<Info>>,
+    steps: impl Iterator<Item = std::result::Result<PageStep, Refusal>>,
     options: &WalkOptions,
     shallow: &Shallow,
     patterns: Option<&AuthorPatterns>,
@@ -228,8 +248,9 @@ fn read_steps(
         if searching && judged >= FILTERED_WALK_LIMIT {
             break;
         }
-        let Some(step) = step else {
-            return Ok(Err(Refusal::WalkFailed));
+        let step = match step {
+            Ok(step) => step,
+            Err(refusal) => return Ok(Err(refusal)),
         };
         let Ok(commit) = git.find_commit(step.id) else {
             return Ok(Err(Refusal::Contradicted));
@@ -249,9 +270,9 @@ fn read_steps(
 }
 
 /// Does what the commit-graph file said about a commit agree with the commit itself?
-fn agrees(step: &Info, commit: &gix::Commit<'_>) -> bool {
-    // Without a generation the walk read the commit, not the file.
-    if step.generation.is_none() {
+fn agrees(step: &PageStep, commit: &gix::Commit<'_>) -> bool {
+    // Without the file the walk read the commit itself, so there is nothing to compare.
+    if !step.from_file {
         return true;
     }
     let date = commit
