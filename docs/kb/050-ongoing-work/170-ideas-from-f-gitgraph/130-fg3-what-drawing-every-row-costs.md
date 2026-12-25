@@ -3,14 +3,14 @@ summary: >-
   FG3, measured `2026-12-24`: we draw every loaded row again on each change. Up to
   1,000 rows that is fine, except in Find, where every key redraws the whole table
   (84 ms at 1,000 rows, 483 ms at 5,000). Changing only the marked rows takes
-  16 ms and 43 ms. That small fix is now the slice FG5; drawing only visible rows
-  comes later, if at all.
+  16 ms and 43 ms. That small fix is now the slice FG5. Drawing only the visible
+  rows was dropped by the maintainer on `2026-12-25`.
 ---
 
 # FG3 — What drawing every row costs
 
 Status: measured `2026-12-24`. Nothing is built. Follow-up 1 is the slice FG5 since
-`2026-12-25`. Follow-up 2 waits for the maintainer.
+`2026-12-25`. Follow-up 2 was dropped by the maintainer the same day.
 
 ## Question
 
@@ -61,7 +61,10 @@ Finding the matches (1 ms at 2,500 rows) and scrolling to one (7 ms) come on top
 
 How to do it, and what must not change, is in FG5.
 
-## Follow-up 2, not now: draw only the visible rows
+## Follow-up 2, dropped: draw only the visible rows
+
+**Dropped by the maintainer, `2026-12-25`.** Don't plan or build it. The reasons stay
+here, so that nobody has to find them again.
 
 Large. It would make every number above look like the 60-row line. But a page has
 250 rows at first and 1,000 after one "load more", and without Find those are fast
@@ -74,8 +77,8 @@ enough. What it would put at risk:
 
 How F-GitGraph does it is in "Technical notes from F-GitGraph", parts 1 and 2.
 
-Look at it again if pages of 5,000 rows become common. Showing a commit that is far
-down can load such a page: each try doubles the number of rows.
+Pages of 5,000 rows are where it would show. They are rare, but showing a commit that
+is far down can load one: each try doubles the number of rows.
 
 ## How it was measured
 

@@ -137,7 +137,7 @@ New ones:
 ## Not in this slice
 
 - Waiting for a pause in typing. At 16 ms per key it isn't needed.
-- Drawing only the visible rows: FG3, follow-up 2.
+- Drawing only the visible rows. The maintainer dropped it (FG3, follow-up 2).
 - New ways to search. See below.
 
 ## What F-GitGraph's search does beyond ours
@@ -152,7 +152,7 @@ is planned.
   above, that is one more class on the table and one CSS rule, still without
   drawing.
 - **It scrolls by row number times row height**, because rows off the screen don't
-  exist there. We need that only with follow-up 2 of FG3.
+  exist there. We draw all rows, so we don't need that.
 
 Its limit is the same as ours: it searches the loaded rows. For the whole history,
 we have the search button beside Find.

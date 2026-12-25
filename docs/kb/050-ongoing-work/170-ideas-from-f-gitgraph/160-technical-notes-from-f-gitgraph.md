@@ -10,7 +10,7 @@ summary: >-
 
 # Technical notes from F-GitGraph (`2026-12-25`)
 
-Nothing here is planned. It is a head start for whoever builds one of these later.
+This is not a plan. It is a head start for whoever builds one of these.
 
 Read at `ab72d92` (1.4.0), not run. The code is MIT and may be reused. Its
 copyright line then goes into `NOTICE.md`, as the page one level up says. Paths
@@ -18,9 +18,8 @@ below are in its repository. Its engine is F#, the rest TypeScript.
 
 | If you build | Read |
 | --- | --- |
-| Only the visible rows (FG3, follow-up 2) | 1, 2 |
 | Rows for other worktrees (WT2) | 3, 4, 5 |
-| Sync a branch in one click (Open ideas) | 4, 9 |
+| Sync a branch in one click (OI2) | 4, 9 |
 | A better Find | 7 |
 | Committing from the graph | 10 |
 
@@ -28,6 +27,9 @@ The commit-graph file is in FG1, the file icons are in FG2, and translated Git
 messages are in FG4.
 
 ## 1. Drawing only the visible rows
+
+We don't build this: the maintainer dropped it on `2026-12-25` (FG3). Parts 1 and 2 stay
+as knowledge only.
 
 `src/webview/lib/stores/graph-window.store.ts`,
 `components/commit/CommitTable.tsx`
@@ -102,7 +104,7 @@ The field counts include the marker at the start.
 | `?` | New file |
 
 - One Git call answers "what has changed" and "how far from the upstream". We ask
-  for the first with v1 and don't show the second. The sync idea needs it. The
+  for the first with v1 and don't show the second. OI2 needs it. The
   numbers are only as new as the last fetch.
 - For a branch that isn't checked out, status can't tell. There,
   `git rev-list --left-right --count <branch>...<upstream>` prints two numbers:

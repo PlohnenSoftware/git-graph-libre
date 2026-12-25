@@ -31,6 +31,12 @@ commit-graph file out of the graph, blame and Prune Merged Branches. FG1 has ini
 code on `perf/engine-commit-graph` (`2026-12-25`). New on `2026-12-25`: FG5, a faster
 Find that no longer starts Git with each key.
 
+**The open ideas are decided (`2026-12-25`)**, in "Slices from the open ideas": OI1, a small
+fix for a wrong graph in repositories with Git's old `grafts` file; OI2, syncing a branch
+in one click, as an opt-in shortcut. Faster author-date order is part 2 of FG1. Drawing
+only the visible rows is dropped. **OI3 comes after everything else:** it only measures
+whether the data sent to the page matters over Remote-SSH.
+
 **WT1 is a bug that can lose work (`2026-12-25`)**, found while planning. Showing an old
 version of a file from another repository through the Git CLI moves our shared Git client
 into that repository. The next stage, reset or clean in the graph then runs there. One

@@ -35,16 +35,16 @@ The maintainer accepted FG1, FG2 and FG4 and asked for the measurement in FG3 on
 
 | Slice | What | Size | Needs | Status |
 | --- | --- | --- | --- | --- |
-| FG1 | Git's commit-graph file as a checked shortcut | Medium | — | Ready. Initial code on `perf/engine-commit-graph` |
+| FG1 | Git's commit-graph file as a checked shortcut | Medium | — | Part 1: ready, initial code on `perf/engine-commit-graph`. Part 2, author-date order: after it, with subslices by the implementer |
 | FG2 | Files in commit details with the icons of the user's icon theme | Medium | — | Ready |
-| FG3 | What drawing every row costs | — | — | Measured. Follow-up 1 is FG5; follow-up 2 waits |
+| FG3 | What drawing every row costs | — | — | Measured. Follow-up 1 is FG5; follow-up 2 is dropped |
 | FG4 | Don't depend on the language Git speaks | Small | — | Ready |
 | FG5 | Find marks rows without drawing the table | Small | — | Ready |
 
 FG4 and FG5 first: both are small, and both repair something that is broken today.
 
 "Technical notes from F-GitGraph" is not a slice. It says how F-GitGraph solves things
-that we may build one day: drawing only visible rows, ahead and behind in one Git call,
+that we may build one day: ahead and behind in one Git call, watching files,
 committing from the graph.
 
 ## Weak spots, and what not to copy

@@ -7,13 +7,17 @@ summary: >-
   `perf/engine-commit-graph`; the slice still has to be finished. Holds the
   design file by file, how the walk works, the file format the tests need, each
   trap we hit, what damaged files did, the measurements, the limits, and an idea
-  that would make it faster still.
+  that would make it faster still. Part 2, after that: the same for author-date
+  order. Its implementer writes the subslices first.
 ---
 
 # FG1 — The commit-graph file as a checked shortcut
 
 Status: ready. Initial code is on the branch (`2026-12-25`), as a starting point.
 Begin with "Where to start".
+
+This page has two parts. All of it up to "Report" is part 1, topological order.
+"Part 2: author-date order" is at the end and comes after part 1 is merged.
 
 Needs: —
 
@@ -215,7 +219,7 @@ rows. Entries of the failed attempt would connect them wrongly.
 | Topological order | Yes: all 252 generated cases, each with a half-outdated and a full file | **Yes** |
 | Topological order, first parent only | Git's own order changes with the file. Today we match Git without it | No |
 | Date order | Not when commits have the same date. Our own walk is right there | No. It is fast without the file |
-| Author-date order | gitoxide doesn't have it | No. See "Open ideas for the graph and the engine" (Future work) |
+| Author-date order | gitoxide doesn't have it | Not in part 1. See "Part 2" at the end |
 
 ## Traps
 
@@ -359,3 +363,145 @@ Not run, or not to the end:
 - The whole Rust workspace in one go. It was stopped partway
 - The release build of the addon, and anything inside VS Code
 - Coverage and SonarQube
+
+## Part 2: author-date order
+
+Status: ready (`2026-12-25`), after part 1 is merged.
+
+Branch: `perf/engine-author-date-order`. A pull request of its own: `perf(engine):
+use Git's commit-graph file for author-date order`
+
+The maintainer made this a part of FG1 on `2026-12-25`.
+
+### First: write your own subslices
+
+**Whoever builds this part cuts it into subslices before writing code.** This page
+gives the goal, the facts and the traps. It doesn't give the cut on purpose: that
+depends on how part 1 looks when it is merged. Do this:
+
+1. Read part 1 as merged, `log/ranked.rs`, and all of this part.
+2. Put a table with your subslices under "Subslices" below, named FG1.1, FG1.2 and
+   so on, and commit it to the knowledge base before the first line of code.
+3. Each subslice is one signed commit that passes all engine tests by itself. It
+   says what it changes, which files, which test proves it, and what it doesn't
+   do.
+4. The first one must not change any result or timing. Speed comes only when the
+   tests that compare with Git run on the new walk too.
+5. Report under each subslice when it is done. If you find that the cut was wrong,
+   change the table and say why.
+
+The cut has to answer these questions:
+
+- Does the new walk stand beside `ranked.rs`, or does `ranked.rs` learn to work
+  without the whole history? The second gives one place for the rules on equal
+  dates.
+- Does topological order stay with gitoxide's walk, or move to the new one too?
+  Our own could also cover first parent only. Decide by measuring, not in the
+  first subslice.
+- Where does the page check go, so that both walks use the same one?
+
+#### Subslices
+
+None yet. The implementer fills this in.
+
+| Subslice | What | Files | Proven by | Status |
+| --- | --- | --- | --- | --- |
+
+### Why
+
+In this order, a commit also comes only after all its children. Among those that
+may come next, the one with the newest author date is first. Today the engine
+reads the whole history before the first row: 648 ms for 150,000 commits, where
+date order takes 2 to 3 ms.
+
+Part 1 doesn't help, because gitoxide's walk has topological and committer-date
+order only. `walk_with_file()` answers `None` here.
+
+### How it can work
+
+Git does it this way too. The counting comes from the commit-graph file, the
+author dates from the commits themselves, because **the file doesn't have the
+author date**.
+
+1. **Count children only as deep as needed.** A child always has a higher
+   generation than its parent. Keep a queue of reached commits, highest generation
+   first. A commit that isn't in the file counts as higher than all others. Take
+   commits from it, and add one to the count of each parent. When everything left
+   in the queue is at or below the generation of `P`, then the count of `P` is
+   final.
+2. **Start.** Count down to the lowest generation among all branches and tags.
+   Those with a count of 0 are ready.
+3. **Next row.** Take the ready commit with the newest author date. For each of
+   its parents, make sure that the count is final, and take one off. At 0 the
+   parent is ready.
+4. **Read an author date only when a commit becomes ready.** That is the page,
+   plus the few that wait beside it.
+
+What to expect: about the time of topological order with old tags, 40 to 60 ms
+instead of 648. This is an estimate. Step 2 has to go down to the oldest tag, as
+there.
+
+**"Leave old tags for last" doesn't work here.** An old commit can have the newest
+author date, and then belongs at the very top. The test
+`the_author_date_page_holds_the_commits_git_puts_on_it` has such a case.
+
+### What to use
+
+| For | Use |
+| --- | --- |
+| The checked file | `CommitGraphFile::checked()` from part 1. Never open the file another way |
+| A commit's place in the file | `Graph::lookup()`, `commit_at()` |
+| Its generation | `Commit::ancestry_generation()`. It picks the right one of Git's two kinds for the whole file. `None` means that it can't be used: take the normal traversal |
+| Parents and committer date | `iter_parents()`, `committer_timestamp()` |
+| An example of the counting | `gix-traverse/src/commit/topo/iter.rs`: `compute_indegrees_to_depth()`, `expand_topo_walk()`. MIT or Apache-2.0. It is private, so we can't call it |
+
+Git's own version is in its `revision.c`. **Don't copy or translate it:
+`GPL-2.0-only` doesn't fit our license** ("SPDX license identifiers"). Its
+documentation is fine.
+
+### Equal dates
+
+The rules must stay those of `ranked.rs`, which match Git's: the commit that was
+ready first comes first. By reasoning, not yet tested, the new walk gives the same
+order when:
+
+- the starting commits are sorted by *committer* date, newest first, and those
+  with the same date stay in the order they were given in
+- parents become ready in the order in which the commit lists them
+
+### Traps
+
+- All traps of part 1 count here too, above all: compare with `git -c
+  core.commitGraph=false log --author-date-order`, and check
+  `commit_graph_usage()`, or the test passes on the normal traversal.
+- **The page check must stay.** It compares parents and committer date of each
+  row. The author date is read from the commit, so the file can't get it wrong.
+- **Don't cut by date.** A rebased or imported commit has a new author date and an
+  old committer date, or the other way round.
+- A commit that lists the same parent twice counts twice, and is taken off twice.
+  `ranked.rs` does it like that.
+- A commit that can't be read is left out by `ranked.rs`. In the new walk, take
+  the normal traversal instead.
+- With an author or path filter, the walk can go very deep. The limit of 250,000
+  commits counts here too.
+
+### Tests
+
+- `author_date_order_matches_git_on_generated_histories` and the two tests for
+  author-date pages after it (`traversal_parity.rs`), each also with a
+  half-outdated and a full file, as part 1 does for topological order.
+- The damage table of part 1, for this order.
+- Many commits with the same author date and different committer dates, and the
+  reverse.
+
+### Acceptance
+
+- Same rows as Git in all cases above, and the file was really used.
+- 250 rows of 150,000 commits with old tags take at most a fifth of today's time
+  after the first load.
+- No change in results or timings without the file, and in the other orders.
+- All engine tests, `bench:engines`, the full gate, and a look at it in VS Code.
+
+### Report
+
+Not started.
