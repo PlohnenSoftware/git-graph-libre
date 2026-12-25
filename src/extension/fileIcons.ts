@@ -5,6 +5,7 @@ import * as path from "node:path";
 
 import * as vscode from "vscode";
 
+import { mapSequential } from "@/backend/utils/sequential";
 import type {
   FileIconDefinition,
   FileIconFontFace,
@@ -171,8 +172,13 @@ const FONT_EXT_TO_FORMAT = new Map<string, string>([
 const SAFE_FONT_WEIGHT = /^(?:normal|bold|[1-9]00|[1-9]\d{1,2}|1000)$/i;
 const SAFE_FONT_STYLE = /^(?:normal|italic|oblique)$/i;
 const SAFE_FONT_SIZE = /^\d+(?:\.\d+)?(?:%|px|em|rem)$/i;
-const SAFE_COLOR =
-  /^(?:#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|[a-z]{1,30}|(?:rgb|rgba|hsl|hsla|oklch|oklab)\([\d\s.,/%+-]+\))$/i;
+const SAFE_HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const SAFE_NAMED_COLOR = /^[a-z]{1,30}$/i;
+const SAFE_FUNC_COLOR = /^(?:rgba?|hsla?|oklch|oklab)\([\d\s.,/%+-]+\)$/i;
+
+function isSafeColor(value: string): boolean {
+  return SAFE_HEX_COLOR.test(value) || SAFE_NAMED_COLOR.test(value) || SAFE_FUNC_COLOR.test(value);
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -334,12 +340,25 @@ async function resolveContainedFile(
   }
 }
 
+function stripLeadingSlashes(value: string): string {
+  let start = 0;
+  while (start < value.length && value.codePointAt(start) === 47) start += 1;
+  return start === 0 ? value : value.slice(start);
+}
+
+function stripOuterSlashes(value: string): string {
+  const trimmedStart = stripLeadingSlashes(value);
+  let end = trimmedStart.length;
+  while (end > 0 && trimmedStart.codePointAt(end - 1) === 47) end -= 1;
+  return end === trimmedStart.length ? trimmedStart : trimmedStart.slice(0, end);
+}
+
 function normalizeLookupKey(raw: string): string {
-  return raw.trim().replaceAll("\\", "/").replace(/^\/+/, "").toLowerCase();
+  return stripLeadingSlashes(raw.trim().replaceAll("\\", "/")).toLowerCase();
 }
 
 function normalizeRelativePath(raw: string): string {
-  return raw.replaceAll("\\", "/").replace(/^\/+/, "").replace(/\/+$/, "");
+  return stripOuterSlashes(raw.replaceAll("\\", "/"));
 }
 
 function splitParentAndBase(normalizedPath: string): {
@@ -738,7 +757,7 @@ function sanitizeFontSize(raw: unknown): string | undefined {
 function sanitizeFontColor(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   const trimmed = raw.trim();
-  return SAFE_COLOR.test(trimmed) ? trimmed : undefined;
+  return isSafeColor(trimmed) ? trimmed : undefined;
 }
 
 function resolveFontFormatSpec(rawPath: string, rawFormat: unknown): FontFormatSpec | null {
@@ -774,54 +793,71 @@ async function readBoundedFile(filePath: string, maxBytes: number): Promise<Buff
   return fs.promises.readFile(filePath);
 }
 
-async function loadFontFace(opts: {
+type LoadFontFaceOptions = {
   rawFont: RawFontDefinition;
   family: string;
   extensionRoot: string;
   extensionRealRoot: string;
   themeDir: string;
   log: (line: string) => void;
-}): Promise<LoadedFont | null> {
-  const { rawFont, family, extensionRoot, extensionRealRoot, themeDir, log } = opts;
-  const candidates = collectSortedFontCandidates(rawFont.src);
+};
 
-  let lastFailure: string | null = null;
-  for (const candidate of candidates) {
-    const resolved = await resolveContainedFile(
-      extensionRoot,
-      extensionRealRoot,
-      themeDir,
-      candidate.path
-    );
-    if (!resolved.ok) {
-      lastFailure = resolved.detail;
-      continue;
-    }
-    try {
-      const bytes = await readBoundedFile(resolved.filePath, MAX_FONT_BYTES);
-      if (bytes === null) {
-        lastFailure = `font "${candidate.path}" is not a regular file or exceeds size limit`;
-        continue;
-      }
-      const dataUri = `data:${candidate.spec.mime};base64,${bytes.toString("base64")}`;
-      const weight = sanitizeFontWeight(rawFont.weight);
-      const style = sanitizeFontStyle(rawFont.style);
-      const size = sanitizeFontSize(rawFont.size);
-      const face: FileIconFontFace = {
-        family,
-        src: [{ dataUri, format: candidate.spec.cssFormat }],
-        ...(weight === undefined ? {} : { weight }),
-        ...(style === undefined ? {} : { style }),
-        ...(size === undefined ? {} : { size })
+type FontCandidateAttempt = { ok: true; font: LoadedFont } | { ok: false; failure: string };
+
+async function tryLoadFontCandidate(
+  candidate: { path: string; spec: FontFormatSpec },
+  opts: LoadFontFaceOptions
+): Promise<FontCandidateAttempt> {
+  const resolved = await resolveContainedFile(
+    opts.extensionRoot,
+    opts.extensionRealRoot,
+    opts.themeDir,
+    candidate.path
+  );
+  if (!resolved.ok) return { ok: false, failure: resolved.detail };
+  try {
+    const bytes = await readBoundedFile(resolved.filePath, MAX_FONT_BYTES);
+    if (bytes === null) {
+      return {
+        ok: false,
+        failure: `font "${candidate.path}" is not a regular file or exceeds size limit`
       };
-      return { face };
-    } catch (error: unknown) {
-      lastFailure = error instanceof Error ? error.message : String(error);
     }
+    const dataUri = `data:${candidate.spec.mime};base64,${bytes.toString("base64")}`;
+    const weight = sanitizeFontWeight(opts.rawFont.weight);
+    const style = sanitizeFontStyle(opts.rawFont.style);
+    const size = sanitizeFontSize(opts.rawFont.size);
+    const face: FileIconFontFace = {
+      family: opts.family,
+      src: [{ dataUri, format: candidate.spec.cssFormat }],
+      ...(weight === undefined ? {} : { weight }),
+      ...(style === undefined ? {} : { style }),
+      ...(size === undefined ? {} : { size })
+    };
+    return { ok: true, font: { face } };
+  } catch (error: unknown) {
+    return { ok: false, failure: error instanceof Error ? error.message : String(error) };
   }
+}
 
+async function tryFontCandidates(
+  candidates: ReadonlyArray<{ path: string; spec: FontFormatSpec }>,
+  index: number,
+  lastFailure: string | null,
+  opts: LoadFontFaceOptions
+): Promise<{ font: LoadedFont | null; lastFailure: string | null }> {
+  if (index >= candidates.length) return { font: null, lastFailure };
+  const attempt = await tryLoadFontCandidate(candidates[index], opts);
+  if (attempt.ok) return { font: attempt.font, lastFailure };
+  return tryFontCandidates(candidates, index + 1, attempt.failure, opts);
+}
+
+async function loadFontFace(opts: LoadFontFaceOptions): Promise<LoadedFont | null> {
+  const candidates = collectSortedFontCandidates(opts.rawFont.src);
+  const { font, lastFailure } = await tryFontCandidates(candidates, 0, null, opts);
+  if (font !== null) return font;
   if (lastFailure !== null) {
-    log(`[fileIcons] skipping unusable icon font: ${lastFailure}`);
+    opts.log(`[fileIcons] skipping unusable icon font: ${lastFailure}`);
   }
   return null;
 }
@@ -846,19 +882,24 @@ async function loadAllThemeFonts(opts: {
     return { fonts, fontsById, defaultFont };
   }
 
-  for (let index = 0; index < opts.rawFonts.length; index++) {
-    const entry = opts.rawFonts[index];
-    if (!isRecord(entry)) continue;
-    const rawFont = entry as RawFontDefinition;
-    const family = `ggl-file-icon-${opts.revision}-${index}`;
-    const loaded = await loadFontFace({
+  const entries = opts.rawFonts
+    .map((entry, index) => (isRecord(entry) ? { rawFont: entry, index } : null))
+    .filter((item): item is { rawFont: RawFontDefinition; index: number } => item !== null);
+
+  const loadedEntries = await mapSequential(entries, async ({ rawFont, index }) => ({
+    rawFont,
+    index,
+    loaded: await loadFontFace({
       rawFont,
-      family,
+      family: `ggl-file-icon-${opts.revision}-${index}`,
       extensionRoot: opts.extensionRoot,
       extensionRealRoot: opts.extensionRealRoot,
       themeDir: opts.themeDir,
       log: opts.log
-    });
+    })
+  }));
+
+  for (const { rawFont, index, loaded } of loadedEntries) {
     if (index === 0) defaultFont = loaded;
     if (loaded === null) continue;
     fonts.push(loaded.face);
@@ -917,7 +958,7 @@ async function resolveDefinitionAsset(
   if (typeof rawDef.iconPath === "string" && rawDef.iconPath.trim() !== "") {
     resolvedDef = await resolveImageDefinition(theme, defId, rawDef.iconPath, log);
   } else if (typeof rawDef.fontCharacter === "string" && rawDef.fontCharacter !== "") {
-    resolvedDef = resolveFontDefinition(theme, defId, rawDef, log);
+    resolvedDef = resolveFontDefinition(theme, defId, rawDef.fontCharacter, rawDef, log);
   }
 
   theme.definitionCache.set(defId, resolvedDef);
@@ -967,10 +1008,11 @@ async function resolveImageDefinition(
 function resolveFontDefinition(
   theme: LoadedTheme,
   defId: string,
+  fontCharacter: string,
   rawDef: RawIconDefinition,
   log: (line: string) => void
 ): FileIconDefinition | null {
-  const character = decodeFontCharacter(rawDef.fontCharacter as string);
+  const character = decodeFontCharacter(fontCharacter);
   if (character === null) {
     log(`[fileIcons] skipping icon "${defId}": invalid fontCharacter`);
     return null;
@@ -1001,7 +1043,7 @@ function parseRawDefinitions(raw: unknown): Map<string, RawIconDefinition> {
   if (!isRecord(raw)) return definitions;
   for (const [id, value] of Object.entries(raw)) {
     if (id !== "" && isRecord(value)) {
-      definitions.set(id, value as RawIconDefinition);
+      definitions.set(id, value);
     }
   }
   return definitions;
@@ -1162,18 +1204,41 @@ export function createVscodeFileIconHost(): FileIconHost {
   };
 }
 
-async function ensureResolvedDefinition(
-  state: LoadedTheme,
-  defId: string | undefined,
-  definitionMap: Map<string, FileIconDefinition>,
-  log: (line: string) => void
-): Promise<string | undefined> {
-  if (defId === undefined) return undefined;
-  if (definitionMap.has(defId)) return defId;
-  const asset = await resolveDefinitionAsset(state, defId, log);
-  if (asset === null) return undefined;
-  definitionMap.set(defId, asset);
-  return defId;
+type MatchedFolderIcons = { folderPath: string; closed?: string; open?: string };
+
+function collectMatchedIconEntries(state: LoadedTheme, input: ResolveFileIconsInput) {
+  const neededDefIds = new Set<string>();
+  const matchedFiles: Array<{ filePath: string; defId: string }> = [];
+  const matchedFolders: MatchedFolderIcons[] = [];
+
+  for (const filePath of new Set(input.files)) {
+    const matchedId = lookupFileIconId(state, filePath);
+    if (matchedId !== undefined) {
+      matchedFiles.push({ filePath, defId: matchedId });
+      neededDefIds.add(matchedId);
+    }
+  }
+
+  for (const folderPath of new Set(input.folders)) {
+    const { closed, open } = lookupFolderIconIds(state, folderPath);
+    if (closed !== undefined) neededDefIds.add(closed);
+    if (open !== undefined) neededDefIds.add(open);
+    if (closed !== undefined || open !== undefined) {
+      matchedFolders.push({ folderPath, closed, open });
+    }
+  }
+
+  return { neededDefIds, matchedFiles, matchedFolders };
+}
+
+function resolveFolderEntry(
+  { closed, open }: MatchedFolderIcons,
+  definitionMap: ReadonlyMap<string, FileIconDefinition>
+): FolderIconIds | null {
+  const entry: FolderIconIds = {};
+  if (closed !== undefined && definitionMap.has(closed)) entry.closed = closed;
+  if (open !== undefined && definitionMap.has(open)) entry.open = open;
+  return entry.closed !== undefined || entry.open !== undefined ? entry : null;
 }
 
 async function resolveThemeIconEntries(
@@ -1182,27 +1247,22 @@ async function resolveThemeIconEntries(
   log: (line: string) => void
 ): Promise<ResolveFileIconsOutput> {
   const definitionMap = new Map<string, FileIconDefinition>();
-  const fileMap = new Map<string, string>();
-  const folderMap = new Map<string, FolderIconIds>();
+  const { neededDefIds, matchedFiles, matchedFolders } = collectMatchedIconEntries(state, input);
 
-  for (const filePath of new Set(input.files)) {
-    const matchedId = lookupFileIconId(state, filePath);
-    const resolvedId = await ensureResolvedDefinition(state, matchedId, definitionMap, log);
-    if (resolvedId !== undefined) {
-      fileMap.set(filePath, resolvedId);
-    }
+  await mapSequential([...neededDefIds], async (defId) => {
+    const asset = await resolveDefinitionAsset(state, defId, log);
+    if (asset !== null) definitionMap.set(defId, asset);
+  });
+
+  const fileMap = new Map<string, string>();
+  for (const { filePath, defId } of matchedFiles) {
+    if (definitionMap.has(defId)) fileMap.set(filePath, defId);
   }
 
-  for (const folderPath of new Set(input.folders)) {
-    const matched = lookupFolderIconIds(state, folderPath);
-    const closed = await ensureResolvedDefinition(state, matched.closed, definitionMap, log);
-    const open = await ensureResolvedDefinition(state, matched.open, definitionMap, log);
-    if (closed !== undefined || open !== undefined) {
-      folderMap.set(folderPath, {
-        ...(closed === undefined ? {} : { closed }),
-        ...(open === undefined ? {} : { open })
-      });
-    }
+  const folderMap = new Map<string, FolderIconIds>();
+  for (const folder of matchedFolders) {
+    const resolved = resolveFolderEntry(folder, definitionMap);
+    if (resolved !== null) folderMap.set(folder.folderPath, resolved);
   }
 
   const fonts = input.loadedFontRevision === state.revision ? [] : state.fonts;

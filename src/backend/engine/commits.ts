@@ -154,7 +154,7 @@ export type EngineCommitData = {
    * Why the page was read without Git's commit-graph file although there is one, in a
    * topological load. For the log: the rows are right either way.
    */
-  commitGraphRefused?: CommitGraphRefusal | undefined;
+  commitGraphRefused?: CommitGraphRefusal;
 };
 
 const COMMIT_GRAPH_REFUSALS = ["unreadable", "failedCheck", "contradicted", "walkFailed"] as const;

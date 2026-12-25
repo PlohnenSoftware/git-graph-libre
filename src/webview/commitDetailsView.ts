@@ -23,8 +23,8 @@ export type CommitDetailsFileIcons = {
 };
 
 const SAFE_FONT_FAMILY = /^[a-zA-Z0-9_-]+$/;
-const SAFE_FONT_DATA_URI = /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i;
-const SAFE_IMAGE_DATA_URI = /^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_FONT_DATA_URI = /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i;
+const SAFE_IMAGE_DATA_URI = /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i;
 const ALLOWED_FONT_FORMATS = new Set([
   "woff2",
   "woff",
@@ -36,8 +36,13 @@ const ALLOWED_FONT_FORMATS = new Set([
 const SAFE_FONT_WEIGHT = /^(?:normal|bold|[1-9]00|[1-9]\d{1,2}|1000)$/i;
 const SAFE_FONT_STYLE = /^(?:normal|italic|oblique)$/i;
 const SAFE_FONT_SIZE = /^\d+(?:\.\d+)?(?:%|px|em|rem)$/i;
-const SAFE_COLOR =
-  /^(?:#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|[a-z]{1,30}|(?:rgb|rgba|hsl|hsla|oklch|oklab)\([\d\s.,/%+-]+\))$/i;
+const SAFE_HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const SAFE_NAMED_COLOR = /^[a-z]{1,30}$/i;
+const SAFE_FUNC_COLOR = /^(?:rgba?|hsla?|oklch|oklab)\([\d\s.,/%+-]+\)$/i;
+
+function isSafeColor(value: string): boolean {
+  return SAFE_HEX_COLOR.test(value) || SAFE_NAMED_COLOR.test(value) || SAFE_FUNC_COLOR.test(value);
+}
 
 type RenderCommitDetailsOptions = {
   /** Visible columns the panel spans: every shown column except the graph one. */
@@ -657,7 +662,7 @@ function resolveFolderIconDefinition(
 function buildFontGlyphStyle(def: Extract<FileIconDefinition, { kind: "font" }>): string | null {
   if (!SAFE_FONT_FAMILY.test(def.fontFamily)) return null;
   const parts = [`font-family: "${def.fontFamily}"`];
-  if (def.color !== undefined && SAFE_COLOR.test(def.color)) {
+  if (def.color !== undefined && isSafeColor(def.color)) {
     parts.push(`color: ${def.color}`);
   }
   if (def.size !== undefined && SAFE_FONT_SIZE.test(def.size)) {
@@ -695,7 +700,7 @@ function createThemeIconElement(definition: FileIconDefinition | undefined): HTM
   glyph.className = "gitFileThemeGlyph";
   glyph.setAttribute("aria-hidden", "true");
   glyph.style.fontFamily = `"${definition.fontFamily}"`;
-  if (definition.color !== undefined && SAFE_COLOR.test(definition.color)) {
+  if (definition.color !== undefined && isSafeColor(definition.color)) {
     glyph.style.color = definition.color;
   }
   if (definition.size !== undefined && SAFE_FONT_SIZE.test(definition.size)) {

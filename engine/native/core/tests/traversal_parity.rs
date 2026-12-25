@@ -248,67 +248,94 @@ struct Case {
     author: Option<&'static str>,
 }
 
+fn select_tips(specs: &[Spec], hashes: &[String], seed: u64, subset: bool) -> Vec<String> {
+    let tips = leaves(specs, hashes);
+    if !subset {
+        return tips;
+    }
+    let mut rng = Rng(seed | 1);
+    let kept: Vec<String> = tips.iter().filter(|_| rng.below(2) == 0).cloned().collect();
+    if kept.is_empty() {
+        tips[..1].to_vec()
+    } else {
+        kept
+    }
+}
+
+fn expected_git_hashes(repo: &TestRepo, case: &Case, tips: &[String]) -> Vec<String> {
+    let limit = case.limit.to_string();
+    let author = case.author.map(|name| format!("--author={name} <"));
+    let mut args = vec![case.flag, "-n", limit.as_str()];
+    if let Some(author) = &author {
+        args.push(author.as_str());
+    }
+    args.extend(tips.iter().map(String::as_str));
+    repo.log_hashes(&args)
+}
+
+fn check_with_commit_graph(
+    repo: &TestRepo,
+    hashes: &[String],
+    tips: &[String],
+    options: &WalkOptions,
+    expected: &[String],
+) -> Vec<String> {
+    let mut got = expected.to_vec();
+    // Again with git's commit-graph file: first one that knows only the older half of the
+    // history, then one that knows all of it.
+    for known in [hashes.len() / 2, hashes.len()] {
+        repo.git_stdin(
+            &["commit-graph", "write", "--stdin-commits"],
+            &hashes[..known].join("\n"),
+        );
+        let (page, usage) = engine_page(repo, tips, options);
+        assert_eq!(
+            (usage.pages, usage.refusal),
+            (1, None),
+            "the file was not used"
+        );
+        got = page;
+        if got != expected {
+            break;
+        }
+    }
+    got
+}
+
+fn disagreement_for_seed(case: &Case, clocks: Clocks, count: usize, seed: u64) -> Option<String> {
+    let repo = TestRepo::new();
+    let specs = generate(seed, count, clocks);
+    let hashes = import(&repo, &specs);
+    let tips = select_tips(&specs, &hashes, seed, case.subset);
+    let expected = expected_git_hashes(&repo, case, &tips);
+    let options = WalkOptions {
+        limit: case.limit,
+        ordering: case.ordering,
+        authors: case.author.map(|name| vec![name.to_string()]),
+        ..Default::default()
+    };
+    let mut got = engine_hashes(&repo, &tips, &options);
+    if case.ordering != CommitOrdering::Date && got == expected {
+        got = check_with_commit_graph(&repo, &hashes, &tips, &options, &expected);
+    }
+    (got != expected).then(|| {
+        format!(
+            "seed {seed}: git {} rows, engine {} rows",
+            expected.len(),
+            got.len()
+        )
+    })
+}
+
 /// Count, over `seeds` histories of `count` commits, how many pages differ from git's.
 fn disagreements(case: &Case, clocks: Clocks, count: usize, seeds: u64) -> (usize, Option<String>) {
     let mut bad = 0;
     let mut first = None;
     for seed in 1..=seeds {
-        let repo = TestRepo::new();
-        let specs = generate(seed, count, clocks);
-        let hashes = import(&repo, &specs);
-        let mut tips = leaves(&specs, &hashes);
-        if case.subset {
-            let mut rng = Rng(seed | 1);
-            let kept: Vec<String> = tips.iter().filter(|_| rng.below(2) == 0).cloned().collect();
-            tips = if kept.is_empty() {
-                tips[..1].to_vec()
-            } else {
-                kept
-            };
-        }
-        let limit = case.limit.to_string();
-        let author = case.author.map(|name| format!("--author={name} <"));
-        let mut args = vec![case.flag, "-n", limit.as_str()];
-        if let Some(author) = &author {
-            args.push(author.as_str());
-        }
-        args.extend(tips.iter().map(String::as_str));
-        let expected = repo.log_hashes(&args);
-        let options = WalkOptions {
-            limit: case.limit,
-            ordering: case.ordering,
-            authors: case.author.map(|name| vec![name.to_string()]),
-            ..Default::default()
-        };
-        let mut got = engine_hashes(&repo, &tips, &options);
-        if case.ordering != CommitOrdering::Date && got == expected {
-            // Again with git's commit-graph file: first one that knows only the older half of the
-            // history, then one that knows all of it.
-            for known in [count / 2, count] {
-                repo.git_stdin(
-                    &["commit-graph", "write", "--stdin-commits"],
-                    &hashes[..known].join("\n"),
-                );
-                let (page, usage) = engine_page(&repo, &tips, &options);
-                assert_eq!(
-                    (usage.pages, usage.refusal),
-                    (1, None),
-                    "the file was not used"
-                );
-                got = page;
-                if got != expected {
-                    break;
-                }
-            }
-        }
-        if got != expected {
+        if let Some(detail) = disagreement_for_seed(case, clocks, count, seed) {
             bad += 1;
             if first.is_none() {
-                first = Some(format!(
-                    "seed {seed}: git {} rows, engine {} rows",
-                    expected.len(),
-                    got.len()
-                ));
+                first = Some(detail);
             }
         }
     }
@@ -644,6 +671,30 @@ fn author_date_order_matches_git_on_generated_histories() {
     );
 }
 
+fn assert_single_clock_author_date_parity(clocks: Clocks) {
+    for limit in [1000, 12] {
+        for subset in [false, true] {
+            for author in [None, Some("Alice")] {
+                let case = Case {
+                    ordering: CommitOrdering::AuthorDate,
+                    flag: "--author-date-order",
+                    subset,
+                    limit,
+                    author,
+                };
+                let (bad, first) = disagreements(&case, clocks, 60, 3);
+                assert_eq!(
+                    bad,
+                    0,
+                    "--author-date-order {clocks:?} n=60 limit={limit} \
+                     subset={subset} author={author:?}: {bad}/3 pages differ ({})",
+                    first.unwrap_or_default()
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn author_date_order_matches_git_when_one_date_is_always_the_same() {
     require_git!();
@@ -652,29 +703,7 @@ fn author_date_order_matches_git_when_one_date_is_always_the_same() {
     // with a half-outdated and a full commit-graph file, like the other generated cases.
     std::thread::scope(|scope| {
         for clocks in [Clocks::SameAuthor, Clocks::SameCommitter] {
-            scope.spawn(move || {
-                for limit in [1000, 12] {
-                    for subset in [false, true] {
-                        for author in [None, Some("Alice")] {
-                            let case = Case {
-                                ordering: CommitOrdering::AuthorDate,
-                                flag: "--author-date-order",
-                                subset,
-                                limit,
-                                author,
-                            };
-                            let (bad, first) = disagreements(&case, clocks, 60, 3);
-                            assert_eq!(
-                                bad,
-                                0,
-                                "--author-date-order {clocks:?} n=60 limit={limit} \
-                                 subset={subset} author={author:?}: {bad}/3 pages differ ({})",
-                                first.unwrap_or_default()
-                            );
-                        }
-                    }
-                }
-            });
+            scope.spawn(move || assert_single_clock_author_date_parity(clocks));
         }
     });
 }

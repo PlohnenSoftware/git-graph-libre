@@ -6,6 +6,7 @@ import { loadConfig } from "@/backend/queries/loadRepoInfo";
 import type { ActionPayload, GitConfigScope } from "@/backend/types";
 import { GIT_CONFIG_SCOPES } from "@/backend/types";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
+import { mapSequential } from "@/backend/utils/sequential";
 
 type UserConfigActionPayloads = {
   deleteUserDetails: ActionPayload<"deleteUserDetails">;
@@ -75,7 +76,7 @@ async function unsetConfigValues(
   record?: GitCommandRecorder
 ) {
   if (keys.length === 0) return;
-  for (const key of keys) await unsetConfigValue(git, input, key, record);
+  await mapSequential(keys, (key) => unsetConfigValue(git, input, key, record));
   const { value } = await loadConfig(git, { repo: input.repo ?? "", record });
   const values = { [userNameKey]: value.userName, [userEmailKey]: value.userEmail };
   const left = keys.filter((key) => values[key][input.scope] !== null);

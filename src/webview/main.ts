@@ -2962,14 +2962,59 @@ class GitGraphView {
     this.updateRemoteDropdown();
   }
 
+  private captureRepoFilterDefaults() {
+    return {
+      remoteBranches: this.getShowRemoteBranches(),
+      stashes: this.getShowStashes(),
+      stashDisplay: this.config.stashDisplay,
+      tags: this.getShowTags(),
+      includeReflog: this.getIncludeReflog(),
+      includeUnreachable: this.getIncludeUnreachableCommits(),
+      firstParent: this.getOnlyFollowFirstParent()
+    };
+  }
+
+  private hasRepoFilterDefaultsChanged(
+    before: ReturnType<GitGraphView["captureRepoFilterDefaults"]>
+  ) {
+    return (
+      before.remoteBranches !== this.getShowRemoteBranches() ||
+      before.stashes !== this.getShowStashes() ||
+      before.stashDisplay !== this.config.stashDisplay ||
+      before.tags !== this.getShowTags() ||
+      before.includeReflog !== this.getIncludeReflog() ||
+      before.includeUnreachable !== this.getIncludeUnreachableCommits() ||
+      before.firstParent !== this.getOnlyFollowFirstParent()
+    );
+  }
+
+  private syncSignatureColumnVisibility(changedKeys: readonly string[]) {
+    if (!changedKeys.includes(SIGNATURE_COLUMN_SETTING_KEY)) return false;
+    const wasHidden = this.hiddenColumns.has("signature");
+    if (this.config.showSignatureColumn) {
+      this.hiddenColumns.delete("signature");
+    } else {
+      this.hiddenColumns.add("signature");
+    }
+    const isHidden = this.hiddenColumns.has("signature");
+    if (wasHidden !== isHidden) this.saveState();
+    return wasHidden && !isHidden;
+  }
+
+  private applyWorktreeChangesToggle() {
+    if (!this.config.showWorktreeChanges) {
+      this.pendingWorktreeChangeStatus = null;
+      this.worktreeChangeStatusQueued = false;
+    }
+    if (this.isTableMounted()) {
+      this.replaceCommitPage(this.pageWithWorktreeRows(this.commits));
+    } else {
+      this.commits = this.pageWithWorktreeRows(this.commits);
+    }
+  }
+
   private applyExtensionSettings(settings: GGL.ExtensionSetting[], changedKeys: readonly string[]) {
-    const beforeRemoteBranches = this.getShowRemoteBranches();
-    const beforeStashes = this.getShowStashes();
-    const beforeStashDisplay = this.config.stashDisplay;
-    const beforeTags = this.getShowTags();
-    const beforeIncludeReflog = this.getIncludeReflog();
-    const beforeIncludeUnreachable = this.getIncludeUnreachableCommits();
-    const beforeFirstParent = this.getOnlyFollowFirstParent();
+    const beforeDefaults = this.captureRepoFilterDefaults();
     const beforeTagRemotes = this.config.showTagRemotes;
     const beforeWorktreeChanges = this.config.showWorktreeChanges;
     let reloadHistory = false;
@@ -2978,17 +3023,7 @@ class GitGraphView {
       reloadHistory = this.applyExtensionSetting(setting) || reloadHistory;
     }
 
-    if (changedKeys.includes(SIGNATURE_COLUMN_SETTING_KEY)) {
-      const wasHidden = this.hiddenColumns.has("signature");
-      if (this.config.showSignatureColumn) {
-        this.hiddenColumns.delete("signature");
-      } else {
-        this.hiddenColumns.add("signature");
-      }
-      const isHidden = this.hiddenColumns.has("signature");
-      if (wasHidden !== isHidden) this.saveState();
-      if (wasHidden && !isHidden) reloadHistory = true;
-    }
+    if (this.syncSignatureColumnVisibility(changedKeys)) reloadHistory = true;
 
     this.syncGraphColorStyles();
     this.syncRepoSettingsControls();
@@ -2997,15 +3032,7 @@ class GitGraphView {
     this.updatePullButtonState();
     this.updateStatusStripVisibility();
 
-    const repoFilterDefaultsChanged =
-      beforeRemoteBranches !== this.getShowRemoteBranches() ||
-      beforeStashes !== this.getShowStashes() ||
-      beforeStashDisplay !== this.config.stashDisplay ||
-      beforeTags !== this.getShowTags() ||
-      beforeIncludeReflog !== this.getIncludeReflog() ||
-      beforeIncludeUnreachable !== this.getIncludeUnreachableCommits() ||
-      beforeFirstParent !== this.getOnlyFollowFirstParent();
-    reloadHistory = reloadHistory || repoFilterDefaultsChanged;
+    reloadHistory = reloadHistory || this.hasRepoFilterDefaultsChanged(beforeDefaults);
 
     // Off drops what is shown, so the next render is the plain badge; on asks
     // as an explicit Refresh would, once the rows are drawn.
@@ -3015,17 +3042,7 @@ class GitGraphView {
     // the rows the remembered statuses call for in at once (and asks below),
     // off takes them out at once and drops any read still out for them.
     const worktreeChangesToggled = beforeWorktreeChanges !== this.config.showWorktreeChanges;
-    if (worktreeChangesToggled) {
-      if (!this.config.showWorktreeChanges) {
-        this.pendingWorktreeChangeStatus = null;
-        this.worktreeChangeStatusQueued = false;
-      }
-      if (this.isTableMounted()) {
-        this.replaceCommitPage(this.pageWithWorktreeRows(this.commits));
-      } else {
-        this.commits = this.pageWithWorktreeRows(this.commits);
-      }
-    }
+    if (worktreeChangesToggled) this.applyWorktreeChangesToggle();
     this.renderTable();
     this.renderGraph();
     if (worktreeChangesToggled && this.config.showWorktreeChanges) {
@@ -10105,14 +10122,14 @@ class GitGraphView {
   /** Re-request icons when the user changes icon theme, color theme, or extensions. */
   public handleFileIconThemeChanged() {
     this.fileIconsFontRevision = null;
-    const expanded = this.expandedCommit;
+    const commitDetails = this.expandedCommit?.commitDetails ?? null;
+    const fileTree = this.expandedCommit?.fileTree ?? null;
     if (
-      expanded !== null &&
-      expanded.commitDetails !== null &&
-      expanded.fileTree !== null &&
+      commitDetails !== null &&
+      fileTree !== null &&
       document.getElementById("commitDetailsFilesBody") !== null
     ) {
-      this.requestCommitDetailsFileIcons(expanded.commitDetails, expanded.fileTree);
+      this.requestCommitDetailsFileIcons(commitDetails, fileTree);
       return;
     }
     this.syncFileIconFontStyle([]);

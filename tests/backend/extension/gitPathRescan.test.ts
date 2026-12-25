@@ -735,9 +735,9 @@ describe("activate startup with real git client and discovery", () => {
     ];
     expect(() => changeSettings((section) => section === "git.path")).not.toThrow();
     await vi.waitFor(() =>
-      expect(channelLines.filter((line) => line.includes("[config] git.path changed")).length).toBe(
-        4
-      )
+      expect(
+        channelLines.filter((line) => line.includes("[config] git.path changed"))
+      ).toHaveLength(4)
     );
   });
 });
