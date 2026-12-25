@@ -51,6 +51,10 @@ this page and corrected 10 more statements.
 
 They say what is possible, not what is worth it.
 
+**Decided `2026-12-26`:** VS Code 1.101 becomes the minimum (slice OI4, Ongoing work),
+so that our MCP server can register itself with VS Code's own agent. The verdicts below
+were made for 1.98. Agents in a terminal still need the setup by hand.
+
 ## All 25 at a glance
 
 | # | Idea | Verdict | Condition | Agents in a terminal |

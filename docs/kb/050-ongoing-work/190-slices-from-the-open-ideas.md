@@ -3,13 +3,13 @@ summary: >-
   What became of the open ideas for the graph and the engine, decided
   `2026-12-25`. Updated `2026-12-25` (`main` `d4a488d5`): OI1 and FG1 part 2
   are merged; OI2 and OI3 remain unstarted. Drawing only the visible rows is
-  dropped.
+  dropped. OI4, VS Code 1.101 as the minimum, was added `2026-12-26`.
 ---
 
 # Slices from the open ideas (`2026-12-25`)
 
 Status: in progress (`2026-12-25`, `main` `d4a488d5`). OI1 and FG1 part 2 are
-merged; OI2 and OI3 are not started.
+merged; OI2, OI3 and OI4 are not started.
 
 On `2026-12-25`, the maintainer decided what happens to each open idea for the
 graph and the engine:
@@ -22,6 +22,7 @@ graph and the engine:
 | Send less data to the page | Slice OI3: measure only |
 | Draw only the visible rows (FG3, follow-up 2) | Dropped |
 | Uncommitted changes of every worktree | Slices WT1 to WT3, planned the same day |
+| VS Code 1.101 as the minimum, for our MCP server (`2026-12-26`) | Slice OI4, with the encodings in our tabs as its first use |
 
 ## Slices
 
@@ -30,6 +31,7 @@ graph and the engine:
 | OI1 | Let Git answer when there is a `grafts` file | Small | — | Normal; merged (`2026-12-25`) |
 | OI2 | Sync a branch in one click | Medium | — | Normal; not started |
 | OI3 | Measure the data sent to the page | Small | — | **Lowest. After everything else**; not started |
+| OI4 | Require VS Code 1.101, and read other encodings in the Diff and Blame tabs | Medium | — | Normal, before the MCP server; not started |
 
-They don't depend on each other. OI1 changes the engine, OI2 only TypeScript, OI3
-nothing that is released.
+They don't depend on each other. OI1 changes the engine, OI2 and OI4 only
+TypeScript, OI3 nothing that is released.
