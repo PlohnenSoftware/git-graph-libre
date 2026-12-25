@@ -11,9 +11,10 @@ use std::path::PathBuf;
 
 use ggl_core::blame::read_blame;
 use ggl_core::commit_graph::Refusal;
+use ggl_core::graph::load_commits;
 use ggl_core::log::{self, WalkOptions};
 use ggl_core::merged::merged_branches;
-use ggl_core::types::CommitOrdering;
+use ggl_core::types::{CommitOrdering, LogOptions};
 use ggl_core::Repo;
 
 use common::TestRepo;
@@ -612,4 +613,133 @@ fn git_can_replace_the_file_while_the_repository_is_open() {
     fixture.write_file();
     fixture.assert_pages(&engine, None, true);
     assert_eq!(engine.commit_graph_usage().checks, 2);
+}
+
+#[test]
+fn a_damaged_file_does_not_affect_filtered_date_walks_or_authors() {
+    require_git!();
+    let fixture = fixture();
+    // Add one commit by a distinct author below the tip so a damaged commit-graph that jumps
+    // over it would hide her from `log::authors`.
+    fixture.repo.git_in(
+        fixture.repo.path(),
+        &[
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            "by carol",
+            "--author=Carol <carol@example.com>",
+        ],
+        &[],
+    );
+    fixture.repo.git(&[
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "-m",
+        "tip after carol",
+    ]);
+    let tip_two = fixture.repo.rev_parse("refs/heads/two");
+    fixture.write_file();
+
+    let mut file = GraphFile::read(fixture.file());
+    // Reparent both branch tips straight onto commit 10 so an unchecked rev_walk drops commits
+    // 11..=41 and Carol's commit.
+    file.set_first_parent(&fixture.hashes[42], &fixture.hashes[10]);
+    file.set_first_parent(&tip_two, &fixture.hashes[10]);
+    file.write();
+    let engine = fixture.open();
+
+    let by_author = WalkOptions {
+        limit: 100,
+        ordering: CommitOrdering::Date,
+        authors: Some(vec!["Alice".to_string()]),
+        ..Default::default()
+    };
+    assert_eq!(
+        rows(&engine, &by_author),
+        fixture.expected(&["--date-order", "--branches", "--author=Alice"]),
+        "filtered date-order walk must not read an unchecked commit-graph file"
+    );
+
+    let by_path = WalkOptions {
+        limit: 100,
+        ordering: CommitOrdering::Date,
+        filter_paths: vec!["f.txt".to_string()],
+        ..Default::default()
+    };
+    assert_eq!(
+        rows(&engine, &by_path),
+        fixture.expected(&["--date-order", "--branches", "--", "f.txt"]),
+        "path-filtered date-order walk must not read an unchecked commit-graph file"
+    );
+
+    let authors = log::authors(&engine).expect("authors failed");
+    assert!(
+        authors.iter().any(|author| author.name == "Carol"),
+        "authors must not read an unchecked commit-graph file: {authors:?}"
+    );
+
+    let counted = log::count_commits_before(&engine, None, &fixture.hashes[10], false, false)
+        .expect("count_commits_before failed");
+    assert_eq!(
+        counted, 35,
+        "count_commits_before must not read an unchecked commit-graph file"
+    );
+    assert_eq!(engine.commit_graph_usage(), Default::default());
+}
+
+#[test]
+fn load_commits_reports_commit_graph_refusal_only_for_plain_topological_order() {
+    require_git!();
+    let fixture = Fixture::with_file();
+    let mut file = GraphFile::read(fixture.file());
+    let at = file.fields(&fixture.hashes[43]) + 3;
+    file.bytes[at] ^= 1;
+    file.write();
+    let engine = fixture.open();
+
+    let base = LogOptions {
+        max_commits: PAGE as u32,
+        commit_ordering: CommitOrdering::Topo,
+        show_tags: false,
+        show_stashes: false,
+        show_uncommitted_changes: false,
+        ..Default::default()
+    };
+    let topo_page = load_commits(&engine, &base).expect("topo load failed");
+    assert_eq!(
+        topo_page.commit_graph_refused.as_deref(),
+        Some("failedCheck")
+    );
+
+    // First-parent topological order and the other orderings never consult the commit-graph file,
+    // so they must not report the earlier refusal.
+    let first_parent_page = load_commits(
+        &engine,
+        &LogOptions {
+            only_follow_first_parent: true,
+            ..base.clone()
+        },
+    )
+    .expect("first-parent topo load failed");
+    assert_eq!(first_parent_page.commit_graph_refused, None);
+
+    for ordering in [CommitOrdering::Date, CommitOrdering::AuthorDate] {
+        let page = load_commits(
+            &engine,
+            &LogOptions {
+                commit_ordering: ordering,
+                ..base.clone()
+            },
+        )
+        .expect("non-topo load failed");
+        assert_eq!(page.commit_graph_refused, None, "{ordering:?}");
+    }
+
+    // Removing the damaged file clears the refusal on the next topological load.
+    std::fs::remove_file(fixture.file()).unwrap();
+    let without_file = load_commits(&engine, &base).expect("topo load without file failed");
+    assert_eq!(without_file.commit_graph_refused, None);
 }

@@ -328,11 +328,14 @@ fn collect_window(
     visited_parents: &mut Vec<(String, Vec<String>)>,
 ) -> Result<Vec<CommitRecord>> {
     let searching = !options.filter_paths.is_empty() || patterns.is_some();
-    let mut platform =
-        git.rev_walk(tips.iter().copied())
-            .sorting(gix::revision::walk::Sorting::ByCommitTime(
-                gix::traverse::commit::simple::CommitTimeOrder::NewestFirst,
-            ));
+    let mut platform = git
+        .rev_walk(tips.iter().copied())
+        // Date-order filtered walks never consult the commit-graph file: gix's `rev_walk` opens it
+        // unchecked by default, which would let a damaged file silently drop or reorder commits.
+        .use_commit_graph(false)
+        .sorting(gix::revision::walk::Sorting::ByCommitTime(
+            gix::traverse::commit::simple::CommitTimeOrder::NewestFirst,
+        ));
     if options.first_parent_only {
         platform = platform.first_parent_only();
     }
@@ -841,6 +844,7 @@ pub fn count_commits_before(
     let mut excluded: HashSet<ObjectId> = HashSet::new();
     for info in git
         .rev_walk([excluded_id])
+        .use_commit_graph(false)
         .all()
         .git_ctx("Could not walk the commit graph")?
     {
@@ -855,6 +859,7 @@ pub fn count_commits_before(
     let mut count = 0u64;
     for info in git
         .rev_walk(tips.iter().copied())
+        .use_commit_graph(false)
         .all()
         .git_ctx("Could not walk the commit graph")?
     {
@@ -883,6 +888,7 @@ pub fn authors(repo: &Repo) -> Result<Vec<GitAuthor>> {
     let mut counts: HashMap<(String, String), usize> = HashMap::new();
     for info in git
         .rev_walk(tips.iter().copied())
+        .use_commit_graph(false)
         .all()
         .git_ctx("Could not walk the commit graph")?
     {
