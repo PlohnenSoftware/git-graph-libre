@@ -272,12 +272,14 @@ export function activate(context: vscode.ExtensionContext) {
     }),
     telemetry,
     ...commandManager.registerAll(),
-    vscode.workspace.registerTextDocumentContentProvider(
+    vscode.workspace.registerFileSystemProvider(
       DiffDocProvider.scheme,
-      new DiffDocProvider(gitClient.getInstance, {
+      new DiffDocProvider({
         backend: config.backend,
+        gitPath: config.gitPath,
         isVerified: (repo) => repoSearch.isVerified(repo)
-      })
+      }),
+      { isReadonly: true, isCaseSensitive: true }
     ),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("git-graph-libre.showStatusBarItem")) {

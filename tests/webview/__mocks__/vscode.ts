@@ -79,6 +79,17 @@ export const extensions = {
 
 export const Uri = {
   file: (fsPath: string) => ({ fsPath }),
+  from: (components: { scheme: string; path?: string; query?: string }) => {
+    const query = components.query ?? "";
+    const value = `${components.scheme}:${components.path ?? ""}${query === "" ? "" : `?${query}`}`;
+    return {
+      scheme: components.scheme,
+      path: components.path ?? "",
+      query,
+      value,
+      toString: () => value
+    };
+  },
   parse: (value: string) => {
     const [schemeAndPath, query = ""] = value.split("?");
     return {

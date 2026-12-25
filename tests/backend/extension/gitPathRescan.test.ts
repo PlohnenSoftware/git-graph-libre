@@ -31,7 +31,8 @@ const vscodeMocks = vi.hoisted(() => ({
   registeredCommands: new Map<string, (...args: unknown[]) => unknown>(),
   createdPanels: [] as FakePanel[],
   focusListener: null as null | ((state: { focused: boolean }) => void),
-  configListener: null as null | ((e: { affectsConfiguration(section: string): boolean }) => void),
+  /** Every live listener, as in VS Code: an open graph panel adds one of its own. */
+  configListeners: new Set<(e: { affectsConfiguration(section: string): boolean }) => void>(),
   serializer: null as null | {
     deserializeWebviewPanel(panel: unknown): Promise<void>;
   }
@@ -150,8 +151,8 @@ vi.mock("vscode", () => ({
     onDidChangeConfiguration: (
       listener: (e: { affectsConfiguration(section: string): boolean }) => void
     ) => {
-      vscodeMocks.configListener = listener;
-      return { dispose: () => {} };
+      vscodeMocks.configListeners.add(listener);
+      return { dispose: () => vscodeMocks.configListeners.delete(listener) };
     },
     onDidChangeWorkspaceFolders: () => ({ dispose: () => {} }),
     createFileSystemWatcher: () => ({
@@ -161,7 +162,7 @@ vi.mock("vscode", () => ({
       dispose: () => {}
     }),
     onDidCloseTextDocument: () => ({ dispose: () => {} }),
-    registerTextDocumentContentProvider: () => ({ dispose: () => {} })
+    registerFileSystemProvider: () => ({ dispose: () => {} })
   },
   commands: {
     registerCommand: (id: string, handler: (...args: unknown[]) => unknown) => {
@@ -295,7 +296,16 @@ function makeContext() {
   } as unknown as import("vscode").ExtensionContext;
 }
 
+/** Tells every listener that settings changed, as VS Code does. */
+function changeSettings(affectsConfiguration: (section: string) => boolean) {
+  for (const listener of [...vscodeMocks.configListeners]) listener({ affectsConfiguration });
+}
+
 describe("activate git.path rescan", () => {
+  beforeEach(() => {
+    vscodeMocks.configListeners.clear();
+  });
+
   it("writes the session header once, with the host and the log file path", async () => {
     channelLines.length = 0;
     const context = makeContext();
@@ -326,8 +336,8 @@ describe("activate git.path rescan", () => {
     activate(makeContext());
 
     expect(gitClientStub.factory).toHaveBeenCalledWith("", "git", expect.any(Function));
-    expect(vscodeMocks.configListener).not.toBeNull();
-    vscodeMocks.configListener?.({ affectsConfiguration: (s) => s === "git.path" });
+    expect(vscodeMocks.configListeners.size).toBeGreaterThan(0);
+    changeSettings((section) => section === "git.path");
 
     expect(gitClientStub.client.setGitPath).toHaveBeenCalledWith("git");
     expect(repoSearchStub.searchWorkspaceForRepos).toHaveBeenCalledWith(true);
@@ -350,7 +360,7 @@ describe("activate git.path rescan", () => {
     activate(makeContext());
     const calls = gitClientStub.client.setGitPath.mock.calls.length;
 
-    vscodeMocks.configListener?.({ affectsConfiguration: () => false });
+    changeSettings(() => false);
 
     expect(gitClientStub.client.setGitPath.mock.calls).toHaveLength(calls);
   });
@@ -502,7 +512,7 @@ describe("activate startup with real git client and discovery", () => {
     channelLines.length = 0;
     vscodeMocks.registeredCommands.clear();
     vscodeMocks.createdPanels.length = 0;
-    vscodeMocks.configListener = null;
+    vscodeMocks.configListeners.clear();
     vscodeMocks.workspaceFolders = undefined;
     for (const key of Object.keys(vscodeMocks.settings)) delete vscodeMocks.settings[key];
     vscodeMocks.settings["git-graph-libre.telemetry.enabled"] = "disabled";
@@ -690,9 +700,7 @@ describe("activate startup with real git client and discovery", () => {
     // Switch to a missing path containing parentheses: swaps to startup screen naming it.
     const badPath = "C:/Program Files (x86)/Broken/git.exe";
     vscodeMocks.settings["git.path"] = badPath;
-    expect(() =>
-      vscodeMocks.configListener?.({ affectsConfiguration: (s) => s === "git.path" })
-    ).not.toThrow();
+    expect(() => changeSettings((section) => section === "git.path")).not.toThrow();
 
     await vi.waitFor(() => expect(panel?.webview.html).toContain("repositoryStartup"));
     await vi.waitFor(() =>
@@ -713,25 +721,19 @@ describe("activate startup with real git client and discovery", () => {
 
     // Switch to an empty string (falls back to `git`): recovers the graph immediately.
     vscodeMocks.settings["git.path"] = "";
-    expect(() =>
-      vscodeMocks.configListener?.({ affectsConfiguration: (s) => s === "git.path" })
-    ).not.toThrow();
+    expect(() => changeSettings((section) => section === "git.path")).not.toThrow();
 
     await vi.waitFor(() => expect(panel?.webview.html).toContain("web.min.js"));
 
     // Switch to an empty list and a three-entry list without throwing.
     vscodeMocks.settings["git.path"] = [];
-    expect(() =>
-      vscodeMocks.configListener?.({ affectsConfiguration: (s) => s === "git.path" })
-    ).not.toThrow();
+    expect(() => changeSettings((section) => section === "git.path")).not.toThrow();
     vscodeMocks.settings["git.path"] = [
       path.join(tempRoot, "nope-1"),
       path.join(tempRoot, "nope-2"),
       workingGitWithSpace
     ];
-    expect(() =>
-      vscodeMocks.configListener?.({ affectsConfiguration: (s) => s === "git.path" })
-    ).not.toThrow();
+    expect(() => changeSettings((section) => section === "git.path")).not.toThrow();
     await vi.waitFor(() =>
       expect(channelLines.filter((line) => line.includes("[config] git.path changed")).length).toBe(
         4
