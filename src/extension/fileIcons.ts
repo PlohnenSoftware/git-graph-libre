@@ -1064,11 +1064,13 @@ async function loadThemeState(
   }
 
   const doc = parsed as RawIconThemeDocument;
+  // `themeDir` is a real path, so from here on the folder it must stay in is the
+  // real one too: an extension can be installed as a link to another folder.
   const themeDir = path.dirname(resolvedThemeFile.filePath);
   const loadedFonts = await loadAllThemeFonts({
     rawFonts: doc.fonts,
     revision,
-    extensionRoot: match.extensionPath,
+    extensionRoot: extensionRealRoot,
     extensionRealRoot,
     themeDir,
     log
@@ -1077,7 +1079,7 @@ async function loadThemeState(
   return {
     active: true,
     revision,
-    extensionRoot: match.extensionPath,
+    extensionRoot: extensionRealRoot,
     extensionRealRoot,
     themeDir,
     associations: buildMergedAssociations(doc, host.getColorThemeKind()),

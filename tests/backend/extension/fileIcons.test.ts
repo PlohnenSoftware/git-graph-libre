@@ -496,6 +496,37 @@ describe("fileIcons service — picture theme", () => {
     expect(logs).toHaveLength(2);
     service.dispose();
   });
+
+  it("reads a theme whose extension folder is a link, and still rejects paths outside it", async () => {
+    const root = makeTempDir("ggl-file-icons-link-");
+    writeFile(root, "store/outside-secret.svg", makeSvg("secret"));
+    const installed = createPictureThemeFixture(path.join(root, "store"));
+    const linkDir = path.join(root, "extensions");
+    fs.symlinkSync(installed.extensionPath, linkDir, "junction");
+    const fontExt = createFontThemeFixture(path.join(root, "store"));
+    const fontLinkDir = path.join(root, "font-extension");
+    fs.symlinkSync(fontExt.extensionPath, fontLinkDir, "junction");
+    const logs: string[] = [];
+    const { host, setThemeId } = createMutableHost({
+      themeId: "test-picture-theme",
+      extensions: [
+        { ...installed, extensionPath: linkDir },
+        { ...fontExt, extensionPath: fontLinkDir }
+      ]
+    });
+    const service = createFileIconService({ host, log: (line) => logs.push(line) });
+
+    const pictures = await service.resolveIcons({ files: ["ok.ts", "escape.txt"], folders: [] });
+    expect(pictures.files).toEqual({ "ok.ts": "_ts" });
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain("escapes extension");
+
+    setThemeId("test-font-theme");
+    const glyphs = await service.resolveIcons({ files: ["ok.ts"], folders: [] });
+    expect(glyphs.fonts.length).toBeGreaterThan(0);
+    expect(logs).toHaveLength(1);
+    service.dispose();
+  });
 });
 
 describe("fileIcons service — font theme", () => {
