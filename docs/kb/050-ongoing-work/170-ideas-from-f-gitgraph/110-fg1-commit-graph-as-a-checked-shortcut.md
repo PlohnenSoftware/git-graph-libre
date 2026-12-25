@@ -406,7 +406,7 @@ belongs to the newer tips, and then the walk is as slow as today.
 
 Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-25 15:31
 
-Branch: `perf/engine-author-date-order`. A pull request of its own: `perf(engine):
+Branch: `perf/fg1p2-engine-author-date-order`. A pull request of its own: `perf(engine):
 use Git's commit-graph file for author-date order`
 
 The maintainer made this a part of FG1 on `2026-12-25`.
@@ -440,10 +440,23 @@ The cut has to answer these questions:
 
 #### Subslices
 
-None yet. The implementer fills this in.
+Cut decisions (implementer, `2026-12-25`, after reading part 1 as merged and
+`log/ranked.rs`): the new walk stands beside `ranked.rs` in its own module, so
+`ranked.rs` stays the unchanged normal traversal and its ready-set ordering
+(author date, then the order in which commits became ready) is reused, not
+copied. Topological order stays on gitoxide's walk; moving it, and with it
+first-parent-only coverage, is decided by measuring later and is not part of
+this cut, so author-date order with `first_parent_only` also keeps the normal
+traversal until then. The page check moves onto one shared page-step shape in
+`log.rs`, so the topological walk and the new walk feed the same
+`read_steps()` and the same check.
 
 | Subslice | What | Files | Proven by | Status |
 | --- | --- | --- | --- | --- |
+| FG1.1 | One page-step shape and one page check for every walk with the file: `read_steps()` takes steps that carry the parents and committer date the file stated (or that the commit was read without it), and a failure is a refusal or, for a walk that cannot use the file at all, a silent fall back to the normal traversal. The topological walk is rewired onto it unchanged. Does not change any result or timing, and does not enable author-date order. | `engine/native/core/src/log.rs` | The existing `commit_graph` and topological `traversal_parity` tests, with `commit_graph_usage()` unchanged (pages, checks, refusals) | planned |
+| FG1.2 | The author-date walk beside `ranked.rs`: generation-bounded counting of children from the checked file (`CommitGraphFile::checked()`, `Graph::lookup()`/`commit_at()`, `Commit::ancestry_generation()`; no usable generation means the normal traversal), commits outside the file read from the repository and counted above every generation, author dates read only when a commit becomes ready, start commits sorted by committer date newest first in the order given, parents readied in the order a commit lists them. Plain author-date order only: first-parent-only and every other order keep their current paths, and topological order stays on gitoxide's walk. A refusal in this order is reported by `load_commits` like one in topological order. | `engine/native/core/src/log/author_date.rs` (new), `engine/native/core/src/log.rs`, `engine/native/core/src/graph.rs`, `engine/native/core/src/log/ranked.rs` (ready-set shared) | `author_date_order_matches_git_on_generated_histories` and the two author-date page tests, each also with a half-outdated and a full file with `usage.pages` proving the file was used; a good-file author-date page in `commit_graph.rs` | planned |
+| FG1.3 | The rest of the author-date proof, fixing what it exposes: the damage table for this order, many commits with the same author date and different committer dates and the reverse, author and path filters against the 250,000 limit, a parent listed twice, and a commit that cannot be read taking the normal traversal. Does not claim speed yet. | `engine/native/core/tests/commit_graph.rs`, `engine/native/core/tests/traversal_parity.rs`, the files of FG1.2 only for a fix a new test proves | The new cases pass against `git -c core.commitGraph=false log --author-date-order`, and each damage case checks `commit_graph_usage()` so it cannot pass on the normal traversal by accident | planned |
+| FG1.4 | Measurement and the words around it: 250 author-date rows of a generated 150,000-commit repository with old tags before and after, the release addon build and smoke check, the changelog, and this page's report. The engine stays at `2.0.3`, which is not released yet. | `CHANGELOG.md`, this page, knowledge base pages the change makes wrong | The recorded timings, `bench:engines` evidence where it applies, and the focused gates listed in the report; the generated repository is deleted afterwards | planned |
 
 ### Why
 
