@@ -12,7 +12,7 @@ Status: done — awaiting integration
 
 Needs: —
 
-Branch: `feat/file-icons-from-theme`
+Branch: `feat/fg2-file-icons-from-theme`
 
 Pull request title: `feat(details): show files with the icons of the user's icon theme`
 
@@ -108,8 +108,9 @@ know from the Explorer.
   - `700eed9f G feat(details): handle fileIcons messages and theme-change invalidation (FG2)`
   - `c3df7721 G feat(details): render active theme file and folder icons in commit details (FG2)`
   - `e04c1582 G docs(changelog): note commit details file icons from icon theme (FG2)`
-  - (plus this final slice-report and KB housekeeping commit)
-- **Pull request:** none yet (manager pushes and opens the pull request)
+  - `cafd8c0b G docs(kb): mark FG2 done and add slice report (FG2)`
+  - (plus the PR-number/branch update commit)
+- **Pull request:** #134, ready for review
 - **Changelog and docs:** Added user-facing `[Unreleased]` → `### Added` entry in `CHANGELOG.md`; updated this slice's `Status:` and `## Report` and refreshed `docs/kb/README.md` if needed via `docs/kb/housekeeping.mjs`. No F-GitGraph code was reused (clean-room implementation), so `NOTICE.md` is unchanged. No new setting or user-visible localized string was added, so `README.md` and `l10n/` are unchanged.
 - **Files changed:**
   - `CHANGELOG.md` (+12 / −0)
@@ -151,7 +152,6 @@ know from the Explorer.
   - Wrote clean-room JSONC parser and icon-theme resolver in `src/extension/fileIcons.ts` instead of reusing F-GitGraph's `src/extension/icons/jsonc.ts` (MIT), so `NOTICE.md` did not need a new notice.
   - Added `fileIconThemeChanged` response message alongside `fileIcons` request/response in `src/types.ts` to implement Step 6's invalidation push cleanly.
   - Slice line hint noted `renderGitFileListItem()` at `:441` in `src/webview/commitDetailsView.ts`; on base `4973d353` it started at `:425`.
-  - Checked-out branch in this worktree is `feat/fg2-file-icons-from-theme` rather than `feat/file-icons-from-theme`.
 - **Open questions / follow-ups:**
   - Manual visual check in a real VS Code window with Seti and Material Icon Theme (live switching and visual alignment at 22 px row height) remains for the maintainer/integrator.
   - `ColorThemeKind.HighContrastLight` currently overlays the icon theme's `light` section rather than `highContrast` (matching VS Code's `.hc-light` contrast behavior); confirm if a different precedence is preferred.
