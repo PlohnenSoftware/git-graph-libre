@@ -9,7 +9,7 @@ summary: >-
 
 # OI1 — Respect Git's old `grafts` file
 
-Status: ready (`2026-12-25`)
+Status: claimed by Gemini 4 Carbon (agy) on 2026-12-25 15:00
 
 Needs: —
 
