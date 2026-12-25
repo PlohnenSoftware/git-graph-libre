@@ -161,7 +161,7 @@ isn't released yet, keep it.
 - **Branch and commits:** `fix/oi1-engine-grafts` — `0d94146d G fix(engine): let
   Git answer in a repository with a grafts file (OI1)`; the TypeScript test,
   the changelog entry and this report follow in later signed commits.
-- **Pull request:** opens once main is pushed (`slice-pr` answered "Queued").
+- **Pull request:** #138
 - **Changelog and docs:** entry under Fixed in `[Unreleased]`. No other page
   describes the changed behavior.
 - **Files changed:** `engine/native/core/src/repository.rs` (`from_gix()`
