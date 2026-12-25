@@ -7,108 +7,94 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **File and folder icons from your VS Code icon theme.** Commit details and
+  commit comparisons now show changed files and folders with the icons of your
+  file icon theme (`workbench.iconTheme`). Image themes such as Material Icon
+  Theme and font themes such as Seti both work, with their light and
+  high-contrast variants. The details open at once with the default icons, and
+  the theme's icons follow. Changing the icon theme or the color theme updates
+  them without reloading the graph. Without an icon theme, or if it cannot be
+  read, the default icons stay.
+- **Color commit types in the graph.** Turn on
+  `git-graph-libre.repository.colorCommitTypes` (**Settings → Extension → Graph
+  Appearance → Color Commit Types**, off by default) to color a Conventional
+  Commits type (`feat`, `fix`, `docs`, `test`, `refactor`, or `perf`) at the
+  start of a commit message, in the colors of the Reflog tab. The scope, the
+  `!`, and the rest of the message keep the normal text color, and muted rows
+  stay muted.
+- **Keep mode in the Reset dialogs.** **Reset current branch** in the graph and
+  **Reset Current Branch to Here…** in the Reflog tab now offer **Keep**
+  (`git reset --keep`) between **Mixed** and **Hard**. It moves the files to the
+  target commit and keeps your uncommitted changes; staged changes come out
+  unstaged. If Git refuses because an uncommitted file differs between the two
+  commits, the error dialog explains why nothing changed and shows Git's message
+  below.
+- **Wildcards in the toolbar's dropdown filters.** In the filters of the
+  repository, Branches, Authors, Tags, and Remotes dropdowns, `*` now matches
+  any text, including none and across `/`, and `?` matches one character. The
+  filter still finds its text anywhere in a name and ignores case:
+  `feature/*login` finds `feature/kim/login`, and `v1.?` finds `v1.2` and `v1.20`. Pressing Enter
+  or clicking **Invert selection** toggles the matching rows.
+
 ### Changed
 
+- **Repositories in subfolders are found by default.** `maxDepthOfRepoSearch`
+  now defaults to `1` instead of `0`, so a workspace folder that contains
+  repositories lists them without extra configuration. A depth you have set
+  stays. The search also continues inside the repositories it finds, up to that
+  depth, skips `node_modules`, and starts Git only for subfolders with a `.git`
+  entry. Declared submodules are still found at any depth.
 - **Topological order opens faster in large repositories.** Where Git keeps a
   [commit-graph file](https://git-scm.com/docs/commit-graph), which `git gc`
   writes by default, the Rust engine (`2.0.3`) reads only as much history as the
   page needs. A history of 150,000 commits with old tags opens in about 40 ms
   instead of 390 ms. Without the file, nothing changes.
-- **Repository discovery in subfolders and inside other repositories.**
-  `maxDepthOfRepoSearch` now defaults to `1` instead of `0`, so a workspace
-  folder containing repositories lists them without extra configuration while
-  keeping any depth you have already set. Discovery now skips `node_modules`,
-  checks for a `.git` entry before starting Git for subfolders, and continues
-  searching subfolders inside discovered repositories within the configured
-  depth (while still finding declared Git submodules at any depth).
 - **Faster Find in the graph.** Typing in Find, stepping between matches, and
-  clearing Find now toggle the match highlights on the existing commit and
-  stash rows instead of redrawing the entire table and graph on every key
+  clearing Find now only change the highlights on the rows that are already
+  there, instead of redrawing the whole table and graph on every key.
 
 ### Fixed
 
-- **Find with the staging panel open, on an error screen, or on stash rows.**
-  Typing or stepping in Find no longer re-queries `git status` and flickers
-  the open uncommitted-changes staging panel, no longer draws the previous
-  commit table over a load error message, and now scrolls to matching stash
-  rows in the graph
 - **Showing an old file version of another repository no longer moves Git
-  there.** When the Git CLI reads the file (`git-graph-libre.backend` set to
-  `git-cli`, no engine for your platform, a repository Git has not confirmed
-  yet, a binary file, or an engine failure), opening a file version of another
-  repository, for example from a Blame tab or a restored diff tab, left the
-  graph's Git client in that repository's folder. The next stage, reset or
-  clean in the graph then ran there, and could change or delete files in the
-  wrong repository. The folder now applies only to reading that file
-### Added
-
-- **Keep mode in Reset dialogs.** The **Reset current branch** dialog in the
-  graph and **Reset Current Branch to Here…** in the Reflog tab now offer
-  **Keep** (`git reset --keep`) between **Mixed** and **Hard**, moving files to
-  the target commit while keeping uncommitted changes (staged changes come out
-  unstaged). When Git refuses because an uncommitted file differs between the
-  two commits, the error dialog explains why nothing changed and shows Git's
-  message below.
-- **Wildcards in the toolbar dropdown filters.** In the repository, Branches,
-  Authors, Tags, and Remotes dropdown filters, `*` now matches any text
-  (including none and across `/`) and `?` matches a single character, while
-  keeping the filter a case-insensitive substring search — so `users/kim/*`
-  finds the same branches as `users/kim/`, `feature/*login` finds
-  `feature/kim/login`, and `v1.?` finds `v1.2` and `v1.20`. Pressing Enter or
-  clicking **Invert selection** toggles the matching rows.
-### Fixed
-
-- **Working with a translated Git.** On systems whose Git package translates
-  messages into the user's language (for example German, French, Polish,
-  Spanish, or Chinese on Linux), scanning for lost or unreachable commits now
-  finds them instead of returning an empty list, deleting a remote branch that
-  is already gone on the remote succeeds and removes its remote-tracking
-  branch, and checking a non-repository folder with the Git CLI reports "not a
-  repository" instead of an access error. Deleting a remote branch now uses its
-  full `refs/heads/<branch>` ref name, which also fixes deleting a remote
-  branch when a remote tag has the same name, leaving the tag untouched
-### Fixed
-
-- **Starting with any valid `git.path` or after the last repository disappears.**
-  Setting `git.path` to a path with characters such as parentheses, brackets, or
-  accents (for example `C:/Program Files (x86)/Git/cmd/git.exe`), an empty
-  value, or a list of candidate paths — or reopening a workspace whose
-  last-used repository folder was deleted, moved, or disconnected — could stop
-  the extension from activating so none of its commands appeared. `git.path` is
-  now resolved the way VS Code's own Git extension resolves it (picking the
-  first existing entry from a list, and keeping a single missing path so the
-  startup screen can name it), unusual paths are accepted, missing remembered
-  folders fall back safely with a log line, and changing `git.path` live
-  switches and rescans immediately.
-### Added
-
-- **File and folder icons from your VS Code icon theme.** Commit details and
-  commit comparisons now display changed files and folders with the icons of
-  your active VS Code file icon theme (`workbench.iconTheme`), supporting both
-  image themes (such as Material Icon Theme) and font themes (such as Seti), as
-  well as light and high-contrast variants. Details render immediately with the
-  default icons and fill in theme icons asynchronously, and changing the icon
-  theme or color theme updates the icons in place without reloading the graph.
-  When no icon theme is selected or a theme cannot be read, the existing icons
-  stay in place.
-### Added
-
-- **Color commit types in the graph.** Enable
-  `git-graph-libre.repository.colorCommitTypes` (**Settings → Extension → Graph
-  Appearance → Color Commit Types**, off by default) to color a leading
-  Conventional Commits type word (`feat`, `fix`, `docs`, `test`, `refactor`, or
-  `perf`) at the start of a commit message in the graph using the Reflog tab's
-  palette. Scopes, `!`, and the rest of the message keep the normal text color,
-  and muted rows stay muted.
-
-
-### Fixed
-
-- **A damaged commit-graph file no longer leads to wrong results.** The engine
-  now checks that file before it uses it, for the graph, the search, the
-  statistics, the author list, **Blame** and **Prune Merged Branches…**, and reads
-  the commits themselves if something is wrong with it. When a topological graph load ignores the file, the Git Graph
-  Libre output channel says why.
+  there.** When the Git CLI read a file version of another repository, for
+  example from a Blame tab or a restored diff tab, the graph's Git client stayed
+  in that repository's folder. The next stage, reset, or clean in the graph then
+  ran there, and could change or delete files in the wrong repository. The Git
+  CLI reads the file when `git-graph-libre.backend` is set to `git-cli`, when
+  there is no engine for your platform or it fails, for a repository Git has not
+  confirmed yet, and for binary files. The folder now applies only to reading
+  that file.
+- **Starting with any valid `git.path`, or after the last repository
+  disappears.** The extension could fail to start, with none of its commands
+  available, when `git.path` was empty, a list of paths, or a path with
+  characters such as parentheses, brackets, or accents (for example
+  `C:/Program Files (x86)/Git/cmd/git.exe`), or when the last-used repository
+  folder had been deleted, moved, or disconnected. `git.path` now works as in VS
+  Code's own Git extension: the first existing path of a list is used, and the
+  startup screen names a single path that is missing. Changing it takes effect
+  immediately. A missing repository folder is skipped with a line in the log.
+- **A damaged commit-graph file no longer leads to wrong results.** The Rust
+  engine (`2.0.3`) now checks that file before it uses it, for the graph, the
+  search, the statistics, the author list, **Blame**, and **Prune Merged
+  Branches…**, and reads the commits themselves if something is wrong with it.
+  When a graph load in topological order ignores the file, the Git Graph Libre
+  output channel says why.
+- **Working with a translated Git.** Some Git packages, for example on Linux,
+  print their messages in your language, such as German, French, Polish, Spanish,
+  or Chinese. With those, scanning for lost or unreachable commits now finds
+  them instead of returning an empty list. Deleting a remote branch that is already
+  gone on the remote succeeds and removes its remote-tracking branch. Checking a
+  folder without a repository with the Git CLI says "not a repository" instead of
+  reporting an access error.
+- **Deleting a remote branch that shares its name with a remote tag.** The
+  branch is now deleted by its full name, `refs/heads/<branch>`, and the tag
+  stays untouched.
+- **Find with the staging panel open, on an error screen, or on stash rows.**
+  Typing or stepping in Find no longer runs `git status` again, which made the
+  open panel of uncommitted changes flicker, and no longer draws the previous
+  commits over a load error. It now scrolls to matching stash rows too.
 
 ## [1.13.0] - 2026-12-24
 
