@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `feature/*login` finds `feature/kim/login`, and `v1.?` finds `v1.2` and
   `v1.20`. Pressing Enter or clicking **Invert selection** toggles the matching
   rows.
+- **Selected entries first in the dropdowns.** When you open the Branches,
+  Authors, Tags, or Remotes list, the entries you selected are at the top,
+  after Show All. Rows do not move while the list is open.
 
 ### Changed
 
@@ -58,6 +61,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A repository with a `.git/info/grafts` file now shows the same graph as
+  `git log`.** Git still obeys that old file and gives commits other parents,
+  but the Rust engine did not read it, so the graph showed commits and lines
+  that Git does not. Now the Git CLI answers for such a repository, also when
+  the file is added or removed while the graph is open. The Statistics tab and
+  the engine's own diff tab are not available there. You can turn the file into
+  the newer replace refs with `git replace --convert-graft-file`.
 - **Showing an old file version of another repository no longer moves Git
   there.** When the Git CLI read a file version of another repository, for
   example from a Blame tab or a restored diff tab, the graph's Git client stayed

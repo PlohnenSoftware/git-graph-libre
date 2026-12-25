@@ -413,6 +413,136 @@ describe("Dropdown", () => {
     expect(selectedValues.at(-1)).toEqual(["remote:upstream"]);
   });
 
+  describe("selected entries first", () => {
+    const names = ["Show All", "a", "b", "c", "d", "e"];
+    const make = (selected: string[], changed: string[][] = []) => {
+      const dropdown = new Dropdown(
+        "repoSelect",
+        false,
+        "branches",
+        (values) => {
+          changed.push(values);
+        },
+        true
+      );
+      dropdown.setOptions(
+        names.map((name, i) => ({ name, value: i === 0 ? "" : name })),
+        selected
+      );
+      return dropdown;
+    };
+    const open = () =>
+      document
+        .querySelector<HTMLElement>(".dropdownCurrentValue")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const rows = () => [...document.querySelectorAll<HTMLElement>(".dropdownOption")];
+    const labels = () =>
+      rows().map((row) => row.querySelector(".dropdownOptionLabel")?.textContent ?? "");
+    const ids = () => rows().map((row) => row.dataset.id);
+
+    it("opens with Show All, the selected entries, then the rest", () => {
+      make(["b", "d"]);
+      open();
+      expect(labels()).toEqual(["Show All", "b", "d", "a", "c", "e"]);
+      expect(ids()).toEqual(["0", "2", "4", "1", "3", "5"]);
+    });
+
+    it("moves no row on a click, and reorders on the next opening", () => {
+      const changed: string[][] = [];
+      make(["b", "d"], changed);
+      open();
+      rows()[3].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      expect(changed.at(-1)).toEqual(["a", "b", "d"]);
+      expect(labels()).toEqual(["Show All", "b", "d", "a", "c", "e"]);
+      expect(rows()[3].classList.contains("selected")).toBe(true);
+      document.getElementById("outside")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      open();
+      expect(labels()).toEqual(["Show All", "a", "b", "d", "c", "e"]);
+    });
+
+    it("opens at the top again after the list was scrolled", () => {
+      make(["b", "d"]);
+      open();
+      const list = document.querySelector<HTMLElement>(".dropdownOptions");
+      if (list === null) throw new Error("Missing option list");
+      list.scrollTop = 400;
+      open();
+      open();
+      expect(list.scrollTop).toBe(0);
+    });
+
+    it("does not scroll on a click while the list is open", () => {
+      make(["b", "d"]);
+      open();
+      const list = document.querySelector<HTMLElement>(".dropdownOptions");
+      if (list === null) throw new Error("Missing option list");
+      list.scrollTop = 400;
+      rows()[3].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      expect(list.scrollTop).toBe(400);
+    });
+
+    it("keeps today's order when Show All is selected", () => {
+      make([]);
+      open();
+      expect(labels()).toEqual(names);
+    });
+
+    it("keeps the first rows when options arrive while the list is open", () => {
+      const dropdown = make(["b", "d"]);
+      open();
+      dropdown.setOptions(
+        [...names, "f"].map((name, i) => ({ name, value: i === 0 ? "" : name })),
+        ["b", "d", "f"]
+      );
+      expect(labels()).toEqual(["Show All", "b", "d", "a", "c", "e", "f"]);
+    });
+
+    it("filters by entry, not by row, and keeps Enter on the visible entries", () => {
+      const changed: string[][] = [];
+      make(["b", "d"], changed);
+      open();
+      const input = document.querySelector<HTMLInputElement>(".dropdownFilterInput");
+      if (input === null) throw new Error("Missing filter input");
+      input.value = "d";
+      input.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+      const visible = () =>
+        rows()
+          .filter((r) => r.style.display !== "none")
+          .map((r) => r.dataset.id);
+      expect(visible()).toEqual(["4"]);
+      input.value = "c";
+      input.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+      expect(visible()).toEqual(["3"]);
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      expect(changed.at(-1)).toEqual(["b", "c", "d"]);
+    });
+
+    it("puts None beside Show All", () => {
+      const dropdown = new Dropdown("repoSelect", false, "remotes", () => {}, true);
+      dropdown.setOptions(
+        [
+          { name: "Show All", value: "", exclusive: true },
+          { name: "None", value: "none", exclusive: true },
+          { name: "origin", value: "remote:origin" },
+          { name: "fork", value: "remote:fork" }
+        ],
+        ["remote:fork"]
+      );
+      open();
+      expect(labels()).toEqual(["Show All", "None", "fork", "origin"]);
+    });
+
+    it("does not reorder a single-select list", () => {
+      const dropdown = new Dropdown("repoSelect", false, "repo", () => {});
+      dropdown.setOptions(
+        names.map((name) => ({ name, value: name })),
+        "d"
+      );
+      open();
+      expect(labels()).toEqual(names);
+    });
+  });
+
   it("matches * and ? wildcards case-insensitively without building a RegExp", () => {
     const branches = [
       "Show All",
