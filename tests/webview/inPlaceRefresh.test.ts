@@ -215,6 +215,7 @@ interface BootOptions {
   commitHead?: string | null;
   worktrees?: GitWorktree[];
   withRebaseBannerSlot?: boolean;
+  showWorktreeChanges?: boolean;
 }
 
 const registeredCleanups: Array<() => void> = [];
@@ -262,7 +263,7 @@ async function bootWebview(options: BootOptions = {}) {
   trackGlobalListeners();
   const scrollToSpy = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   const vscodeMock = createVscodeMock(null);
-  setupHtml(defaultViewState);
+  setupHtml({ ...defaultViewState, showWorktreeChanges: options.showWorktreeChanges ?? false });
   if (options.withRebaseBannerSlot) {
     const bannerSlot = document.createElement("div");
     bannerSlot.id = "rebaseBannerSlot";
@@ -360,6 +361,43 @@ function answerRefresh(
     hard: commitsReq.hard,
     error: null
   });
+}
+
+const OTHER_WORKTREE = "/workspace/in-place-other";
+
+function otherWorktree(): GitWorktree {
+  return makeWorktree({
+    path: OTHER_WORKTREE,
+    head: "def45600",
+    branch: "feature",
+    isMain: false,
+    isCurrent: false
+  });
+}
+
+function answerWorktreeStatus(
+  messages: GGL.RequestMessage[],
+  statuses: Record<
+    string,
+    { state: "clean" | "dirty" | "unknown"; count: number; truncated: boolean }
+  >,
+  repo: string = REPO
+) {
+  const request = latestRequest(messages, "worktreeStatus");
+  receive({ command: "worktreeStatus", requestId: request.requestId, repo, statuses });
+}
+
+function dirtyStatus(count: number) {
+  return { [OTHER_WORKTREE]: { state: "dirty" as const, count, truncated: false } };
+}
+
+async function bootWithWorktreeRow(count = 3) {
+  const boot = await bootWebview({
+    showWorktreeChanges: true,
+    worktrees: [makeWorktree(), otherWorktree()]
+  });
+  answerWorktreeStatus(boot.vscodeMock.sentMessages, dirtyStatus(count));
+  return boot;
 }
 
 function statusStripState() {
@@ -890,5 +928,178 @@ describe("non-destructive in-place refresh after mutations (issue #81)", () => {
     );
     expect(document.getElementById("loadingHeader")).toBeNull();
     expect(countRequests(vscodeMock.sentMessages, "loadBranches")).toBe(loadBranchesBefore);
+  });
+});
+
+describe("worktree change rows on refresh (WT2)", () => {
+  it("asks nothing while the setting is off, on boot or on a refresh", async () => {
+    const { vscodeMock } = await bootWebview({ worktrees: [makeWorktree(), otherWorktree()] });
+
+    expect(countRequests(vscodeMock.sentMessages, "worktreeStatus")).toBe(0);
+    receive({ command: "refresh" });
+    answerRefresh(vscodeMock.sentMessages, { worktrees: [makeWorktree(), otherWorktree()] });
+    expect(countRequests(vscodeMock.sentMessages, "worktreeStatus")).toBe(0);
+    expect(document.querySelector("tr.worktreeChangesRow")).toBeNull();
+  });
+
+  it("asks after the graph is drawn and puts the row above its commit", async () => {
+    const { vscodeMock } = await bootWebview({
+      showWorktreeChanges: true,
+      worktrees: [makeWorktree(), otherWorktree()]
+    });
+
+    expect(document.querySelector("tr.worktreeChangesRow")).toBeNull();
+    expect(latestRequest(vscodeMock.sentMessages, "worktreeStatus")).toMatchObject({
+      repo: REPO,
+      paths: [OTHER_WORKTREE]
+    });
+    answerWorktreeStatus(vscodeMock.sentMessages, dirtyStatus(3));
+
+    const row = document.querySelector<HTMLElement>("tr.worktreeChangesRow");
+    expect(row?.dataset.worktreePath).toBe(OTHER_WORKTREE);
+    expect((row?.nextElementSibling as HTMLElement | null)?.dataset.hash).toBe("def45600");
+  });
+
+  it("draws nothing on a refresh whose answer has the same rows and counts", async () => {
+    const { vscodeMock } = await bootWithWorktreeRow();
+    const worktreeRowBefore = document.querySelector("tr.worktreeChangesRow");
+    const commitRowBefore = document.querySelector('tr.commit[data-hash="abc12300"]');
+
+    receive({ command: "refresh" });
+    answerRefresh(vscodeMock.sentMessages, { worktrees: [makeWorktree(), otherWorktree()] });
+    answerWorktreeStatus(vscodeMock.sentMessages, dirtyStatus(3));
+
+    expect(document.querySelector("tr.worktreeChangesRow")).toBe(worktreeRowBefore);
+    expect(document.querySelector('tr.commit[data-hash="abc12300"]')).toBe(commitRowBefore);
+  });
+
+  it("rewrites only the count text when the same row's count changes, then removes a clean row", async () => {
+    const { vscodeMock } = await bootWithWorktreeRow();
+    const worktreeRowBefore = document.querySelector("tr.worktreeChangesRow");
+    const commitRowBefore = document.querySelector('tr.commit[data-hash="abc12300"]');
+
+    receive({ command: "refresh" });
+    answerRefresh(vscodeMock.sentMessages, { worktrees: [makeWorktree(), otherWorktree()] });
+    answerWorktreeStatus(vscodeMock.sentMessages, dirtyStatus(7));
+
+    expect(document.querySelector("tr.worktreeChangesRow")).toBe(worktreeRowBefore);
+    expect(document.querySelector('tr.commit[data-hash="abc12300"]')).toBe(commitRowBefore);
+    expect(
+      document.querySelector("tr.worktreeChangesRow .worktreeChangesMessage")?.textContent
+    ).toBe(STRINGS.uncommittedChanges.replace("{0}", "7"));
+
+    receive({ command: "refresh" });
+    answerRefresh(vscodeMock.sentMessages, { worktrees: [makeWorktree(), otherWorktree()] });
+    answerWorktreeStatus(vscodeMock.sentMessages, {
+      [OTHER_WORKTREE]: { state: "clean", count: 0, truncated: false }
+    });
+    expect(document.querySelector("tr.worktreeChangesRow")).toBeNull();
+  });
+
+  it("drops an answer for another repository and a stale answer", async () => {
+    const { vscodeMock } = await bootWebview({
+      showWorktreeChanges: true,
+      worktrees: [makeWorktree(), otherWorktree()]
+    });
+    const first = latestRequest(vscodeMock.sentMessages, "worktreeStatus");
+
+    receive({
+      command: "worktreeStatus",
+      requestId: first.requestId,
+      repo: "/workspace/elsewhere",
+      statuses: dirtyStatus(3)
+    });
+    expect(document.querySelector("tr.worktreeChangesRow")).toBeNull();
+
+    receive({
+      command: "worktreeStatus",
+      requestId: first.requestId,
+      repo: REPO,
+      statuses: dirtyStatus(3)
+    });
+    expect(document.querySelector("tr.worktreeChangesRow")).not.toBeNull();
+
+    receive({ command: "refresh" });
+    answerRefresh(vscodeMock.sentMessages, { worktrees: [makeWorktree(), otherWorktree()] });
+    receive({
+      command: "worktreeStatus",
+      requestId: first.requestId,
+      repo: REPO,
+      statuses: dirtyStatus(9)
+    });
+    expect(
+      document.querySelector("tr.worktreeChangesRow .worktreeChangesMessage")?.textContent
+    ).toBe(STRINGS.uncommittedChanges.replace("{0}", "3"));
+  });
+
+  it("asks at once when the setting is turned on and removes the rows when it is turned off", async () => {
+    const { vscodeMock } = await bootWebview({ worktrees: [makeWorktree(), otherWorktree()] });
+    const setting = (value: boolean): GGL.ExtensionSetting => ({
+      key: "git-graph-libre.repository.showWorktreeChanges",
+      configKey: "repository.showWorktreeChanges",
+      title: "repository.showWorktreeChanges",
+      description: "",
+      type: "boolean",
+      value,
+      defaultValue: false,
+      scope: "default"
+    });
+
+    receive({
+      command: "updateExtensionSetting",
+      key: "git-graph-libre.repository.showWorktreeChanges",
+      status: null,
+      settings: [setting(true)]
+    });
+    expect(countRequests(vscodeMock.sentMessages, "worktreeStatus")).toBe(1);
+    answerWorktreeStatus(vscodeMock.sentMessages, dirtyStatus(2));
+    expect(document.querySelector("tr.worktreeChangesRow")).not.toBeNull();
+
+    receive({
+      command: "updateExtensionSetting",
+      key: "git-graph-libre.repository.showWorktreeChanges",
+      status: null,
+      settings: [setting(false)]
+    });
+    expect(document.querySelector("tr.worktreeChangesRow")).toBeNull();
+  });
+
+  it("keeps the view still when a row appears above the visible part", async () => {
+    const { vscodeMock } = await bootWebview({
+      showWorktreeChanges: true,
+      worktrees: [makeWorktree(), otherWorktree()]
+    });
+    answerWorktreeStatus(vscodeMock.sentMessages, {
+      [OTHER_WORKTREE]: { state: "clean", count: 0, truncated: false }
+    });
+
+    const scrollBySpy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const id = Number(this.dataset?.id ?? 0);
+      const top = id * 24 - window.scrollY;
+      return {
+        x: 0,
+        y: top,
+        top,
+        bottom: top + 24,
+        left: 0,
+        right: 0,
+        width: 0,
+        height: 24,
+        toJSON: () => ({})
+      } as DOMRect;
+    };
+    try {
+      setWindowScroll(0, 24);
+      receive({ command: "refresh" });
+      answerRefresh(vscodeMock.sentMessages, { worktrees: [makeWorktree(), otherWorktree()] });
+      answerWorktreeStatus(vscodeMock.sentMessages, dirtyStatus(3));
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect;
+    }
+
+    expect(document.querySelector("tr.worktreeChangesRow")).not.toBeNull();
+    expect(scrollBySpy).toHaveBeenCalledWith(0, 24);
   });
 });

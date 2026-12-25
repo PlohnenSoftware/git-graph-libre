@@ -288,11 +288,16 @@ describe("the worktree reads behind the handler's gate", () => {
       if (line.includes("operation=worktreeStatus")) routes.push(line.replace(/^.* backend=/, ""));
     });
     try {
+      // The handler reads in the background (WT2), so each answer is awaited
+      // before the gate changes for the next one.
       await send(request);
+      await vi.waitFor(() => expect(posts).toHaveLength(1));
       verified.clear();
       await send(request);
+      await vi.waitFor(() => expect(posts).toHaveLength(2));
       backendSetting.value = "git-cli";
       await send(request);
+      await vi.waitFor(() => expect(posts).toHaveLength(3));
     } finally {
       log.dispose();
     }

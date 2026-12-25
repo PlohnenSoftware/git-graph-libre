@@ -386,8 +386,11 @@ describe("worktree handlers", () => {
       requestId: 5
     });
 
+    // The handler reads in the background (WT2), so the answer lands after it returns.
     const statuses = { [featPath]: { state, count: 0, truncated: false } };
-    expect(posts).toEqual([{ command: "worktreeStatus", requestId: 5, repo, statuses }]);
+    await vi.waitFor(() =>
+      expect(posts).toEqual([{ command: "worktreeStatus", requestId: 5, repo, statuses }])
+    );
   });
 
   it("answers the changes query with the files a forced removal would delete", async () => {

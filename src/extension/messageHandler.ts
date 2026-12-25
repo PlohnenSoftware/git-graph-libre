@@ -1563,19 +1563,31 @@ export function registerMessageHandlers(
     });
   });
 
-  bridge.onMessage("worktreeStatus", async (msg) => {
-    bridge.post({
-      command: "worktreeStatus",
-      requestId: msg.requestId,
-      repo: msg.repo,
-      ...(await worktreeStatus(gitClient.getInstance(), {
+  bridge.onMessage("worktreeStatus", (msg) => {
+    // Not awaited, like `remoteTags`: the bridge mutes the file watcher
+    // while a handler runs and for a moment after, and one read can take
+    // seconds per slow worktree — a change made in that time would go
+    // unseen. The read cannot set the watcher off itself, because Git runs
+    // it without taking the index lock (`GIT_OPTIONAL_LOCKS=0`).
+    void traceRequest("worktreeStatus.read", msg.requestId, async () => {
+      const result = await worktreeStatus(gitClient.getInstance(), {
         ...worktreeGate,
         repo: msg.repo,
         paths: msg.paths,
         binary: config.gitPath(),
         recordGitCommand,
         readWorktrees
-      }))
+      });
+      await bridge.post({
+        command: "worktreeStatus",
+        requestId: msg.requestId,
+        repo: msg.repo,
+        ...result
+      });
+    }).catch((error: unknown) => {
+      outputChannel?.appendLine(
+        `[worktreeStatus] reply not delivered: ${error instanceof Error ? error.message : String(error)}`
+      );
     });
   });
 

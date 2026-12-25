@@ -27,7 +27,8 @@ import type {
   GitUncommittedChanges,
   GitWorktree,
   MergedBranchesResult,
-  QueryResult
+  QueryResult,
+  WorktreeChangeStatus
 } from "@/backend/types";
 import { COMMIT_ORDERINGS, GIT_FIXUP_REFERENCES, GIT_PUSH_BRANCH_MODES } from "@/backend/types";
 import { abbrevCommit } from "@/backend/utils/string";
@@ -132,11 +133,12 @@ import { sendMessage, vscode } from "./utils/vscode";
 import {
   buildWorktreeListLabels,
   lifecycleRowActions,
+  statusCandidates,
   type WorktreeFooterAction,
   WorktreePopup,
   type WorktreeRowAction
 } from "./worktreeList";
-import { isCommitRow } from "./worktreeRows";
+import { isCommitRow, withWorktreeRows } from "./worktreeRows";
 
 const searchHistoryMaxResults = 50;
 const failureScreens = createFailureScreenReporter(sendMessage);
@@ -842,6 +844,22 @@ class GitGraphView {
   } | null = null;
   /** The Worktrees popup's read of its worktrees' uncommitted changes, awaiting its answer. */
   private pendingWorktreeStatus: { requestId: number; repo: string } | null = null;
+  /**
+   * The last `worktreeStatus` answer, by worktree path, for the graph's own
+   * worktree rows. Kept across refreshes so a page reload can put the rows
+   * back before it decides nothing changed; emptied wherever `gitWorktrees`
+   * is, and never persisted — a restored page shows no row until the first
+   * fresh answer, rather than an old count.
+   */
+  private worktreeChangeStatuses = new Map<string, WorktreeChangeStatus>();
+  /**
+   * The rows' own read, with a request number of its own: the popup's
+   * pending read would otherwise drop this one's answer, and the other way
+   * around. One read at a time; a refresh landing meanwhile only queues one
+   * more.
+   */
+  private pendingWorktreeChangeStatus: { requestId: number; repo: string } | null = null;
+  private worktreeChangeStatusQueued = false;
   /** The Push Branch dialog's submission still awaiting its `branchPushDefaults` reply. */
   private pendingPushBranchDialog: {
     requestId: number;
@@ -892,6 +910,7 @@ class GitGraphView {
       this.gitStashes = [];
       this.gitConfig = createEmptyGitConfig();
       this.gitWorktrees = [];
+      this.forgetWorktreeChangeStatuses();
       this.gitUpstreams = {};
       this.gitBranchWorktrees = new Map();
       this.gitDetachedWorktreeHeads = new Map();
@@ -1241,6 +1260,7 @@ class GitGraphView {
       this.gitStashes = [];
       this.gitConfig = createEmptyGitConfig();
       this.gitWorktrees = [];
+      this.forgetWorktreeChangeStatuses();
       this.gitUpstreams = {};
       this.gitBranchWorktrees = new Map();
       this.gitDetachedWorktreeHeads = new Map();
@@ -1546,8 +1566,11 @@ class GitGraphView {
     if (this.continueRevealIfNeeded(commits, moreAvailable)) return;
     failureScreens.show(null);
     // Before the comparison below, so a refresh of an unchanged page stays
-    // unchanged rather than dropping every signature back to pending.
-    const page = this.withKnownSignatures(commits);
+    // unchanged rather than dropping every signature back to pending. The
+    // worktree rows belong to the same before: the backend's page never has
+    // them, so adding the remembered ones only after the comparison would
+    // take them out, draw everything, and put them back on every refresh.
+    const page = this.pageWithWorktreeRows(this.withKnownSignatures(commits));
     if (
       !hard &&
       !this.pendingTableRender &&
@@ -1558,13 +1581,30 @@ class GitGraphView {
       return;
     }
 
-    const activeFindHash = this.getActiveFindHash();
     this.moreCommitsAvailable = moreAvailable;
     this.commits = page;
     this.commitHead = commitHead;
     // Before the rows are drawn: a tag the snapshot lacks then shows no status
     // while this request runs, rather than "unavailable".
     this.requestRemoteTags();
+    const avatarsNeeded = this.drawCommitPage();
+    this.flushPendingExpandedDetailsRefresh();
+    this.revealPendingFocusCommit();
+
+    this.triggerLoadCommitsCallback(true);
+    this.fetchAvatars(avatarsNeeded);
+    this.requestMissingSignatures();
+    this.requestWorktreeChangeStatuses();
+  }
+  /**
+   * Draws `this.commits` as the page: indexes, graph and table, keeping the
+   * selection and the open details by hash and the Find matches with them.
+   * Shared by the changed-page end of `loadCommits` and a worktree-status
+   * answer that adds, removes or moves a row, so both rebuild the page the
+   * same way.
+   */
+  private drawCommitPage() {
+    const activeFindHash = this.getActiveFindHash();
     if (this.commits.length > 0 && this.commits[0].hash === "*") {
       const updated = { ...this.commits[0] };
       this.localizeUncommittedCommitMessage(updated);
@@ -1594,12 +1634,7 @@ class GitGraphView {
       this.saveState();
     }
     this.render(activeFindHash);
-    this.flushPendingExpandedDetailsRefresh();
-    this.revealPendingFocusCommit();
-
-    this.triggerLoadCommitsCallback(true);
-    this.fetchAvatars(avatarsNeeded);
-    this.requestMissingSignatures();
+    return avatarsNeeded;
   }
   private finishUnchangedCommitLoad(page: GitCommitNode[]) {
     if (statusStripShows("loading", l10n.statusRefreshingGraph)) {
@@ -1610,6 +1645,7 @@ class GitGraphView {
     this.triggerLoadCommitsCallback(false);
     this.requestMissingSignatures();
     this.requestRemoteTags();
+    this.requestWorktreeChangeStatuses();
   }
   private forgetRemoteTags() {
     this.remoteTagsResult = null;
@@ -2920,6 +2956,7 @@ class GitGraphView {
     const beforeIncludeUnreachable = this.getIncludeUnreachableCommits();
     const beforeFirstParent = this.getOnlyFollowFirstParent();
     const beforeTagRemotes = this.config.showTagRemotes;
+    const beforeWorktreeChanges = this.config.showWorktreeChanges;
     let reloadHistory = false;
 
     for (const setting of settings) {
@@ -2959,8 +2996,26 @@ class GitGraphView {
     // as an explicit Refresh would, once the rows are drawn.
     const tagRemotesChanged = beforeTagRemotes !== this.config.showTagRemotes;
     if (tagRemotesChanged) this.forgetRemoteTags();
+    // Turning the worktree rows on or off changes the page itself: on puts
+    // the rows the remembered statuses call for in at once (and asks below),
+    // off takes them out at once and drops any read still out for them.
+    const worktreeChangesToggled = beforeWorktreeChanges !== this.config.showWorktreeChanges;
+    if (worktreeChangesToggled) {
+      if (!this.config.showWorktreeChanges) {
+        this.pendingWorktreeChangeStatus = null;
+        this.worktreeChangeStatusQueued = false;
+      }
+      if (this.isTableMounted()) {
+        this.replaceCommitPage(this.pageWithWorktreeRows(this.commits));
+      } else {
+        this.commits = this.pageWithWorktreeRows(this.commits);
+      }
+    }
     this.renderTable();
     this.renderGraph();
+    if (worktreeChangesToggled && this.config.showWorktreeChanges) {
+      this.requestWorktreeChangeStatuses();
+    }
     if (tagRemotesChanged && this.config.showTagRemotes !== "off") this.revalidateRemoteTags();
     if (reloadHistory) {
       this.maxCommits = this.config.initialLoadCommits;
@@ -7280,11 +7335,149 @@ class GitGraphView {
     this.pendingWorktreeStatus = { requestId, repo: this.currentRepo };
     sendMessage({ command: "worktreeStatus", repo: this.currentRepo, paths, requestId });
   }
+  private forgetWorktreeChangeStatuses() {
+    this.worktreeChangeStatuses.clear();
+    this.pendingWorktreeChangeStatus = null;
+    this.worktreeChangeStatusQueued = false;
+  }
+  /**
+   * A page with the remembered statuses' rows in it. With the setting off
+   * the rows are taken out and nothing is asked, so an ordinary refresh
+   * stays exactly as before.
+   */
+  private pageWithWorktreeRows(commits: GitCommitNode[]): GitCommitNode[] {
+    if (!this.config.showWorktreeChanges) {
+      return commits.filter((commit) => commit.worktreeChanges === undefined);
+    }
+    return withWorktreeRows(
+      commits,
+      this.gitWorktrees,
+      this.worktreeChangeStatuses,
+      l10n.uncommittedChanges
+    );
+  }
+  /**
+   * Asks for the other worktrees' statuses after the graph is on the
+   * screen, so the graph never waits for a `git status` per worktree. One
+   * read at a time: a refresh landing meanwhile queues exactly one more,
+   * however many arrive.
+   */
+  private requestWorktreeChangeStatuses() {
+    if (!this.config.showWorktreeChanges || this.currentRepo === "") return;
+    if (this.pendingWorktreeChangeStatus !== null) {
+      this.worktreeChangeStatusQueued = true;
+      return;
+    }
+    const paths = statusCandidates(this.gitWorktrees).map((worktree) => worktree.path);
+    if (paths.length === 0) {
+      if (this.worktreeChangeStatuses.size > 0) this.applyWorktreeChangeStatuses({});
+      return;
+    }
+    const requestId = this.createRequestId();
+    this.pendingWorktreeChangeStatus = { requestId, repo: this.currentRepo };
+    sendMessage({ command: "worktreeStatus", repo: this.currentRepo, paths, requestId });
+  }
   public loadWorktreeStatus(msg: Extract<GGL.ResponseMessage, { command: "worktreeStatus" }>) {
-    const pending = this.pendingWorktreeStatus;
-    if (pending?.requestId !== msg.requestId || pending.repo !== msg.repo) return;
-    this.pendingWorktreeStatus = null;
-    this.worktreePopup.setChanges(msg.statuses);
+    const popupPending = this.pendingWorktreeStatus;
+    const rowsPending = this.pendingWorktreeChangeStatus;
+    const fromPopup = popupPending?.requestId === msg.requestId && popupPending.repo === msg.repo;
+    const fromRows = rowsPending?.requestId === msg.requestId && rowsPending.repo === msg.repo;
+    if (!fromPopup && !fromRows) return;
+    if (fromPopup) {
+      this.pendingWorktreeStatus = null;
+      this.worktreePopup.setChanges(msg.statuses);
+    }
+    if (fromRows) this.pendingWorktreeChangeStatus = null;
+    // The popup's answer is the same data, so it fills the rows too. An
+    // answer for a repository that is no longer shown fills nothing.
+    if (msg.repo === this.currentRepo) this.applyWorktreeChangeStatuses(msg.statuses);
+    if (fromRows && this.worktreeChangeStatusQueued) {
+      this.worktreeChangeStatusQueued = false;
+      this.requestWorktreeChangeStatuses();
+    }
+  }
+  /**
+   * Takes a status answer into the page as quietly as it can: the same rows
+   * with the same counts draw nothing, changed counts rewrite only those
+   * rows' text, and only a row arriving, leaving or moving redraws.
+   * `isSameCommitNode` never looks at the message, so the counts are
+   * compared here.
+   */
+  private applyWorktreeChangeStatuses(statuses: Record<string, WorktreeChangeStatus>) {
+    this.worktreeChangeStatuses = new Map(Object.entries(statuses));
+    if (!this.config.showWorktreeChanges || this.commits.length === 0 || !this.isTableMounted()) {
+      return;
+    }
+    const nextPage = this.pageWithWorktreeRows(this.commits);
+    const sameRows =
+      nextPage.length === this.commits.length &&
+      nextPage.every((commit, index) => commit.hash === this.commits[index].hash);
+    if (!sameRows) {
+      this.replaceCommitPage(nextPage);
+      return;
+    }
+    let changed = false;
+    for (let index = 0; index < nextPage.length; index++) {
+      const next = nextPage[index];
+      const current = this.commits[index];
+      if (next.worktreeChanges === undefined) continue;
+      if (
+        next.message === current.message &&
+        next.worktreeChanges.count === current.worktreeChanges?.count &&
+        next.worktreeChanges.truncated === current.worktreeChanges?.truncated
+      ) {
+        continue;
+      }
+      this.commits[index] = next;
+      changed = true;
+      const text = this.findWorktreeChangesRow(next.worktreeChanges.path)?.querySelector(
+        ".worktreeChangesMessage"
+      );
+      if (text) text.textContent = next.message;
+    }
+    if (changed) this.saveState();
+  }
+  /**
+   * Swaps the shown page for `nextPage` and keeps the view still: a row that
+   * appears above the visible part pushes everything down by its height, so
+   * the first visible row is remembered before the draw and scrolled back
+   * to where it was after it.
+   */
+  private replaceCommitPage(nextPage: GitCommitNode[]) {
+    const anchor = this.firstVisibleRowAnchor();
+    this.commits = nextPage;
+    this.drawCommitPage();
+    this.restoreRowAnchor(anchor);
+  }
+  private firstVisibleRowAnchor(): { hash: string; top: number } | null {
+    const rows = this.tableElem.querySelectorAll<HTMLElement>("tr[data-hash]");
+    for (const row of rows) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom <= 0) continue;
+      const hash = row.dataset.hash;
+      return hash === undefined ? null : { hash, top: rect.top };
+    }
+    return null;
+  }
+  private restoreRowAnchor(anchor: { hash: string; top: number } | null) {
+    if (anchor === null) return;
+    const rows = this.tableElem.querySelectorAll<HTMLElement>("tr[data-hash]");
+    for (const row of rows) {
+      if (row.dataset.hash !== anchor.hash) continue;
+      const delta = row.getBoundingClientRect().top - anchor.top;
+      if (delta !== 0) window.scrollBy(0, delta);
+      return;
+    }
+  }
+  /** The rendered row of one worktree's changes, by the path its row carries. */
+  private findWorktreeChangesRow(worktreePath: string): HTMLElement | null {
+    const rows = document.getElementsByClassName(
+      "worktreeChangesRow"
+    ) as HTMLCollectionOf<HTMLElement>;
+    for (const row of rows) {
+      if (row.dataset.worktreePath === worktreePath) return row;
+    }
+    return null;
   }
   public loadWorktreeChanges(msg: Extract<GGL.ResponseMessage, { command: "worktreeChanges" }>) {
     const pending = this.pendingWorktreeRemoval;

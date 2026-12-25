@@ -36,7 +36,7 @@ const viewState: GGL.GitGraphViewState = {
   muteCommitsNotAncestorsOfHead: false,
   muteMergeCommits: false,
   boldCheckedOutCommit: false,
-  showWorktreeChanges: false,
+  showWorktreeChanges: true,
   fetchTagsByDefault: true,
   showTagRemotes: "all",
   mergeNoFastForward: true,
@@ -95,30 +95,15 @@ function commit(hash: string, parents: string[], message: string): GitCommitNode
   };
 }
 
-function worktreeRow(path: string, parent: string, count = 3): GitCommitNode {
-  return {
-    hash: `worktree:${path}`,
-    parentHashes: [parent],
-    author: "",
-    email: "",
-    date: 0,
-    message: `Uncommitted Changes (${count})`,
-    refs: [],
-    signature: null,
-    worktreeChanges: { path, count, truncated: false }
-  };
-}
-
 function uncommittedRow(): GitCommitNode {
   return { ...commit("*", ["abc12300"], "Uncommitted changes (1)"), author: "*", email: "" };
 }
 
-/** The page most tests run on: the worktree row sits between two commits. */
-function defaultCommits(otherPath = OTHER): GitCommitNode[] {
+/** The backend page most tests run on; the row lands above `def45600` once the status answer arrives. */
+function defaultCommits(): GitCommitNode[] {
   return [
     uncommittedRow(),
     commit("abc12300", ["def45600"], "Head commit"),
-    worktreeRow(otherPath, "def45600"),
     commit("def45600", ["ghi78900"], "Middle commit"),
     commit("ghi78900", [""], "Root commit")
   ];
@@ -232,6 +217,22 @@ async function boot(commits: GitCommitNode[], worktrees: GitWorktree[]) {
     hard: true,
     error: null
   });
+  // Every other worktree on the page has three changes.
+  const others = worktrees.filter((worktree) => !worktree.isCurrent && !worktree.bare);
+  if (others.length > 0) {
+    const statuses = Object.fromEntries(
+      others.map((worktree) => [
+        worktree.path,
+        { state: "dirty" as const, count: 3, truncated: false }
+      ])
+    );
+    receive({
+      command: "worktreeStatus",
+      requestId: latest(vscodeMock.sentMessages, "worktreeStatus").requestId,
+      repo: REPO,
+      statuses
+    });
+  }
   return vscodeMock;
 }
 
@@ -274,7 +275,7 @@ describe("worktree change rows in the graph (WT2)", () => {
 
   it("escapes the folder name and path in the pill", async () => {
     const oddPath = "/workspace/<img>";
-    await boot(defaultCommits(oddPath), defaultWorktrees(oddPath));
+    await boot(defaultCommits(), defaultWorktrees(oddPath));
 
     const row = worktreeRowElement();
     expect(row?.querySelector("img")).toBeNull();
@@ -367,13 +368,23 @@ describe("worktree change rows in the graph (WT2)", () => {
     expect(latest(vscodeMock.sentMessages, "commitDetails").commitHash).toBe("abc12300");
   });
 
-  it("opens the open worktree's panel below its own row, with a worktree row first on the page", async () => {
-    const commits = [
-      worktreeRow(OTHER, "abc12300"),
-      uncommittedRow(),
-      commit("abc12300", [""], "Head commit")
+  it("opens the open worktree's panel below its own row while a worktree row is shown", async () => {
+    // The other worktree sits on the open one's HEAD commit, so its row
+    // stands directly below the open worktree's row on the page.
+    const commits = [uncommittedRow(), commit("abc12300", [""], "Head commit")];
+    const worktrees = [
+      makeWorktree(),
+      makeWorktree({
+        path: OTHER,
+        head: "abc12300",
+        branch: null,
+        detached: true,
+        isMain: false,
+        isCurrent: false
+      })
     ];
-    await boot(commits, defaultWorktrees());
+    await boot(commits, worktrees);
+    expect(document.querySelector("tr.worktreeChangesRow")).not.toBeNull();
 
     const openRow = document.querySelector<HTMLElement>("tr.unsavedChanges");
     expect(openRow).not.toBeNull();
