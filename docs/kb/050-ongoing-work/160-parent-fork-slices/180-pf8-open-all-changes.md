@@ -105,7 +105,7 @@ The commands are in the register.
   `6ed826fd G docs(compare): describe Open All Changes (PF8)`;
   `0945f3d8 G style(compare): meet strict Biome in the new tests (PF8)`;
   plus this report's commit.
-- **Pull request:** pending — opened with `slice-pr` after this report.
+- **Pull request:** #146
 - **Changelog and docs:** one entry under Added in `[Unreleased]`
   (**Open all changes of a comparison in one editor.**); README's
   "Compare anything" text now names **Open All Changes**. No knowledge
