@@ -32,7 +32,7 @@ use gix::commitgraph::{Graph, Position};
 use gix::ObjectId;
 
 use super::ranked::Ready;
-use super::{FileWalkFailure, PageStep};
+use super::{agrees, FileWalkFailure, PageStep};
 use crate::commit_graph::Refusal;
 use crate::repository::Shallow;
 
@@ -187,15 +187,20 @@ impl<'a> Walk<'a> {
                 self.make_ready(parent)?;
             }
         }
+        Ok(Some(self.page_step(index)))
+    }
+
+    /// What the file said about a counted commit, for the page check.
+    fn page_step(&self, index: u32) -> PageStep {
         let node = &self.nodes[index as usize];
-        Ok(Some(PageStep {
+        PageStep {
             id: node.id,
             parent_ids: (0..self.parent_len(index))
                 .map(|at| self.nodes[self.parent_at(index, at) as usize].id)
                 .collect(),
             commit_time: node.position.map(|_| node.committer),
             from_file: node.position.is_some(),
-        }))
+        }
     }
 
     /// Count children until everything still uncounted has a generation below `cutoff`:
@@ -371,8 +376,9 @@ impl<'a> Walk<'a> {
     }
 
     /// A commit's author date, read from the commit itself: the file has none. For a
-    /// commit in the file this is the first time the walk opens it, so one the repository
-    /// no longer holds is noticed here, as the page check notices it.
+    /// commit in the file this is the first time the walk opens it, so its entry is compared
+    /// here already, not only once it is on the page: a wrong committer date changes the order
+    /// of the starting commits, and with it which of them the page ends before.
     fn author_date(&mut self, index: u32) -> WalkResult<i64> {
         if let Some(author) = self.nodes[index as usize].author {
             return Ok(author);
@@ -387,6 +393,9 @@ impl<'a> Walk<'a> {
         let Ok(commit) = self.git.find_commit(id) else {
             return Err(FileWalkFailure::Refused(Refusal::Contradicted));
         };
+        if !agrees(&self.page_step(index), &commit) {
+            return Err(FileWalkFailure::Refused(Refusal::Contradicted));
+        }
         let author = commit
             .author()
             .ok()

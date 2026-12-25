@@ -724,10 +724,19 @@ fn a_forgery_below_the_page_is_noticed_when_a_page_gets_there() {
     );
 
     // The same in author-date order, on a fresh handle: the newer commits have the
-    // newest author dates too, so they fill the first page the same way.
+    // newest author dates too, so they fill the first page the same way. This order also
+    // compares the commits that wait beside the page, so the forged one has to be further
+    // below: not the end of `one`, but the commit under the newer ones, and one row away.
+    file.set_first_parent(&fixture.hashes[42], &fixture.hashes[40]);
+    file.set_first_parent(&fixture.hashes[43], &fixture.hashes[40]);
+    file.reseal();
+    file.write();
     let engine = fixture.open();
-    let args = ["--author-date-order", "--branches", "-n", "6"];
-    assert_eq!(rows(&engine, &author_date(PAGE)), fixture.expected(&args));
+    let args = ["--author-date-order", "--branches", "-n", "5"];
+    assert_eq!(
+        rows(&engine, &author_date(PAGE - 1)),
+        fixture.expected(&args)
+    );
     assert_eq!(engine.commit_graph_usage().refusal, None);
     let args = ["--author-date-order", "--branches"];
     assert_eq!(rows(&engine, &author_date(1000)), fixture.expected(&args));
@@ -764,6 +773,48 @@ fn a_date_the_file_cannot_hold_is_noticed() {
     fixture.write_file();
     fixture.assert_pages(&fixture.open(), Some(Refusal::Contradicted), false);
     fixture.assert_author_date_pages(&fixture.open(), Some(Refusal::Contradicted), false);
+}
+
+/// The same date on a starting commit that the page ends before: nothing on the page is wrong
+/// then, only the order of the starting commits is, because their author dates are equal.
+#[test]
+fn a_date_the_file_cannot_hold_is_noticed_beside_an_author_date_page() {
+    require_git!();
+    let fixture = fixture();
+    let tree = fixture.repo.rev_parse("two^{tree}");
+    let author = BASE + 1_000_000;
+    let committed = [
+        ("near", author),
+        ("nearer", author + 1),
+        ("far", (1_i64 << 34) + 5),
+    ];
+    for (name, date) in committed {
+        let commit = format!(
+            "tree {tree}\nparent {}\nauthor A <a@example.com> {author} +0000\n\
+             committer A <a@example.com> {date} +0000\n\n{name}\n",
+            fixture.hashes[43],
+        );
+        let write = [
+            "hash-object",
+            "-t",
+            "commit",
+            "-w",
+            "--literally",
+            "--stdin",
+        ];
+        let hash = fixture.repo.git_stdin(&write, &commit);
+        fixture
+            .repo
+            .update_ref(&format!("refs/heads/{name}"), hash.trim());
+    }
+    fixture.write_file();
+    let far = fixture.repo.rev_parse("far");
+    let engine = fixture.open();
+    assert_eq!(rows(&engine, &author_date(1)), [far]);
+    assert_eq!(
+        engine.commit_graph_usage().refusal,
+        Some(Refusal::Contradicted)
+    );
 }
 
 fn topo(limit: usize) -> WalkOptions {
