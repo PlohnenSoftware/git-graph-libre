@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 import type { GitCommitNode } from "@/backend/types";
 
 const MUTED_GRAPH_COLOR = "oklch(60% 0 0)";
@@ -493,6 +494,9 @@ export class Graph {
         }
       }
       if (commit.stash !== undefined) vertex.setStashRow();
+      // A gray dot and line, like the open worktree's row, but never the
+      // hollow current dot: that one belongs to the open worktree.
+      if (commit.worktreeChanges !== undefined) vertex.setNotCommited();
     }
   }
 

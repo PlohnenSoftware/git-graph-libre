@@ -174,3 +174,32 @@
   border-radius: 4px 0 0 4px;
   vertical-align: top;
 }
+
+/* The folder pill on a worktree's uncommitted-changes row (WT2). The same
+   box as `.worktreeHeadRef`, but its own class: that one brings the detached
+   HEAD marker's menu with it, and this row has a menu of its own. */
+.worktreeChangesRef {
+  display: inline-block;
+  height: 18px;
+  line-height: 18px;
+  margin-top: 2px;
+  margin-right: 5px;
+  padding-right: 5px;
+  background-color: var(--ngg-neutral-overlay-muted);
+  border-radius: 5px;
+  border: 1px dashed var(--ngg-neutral-border-heavy);
+  vertical-align: top;
+  font-size: 12px;
+  cursor: pointer;
+}
+.worktreeChangesRef > svg.closedFolderIcon {
+  background-color: var(--git-graph-color);
+  fill: var(--vscode-editor-background);
+  fill-opacity: 1;
+  width: 14px;
+  height: 14px;
+  padding: 2px;
+  margin: 0 5px 0 0;
+  border-radius: 4px 0 0 4px;
+  vertical-align: top;
+}

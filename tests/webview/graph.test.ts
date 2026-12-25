@@ -296,6 +296,97 @@ describe("graph rendering", () => {
     expect(ring?.classList.contains("stashRing")).toBe(true);
   });
 
+  function makeWorktreeRow(path: string, parentHash: string): GitCommitNode {
+    return {
+      ...makeCommit(`worktree:${path}`, [parentHash]),
+      author: "",
+      email: "",
+      date: 0,
+      message: "Uncommitted Changes (2)",
+      signature: null,
+      worktreeChanges: { path, count: 2, truncated: false }
+    };
+  }
+
+  function grayStrokes() {
+    return Array.from(document.querySelectorAll("#commitGraph path.line"))
+      .map((path) => path.getAttribute("stroke"))
+      .filter((stroke) => stroke === "oklch(60% 0 0)");
+  }
+
+  it("draws a worktree row above a branch's newest commit with a gray dot and line (WT2)", () => {
+    const graph = makeGraph();
+    const commits = [
+      makeWorktreeRow("/repos/other", "abc123"),
+      makeCommit("abc123", ["def456"]),
+      makeCommit("def456")
+    ];
+
+    graph.loadCommits(commits, "abc123", { "worktree:/repos/other": 0, abc123: 1, def456: 2 });
+    graph.render(null);
+
+    const circles = document.querySelectorAll("#commitGraph g circle");
+    expect(circles[0]?.getAttribute("fill")).toBe("oklch(60% 0 0)");
+    expect(circles[0]?.classList.contains("current")).toBe(false);
+    expect(grayStrokes().length).toBeGreaterThan(0);
+  });
+
+  it("draws a worktree row above an older commit with a gray dot and line (WT2)", () => {
+    const graph = makeGraph();
+    const commits = [
+      makeCommit("abc123", ["def456"]),
+      makeWorktreeRow("/repos/other", "def456"),
+      makeCommit("def456")
+    ];
+
+    graph.loadCommits(commits, "abc123", { abc123: 0, "worktree:/repos/other": 1, def456: 2 });
+    graph.render(null);
+
+    const circles = document.querySelectorAll("#commitGraph g circle");
+    expect(circles[1]?.getAttribute("fill")).toBe("oklch(60% 0 0)");
+    expect(grayStrokes().length).toBeGreaterThan(0);
+  });
+
+  it("draws two worktree rows on one commit (WT2)", () => {
+    const graph = makeGraph();
+    const commits = [
+      makeWorktreeRow("/repos/first", "abc123"),
+      makeWorktreeRow("/repos/second", "abc123"),
+      makeCommit("abc123")
+    ];
+
+    graph.loadCommits(commits, "abc123", {
+      "worktree:/repos/first": 0,
+      "worktree:/repos/second": 1,
+      abc123: 2
+    });
+    graph.render(null);
+
+    const circles = document.querySelectorAll("#commitGraph g circle");
+    expect(circles[0]?.getAttribute("fill")).toBe("oklch(60% 0 0)");
+    expect(circles[1]?.getAttribute("fill")).toBe("oklch(60% 0 0)");
+    expect(grayStrokes().length).toBeGreaterThan(0);
+  });
+
+  it("draws a detached worktree row on the open worktree's commit (WT2)", () => {
+    const graph = makeGraph();
+    const commits = [
+      makeCommit("*", ["abc123"]),
+      makeWorktreeRow("/repos/other", "abc123"),
+      makeCommit("abc123")
+    ];
+
+    graph.loadCommits(commits, "abc123", { "*": 0, "worktree:/repos/other": 1, abc123: 2 });
+    graph.render(null);
+
+    const circles = document.querySelectorAll("#commitGraph g circle");
+    // The hollow current dot stays the open worktree's; the worktree row is filled gray.
+    expect(circles[0]?.classList.contains("current")).toBe(true);
+    expect(circles[1]?.getAttribute("fill")).toBe("oklch(60% 0 0)");
+    expect(circles[1]?.classList.contains("current")).toBe(false);
+    expect(grayStrokes().length).toBeGreaterThan(0);
+  });
+
   it("does not trail a line below a root commit that has no parent", () => {
     const graph = makeGraph();
     // "Ra" is a root (no parents) that is NOT at the bottom of the graph; "B" is

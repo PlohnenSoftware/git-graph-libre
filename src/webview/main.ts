@@ -4428,6 +4428,7 @@ class GitGraphView {
     this.registerCommitContextMenuListener();
     this.registerUncommittedChangesContextMenuListener();
     this.registerStashGraphRowListeners();
+    this.registerWorktreeChangesRowListeners();
     this.registerCommitActivationListeners();
     this.registerUncommittedActivationListeners();
     this.registerGitRefContextMenuListener();
@@ -7892,6 +7893,9 @@ class GitGraphView {
     mutedHeadNonAncestors: Set<string>
   ) {
     const commit = this.commits[index];
+    if (commit.worktreeChanges !== undefined) {
+      return this.renderWorktreeChangesRow(index, commit);
+    }
     if (commit.stash !== undefined) {
       return this.renderStashGraphRow(
         index,
@@ -7978,6 +7982,27 @@ class GitGraphView {
       `</td><td title="${date.title}">${date.value}` +
       `</td><td></td><td title="${escapedHash}">${this.displayHash(commit.hash)}` +
       `</td>${this.renderCommitSignatureCell(commit)}</tr>`
+    );
+  }
+  private renderWorktreeChangesRow(index: number, commit: GitCommitNode) {
+    // The class is `worktreeChangesRow`, never `unsavedChanges`: the staging
+    // panel and the Stash, Reset and Clean menu take the first
+    // `unsavedChanges` row they find, and those commands run in the open
+    // worktree — from this row, Clean would delete the open worktree's files.
+    // It is not a `commit` row either, so no commit menu, selection or
+    // comparison attaches. The pill names the worktree's folder, with its
+    // full path as the tooltip, beside the count text.
+    const changes = commit.worktreeChanges;
+    if (changes === undefined) return "";
+    const path = escapeHtml(changes.path);
+    const name = escapeHtml(worktreeFolderName(changes.path));
+    return (
+      `<tr class="worktreeChangesRow" tabindex="0" aria-selected="false"` +
+      ` data-id="${index}" data-hash="${escapeHtml(commit.hash)}"` +
+      ` data-worktree-path="${path}" data-color="${this.graph.getVertexColor(index)}"><td></td><td>` +
+      `<span class="worktreeChangesRef" title="${path}">${svgIcons.closedFolder}${name}</span>` +
+      `<span class="commitMessage worktreeChangesMessage">${escapeHtml(commit.message)}</span>` +
+      `</td><td></td><td></td><td></td>${this.renderCommitSignatureCell(commit)}</tr>`
     );
   }
   private renderCommitSignatureCell(commit: GitCommitNode) {
@@ -8495,6 +8520,58 @@ class GitGraphView {
       if (row === null || selector === undefined || hash === undefined) return;
       showContextMenu(e as MouseEvent, this.buildStashContextMenu(selector, hash, row), row);
     });
+  }
+  /**
+   * A worktree change row's menu: only ways to go to that worktree. Nothing
+   * here stages, stashes, resets or cleans — those stay with the open
+   * worktree's own row, and "Switch Graph" is how this one becomes it.
+   * Until a click shows the row's files (WT3), a plain click and Enter or
+   * Space open this menu too; a modified click does nothing, so the row can
+   * never enter a commit selection.
+   */
+  private registerWorktreeChangesRowListeners() {
+    addListenerToClass("worktreeChangesRow", "contextmenu", (e: Event) => {
+      e.stopPropagation();
+      const row = closestHTMLElement(e.target, ".worktreeChangesRow");
+      if (row === null) return;
+      this.showWorktreeChangesRowMenu(e as MouseEvent, row);
+    });
+    addListenerToClass("worktreeChangesRow", "click", (e: Event) => {
+      // Without this, the document's click handler closes the menu again in
+      // the same click that opened it.
+      e.stopPropagation();
+      const mouseEvent = e as MouseEvent;
+      if (mouseEvent.ctrlKey || mouseEvent.metaKey || mouseEvent.shiftKey) return;
+      const row = closestHTMLElement(e.target, ".worktreeChangesRow");
+      if (row === null) return;
+      this.showWorktreeChangesRowMenu(mouseEvent, row);
+    });
+    addListenerToClass("worktreeChangesRow", "keydown", (e: Event) => {
+      if (!(e instanceof KeyboardEvent) || (e.key !== "Enter" && e.key !== " ")) return;
+      const row = closestHTMLElement(e.target, ".worktreeChangesRow");
+      if (row === null) return;
+      e.preventDefault();
+      row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+  }
+  private showWorktreeChangesRowMenu(event: MouseEvent, row: HTMLElement) {
+    const worktreePath = row.dataset.worktreePath;
+    if (worktreePath === undefined) return;
+    const worktree = this.worktreeAtPath(worktreePath);
+    if (worktree === null) return;
+    showContextMenu(event, this.buildWorktreeChangesRowMenu(worktree), row);
+  }
+  private buildWorktreeChangesRowMenu(worktree: GitWorktree): ContextMenuElement[] {
+    const items: [WorktreeRowAction, string][] = [
+      ["openNewWindow", l10n.worktreeOpenNewWindow],
+      ["openHere", l10n.worktreeOpenHere],
+      ["switchGraph", l10n.worktreeSwitchGraph],
+      ["copyPath", l10n.worktreeCopyPath]
+    ];
+    return items.map(([action, title]) => ({
+      title,
+      onClick: () => this.handleWorktreeRowAction(action, worktree)
+    }));
   }
   /**
    * Finds a rendered row by commit hash, including stash graph rows. Commit

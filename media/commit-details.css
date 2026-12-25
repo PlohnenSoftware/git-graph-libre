@@ -19,13 +19,15 @@
 /* Selected rows are tinted with the hue of their own graph dot color.
    The uncommitted row publishes --ngg-uncommitted as its graph color so the
    same rules paint it gray while its panel is open. */
-#commitTable tr.unsavedChanges {
+#commitTable tr.unsavedChanges,
+#commitTable tr.worktreeChangesRow {
   --git-graph-color: var(--ngg-uncommitted);
 }
 #commitTable tr.commit.commitDetailsOpen td,
 #commitTable tr.commit.commitSelected td,
 #commitTable tr.stashGraphRow.commitDetailsOpen td,
-#commitTable tr.unsavedChanges.commitDetailsOpen td {
+#commitTable tr.unsavedChanges.commitDetailsOpen td,
+#commitTable tr.worktreeChangesRow.commitDetailsOpen td {
   background-color: color-mix(
     in oklab,
     var(--git-graph-color, var(--vscode-list-activeSelectionBackground)) 18%,
@@ -35,13 +37,15 @@
 #commitTable tr.commit.commitDetailsOpen td:first-child,
 #commitTable tr.commit.commitSelected td:first-child,
 #commitTable tr.stashGraphRow.commitDetailsOpen td:first-child,
-#commitTable tr.unsavedChanges.commitDetailsOpen td:first-child {
+#commitTable tr.unsavedChanges.commitDetailsOpen td:first-child,
+#commitTable tr.worktreeChangesRow.commitDetailsOpen td:first-child {
   box-shadow: inset 3px 0 0 var(--git-graph-color, var(--vscode-focusBorder));
 }
 #commitTable tr.commit.commitDetailsOpen:hover td,
 #commitTable tr.commit.commitSelected:hover td,
 #commitTable tr.stashGraphRow.commitDetailsOpen:hover td,
-#commitTable tr.unsavedChanges.commitDetailsOpen:hover td {
+#commitTable tr.unsavedChanges.commitDetailsOpen:hover td,
+#commitTable tr.worktreeChangesRow.commitDetailsOpen:hover td {
   background-color: color-mix(
     in oklab,
     var(--git-graph-color, var(--vscode-list-activeSelectionBackground)) 26%,
