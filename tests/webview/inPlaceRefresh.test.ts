@@ -650,7 +650,13 @@ describe("non-destructive in-place refresh after mutations (issue #81)", () => {
       staged: [],
       unstaged: [{ path: "work.txt", oldPath: null, stagedKind: null, unstagedKind: "M" }]
     };
-    receive({ command: "uncommittedDetails", changes: initialChanges, error: null });
+    receive({
+      command: "uncommittedDetails",
+      requestId: latestRequest(vscodeMock.sentMessages, "uncommittedDetails").requestId,
+      worktree: null,
+      changes: initialChanges,
+      error: null
+    });
     expect(document.getElementById("commitDetails")).not.toBeNull();
 
     const detailsBefore = countRequests(vscodeMock.sentMessages, "uncommittedDetails");
@@ -678,6 +684,8 @@ describe("non-destructive in-place refresh after mutations (issue #81)", () => {
     // The re-queried panel shows the file where the stage put it.
     receive({
       command: "uncommittedDetails",
+      requestId: latestRequest(vscodeMock.sentMessages, "uncommittedDetails").requestId,
+      worktree: null,
       changes: {
         staged: [{ path: "work.txt", oldPath: null, stagedKind: "M", unstagedKind: null }],
         unstaged: []

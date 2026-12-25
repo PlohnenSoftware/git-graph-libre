@@ -2,7 +2,13 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { GitCommitDetails, GitCommitNode, GitRepoInfo, GitWorktree } from "@/backend/types";
+import type {
+  GitCommitDetails,
+  GitCommitNode,
+  GitRepoInfo,
+  GitUncommittedChanges,
+  GitWorktree
+} from "@/backend/types";
 import { DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY } from "@/contextMenuVisibility";
 import { getWebviewLocalizedStrings } from "@/extension/webviewL10n";
 import type * as GGL from "@/types";
@@ -309,10 +315,10 @@ describe("worktree change rows in the graph (WT2)", () => {
     expect(titles.some((title) => title?.startsWith(STRINGS.stashUncommittedChanges))).toBe(true);
   });
 
-  it("opens its menu on click and on Enter, and copies the path from it", async () => {
+  it("keeps its menu on right-click, and copies the path and switches from it", async () => {
     const vscodeMock = await boot(defaultCommits(), defaultWorktrees());
 
-    worktreeRowElement()?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    worktreeRowElement()?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     expect(document.getElementById("contextMenu")?.classList.contains("active")).toBe(true);
     clickMenuItem(STRINGS.worktreeCopyPath);
     expect(latest(vscodeMock.sentMessages, "copyToClipboard")).toMatchObject({
@@ -320,9 +326,7 @@ describe("worktree change rows in the graph (WT2)", () => {
       data: OTHER
     });
 
-    worktreeRowElement()?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
-    );
+    worktreeRowElement()?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     expect(document.getElementById("contextMenu")?.classList.contains("active")).toBe(true);
     clickMenuItem(STRINGS.worktreeSwitchGraph);
     expect(latest(vscodeMock.sentMessages, "switchGraphToWorktree")).toMatchObject({
@@ -383,7 +387,7 @@ describe("worktree change rows in the graph (WT2)", () => {
         isCurrent: false
       })
     ];
-    await boot(commits, worktrees);
+    const vscodeMock = await boot(commits, worktrees);
     expect(document.querySelector("tr.worktreeChangesRow")).not.toBeNull();
 
     const openRow = document.querySelector<HTMLElement>("tr.unsavedChanges");
@@ -392,6 +396,8 @@ describe("worktree change rows in the graph (WT2)", () => {
     openRow?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     receive({
       command: "uncommittedDetails",
+      requestId: latest(vscodeMock.sentMessages, "uncommittedDetails").requestId,
+      worktree: null,
       changes: { staged: [], unstaged: [] },
       error: null
     });
@@ -399,5 +405,247 @@ describe("worktree change rows in the graph (WT2)", () => {
     const details = document.getElementById("commitDetails");
     expect(details).not.toBeNull();
     expect(details?.previousElementSibling).toBe(openRow);
+  });
+});
+
+describe("the files behind a worktree row (WT3)", () => {
+  const THIRD = "/workspace/third-worktree";
+
+  const otherChanges: GitUncommittedChanges = {
+    staged: [
+      { path: "added.txt", oldPath: null, stagedKind: "A", unstagedKind: null },
+      { path: "new.txt", oldPath: "old.txt", stagedKind: "R", unstagedKind: null }
+    ],
+    unstaged: [
+      { path: "work.txt", oldPath: null, stagedKind: null, unstagedKind: "M" },
+      { path: "gone.txt", oldPath: null, stagedKind: null, unstagedKind: "D" },
+      { path: "fresh.txt", oldPath: null, stagedKind: null, unstagedKind: "?" },
+      { path: "sub/", oldPath: null, stagedKind: null, unstagedKind: "?" }
+    ]
+  };
+
+  function twoOtherWorktrees(): GitWorktree[] {
+    return [
+      makeWorktree(),
+      makeWorktree({
+        path: OTHER,
+        head: "def45600",
+        branch: "feature",
+        isMain: false,
+        isCurrent: false
+      }),
+      makeWorktree({
+        path: THIRD,
+        head: "ghi78900",
+        branch: "third",
+        isMain: false,
+        isCurrent: false
+      })
+    ];
+  }
+
+  function rowFor(worktreePath: string): HTMLElement {
+    const row = [...document.querySelectorAll<HTMLElement>("tr.worktreeChangesRow")].find(
+      (entry) => entry.dataset.worktreePath === worktreePath
+    );
+    expect(row).toBeDefined();
+    return row as HTMLElement;
+  }
+
+  function clickRow(messages: GGL.RequestMessage[], worktreePath: string) {
+    rowFor(worktreePath).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    return latest(messages, "uncommittedDetails");
+  }
+
+  function answerDetails(
+    request: Extract<GGL.RequestMessage, { command: "uncommittedDetails" }>,
+    changes: GitUncommittedChanges
+  ) {
+    receive({
+      command: "uncommittedDetails",
+      requestId: request.requestId,
+      worktree: request.worktree,
+      changes,
+      error: null
+    });
+  }
+
+  function detailsRequests(messages: GGL.RequestMessage[]): number {
+    return messages.filter((msg) => msg.command === "uncommittedDetails").length;
+  }
+
+  function refreshStatuses(
+    messages: GGL.RequestMessage[],
+    statuses: Record<string, { state: "clean" | "dirty"; count: number; truncated: boolean }>
+  ) {
+    receive({ command: "refreshWorktreeChanges" });
+    const request = latest(messages, "worktreeStatus");
+    receive({
+      command: "worktreeStatus",
+      requestId: request.requestId,
+      repo: REPO,
+      statuses
+    });
+  }
+
+  it("shows the row's files under its row, and opens each kind from there", async () => {
+    const vscodeMock = await boot(defaultCommits(), defaultWorktrees());
+    const messages = vscodeMock.sentMessages;
+
+    const request = clickRow(messages, OTHER);
+    expect(request).toMatchObject({ repo: REPO, worktree: OTHER });
+    answerDetails(request, otherChanges);
+
+    const panel = document.getElementById("commitDetails");
+    expect(panel).not.toBeNull();
+    expect(panel?.previousElementSibling).toBe(rowFor(OTHER));
+    expect(panel?.querySelector(".uncommittedMoveFile")).toBeNull();
+    expect(panel?.querySelector('[draggable="true"]')).toBeNull();
+
+    const file = (name: string) =>
+      panel?.querySelector<HTMLElement>(`.uncommittedFile[data-filepath="${name}"]`) ?? null;
+
+    file("work.txt")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(latest(messages, "viewDiff")).toEqual({
+      command: "viewDiff",
+      repo: OTHER,
+      commitHash: "def45600",
+      oldRef: "def45600",
+      newRef: "*",
+      oldFilePath: "work.txt",
+      newFilePath: "work.txt",
+      type: "M"
+    });
+
+    file("gone.txt")?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    );
+    expect(latest(messages, "viewDiff")).toMatchObject({
+      repo: OTHER,
+      newFilePath: "gone.txt",
+      type: "D"
+    });
+
+    file("new.txt")?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })
+    );
+    expect(latest(messages, "viewDiff")).toMatchObject({
+      repo: OTHER,
+      oldFilePath: "old.txt",
+      newFilePath: "new.txt",
+      type: "R"
+    });
+
+    file("added.txt")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(latest(messages, "openFile")).toEqual({
+      command: "openFile",
+      repo: OTHER,
+      filePath: "added.txt"
+    });
+
+    file("fresh.txt")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(latest(messages, "openFile")).toMatchObject({ repo: OTHER, filePath: "fresh.txt" });
+
+    // An untracked folder opens nothing and carries no button affordance.
+    const folder = file("sub%2F");
+    expect(folder?.classList.contains("uncommittedFileClickable")).toBe(false);
+    const sentBefore = messages.length;
+    folder?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(messages).toHaveLength(sentBefore);
+  });
+
+  it("drops a slow answer for the first row, and a click on the second row replaces the panel", async () => {
+    const vscodeMock = await boot(defaultCommits(), twoOtherWorktrees());
+    const messages = vscodeMock.sentMessages;
+    const thirdChanges: GitUncommittedChanges = {
+      staged: [],
+      unstaged: [{ path: "third.txt", oldPath: null, stagedKind: null, unstagedKind: "M" }]
+    };
+
+    const first = clickRow(messages, OTHER);
+    const second = clickRow(messages, THIRD);
+    expect(first.worktree).toBe(OTHER);
+    expect(second.worktree).toBe(THIRD);
+
+    answerDetails(first, otherChanges);
+    expect(document.getElementById("commitDetails")).toBeNull();
+
+    answerDetails(second, thirdChanges);
+    let panel = document.getElementById("commitDetails");
+    expect(panel?.previousElementSibling).toBe(rowFor(THIRD));
+    expect(panel?.querySelector('.uncommittedFile[data-filepath="third.txt"]')).not.toBeNull();
+
+    // While that panel is open, a click on the other row swaps the panel.
+    const third = clickRow(messages, OTHER);
+    answerDetails(third, otherChanges);
+    expect(document.querySelectorAll("#commitDetails")).toHaveLength(1);
+    panel = document.getElementById("commitDetails");
+    expect(panel?.previousElementSibling).toBe(rowFor(OTHER));
+    expect(panel?.querySelector('.uncommittedFile[data-filepath="work.txt"]')).not.toBeNull();
+
+    // A click on the open row closes its panel without asking again.
+    const before = detailsRequests(messages);
+    rowFor(OTHER).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(document.getElementById("commitDetails")).toBeNull();
+    expect(detailsRequests(messages)).toBe(before);
+  });
+
+  it("sends no stage or unstage while another worktree's panel is open, even for a faked drop", async () => {
+    const vscodeMock = await boot(defaultCommits(), defaultWorktrees());
+    const messages = vscodeMock.sentMessages;
+    answerDetails(clickRow(messages, OTHER), otherChanges);
+    expect(document.getElementById("commitDetails")).not.toBeNull();
+
+    const drop = (zone: Element | null, payload: string) => {
+      zone?.dispatchEvent(
+        Object.assign(new Event("drop", { bubbles: true }), {
+          dataTransfer: { getData: () => payload }
+        })
+      );
+    };
+    drop(document.getElementById("commitDetailsSummary"), "unstaged work.txt");
+    drop(document.getElementById("commitDetailsFiles"), "staged added.txt");
+
+    expect(messages.some((msg) => msg.command === "stageFiles")).toBe(false);
+    expect(messages.some((msg) => msg.command === "unstageFiles")).toBe(false);
+  });
+
+  it("keeps the panel across a refresh, and closes it when its row disappears", async () => {
+    const vscodeMock = await boot(defaultCommits(), twoOtherWorktrees());
+    const messages = vscodeMock.sentMessages;
+    answerDetails(clickRow(messages, OTHER), otherChanges);
+    expect(document.getElementById("commitDetails")).not.toBeNull();
+
+    // The third worktree comes out clean: its row goes, the table is drawn
+    // again, and the open panel is asked for once more under its own row.
+    refreshStatuses(messages, {
+      [OTHER]: { state: "dirty", count: 3, truncated: false },
+      [THIRD]: { state: "clean", count: 0, truncated: false }
+    });
+    const restored = latest(messages, "uncommittedDetails");
+    expect(restored.worktree).toBe(OTHER);
+    answerDetails(restored, otherChanges);
+    expect(document.getElementById("commitDetails")?.previousElementSibling).toBe(rowFor(OTHER));
+
+    // Now its own row disappears: the panel closes and nothing is re-asked.
+    const before = detailsRequests(messages);
+    refreshStatuses(messages, { [OTHER]: { state: "clean", count: 0, truncated: false } });
+    expect(document.querySelector("tr.worktreeChangesRow")).toBeNull();
+    expect(document.getElementById("commitDetails")).toBeNull();
+    expect(detailsRequests(messages)).toBe(before);
+  });
+
+  it("opens from Enter on the row, like the open worktree's row does", async () => {
+    const vscodeMock = await boot(defaultCommits(), defaultWorktrees());
+    const messages = vscodeMock.sentMessages;
+
+    rowFor(OTHER).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    );
+
+    const request = latest(messages, "uncommittedDetails");
+    expect(request.worktree).toBe(OTHER);
+    answerDetails(request, otherChanges);
+    expect(document.getElementById("commitDetails")).not.toBeNull();
   });
 });

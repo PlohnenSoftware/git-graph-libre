@@ -180,7 +180,13 @@ function openCommitDetails() {
 }
 
 function answerUncommittedDetails() {
-  receive({ command: "uncommittedDetails", changes: { staged: [], unstaged: [] }, error: null });
+  receive({
+    command: "uncommittedDetails",
+    requestId: latest("uncommittedDetails").requestId,
+    worktree: null,
+    changes: { staged: [], unstaged: [] },
+    error: null
+  });
 }
 
 function openUncommittedDetails() {

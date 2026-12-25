@@ -1519,6 +1519,8 @@ export function registerMessageHandlers(
   bridge.onMessage("uncommittedDetails", async (msg) => {
     const details = await uncommittedDetails(gitClient.getInstance(), {
       repo: msg.repo,
+      worktree: msg.worktree,
+      binary: config.gitPath(),
       recordGitCommand
     });
     // The staging panel is a shown feature with no command behind it, so the
@@ -1531,13 +1533,25 @@ export function registerMessageHandlers(
     // tree mode selected *and* a change actually in a subdirectory, which is
     // the difference between the feature taking effect and merely being on.
     // `changes` is null when the query failed; a failed load shows no tree.
-    const changePaths = [...(details.changes?.staged ?? []), ...(details.changes?.unstaged ?? [])];
-    viewFeatures.recordUncommittedDetailsOpened({
-      grouped:
-        config.uncommittedFileViewMode() === "tree" &&
-        changePaths.some((file) => file.path.includes("/"))
+    // Only the open worktree's staging panel counts: another worktree's
+    // read-only panel is a look, not the staging feature taking effect.
+    if (msg.worktree === null) {
+      const changePaths = [
+        ...(details.changes?.staged ?? []),
+        ...(details.changes?.unstaged ?? [])
+      ];
+      viewFeatures.recordUncommittedDetailsOpened({
+        grouped:
+          config.uncommittedFileViewMode() === "tree" &&
+          changePaths.some((file) => file.path.includes("/"))
+      });
+    }
+    bridge.post({
+      command: "uncommittedDetails",
+      requestId: msg.requestId,
+      worktree: msg.worktree,
+      ...details
     });
-    bridge.post({ command: "uncommittedDetails", ...details });
   });
 
   bridge.onMessage("commitComparison", async (msg) => {

@@ -1,13 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SimpleGit } from "simple-git";
 
+import { findWorktree } from "@/backend/actions/worktree";
+import { WORKTREE_STATUS_TIMEOUT_MS } from "@/backend/queries/worktreeStatus";
+import { loadWorktrees } from "@/backend/queries/worktrees";
 import type { QueryResult } from "@/backend/types";
 import type { GitUncommittedChanges, GitUncommittedFile } from "@/backend/types/git.types";
-import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
+import { type GitCommandRecorder, runGitRaw, runGitWithTimeout } from "@/backend/utils/gitRunner";
 import { toGitQueryError } from "@/backend/utils/queryError";
 
 type UncommittedDetailsInput = {
   repo?: string | null;
+  /** Null or absent reads the open worktree; a path reads that other worktree. */
+  worktree?: string | null;
   recordGitCommand?: GitCommandRecorder;
+  /** The resolved Git binary for the bounded other-worktree read, threaded in like the status read's. */
+  binary?: string;
+  timeoutMs?: number;
 };
 
 /**
@@ -81,14 +90,47 @@ export async function uncommittedDetails(
   input: UncommittedDetailsInput
 ): Promise<QueryResult<"uncommittedDetails">> {
   try {
-    const stdout = await runGitRaw(git, {
-      label: "uncommittedDetails.status",
-      args: ["status", "--porcelain=v1", "-z", "--untracked-files=normal"],
-      repo: input.repo ?? null,
-      record: input.recordGitCommand
-    });
+    const stdout =
+      input.worktree === null || input.worktree === undefined
+        ? await runGitRaw(git, {
+            label: "uncommittedDetails.status",
+            args: ["status", "--porcelain=v1", "-z", "--untracked-files=normal"],
+            repo: input.repo ?? null,
+            record: input.recordGitCommand
+          })
+        : await readOtherWorktreeStatus(git, input, input.worktree);
     return { changes: parseStatusEntries(stdout), error: null };
   } catch (error: unknown) {
     return { changes: null, error: toGitQueryError(error, "Unable to load uncommitted changes") };
   }
+}
+
+/**
+ * The same status read in another worktree's folder. The path comes from the
+ * page, so it is first looked up in Git's own worktree list, as
+ * `worktreeChanges()` does: a folder Git does not list, a stale entry and a
+ * bare one are an error, never an empty list. The bounded runner is a
+ * process of its own (`git -C <listed path> …`, killed at the status read's
+ * time limit, without taking the index lock), so this read can never move
+ * the shared client into the other folder (WT1).
+ */
+async function readOtherWorktreeStatus(
+  git: SimpleGit,
+  input: UncommittedDetailsInput,
+  path: string
+): Promise<string> {
+  const listed = await loadWorktrees(git, input.repo ?? "", input.recordGitCommand);
+  if (listed.error !== null) throw new Error(listed.error.message);
+  const target = await findWorktree(listed.value, path);
+  if (target === null || target.prunable !== null || target.bare) {
+    throw new Error(`Not a worktree of this repository: ${path}`);
+  }
+  return runGitWithTimeout({
+    label: "uncommittedDetails.status",
+    args: ["-C", target.path, "status", "--porcelain=v1", "-z", "--untracked-files=normal"],
+    repo: input.repo ?? null,
+    record: input.recordGitCommand,
+    binary: input.binary ?? "git",
+    timeoutMs: input.timeoutMs ?? WORKTREE_STATUS_TIMEOUT_MS
+  });
 }

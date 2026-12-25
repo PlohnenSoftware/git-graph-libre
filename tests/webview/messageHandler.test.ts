@@ -786,10 +786,15 @@ describe("registerMessageHandlers", () => {
 
     const handler = handlers.get("uncommittedDetails");
     expect(handler).toBeDefined();
-    await handler?.({ command: "uncommittedDetails", repo });
+    await handler?.({ command: "uncommittedDetails", repo, requestId: 41, worktree: null });
 
     const posted = posts[posts.length - 1];
-    expect(posted).toMatchObject({ command: "uncommittedDetails", error: null });
+    expect(posted).toMatchObject({
+      command: "uncommittedDetails",
+      requestId: 41,
+      worktree: null,
+      error: null
+    });
     if (!("changes" in posted) || posted.changes === null) {
       throw new Error("Expected uncommitted changes");
     }

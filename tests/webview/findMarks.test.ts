@@ -315,7 +315,13 @@ describe("Find marks rows without redrawing the table (FG5)", () => {
       staged: [],
       unstaged: [{ path: "work.txt", oldPath: null, stagedKind: null, unstagedKind: "M" }]
     };
-    receive({ command: "uncommittedDetails", changes, error: null });
+    receive({
+      command: "uncommittedDetails",
+      requestId: latestRequest(vscodeMock.sentMessages, "uncommittedDetails").requestId,
+      worktree: null,
+      changes,
+      error: null
+    });
 
     const panelBefore = document.getElementById("commitDetails");
     expect(panelBefore).not.toBeNull();

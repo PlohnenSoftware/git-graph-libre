@@ -117,6 +117,7 @@ import { getStatusStripSnapshot, setStatusStrip, statusStripShows } from "./stat
 import { formatToolbarPullLabel, resolveToolbarPullState } from "./toolbarPull";
 import {
   getStagingDropAction,
+  getWorktreeFileOpenAction,
   isUncommittedSection,
   renderUncommittedDetailsRowHtml,
   type UncommittedSection
@@ -734,7 +735,18 @@ class GitGraphView {
     detailsHeight: number;
     /** Folder paths the user collapsed, per pane; folders default to open. */
     collapsedFolders: { staged: Set<string>; unstaged: Set<string> };
+    /** The worktree whose changes the panel shows; null is the open one. */
+    worktree: string | null;
+    /** That worktree's HEAD when the panel opened, the diff's left side. */
+    worktreeHead: string | null;
   } | null = null;
+  /**
+   * The newest `uncommittedDetails` request still out. Every request goes
+   * through `requestUncommittedDetails()`, and an answer to any other
+   * request is dropped, so a slow answer for one worktree can never fill
+   * another worktree's panel.
+   */
+  private uncommittedDetailsRequestId: number | null = null;
   private maxCommits: number;
   private readonly hiddenColumns: Set<HideableColumn> = new Set();
 
@@ -8764,9 +8776,9 @@ class GitGraphView {
    * A worktree change row's menu: only ways to go to that worktree. Nothing
    * here stages, stashes, resets or cleans — those stay with the open
    * worktree's own row, and "Switch Graph" is how this one becomes it.
-   * Until a click shows the row's files (WT3), a plain click and Enter or
-   * Space open this menu too; a modified click does nothing, so the row can
-   * never enter a commit selection.
+   * A plain click and Enter or Space show the row's files instead (WT3),
+   * still without staging anything; a modified click does nothing, so the
+   * row can never enter a commit selection.
    */
   private registerWorktreeChangesRowListeners() {
     addListenerToClass("worktreeChangesRow", "contextmenu", (e: Event) => {
@@ -8776,22 +8788,26 @@ class GitGraphView {
       this.showWorktreeChangesRowMenu(e as MouseEvent, row);
     });
     addListenerToClass("worktreeChangesRow", "click", (e: Event) => {
-      // Without this, the document's click handler closes the menu again in
-      // the same click that opened it.
       e.stopPropagation();
       const mouseEvent = e as MouseEvent;
       if (mouseEvent.ctrlKey || mouseEvent.metaKey || mouseEvent.shiftKey) return;
       const row = closestHTMLElement(e.target, ".worktreeChangesRow");
       if (row === null) return;
-      this.showWorktreeChangesRowMenu(mouseEvent, row);
+      this.toggleWorktreeChangesRow(row);
     });
     addListenerToClass("worktreeChangesRow", "keydown", (e: Event) => {
       if (!(e instanceof KeyboardEvent) || (e.key !== "Enter" && e.key !== " ")) return;
       const row = closestHTMLElement(e.target, ".worktreeChangesRow");
       if (row === null) return;
       e.preventDefault();
-      row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+      this.toggleWorktreeChangesRow(row);
     });
+  }
+  /** A worktree row's click opens its files, to look at only (WT3). */
+  private toggleWorktreeChangesRow(row: HTMLElement) {
+    const worktreePath = row.dataset.worktreePath;
+    if (worktreePath === undefined) return;
+    this.toggleUncommittedDetails(row, worktreePath);
   }
   private showWorktreeChangesRowMenu(event: MouseEvent, row: HTMLElement) {
     const worktreePath = row.dataset.worktreePath;
@@ -9568,7 +9584,7 @@ class GitGraphView {
     addListenerToClass("unsavedChanges", "click", (e: Event) => {
       const sourceElem = closestHTMLElement(e.target, ".unsavedChanges");
       if (sourceElem === null) return;
-      this.toggleUncommittedDetails(sourceElem);
+      this.toggleUncommittedDetails(sourceElem, null);
     });
     addListenerToClass("unsavedChanges", "keydown", (e: Event) => {
       const keyboardEvent = e as KeyboardEvent;
@@ -9576,17 +9592,23 @@ class GitGraphView {
       const sourceElem = closestHTMLElement(e.target, ".unsavedChanges");
       if (sourceElem === null) return;
       keyboardEvent.preventDefault();
-      this.toggleUncommittedDetails(sourceElem);
+      this.toggleUncommittedDetails(sourceElem, null);
     });
   }
-  private toggleUncommittedDetails(sourceElem: HTMLElement) {
-    if (this.uncommittedView !== null) {
+  /**
+   * Opens the panel under the clicked row, or closes it when that row's
+   * panel is already open. A click on another worktree's row while a panel
+   * is open closes the old one and opens the new one (the load hides
+   * first), so the one panel always belongs to the row it stands under.
+   */
+  private toggleUncommittedDetails(sourceElem: HTMLElement, worktree: string | null) {
+    if (this.uncommittedView !== null && this.uncommittedView.worktree === worktree) {
       this.hideUncommittedDetails();
     } else {
-      this.loadUncommittedDetails(sourceElem);
+      this.loadUncommittedDetails(sourceElem, worktree);
     }
   }
-  private loadUncommittedDetails(sourceElem: HTMLElement) {
+  private loadUncommittedDetails(sourceElem: HTMLElement, worktree: string | null) {
     this.hideCommitDetails();
     this.hideUncommittedDetails();
     this.uncommittedView = {
@@ -9594,9 +9616,50 @@ class GitGraphView {
       stagedOpen: true,
       unstagedOpen: true,
       detailsHeight: COMMIT_DETAILS_DEFAULT_HEIGHT,
-      collapsedFolders: { staged: new Set(), unstaged: new Set() }
+      collapsedFolders: { staged: new Set(), unstaged: new Set() },
+      worktree,
+      worktreeHead: worktree === null ? null : this.worktreeRowHead(worktree)
     };
-    sendMessage({ command: "uncommittedDetails", repo: this.currentRepo });
+    this.requestUncommittedDetails();
+  }
+  /** The HEAD another worktree's row stands above, from the row or the list. */
+  private worktreeRowHead(worktreePath: string): string | null {
+    const listed = this.worktreeAtPath(worktreePath)?.head;
+    if (listed !== null && listed !== undefined) return listed;
+    const row = this.commits.find((commit) => commit.worktreeChanges?.path === worktreePath);
+    return row?.parentHashes[0] ?? null;
+  }
+  /**
+   * The one place that asks for the panel's files. Each ask takes a fresh
+   * request number, and only its answer is shown: with several worktree
+   * rows, answers can arrive in another order than the clicks.
+   */
+  private requestUncommittedDetails() {
+    if (this.uncommittedView === null) return;
+    const requestId = this.createRequestId();
+    this.uncommittedDetailsRequestId = requestId;
+    sendMessage({
+      command: "uncommittedDetails",
+      requestId,
+      repo: this.currentRepo,
+      worktree: this.uncommittedView.worktree
+    });
+  }
+  /**
+   * Shows one answer, unless a newer request has replaced it or the panel
+   * it belongs to is closed. A dropped answer shows no error either: the
+   * panel it would have filled is no longer the one on screen.
+   */
+  public handleUncommittedDetailsResponse(
+    msg: Extract<GGL.ResponseMessage, { command: "uncommittedDetails" }>
+  ) {
+    if (msg.requestId !== this.uncommittedDetailsRequestId) return;
+    if (msg.changes === null) {
+      this.hideUncommittedDetails();
+      showErrorDialog(l10n.unableToLoadUncommittedDetails, formatQueryError(msg.error), null);
+      return;
+    }
+    this.showUncommittedDetails(msg.changes);
   }
   public hideUncommittedDetails() {
     if (this.uncommittedView === null) return;
@@ -9607,14 +9670,37 @@ class GitGraphView {
       this.uncommittedView.srcElem.setAttribute("aria-selected", "false");
     }
     this.uncommittedView = null;
+    this.uncommittedDetailsRequestId = null;
     this.renderGraph();
+  }
+  /**
+   * The rendered row the open panel belongs to: the open worktree's
+   * `unsavedChanges` row, or the row of the view's worktree. That one is
+   * found by comparing `dataset` paths in a loop, never by putting the
+   * path in a CSS selector, where a quote or a backslash in it would break
+   * the selector.
+   */
+  private uncommittedDetailsRow(): HTMLElement | null {
+    const view = this.uncommittedView;
+    if (view === null) return null;
+    return view.worktree === null
+      ? (document.querySelector("tr.unsavedChanges") as HTMLElement | null)
+      : this.findWorktreeChangesRow(view.worktree);
   }
   public showUncommittedDetails(changes: GitUncommittedChanges) {
     const view = this.uncommittedView;
     if (view === null) return;
-    const row = document.querySelector("tr.unsavedChanges") as HTMLElement | null;
+    const row = this.uncommittedDetailsRow();
     if (row === null) {
-      view.srcElem = null;
+      // The open worktree's row can be missing only while the table is
+      // being rebuilt, so its view is kept for the restore that follows.
+      // Another worktree's row is gone because that worktree is clean or
+      // removed: its panel closes with it.
+      if (view.worktree === null) {
+        view.srcElem = null;
+      } else {
+        this.hideUncommittedDetails();
+      }
       return;
     }
     view.srcElem = row;
@@ -9643,7 +9729,8 @@ class GitGraphView {
       },
       detailsHeight: view.detailsHeight,
       compactFolders: this.config.commitDetailsCompactFolders,
-      fileViewMode: this.config.uncommittedFileViewMode
+      fileViewMode: this.config.uncommittedFileViewMode,
+      readOnly: view.worktree !== null
     });
     insertAfter(newElem, row);
     this.applyCommitDetailsHeight(newElem);
@@ -9666,13 +9753,18 @@ class GitGraphView {
    */
   private restoreUncommittedDetails() {
     if (this.uncommittedView === null) return;
-    if (document.querySelector("tr.unsavedChanges") === null) {
+    if (this.uncommittedDetailsRow() === null) {
       this.uncommittedView = null;
+      this.uncommittedDetailsRequestId = null;
       return;
     }
-    sendMessage({ command: "uncommittedDetails", repo: this.currentRepo });
+    this.requestUncommittedDetails();
   }
   private registerUncommittedPanelListeners(panel: HTMLElement) {
+    // Another worktree's panel registers no drag, no drop and no staging
+    // buttons at all: its files only open. `moveUncommittedPaths()` stops
+    // there too, so even a drop faked onto a pane stages nothing anywhere.
+    const readOnly = this.uncommittedView !== null && this.uncommittedView.worktree !== null;
     this.registerUncommittedFolderListeners(panel);
     panel.querySelectorAll(".uncommittedToggle").forEach((toggle) => {
       toggle.addEventListener("click", (e) => {
@@ -9685,7 +9777,21 @@ class GitGraphView {
         this.setUncommittedSectionOpen(section, !open);
       });
     });
+    if (readOnly) {
+      panel.querySelectorAll(".uncommittedFileClickable").forEach((item) => {
+        item.addEventListener("click", (e) => {
+          this.openWorktreePanelFile(e.currentTarget as HTMLElement);
+        });
+        item.addEventListener("keydown", (e) => {
+          const key = (e as KeyboardEvent).key;
+          if (key !== "Enter" && key !== " ") return;
+          e.preventDefault();
+          this.openWorktreePanelFile(e.currentTarget as HTMLElement);
+        });
+      });
+    }
     panel.querySelectorAll(".uncommittedFile").forEach((item) => {
+      if (readOnly) return;
       item.addEventListener("dragstart", (e) => this.startUncommittedFileDrag(e));
     });
     panel.querySelectorAll(".uncommittedMoveFile").forEach((button) => {
@@ -9700,13 +9806,18 @@ class GitGraphView {
       });
     });
     panel.querySelectorAll(".uncommittedPane").forEach((zone) => {
-      zone.addEventListener("dragover", (e) => this.allowUncommittedFileDrop(e));
-      zone.addEventListener("dragleave", (e) => {
-        const zoneElem = e.currentTarget as HTMLElement;
-        const next = (e as DragEvent).relatedTarget;
-        if (next instanceof Node && zoneElem.contains(next)) return;
-        zoneElem.classList.remove("dropTarget");
-      });
+      // A read-only pane never offers itself as a drop target (no dragover,
+      // so no drop can land), but the drop handler stays registered so a
+      // faked drop still reaches the guard in `moveUncommittedPaths()`.
+      if (!readOnly) {
+        zone.addEventListener("dragover", (e) => this.allowUncommittedFileDrop(e));
+        zone.addEventListener("dragleave", (e) => {
+          const zoneElem = e.currentTarget as HTMLElement;
+          const next = (e as DragEvent).relatedTarget;
+          if (next instanceof Node && zoneElem.contains(next)) return;
+          zoneElem.classList.remove("dropTarget");
+        });
+      }
       zone.addEventListener("drop", (e) => this.dropUncommittedFile(e));
     });
   }
@@ -9780,7 +9891,7 @@ class GitGraphView {
     this.config.uncommittedFileViewMode = next;
     this.updateExtensionSetting("uncommittedChanges.fileViewMode", next);
     if (this.uncommittedView !== null) {
-      sendMessage({ command: "uncommittedDetails", repo: this.currentRepo });
+      this.requestUncommittedDetails();
     }
   }
   private toggleUncommittedFolder(e: Event) {
@@ -9864,11 +9975,47 @@ class GitGraphView {
     if (payload.length < 2 || !isUncommittedSection(payload[0])) return;
     this.moveUncommittedPaths(payload[0], target, payload.slice(1));
   }
+  /**
+   * Opens one file of another worktree's read-only panel. The diff's
+   * `repo` is that worktree, not the open one, so the committed side is
+   * read from its folder and the working-tree side is its file on disk,
+   * which stays editable and saves there.
+   */
+  private openWorktreePanelFile(item: HTMLElement) {
+    const view = this.uncommittedView;
+    if (view === null || view.worktree === null) return;
+    const encodedPath = item.dataset.filepath;
+    if (encodedPath === undefined) return;
+    const filePath = decodeURIComponent(encodedPath);
+    const open = getWorktreeFileOpenAction(filePath, item.dataset.kind);
+    if (open === null) return;
+    if (open.action === "openFile") {
+      sendMessage({ command: "openFile", repo: view.worktree, filePath });
+      return;
+    }
+    const head = this.worktreeAtPath(view.worktree)?.head ?? view.worktreeHead;
+    if (head === null) return;
+    const oldPath = decodeURIComponent(item.dataset.oldfilepath ?? "");
+    sendMessage({
+      command: "viewDiff",
+      repo: view.worktree,
+      commitHash: head,
+      oldRef: head,
+      newRef: "*",
+      oldFilePath: oldPath === "" ? filePath : oldPath,
+      newFilePath: filePath,
+      type: open.type
+    });
+  }
   private moveUncommittedPaths(
     source: UncommittedSection,
     target: UncommittedSection,
     encodedPaths: readonly string[]
   ) {
+    // Staging sends the open worktree as `repo`, so a drop onto another
+    // worktree's panel would stage those paths in the wrong worktree.
+    // While that panel is open, nothing stages or unstages anywhere.
+    if (this.uncommittedView?.worktree) return;
     const action = getStagingDropAction(source, target);
     if (action === null) return;
     const filePaths = encodedPaths
@@ -11040,13 +11187,7 @@ function handleCommitDetailsResponse(
 function handleUncommittedDetailsResponse(
   msg: Extract<GGL.ResponseMessage, { command: "uncommittedDetails" }>
 ) {
-  if (msg.changes === null) {
-    gitGraph.hideUncommittedDetails();
-    showErrorDialog(l10n.unableToLoadUncommittedDetails, formatQueryError(msg.error), null);
-    return;
-  }
-
-  gitGraph.showUncommittedDetails(msg.changes);
+  gitGraph.handleUncommittedDetailsResponse(msg);
 }
 
 function handleCommitComparisonResponse(

@@ -260,9 +260,11 @@ type QueryPayloads = {
       };
   };
   uncommittedDetails: {
-    request: { repo: string };
+    /** `worktree` is null for the open worktree, else the other worktree's path as its row carries it. */
+    request: { requestId: number; repo: string; worktree: string | null };
     result: UncommittedDetailsResult;
-    response: UncommittedDetailsResult;
+    /** Both come back so the page drops every answer but the one to its newest request. */
+    response: UncommittedDetailsResult & { requestId: number; worktree: string | null };
   };
   rebaseRange: {
     /**

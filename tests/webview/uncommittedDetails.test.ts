@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { GitCommitNode, GitRepoInfo, GitUncommittedChanges } from "@/backend/types";
@@ -120,7 +121,13 @@ describe("uncommitted details", () => {
   }
 
   function receiveUncommittedDetails(changes: GitUncommittedChanges = uncommittedChanges) {
-    receive({ command: "uncommittedDetails", changes, error: null });
+    receive({
+      command: "uncommittedDetails",
+      requestId: latestSent("uncommittedDetails").requestId,
+      worktree: null,
+      changes,
+      error: null
+    });
   }
 
   function unsavedRow(): HTMLElement {
@@ -232,10 +239,24 @@ describe("uncommitted details", () => {
   it("requests uncommitted details when the row is clicked", () => {
     unsavedRow().dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
-    expect(latestSent("uncommittedDetails")).toEqual({
+    const request = latestSent("uncommittedDetails");
+    expect(request.command).toBe("uncommittedDetails");
+    expect(request.repo).toBe(REPO);
+    expect(request.worktree).toBeNull();
+    expect(typeof request.requestId).toBe("number");
+
+    // An answer to any other request is dropped, error included: with
+    // several worktree rows, answers can arrive in another order than
+    // the clicks, and a slow one must never fill the wrong panel.
+    receive({
       command: "uncommittedDetails",
-      repo: REPO
+      requestId: request.requestId + 1000,
+      worktree: null,
+      changes: { staged: [], unstaged: [] },
+      error: null
     });
+    expect(document.getElementById("commitDetails")).toBeNull();
+
     receiveUncommittedDetails();
   });
 
@@ -601,6 +622,8 @@ describe("uncommitted details", () => {
     openPanel();
     receive({
       command: "uncommittedDetails",
+      requestId: latestSent("uncommittedDetails").requestId,
+      worktree: null,
       changes: null,
       error: { message: "fatal: no status", stderr: null, exitCode: 128, task: null }
     });

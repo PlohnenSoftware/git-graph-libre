@@ -48,7 +48,15 @@ async function listWorktrees(
   return result.value;
 }
 
-async function findWorktree(worktrees: GitWorktree[], path: string): Promise<GitWorktree | null> {
+/**
+ * The listed worktree at `path`, compared by canonical path, or null when Git
+ * does not list one there. Callers that act on a path a message named check
+ * it through here first, so only a folder Git itself lists is ever read.
+ */
+export async function findWorktree(
+  worktrees: GitWorktree[],
+  path: string
+): Promise<GitWorktree | null> {
   const wanted = await canonicalizePath(path);
   const paths = await Promise.all(worktrees.map((worktree) => canonicalizePath(worktree.path)));
   const index = paths.indexOf(wanted);
