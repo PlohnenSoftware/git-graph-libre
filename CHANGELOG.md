@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **File and folder icons from your VS Code icon theme.** Commit details and
+  commit comparisons now display changed files and folders with the icons of
+  your active VS Code file icon theme (`workbench.iconTheme`), supporting both
+  image themes (such as Material Icon Theme) and font themes (such as Seti), as
+  well as light and high-contrast variants. Details render immediately with the
+  default icons and fill in theme icons asynchronously, and changing the icon
+  theme or color theme updates the icons in place without reloading the graph.
+  When no icon theme is selected or a theme cannot be read, the existing icons
+  stay in place.
+
 ## [1.13.0] - 2026-12-24
 
 Prune the branches you have merged, step from a commit to its parents, and see
