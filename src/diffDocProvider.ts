@@ -141,6 +141,10 @@ export class DiffDocProvider implements vscode.FileSystemProvider {
     if (load === undefined) {
       load = this.readBytes(decodeDiffDocUri(uri));
       this.loads.set(key, load);
+      // A load that failed must not stay cached: the next ask retries.
+      void load.catch(() => {
+        if (this.loads.get(key) === load) this.loads.delete(key);
+      });
     }
     return load;
   }

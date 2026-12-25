@@ -492,6 +492,28 @@ describe("diff file system provider on the engine backend", () => {
     }
   });
 
+  it("retries a load that failed instead of keeping its failure", async () => {
+    const addon = fileAddon(JSON.stringify({ contents: "engine text\n", binary: false }));
+    let loads = 0;
+    const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
+    const provider = new DiffDocProvider({
+      backend: () => "auto",
+      isVerified: () => true,
+      addonProvider: () => {
+        loads += 1;
+        if (loads === 1) throw new Error("addon load failed");
+        return addon.provider();
+      }
+    });
+    const uri = encodeDiffDocUri("/repo", "f", "HEAD") as never;
+
+    await expect(provider.readFile(uri)).rejects.toThrow("addon load failed");
+    const bytes = await provider.readFile(uri);
+
+    expect(decodeText(bytes)).toBe("engine text\n");
+    expect(loads).toBe(2);
+  });
+
   it("falls back to the CLI on a malformed payload", async () => {
     const dir = makeRepo();
     try {
