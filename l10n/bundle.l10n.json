@@ -523,6 +523,7 @@
   "error.unableToFetchTags": "Unable to Fetch Tags",
   "error.unableToRenameBranch": "Unable to Rename Branch",
   "error.unableToReset": "Unable to Reset to Commit",
+  "error.resetKeepFailed": "Nothing was changed. This usually means that a file with uncommitted changes also differs between the two commits. Commit or stash your changes first.",
   "error.unableToResetFileToRevision": "Unable to Reset File to Revision",
   "error.unableToResetUncommitted": "Unable to Reset Changes",
   "error.unableToStageFiles": "Unable to Stage Files",

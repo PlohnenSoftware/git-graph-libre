@@ -523,6 +523,7 @@
   "error.unableToFetchTags": "Nie można pobrać tagów",
   "error.unableToRenameBranch": "Nie można zmienić nazwy gałęzi",
   "error.unableToReset": "Nie można zresetować do commita",
+  "error.resetKeepFailed": "Nic nie zostało zmienione. Zwykle oznacza to, że plik z niezatwierdzonymi zmianami różni się też między tymi dwoma commitami. Najpierw zatwierdź swoje zmiany albo odłóż je do schowka.",
   "error.unableToResetFileToRevision": "Nie można przywrócić pliku do rewizji",
   "error.unableToResetUncommitted": "Nie można zresetować zmian",
   "error.unableToStageFiles": "Nie można dodać plików do indeksu",

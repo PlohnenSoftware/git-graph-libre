@@ -4507,7 +4507,7 @@ class GitGraphView {
         sendMessage({
           command: "resetUncommittedChanges",
           repo: this.currentRepo,
-          resetMode: mode as Exclude<GitResetMode, "soft">
+          resetMode: mode as "mixed" | "hard"
         });
         showActionRunningDialog(l10n.statusResettingChanges);
       },

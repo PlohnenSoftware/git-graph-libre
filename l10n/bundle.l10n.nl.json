@@ -523,6 +523,7 @@
   "error.unableToFetchTags": "Kan tags niet fetchen",
   "error.unableToRenameBranch": "Kan branch niet hernoemen",
   "error.unableToReset": "Kan niet naar commit resetten",
+  "error.resetKeepFailed": "Er is niets gewijzigd. Dit betekent meestal dat een bestand met niet-gecommitte wijzigingen ook verschilt tussen de twee commits. Commit of stash je wijzigingen eerst.",
   "error.unableToResetFileToRevision": "Kan bestand niet naar revisie resetten",
   "error.unableToResetUncommitted": "Kan wijzigingen niet resetten",
   "error.unableToStageFiles": "Kan bestanden niet faseren",

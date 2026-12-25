@@ -523,6 +523,7 @@
   "error.unableToFetchTags": "無法擷取標籤",
   "error.unableToRenameBranch": "無法重新命名分支",
   "error.unableToReset": "無法重設到提交",
+  "error.resetKeepFailed": "未作任何變更。這通常表示含有未提交變更的檔案在兩個提交之間也有差異。請先提交或貯藏你的變更。",
   "error.unableToResetFileToRevision": "無法將檔案重設到修訂版本",
   "error.unableToResetUncommitted": "無法重設變更",
   "error.unableToStageFiles": "無法暫存檔案",
