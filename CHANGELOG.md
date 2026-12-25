@@ -96,6 +96,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Typing or stepping in Find no longer runs `git status` again, which made the
   open panel of uncommitted changes flicker, and no longer draws the previous
   commits over a load error. It now scrolls to matching stash rows too.
+- **Old file versions use your VS Code encoding.** Diffs, **View File at
+  Revision** and **Compare with Working Tree** now hand VS Code the
+  file's raw bytes, so your `files.encoding` setting, also one set for
+  a single language, decodes them. Shift-JIS, Latin-1 and similar
+  files show their characters instead of replacement marks, and a
+  comparison with the working tree marks only the lines that changed.
+- **Diffs open for paths with special characters.** A file whose path
+  contains `#`, `?` or `%`, and a repository in a folder whose name
+  contains `&`, now show their diff and old versions instead of an
+  empty document.
 
 ## [1.13.0] - 2026-12-24
 
