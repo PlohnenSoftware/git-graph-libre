@@ -9,13 +9,13 @@ summary: >-
 
 # PF3 — Show old file versions in the right encoding
 
-Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-25 15:31
+Status: done — awaiting integration
 
 Needs: —
 
 Upstream issue: [#57](https://github.com/asispts/neo-git-graph/issues/57)
 
-Branch: `fix/diff-file-encoding`
+Branch: `fix/pf3-diff-file-encoding`
 
 Pull request title: `fix(diff): show old file versions in the encoding you set in VS Code`
 
@@ -115,4 +115,100 @@ The commands are in the register.
 
 ## Report
 
-Not started.
+- **Agent / date:** Muse Wonder Full 1.0 (muse), 2026-12-25 15:56. This
+  slice was taken over from Gemini 4 Hydrogen, which had only read and
+  changed nothing; its claim commit `68149103` is in the branch history.
+- **Branch and commits:** `fix/pf3-diff-file-encoding` —
+  `f3d7422b G refactor(engine): share the git show byte reader (PF3)`;
+  `2706b875 G fix(diff): build old-version addresses with Uri.from (PF3)`;
+  `1faa6e68 G fix(diff): serve old versions as bytes VS Code decodes (PF3)`;
+  `f1d466b7 G docs(diff): record encoding in VS Code editors as done (PF3)`;
+  `8904da90 G fix(diff): do not keep a failed old-version load (PF3)`.
+  The two claim commits above them (`a7244e8a`, `68149103`) predate this work.
+- **Pull request:** opened right after this report was committed; the number
+  is added in the commit that follows it.
+- **Changelog and docs:** two entries under Fixed in `[Unreleased]`
+  (old versions use the VS Code encoding; diffs for paths with special
+  characters). Phase 10 records encoding in VS Code's editors as done and
+  the GGL Diff and Blame tabs as the open rest; the index was rebuilt.
+  README says nothing about encodings, so it is unchanged.
+- **Files changed:** `src/diffDocProvider.ts` +167/−59; `src/extension.ts`
+  +5/−3 (registration only); `src/backend/engine/stagedFile.ts` +11/−7 and
+  `src/extension/diffTab/engineSource.ts` +4/−20 (the shared `showGitObject`
+  byte reader); `tests/backend/diffDocProvider.test.ts` +352/−195;
+  `tests/backend/queries/commitDetails/merge.test.ts` +29/−9;
+  `tests/backend/extension/gitPathRescan.test.ts` +1/−1 and
+  `statsContextKey.test.ts` +1/−1 (registration mock);
+  `tests/webview/__mocks__/vscode.ts` +11/−0 (`Uri.from`);
+  `tests/webview/messageHandler.test.ts` +5/−5 (leading slash in addresses);
+  `CHANGELOG.md` +10/−0; Phase 10 +19/−10; `docs/kb/README.md` +1/−1;
+  this file's status, branch line and report.
+- **Tests added or changed:** `diffDocProvider.test.ts` rewritten around
+  `stat`/`readFile`: 20 tests at the base, 25 now. New: address round trips
+  for `#`, `?`, `%` and an `&` repository folder through the text form;
+  real size from `stat`; one Git read shared by `stat` and `readFile` and
+  a fresh read after `readFile`; one session modification time; an
+  unreadable version as a 0-byte file; exact Shift-JIS bytes through the
+  CLI; exact binary bytes on the engine's binary marker; non-ASCII and
+  byte-order-mark text byte-exact from the engine; write refusals; a
+  failed load retried. The address tests failed on the old encoder for
+  one run (`src/C`, `100%.txt`, `/repos/R`), and the Shift-JIS test failed
+  with the CLI path forced through a UTF-8 text decode (13 bytes for 5).
+- **Gates:** TypeScript clean for `./src`, `./src/webview` and `./tests`
+  (each API call also checked against `node_modules/@types/vscode/index.d.ts`:
+  `FileSystemProvider`, `registerFileSystemProvider` with `isReadonly` and
+  `isCaseSensitive`, `Uri.from`, `FileStat`, `FileSystemError`); strict Biome
+  clean on all ten touched TypeScript files; backend
+  `diffDocProvider` + `merge` + `statsContextKey` + `stagedFile` 43 passed;
+  webview `messageHandler` + `engineSource` 91 passed, 2 skipped;
+  `housekeeping --check` passed; `check-l10n.js` 100% in all languages (no
+  texts changed). Two pre-existing failures on this Windows machine, not
+  from this slice: `gitPathRescan` "switches live when git.path changes"
+  fails identically on a clean export of base `55cba7fd`, and
+  `blameTabPanel` has 3 path-separator failures. Sonar: integrator.
+- **Acceptance:**
+  - Shift-JIS with `files.encoding`, also per language, with both backends:
+    met as far as tests reach. The provider serves raw bytes on the CLI
+    route (exact Shift-JIS bytes asserted) and on the engine route for
+    UTF-8 files; a Shift-JIS file on `auto` takes the engine's binary
+    marker to the CLI bytes (asserted), so VS Code decodes it on both
+    backend settings. VS Code's own decoding, including the per-language
+    value, was not run: see the hand checks below.
+  - Only really changed lines marked against the working tree: follows
+    from both sides being decoded by the same VS Code settings; hand check.
+  - UTF-8 with and without a byte order mark as before: byte-exact in
+    tests, including the mark (`EF BB BF`).
+  - An added and a deleted file each show one empty side: `stat` answers
+    a 0-byte file for an unreadable version (asserted).
+  - `src/C#/a.cs`, `what?.md`, a repository under `R&D`: address round
+    trips asserted, and failing on the old encoder.
+  - An image opens in the image viewer and no old version can be edited:
+    exact binary bytes are served and the file system is registered
+    read-only with every write refused (asserted); the viewer itself is a
+    hand check.
+  - Tried in a real VS Code: **not met** — nobody could run VS Code in
+    this session. The tests replace the `vscode` module, so the
+    maintainer must try by hand: a Shift-JIS file with `files.encoding`
+    set globally and for one language, in a file-click diff, View File
+    at Revision and Compare with Working Tree, on `auto` and `git-cli`;
+    that only changed lines are marked in the working-tree comparison;
+    UTF-8 with and without a mark; an added and a deleted file; the
+    `C#`, `?` and `R&D` paths; an image old version in the image viewer
+    and that no old version can be edited or saved; and a diff editor
+    restored after a window reload.
+- **Deviations from the slice:** (1) The constructor no longer takes the
+  shared Git client: the CLI route is the shared byte reader with the
+  program from `config.gitPath()`, as the slice requires, so there is no
+  client left to move between repositories, and the old test for that is
+  now a two-repository read test. (2) Both files the slice lists with "or"
+  were touched: `showGitObject` now lives in `stagedFile.ts` and
+  `engineSource.ts` uses it, deleting its copy. (3) A submodule serves the
+  `Subproject commit …` line through `readRevisionGitlink()` (the option
+  the slice offers) instead of today's empty document, so both backends
+  agree; a failure still falls back to empty. (4) The strict formatter
+  collapsed two pre-existing union aliases in the touched engine files.
+  (5) A failed load removes itself from the shared-load map so the next
+  ask retries; found while reviewing this diff.
+- **Open questions / follow-ups:** the hand checks above, before this is
+  called done in a release. The GGL Diff tab and Blame tab encoding rest
+  is written down in Phase 10. Nothing else is open.
