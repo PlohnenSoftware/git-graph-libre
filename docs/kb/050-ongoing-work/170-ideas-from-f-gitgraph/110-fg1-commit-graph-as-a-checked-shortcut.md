@@ -72,6 +72,7 @@ In that worktree, `node_modules` is a link to the one of the main checkout. Neve
 | File damaged or wrong | The normal traversal. The file is left alone until it changes |
 | File outdated | The walk with the file. Commits it doesn't have are read from Git |
 | Date order, author-date order, first parent only | The normal traversal, always |
+| Date order with a filter, the search, the statistics, the author list, the count of commits above one | gitoxide's plain walk, with the file if it passed its check (`CommitGraphFile::rev_walk()`), otherwise without |
 
 ## Why
 
@@ -293,9 +294,12 @@ version did without the checks.
 | Up to 3 random bytes changed, with a new checksum, 4,000 times | | Right, no crash | |
 | Blame: wrong changed-path filters | **Blames the wrong commit** | Right, without | File check |
 | Prune Merged Branches: a wrong parent | | Right, without | File check |
+| Search, statistics, author list, count, filtered date order: a wrong parent | **Commits missing** | Right, without | File check |
 
 The blame row was a bug before this slice: blame read the file unchecked. In the
-test, wrong filters gave both lines of a file to the first commit.
+test, wrong filters gave both lines of a file to the first commit. The last row was
+one too: `git.rev_walk()` opens the file unchecked unless it is told otherwise.
+**Start every plain walk with `repo.commit_graph.rev_walk()`.**
 
 ## Limits
 
@@ -354,6 +358,7 @@ belongs to the newer tips, and then the walk is as slow as today.
   - `679a7e03 G test(engine): cover all refusal words, add SPDX header, clarify changelog (FG1)`
   - `b7a879b3 G style(engine): format blame and commit_graph tests with rustfmt (FG1)`
   - `ea8aee46 G docs(kb): mark FG1 part 1 done and record verification report (FG1)`
+  - then the pull request number, and `fix(engine): check the commit-graph file in every history walk (FG1)` from the manager's review (Claude Opus 5.6)
 - **Pull request:** #136, ready for review
 - **Changelog and docs:** Updated `CHANGELOG.md` under `[Unreleased]` (`Changed` for faster topological order with commit-graph files on engine `2.0.3`; `Fixed` for checking commit-graph files before graph, Blame, and Prune Merged Branches reads and logging topological-load refusals in the output channel). Updated `Status` and `Report` in this slice file (Part 2 left untouched).
 - **Files changed:** 22 files changed against `4973d353` before this report commit (`+1483 / -86`):
@@ -382,6 +387,7 @@ belongs to the newer tips, and then the walk is as slow as today.
   - Release addon build & smoke: `node engine/scripts/build-addon.mjs --release` built `native/win32-x64-msvc/git-graph-libre.node` (6.1 MB); `node engine/scripts/smoke-addon.mjs` passed (`engineVersion() 2.0.3`).
   - TypeScript: `tsc -p ./src --noEmit`, `tsc -p ./src/webview --noEmit`, `tsc -p ./tests --noEmit` all pass; strict Biome (`biome.strict.jsonc --error-on-warnings`) on all 5 touched TS files passes (0 warnings/errors); Vitest backend (`addon.test.ts`, `commits.test.ts`, `reader.test.ts`, `parity.test.ts`, `blameParity.test.ts`, `mergedBranches.test.ts`, `--maxWorkers=2 --testTimeout 60000`) passed 6 files, 217/217 tests against the built `2.0.3` addon.
   - Knowledge base housekeeping: `node docs/kb/housekeeping.mjs` and `--check` (verified before final commit).
+  - After the review fix, on the final code (manager): `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D warnings` pass; `ggl-core --lib` (26), `commit_graph` (23), `log_and_refs` (23), `graph_and_diff` (36), `git_parity` (18), `queries` (24), `search` (13), `stats` (25), `merged` (4), `blame_attributes` (3), `linked_worktree` (10), `bounded_reads` (7) and `traversal_parity` (14) pass; release addon and smoke test pass; 8 backend engine test files pass, 236 tests. The search and statistics assertions fail on the old `search.rs` and `stats.rs`.
   - Not run (manager-owned): encoding test suites, full Vitest suite, coverage, SonarQube (`Sonar: integrator`), and manual verification in VS Code.
 - **Acceptance:**
   - Each row of the damage table has a test with rows equal to Git's: **met** (`commit_graph.rs`, 23/23 passed, plus additional split-layer, generation-less, and octopus-merge `EDGE` tests).
@@ -391,10 +397,9 @@ belongs to the newer tips, and then the walk is as slow as today.
   - Blame and Prune Merged Branches give the same answer with a damaged file: **met** (`a_damaged_file_does_not_change_a_blame`, `blame_ignores_a_poisoned_split_chain_when_a_single_file_exists`, `a_damaged_file_does_not_change_the_merged_branches`, `merged.rs`, `blame_attributes.rs`, `blameParity.test.ts`, `mergedBranches.test.ts`).
   - All engine tests, the full gate, and a look at it in VS Code: **partially met** — all non-encoding Rust engine tests, `rustfmt`, `clippy`, release addon build/smoke, typechecks, strict Biome, and 6 engine Vitest suites pass; encoding suites, full suite, coverage, SonarQube, and manual VS Code inspection remain for the manager.
 - **Deviations from the slice:**
-  - Review fixes added beyond the initial commits: (1) passed `.use_commit_graph(false)` to `git.rev_walk(...)` in `log.rs` (`collect_window`, `count_commits_before`, `authors`) because gitoxide's `rev_walk` opens the commit-graph file unchecked by default when `core.commitGraph` is enabled; (2) gated `GitCommitData.commit_graph_refused` in `graph.rs` on `!options.only_follow_first_parent`; (3) tightened `CommitGraphFile::checked` locking/concurrency so a concurrent `verify_integrity` cannot overwrite a page-check refusal or a newer stamp's verdict, and checked the stamp in `blame.rs` after `BloomIndex::open` to close the TOCTOU window; (4) simplified `reachable.rs` to drop `.expect()`; (5) added missing SPDX header to `tests/backend/engine/reader.test.ts` and clarified `CHANGELOG.md` wording on output-channel logging.
+  - Review fixes added beyond the initial commits: (1) `git.rev_walk(...)` opens the commit-graph file unchecked by default. The agent first turned the file off in `log.rs` (`collect_window`, `count_commits_before`, `authors`). The manager's review then measured the count of commits above one, in 150,000 commits: 118 ms on `main`, 752 ms without the file. So these walks now get the checked file through `CommitGraphFile::rev_walk()`, 127 ms. `search.rs` and `stats.rs`, outside the Touch list, had the same unchecked read and use it too; (2) gated `GitCommitData.commit_graph_refused` in `graph.rs` on `!options.only_follow_first_parent`; (3) tightened `CommitGraphFile::checked` locking/concurrency so a concurrent `verify_integrity` cannot overwrite a page-check refusal or a newer stamp's verdict, and checked the stamp in `blame.rs` after `BloomIndex::open` to close the TOCTOU window; (4) simplified `reachable.rs` to drop `.expect()`; (5) added missing SPDX header to `tests/backend/engine/reader.test.ts` and clarified `CHANGELOG.md` wording on output-channel logging.
   - Branch was renamed from `perf/engine-commit-graph` to `perf/fg1-engine-commit-graph` during the run.
 - **Open questions / follow-ups:**
-  - `engine/native/core/src/search.rs` (`search_commits`) and `engine/native/core/src/stats.rs` (`author_stats`, `activity_heatmap`) also call `git.rev_walk(...)` without `.use_commit_graph(false)` or `repo.commit_graph.checked(...)`, so gitoxide opens the commit-graph file unchecked for those reads when `core.commitGraph` is enabled. Left untouched here because both files are outside FG1's Touch list; recommended as a small follow-up.
   - Manager to run `encoding_parity`, `encodingParity.test.ts`, full test suite, coverage, SonarQube, and manual VS Code check.
 
 ## Part 2: author-date order
