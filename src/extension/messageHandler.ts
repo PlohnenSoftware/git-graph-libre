@@ -135,7 +135,13 @@ import {
   TAB_FEATURE_REFLOG
 } from "@/telemetry/tabOpen";
 import { createViewFeatureReporter } from "@/telemetry/viewFeatures";
-import type { ExtensionSetting, GitRepoState, RequestMessage, ResponseMessage } from "@/types";
+import type {
+  ComparisonFileChange,
+  ExtensionSetting,
+  GitRepoState,
+  RequestMessage,
+  ResponseMessage
+} from "@/types";
 
 import { createBlameSource } from "./blameTab/blameData";
 import { openBlameTab as openGglBlameTab } from "./blameTab/blameTabPanel";
@@ -192,6 +198,114 @@ async function viewDiff(input: ViewDiffInput): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+type ViewComparisonChangesInput = {
+  repo: string;
+  oldRef: string;
+  newRef: string;
+  fileChanges: ComparisonFileChange[];
+  shortHashLength: number;
+};
+
+/** Above this many files, opening every change at once asks first. */
+const VIEW_COMPARISON_CHANGES_CONFIRM_LIMIT = 200;
+
+type ViewComparisonChangesResult = { success: boolean; canceled: boolean };
+
+/**
+ * Open every file of a comparison in VS Code's multi-file diff editor.
+ *
+ * The editor reads every version when it opens, not only the ones on
+ * screen, so a comparison with more than
+ * `VIEW_COMPARISON_CHANGES_CONFIRM_LIMIT` files asks first, with the
+ * number; the reads themselves stay bounded by `DiffDocProvider`. Files VS
+ * Code cannot show as text never appear in the editor, without a word from
+ * it — they stay in the comparison's own list.
+ */
+async function viewComparisonChanges(
+  input: ViewComparisonChangesInput
+): Promise<ViewComparisonChangesResult> {
+  if (input.fileChanges.length > VIEW_COMPARISON_CHANGES_CONFIRM_LIMIT) {
+    const openLabel = l10n.t("detail.openAllChanges");
+    let answer: string | undefined;
+    try {
+      answer = await vscode.window.showWarningMessage(
+        l10n.t("dialog.viewComparisonChanges.confirm", input.fileChanges.length),
+        { modal: true },
+        openLabel
+      );
+    } catch {
+      return { success: false, canceled: false };
+    }
+    if (answer !== openLabel) return { success: false, canceled: true };
+  }
+  const resources = buildComparisonChangeResources(input);
+  if (resources.length === 0) return { success: false, canceled: false };
+  try {
+    await vscode.commands.executeCommand(
+      "vscode.changes",
+      comparisonChangesTitle(input),
+      resources
+    );
+    return { success: true, canceled: false };
+  } catch {
+    return { success: false, canceled: false };
+  }
+}
+
+/**
+ * The `vscode.changes` entries for a whole comparison, in the comparison's
+ * own file order. Each entry is exactly three parts — the file the editor
+ * names the entry by, the left side, and the right side — because the
+ * command refuses the whole list over any other shape. An added file has
+ * no left side and a deleted file no right one; the naming part is the
+ * right side, or the left when there is no right. A `"*"` side is the file
+ * on disk, as in `viewWorktreeDiff`; a file whose disk path would leave
+ * the repository cannot be opened that way, so it is left out rather than
+ * taken at its word.
+ */
+function buildComparisonChangeResources(
+  input: ViewComparisonChangesInput
+): Array<[vscode.Uri, vscode.Uri | undefined, vscode.Uri | undefined]> {
+  const resources: Array<[vscode.Uri, vscode.Uri | undefined, vscode.Uri | undefined]> = [];
+  for (const change of input.fileChanges) {
+    const left =
+      change.type === "A"
+        ? undefined
+        : comparisonSideUri(input.repo, input.oldRef, change.oldFilePath);
+    const right =
+      change.type === "D"
+        ? undefined
+        : comparisonSideUri(input.repo, input.newRef, change.newFilePath);
+    if (left === null || right === null) continue;
+    const label = right ?? left;
+    if (label === undefined) continue;
+    resources.push([label, left, right]);
+  }
+  return resources;
+}
+
+function comparisonSideUri(repo: string, ref: string, filePath: string): vscode.Uri | null {
+  if (ref !== "*") return encodeDiffDocUri(repo, filePath, ref);
+  const absolutePath = resolveRepoFilePath(repo, filePath);
+  return absolutePath === null ? null : vscode.Uri.file(absolutePath);
+}
+
+/** The editor title for a whole comparison: the two sides `viewDiff` titles one file by, without a file name. */
+function comparisonChangesTitle(input: ViewComparisonChangesInput): string {
+  const side = worktreeSideOf(input.oldRef, input.newRef);
+  if (side === null) {
+    return formatRevisionDiffTitle(input.oldRef, input.newRef, input.shortHashLength);
+  }
+  const revisionLabel = formatRevisionLabel(
+    side === "new" ? input.oldRef : input.newRef,
+    input.shortHashLength
+  );
+  const workingTree = l10n.t("diff.workingTree");
+  return side === "new"
+    ? `${revisionLabel} ↔ ${workingTree}`
+    : `${workingTree} ↔ ${revisionLabel}`;
 }
 
 type WorktreeSide = "new" | "old";
@@ -1868,6 +1982,21 @@ export function registerMessageHandlers(
         oldRef: msg.oldRef,
         newRef: msg.newRef
       })
+    });
+  });
+
+  bridge.onMessage("viewComparisonChanges", async (msg) => {
+    const result = await viewComparisonChanges({
+      repo: msg.repo,
+      oldRef: msg.oldRef,
+      newRef: msg.newRef,
+      fileChanges: msg.fileChanges,
+      shortHashLength: config.shortHashLength()
+    });
+    bridge.post({
+      command: "viewComparisonChanges",
+      success: result.success,
+      canceled: result.canceled
     });
   });
 
