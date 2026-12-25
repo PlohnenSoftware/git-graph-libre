@@ -15,7 +15,7 @@ Needs: —
 
 Upstream issue: [#89](https://github.com/asispts/neo-git-graph/issues/89)
 
-Branch: `fix/start-with-any-git-path`
+Branch: `fix/pf1-start-with-any-git-path`
 
 Pull request title: `fix(startup): start with any git.path, and when the last repository is gone`
 
@@ -107,7 +107,7 @@ The commands are in the register. Run both new cases in
 ## Report
 
 - **Agent / date:** Claude Sonnet 5.5 (agy), 2026-12-25 01:57 (config fix and initial `gitClient` draft); Gemini 4 Neon (agy), 2026-12-25 12:51 (client verification/commit, `extension.ts` wiring, activation tests, changelog, refactor, report)
-- **Branch and commits:** `fix/start-with-any-git-path`:
+- **Branch and commits:** `fix/pf1-start-with-any-git-path`:
   - `f0959677 G docs(kb): claim PF1 for Claude Sonnet 5.5 (agy)`
   - `e2f5a1c1 G fix(config): pick the Git program from git.path like VS Code does (PF1)`
   - `2ca72637 G fix(git): accept any custom binary path and missing start folder (PF1)`
@@ -115,8 +115,9 @@ The commands are in the register. Run both new cases in
   - `22f24254 G test(startup): tighten FakePanel mock types for tsc (PF1)`
   - `5bdc19b9 G docs(changelog): note startup fix for git.path and missing last repo (PF1)`
   - `4e50cd58 G refactor(config): hoist pickGitPath helpers to module scope (PF1)`
-  - plus the closing report commit updating this slice file
-- **Pull request:** none yet (manager pushes and opens the pull request)
+  - `b54e78e9 G docs(kb): record PF1 report and mark done (PF1)`
+  - plus the commit recording PR #133 and the renamed branch on this slice page
+- **Pull request:** #133, ready for review
 - **Changelog and docs:** Added an `[Unreleased]` `### Fixed` entry in `CHANGELOG.md` ("Starting with any valid `git.path` or after the last repository disappears."); updated `Status:` and `## Report` in this slice file. No `README.md` or l10n changes were needed because no settings or user-visible texts were added or changed.
 - **Files changed:**
   - `src/config.ts` (+35 / −1)
