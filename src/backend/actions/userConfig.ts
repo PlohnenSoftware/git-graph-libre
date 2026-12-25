@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { SimpleGit } from "simple-git";
 
+import { loadConfig } from "@/backend/queries/loadRepoInfo";
 import type { ActionPayload, GitConfigScope } from "@/backend/types";
 import { GIT_CONFIG_SCOPES } from "@/backend/types";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
@@ -16,6 +19,7 @@ type UserConfigActionInput<T extends keyof UserConfigActionPayloads> =
 
 const userNameKey = "user.name";
 const userEmailKey = "user.email";
+type UserKey = typeof userNameKey | typeof userEmailKey;
 
 function requireValue(value: string, label: string) {
   if (value.trim() === "") throw new Error(`${label} is required.`);
@@ -58,6 +62,36 @@ async function unsetConfigValue(
   });
 }
 
+/**
+ * Removes `keys` from one config file, then asks Git what is still set there.
+ * `--unset-all` changes that file only, never one it includes, and for a value
+ * that is not in it Git ends with a silent exit code that simple-git takes for
+ * success. So a value that stayed is found by reading it again, as the panel does.
+ */
+async function unsetConfigValues(
+  git: SimpleGit,
+  input: { repo?: string | null; scope: GitConfigScope },
+  keys: readonly UserKey[],
+  record?: GitCommandRecorder
+) {
+  if (keys.length === 0) return;
+  for (const key of keys) await unsetConfigValue(git, input, key, record);
+  const { value } = await loadConfig(git, { repo: input.repo ?? "", record });
+  const values = { [userNameKey]: value.userName, [userEmailKey]: value.userEmail };
+  const left = keys.filter((key) => values[key][input.scope] !== null);
+  if (left.length === 0) return;
+  // `@/l10n` needs the `vscode` module, so it loads on the failure path only.
+  const { t } = await import("@/l10n");
+  throw new Error(t("error.configValueIncluded", left.join(", ")));
+}
+
+function selectedKeys(name: boolean, email: boolean): UserKey[] {
+  const keys: UserKey[] = [];
+  if (name) keys.push(userNameKey);
+  if (email) keys.push(userEmailKey);
+  return keys;
+}
+
 export async function editUserDetails(
   git: SimpleGit,
   input: UserConfigActionInput<"editUserDetails">,
@@ -70,12 +104,9 @@ export async function editUserDetails(
   await setConfigValue(git, input, userNameKey, input.name, record);
   await setConfigValue(git, input, userEmailKey, input.email, record);
 
-  if (input.scope === "global" && input.clearLocalName) {
-    await unsetConfigValue(git, { repo: input.repo, scope: "local" }, userNameKey, record);
-  }
-  if (input.scope === "global" && input.clearLocalEmail) {
-    await unsetConfigValue(git, { repo: input.repo, scope: "local" }, userEmailKey, record);
-  }
+  if (input.scope !== "global") return;
+  const cleared = selectedKeys(input.clearLocalName, input.clearLocalEmail);
+  await unsetConfigValues(git, { repo: input.repo, scope: "local" }, cleared, record);
 }
 
 export async function deleteUserDetails(
@@ -88,6 +119,5 @@ export async function deleteUserDetails(
     throw new Error("At least one user detail must be selected for removal.");
   }
 
-  if (input.unsetName) await unsetConfigValue(git, input, userNameKey, record);
-  if (input.unsetEmail) await unsetConfigValue(git, input, userEmailKey, record);
+  await unsetConfigValues(git, input, selectedKeys(input.unsetName, input.unsetEmail), record);
 }

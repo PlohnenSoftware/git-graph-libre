@@ -71,6 +71,26 @@ export function sortRefs(listed: readonly ListedRef[]): LocalRefs {
 }
 
 /**
+ * The linked worktree that has `name` checked out, when nothing else has: not
+ * the main worktree, not this one, and no second worktree, which would keep the
+ * branch in use after the first is gone. The letter case is read as in
+ * {@link checkedOutMatcher}.
+ */
+export function onlyLinkedHolder(
+  { local, heads }: LocalRefs,
+  worktrees: GitWorktree[],
+  name: string
+): GitWorktree | null {
+  const holds = (head: string) =>
+    head === name || (!local.has(head) && head.toLowerCase() === name.toLowerCase());
+  if (heads.some(holds)) return null;
+  const holders = worktrees.filter(({ branch }) => branch !== null && holds(branch));
+  const [holder] = holders;
+  if (holders.length !== 1 || holder.isMain || holder.isCurrent || holder.bare) return null;
+  return holder;
+}
+
+/**
  * Whether a branch is checked out. HEAD keeps the letter case it was checked
  * out with, so where file names ignore case it can say `Feature` for `feature`:
  * a checked-out name that no branch has exactly holds every spelling of it.

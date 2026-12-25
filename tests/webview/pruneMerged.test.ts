@@ -2,6 +2,8 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { MergedWorktreeBranch } from "@/backend/types";
+
 import { answer, boot, menuItems, openMenu, sent } from "./pruneMergedFixture";
 import { REPO, viewState } from "./pruneMergedState";
 import { receive } from "./setup";
@@ -86,6 +88,116 @@ describe("the confirmation", () => {
   });
 });
 
+describe("branches in other worktrees", () => {
+  const row = (branch: string, over: Partial<MergedWorktreeBranch> = {}): MergedWorktreeBranch => ({
+    branch,
+    path: `/trees/wt-${branch}`,
+    stale: false,
+    isDefault: false,
+    obstacle: null,
+    ...over
+  });
+  const toggle = () =>
+    dialog().querySelector<HTMLInputElement>("input[type=checkbox][id^=dialogInput]");
+  const shownNotes = () =>
+    [...dialog().querySelectorAll<HTMLElement>("tr:not([hidden]) .dialogFormNote")].map(
+      (note) => note.textContent
+    );
+  const names = () =>
+    [...dialog().querySelectorAll("tr:not([hidden]) .dialogChecklistName")].map(
+      (name) => name.textContent
+    );
+  const submit = () => document.getElementById("dialogAction")?.click();
+
+  it("are pruned with their worktrees only after the checkbox is ticked", async () => {
+    const vscode = await ask("feature");
+    answer(vscode, {
+      branches: ["a"],
+      skippedCheckedOut: ["held", "old", "main"],
+      worktreeBranches: [row("held"), row("old", { stale: true })]
+    });
+
+    expect(toggle()?.checked).toBe(false);
+    expect(dialog().textContent).toContain(
+      "Also prune branches checked out in other worktrees (2), and remove those worktrees"
+    );
+    expect(names()).toEqual(["a"]);
+    expect(shownNotes()[0]).toContain("Selected: 1 of 3");
+    expect(shownNotes()[1]).toBe("Merged, but kept because they are checked out: main");
+
+    toggle()?.click();
+    expect(names()).toEqual(["a", "held (wt-held)", "old (wt-old, folder already gone)"]);
+    expect(shownNotes()[0]).toContain("deleted from disk, with the ignored files in them");
+    expect(shownNotes()[1]).toContain("Selected: 3 of 3");
+
+    boxes()[2].click();
+    submit();
+    expect(sent(vscode, "pruneMergedBranches")).toEqual([
+      {
+        command: "pruneMergedBranches",
+        repo: REPO,
+        targetBranch: "feature",
+        branches: ["a"],
+        worktreeBranches: ["held"]
+      }
+    ]);
+  });
+
+  it("stay when the checkbox is unticked again, however the hidden list is ticked", async () => {
+    const vscode = await ask("feature");
+    answer(vscode, { branches: ["a"], worktreeBranches: [row("held")] });
+    toggle()?.click();
+    toggle()?.click();
+    submit();
+
+    expect(sent(vscode, "pruneMergedBranches")).toEqual([
+      { command: "pruneMergedBranches", repo: REPO, targetBranch: "feature", branches: ["a"] }
+    ]);
+  });
+
+  it("can be the only ones to prune, with a default branch left unticked", async () => {
+    const vscode = await ask("feature");
+    answer(vscode, {
+      skippedCheckedOut: ["held", "main"],
+      worktreeBranches: [row("held"), row("main", { isDefault: true })]
+    });
+
+    expect(shownNotes()[0]).toBe("Tick at least one branch to delete.");
+    submit();
+    expect(sent(vscode, "pruneMergedBranches")).toEqual([]);
+
+    toggle()?.click();
+    expect(boxes().map((box) => [box.value, box.checked])).toEqual([
+      ["held", true],
+      ["main", false]
+    ]);
+    expect(shownNotes()).toContain("Left unticked as default branches: main");
+    submit();
+    expect(sent(vscode, "pruneMergedBranches")).toMatchObject([
+      { branches: [], worktreeBranches: ["held"] }
+    ]);
+  });
+
+  it.each([
+    ["locked", "locked"],
+    ["changed", "uncommitted changes"],
+    ["unreadable", "changes could not be read"],
+    ["notDeletable", "Git would not delete the branch without force"]
+  ] as const)("are not offered when %s, and the dialog says why", async (obstacle, reason) => {
+    const vscode = await ask("feature");
+    answer(vscode, {
+      branches: ["a"],
+      skippedCheckedOut: ["held"],
+      worktreeBranches: [row("held", { obstacle })]
+    });
+
+    expect(toggle()).toBeNull();
+    expect(notes()).toContain(
+      `Merged, but kept because they are checked out: held (wt-held: ${reason})`
+    );
+  });
+});
+
 describe("without a confirmation", () => {
   it("says that nothing can be pruned, and which branches are checked out where", async () => {
     const vscode = await ask("feature");
@@ -126,6 +238,25 @@ describe("the outcome", () => {
     expect(dialog().textContent).toContain("Some Branches Were Not Deleted");
     const lists = [...dialog().querySelectorAll(".dialogList")].map((list) => list.textContent);
     expect(lists).toEqual(["b: error: <no>\nhint: x", "a"]);
+    expect(sent(vscode, "loadBranches")).toHaveLength(loads + 1);
+  });
+
+  it("lists removed worktrees, and refreshes for them alone too", async () => {
+    const vscode = await ask("main");
+    const loads = sent(vscode, "loadBranches").length;
+    const failed = [{ branch: "b", reason: "no" }];
+    const removedWorktrees = ["/trees/b"];
+    receive({
+      command: "pruneMergedBranches",
+      status: "b: no",
+      deleted: [],
+      failed,
+      removedWorktrees
+    });
+
+    expect(dialog().textContent).toContain("Removed worktrees");
+    const lists = [...dialog().querySelectorAll(".dialogList")].map((list) => list.textContent);
+    expect(lists).toEqual(["b: no", "/trees/b"]);
     expect(sent(vscode, "loadBranches")).toHaveLength(loads + 1);
   });
 

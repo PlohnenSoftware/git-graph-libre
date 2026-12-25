@@ -63,8 +63,10 @@
 - **Branch actions**: Create, checkout, rename, delete, and merge
 - **Prune merged branches**: **Prune Merged Branches…** on a local branch lists
   the local branches merged into it and deletes the ones you tick. Default
-  branches start unticked, checked-out ones are never offered, and nothing is
-  deleted by force
+  branches start unticked, the checked-out one is never offered, and nothing is
+  deleted by force. A checkbox adds the branches that leftover worktrees have
+  checked out and removes those worktrees with them, if they are not locked,
+  have no changes, and Git can then delete the branch
 - **Hidden branches**: Set `repository.hideBranches` to branch names or glob
   patterns (for example `gh-pages` or `dependabot/*`) and the graph leaves
   those branches out — no labels, no history walked from them, no entry in

@@ -1,10 +1,11 @@
 ---
 summary: >-
-  Register of the open GitHub issues, updated `2026-12-24` for 1.13.0. Two are
-  open: `#120` (ref badges that don't fit hide the commit message and block
-  clicks; accepted, design decided, `sznorbert07` will build it) and `#42`
-  (lighter ref badge icons, on hold). `#110`, `#111` and `#114` closed with
-  their pull requests and moved to History.
+  Register of the open GitHub issues, updated `2026-12-25` with the detailed
+  memorandum on `#120`. Two are open: `#120` (ref badges that don't fit hide
+  the commit message and block clicks; accepted, design decided, `sznorbert07`
+  will build it; detailed memorandum in its subsection) and `#42` (lighter ref
+  badge icons, on hold). `#110`, `#111` and `#114` closed with their pull
+  requests and moved to History.
 ---
 
 # Open GitHub issues (`2026-11-04`)
@@ -130,6 +131,11 @@ in `v1.12.1`, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, #81, #83,
 shipped slices are under History in Closed GitHub issues and their threads.
 
 ## Accepted: #120, ref badges that don't fit (maintainer, `2026-12-24`)
+
+Detailed memorandum, code facts, hidden traps, and open implementation
+decisions D1–D13: [Issue #120: ref badges that don't fit hide the commit message
+and block clicks](030-open-github-issues/070-issue-120-ref-badge-overflow.md)
+(`2026-12-25`, checked against `main` `639d41c7`).
 
 [#120](https://github.com/PlohnenSoftware/git-graph-libre/issues/120), opened `2026-12-24` by
 `sznorbert07`: when a commit's badges don't fit, the commit message disappears and

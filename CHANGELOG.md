@@ -54,6 +54,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Selected entries first in the dropdowns.** When you open the Branches,
   Authors, Tags, or Remotes list, the entries you selected are at the top,
   after Show All. Rows do not move while the list is open.
+- **Prune merged branches of leftover worktrees.** **Prune Merged Branches…**
+  has a new checkbox that also lists the merged branches that other worktrees
+  have checked out, and removes those worktrees together with their branches.
+  It is off at first. A worktree is removed only if it is not locked, has no
+  uncommitted or untracked files, and Git can delete its branch afterwards
+  without force. Otherwise both stay, and the dialog says why.
 
 ### Changed
 
@@ -134,6 +140,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   contains `#`, `?` or `%`, and a repository in a folder whose name
   contains `&`, now show their diff and old versions instead of an
   empty document.
+- **Your name and email from an included config file now show.** Git
+  can include one config file in another (`[include]`), and the
+  settings panel did not follow that, so a name or email set in the
+  included file was shown wrong or not at all. Both are now read as
+  Git reads them. Such a value cannot be removed in the panel,
+  because it is not in the file the panel edits. Trying now says so
+  and names the value that stayed, and the other value is still
+  removed.
 
 ## [1.13.0] - 2026-12-24
 
