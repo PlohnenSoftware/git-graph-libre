@@ -5639,6 +5639,7 @@ class GitGraphView {
       [
         { name: l10n.dialogResetSoft, value: "soft" },
         { name: l10n.dialogResetMixed, value: "mixed" },
+        { name: l10n.dialogResetKeep, value: "keep" },
         { name: l10n.dialogResetHard, value: "hard" }
       ],
       l10n.dialogYesReset,

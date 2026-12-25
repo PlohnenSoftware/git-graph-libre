@@ -370,6 +370,7 @@
   "dialog.resetFileToRevision.confirm": "Przywrócić plik {0} do commita {1}? Zaktualizuje to kopię roboczą.",
   "dialog.reset.soft": "Soft - zachowaj wszystkie zmiany, ale zresetuj HEAD",
   "dialog.reset.mixed": "Mixed - zachowaj drzewo robocze, ale zresetuj indeks",
+  "dialog.reset.keep": "Keep - przenieś pliki do commita, ale zachowaj niezatwierdzone zmiany",
   "dialog.reset.hard": "Hard - odrzuć wszystkie zmiany",
   "dialog.delete.confirm": "Czy na pewno chcesz usunąć {0} {1}?",
   "dialog.delete.forceDelete": "Usuń wymuszenie",

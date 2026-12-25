@@ -370,6 +370,7 @@
   "dialog.resetFileToRevision.confirm": "將檔案 {0} 重設到提交 {1}？這會更新你的工作樹。",
   "dialog.reset.soft": "軟重設 - 保留所有變更，但重設 HEAD",
   "dialog.reset.mixed": "混合重設 - 保留工作樹，但重設索引",
+  "dialog.reset.keep": "保留重設 - 將檔案移動到該提交，但保留未提交的變更",
   "dialog.reset.hard": "硬重設 - 捨棄所有變更",
   "dialog.delete.confirm": "確定要刪除{0} {1} 嗎？",
   "dialog.delete.forceDelete": "強制刪除",

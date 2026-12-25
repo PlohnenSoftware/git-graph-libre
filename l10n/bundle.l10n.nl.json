@@ -370,6 +370,7 @@
   "dialog.resetFileToRevision.confirm": "Bestand {0} resetten naar commit {1}? Hiermee wordt je working tree bijgewerkt.",
   "dialog.reset.soft": "Soft - alle wijzigingen behouden, maar head resetten",
   "dialog.reset.mixed": "Mixed - working tree behouden, maar index resetten",
+  "dialog.reset.keep": "Keep - bestanden naar de commit verplaatsen, maar niet-gecommitte wijzigingen behouden",
   "dialog.reset.hard": "Hard - alle wijzigingen verwerpen",
   "dialog.delete.confirm": "Weet je zeker dat je {0} {1} wilt verwijderen?",
   "dialog.delete.forceDelete": "Verwijderen forceren",

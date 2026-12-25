@@ -742,6 +742,7 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     dialogResetFileToRevisionConfirm: translate("dialog.resetFileToRevision.confirm"),
     dialogResetSoft: translate("dialog.reset.soft"),
     dialogResetMixed: translate("dialog.reset.mixed"),
+    dialogResetKeep: translate("dialog.reset.keep"),
     dialogResetHard: translate("dialog.reset.hard"),
     dialogDeleteConfirm: translate("dialog.delete.confirm"),
     dialogDeleteForceDelete: translate("dialog.delete.forceDelete"),

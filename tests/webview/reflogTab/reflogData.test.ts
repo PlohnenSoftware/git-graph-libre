@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -647,6 +649,39 @@ describe("createReflogSource safe recovery actions (F1-06, real Git)", () => {
     expect(gitOut(["rev-parse", "refs/heads/main"], dir)).toBe(lostHash);
     expect(gitOut(["rev-parse", "refs/heads/untouched-branch"], dir)).toBe(keptHash);
     expect(fs.readFileSync(path.join(dir, "kept"), "utf8")).toBe("kept");
+  });
+
+  it("recovers an unreachable commit via Keep reset and explains refusals without changing files", async () => {
+    const { dir, keptHash, lostHash } = repoWithUnreachableCommit();
+    const src = source();
+
+    // `kept` is identical in keptHash and lostHash, so Keep moves HEAD and preserves local edits.
+    fs.writeFileSync(path.join(dir, "kept"), "modified locally");
+    const keepOk = await src.runAction?.(dir, {
+      kind: "resetToCommit",
+      commitHash: lostHash,
+      resetMode: "keep",
+      worktreePath: null
+    });
+    expect(keepOk).toEqual({ error: null });
+    expect(gitOut(["rev-parse", "HEAD"], dir)).toBe(lostHash);
+    expect(fs.readFileSync(path.join(dir, "kept"), "utf8")).toBe("modified locally");
+    expect(fs.readFileSync(path.join(dir, "lost-work"), "utf8")).toBe("lost-work");
+
+    // `lost-work` differs between lostHash and keptHash, so Keep refuses with our explanation and Git's words.
+    fs.writeFileSync(path.join(dir, "lost-work"), "conflicting edit");
+    const keepRefused = await src.runAction?.(dir, {
+      kind: "resetToCommit",
+      commitHash: keptHash,
+      resetMode: "keep",
+      worktreePath: null
+    });
+    expect(keepRefused?.error).toContain(
+      "Nothing was changed. This usually means that a file with uncommitted changes also differs between the two commits. Commit or stash your changes first."
+    );
+    expect(keepRefused?.error).toContain("lost-work");
+    expect(gitOut(["rev-parse", "HEAD"], dir)).toBe(lostHash);
+    expect(fs.readFileSync(path.join(dir, "lost-work"), "utf8")).toBe("conflicting edit");
   });
 
   it("refuses every recovery action on a missing commit object and moves no ref", async () => {
