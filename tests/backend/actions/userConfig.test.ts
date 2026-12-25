@@ -11,6 +11,8 @@ import { deleteUserDetails, editUserDetails } from "@/backend/actions/userConfig
 import { createSimpleGit } from "@/backend/gitClient";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 
+vi.mock("@/l10n", () => ({ t: (key: string, ...args: string[]) => [key, ...args].join(" ") }));
+
 function makeGitRecorder() {
   const raw = vi.fn(async (_args: string[]) => "");
   const records: GitCommandRecord[] = [];
@@ -42,9 +44,11 @@ describe("user config actions", () => {
     expect(raw.mock.calls.map(([args]) => args)).toEqual([
       ["config", "--global", "user.name", "Ada"],
       ["config", "--global", "user.email", "ada@example.test"],
-      ["config", "--local", "--unset-all", "user.name"]
+      ["config", "--local", "--unset-all", "user.name"],
+      ["config", "--list", "--local", "--includes", "-z"],
+      ["config", "--list", "--global", "--includes", "-z"]
     ]);
-    expect(records.map((entry) => entry.kind)).toEqual(["action", "action", "action"]);
+    expect(records.filter((entry) => entry.kind === "action")).toHaveLength(3);
   });
 
   it("unsets only selected local user detail keys", async () => {
@@ -62,7 +66,9 @@ describe("user config actions", () => {
     );
 
     expect(raw.mock.calls.map(([args]) => args)).toEqual([
-      ["config", "--local", "--unset-all", "user.email"]
+      ["config", "--local", "--unset-all", "user.email"],
+      ["config", "--list", "--local", "--includes", "-z"],
+      ["config", "--list", "--global", "--includes", "-z"]
     ]);
   });
 
@@ -104,51 +110,13 @@ describe("user config actions", () => {
     expect(raw).not.toHaveBeenCalled();
   });
 
-  it("turns an unset exit code 5 into the included-file error, whatever Git's text says", async () => {
-    const raw = vi.fn(async (_args: string[]) => {
-      throw Object.assign(new Error("kein solcher Schlüssel"), { exitCode: 5 });
-    });
-    const failingGit = { raw } as unknown as SimpleGit;
-
-    await expect(
-      deleteUserDetails(failingGit, {
-        repo: "/repo",
-        scope: "local",
-        unsetName: true,
-        unsetEmail: false
-      })
-    ).rejects.toThrow(
-      "The user name is set in a file that the Git config includes, so it cannot be removed here. Change it in that file."
-    );
-  });
-
-  it("still tries the second unset when the first exits with 5 and names both that stayed", async () => {
-    const raw = vi.fn(async (_args: string[]) => {
-      throw Object.assign(new Error("exit 5"), { exitCode: 5 });
-    });
-    const failingGit = { raw } as unknown as SimpleGit;
-
-    await expect(
-      deleteUserDetails(failingGit, {
-        repo: "/repo",
-        scope: "local",
-        unsetName: true,
-        unsetEmail: true
-      })
-    ).rejects.toThrow(
-      "The user name and user email are set in a file that the Git config includes, so they cannot be removed here. Change them in that file."
-    );
-    expect(raw).toHaveBeenCalledTimes(2);
-  });
-
-  it("leaves every other unset error as it is", async () => {
+  it("passes on an error that Git reports", async () => {
     const raw = vi.fn(async (_args: string[]) => {
       throw Object.assign(new Error("fatal: boom"), { exitCode: 128 });
     });
-    const failingGit = { raw } as unknown as SimpleGit;
 
     await expect(
-      deleteUserDetails(failingGit, {
+      deleteUserDetails({ raw } as unknown as SimpleGit, {
         repo: "/repo",
         scope: "local",
         unsetName: true,
@@ -200,15 +168,24 @@ describe("user config actions with an included config file (real Git)", () => {
           repo,
           scope: "local",
           unsetName: true,
-          unsetEmail: true,
-          binary: "git"
+          unsetEmail: true
         })
-      ).rejects.toThrow(
-        "The user name is set in a file that the Git config includes, so it cannot be removed here. Change it in that file."
-      );
+      ).rejects.toThrow("error.configValueIncluded user.name");
 
       const localConfig = fs.readFileSync(path.join(repo, ".git", "config"), "utf8");
       expect(localConfig).not.toContain("t@t.com");
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("removes a value without a word about included files when it was gone already", async () => {
+    const repo = makeRepo();
+    git(["config", "--unset", "user.name"], repo);
+    try {
+      const request = { repo, scope: "local", unsetName: true, unsetEmail: true } as const;
+      await expect(deleteUserDetails(createSimpleGit(repo), request)).resolves.toBeUndefined();
+      expect(fs.readFileSync(path.join(repo, ".git", "config"), "utf8")).not.toContain("t@t.com");
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
     }
@@ -224,12 +201,9 @@ describe("user config actions with an included config file (real Git)", () => {
           name: "Global Name",
           email: "global@example.test",
           clearLocalName: true,
-          clearLocalEmail: true,
-          binary: "git"
+          clearLocalEmail: true
         })
-      ).rejects.toThrow(
-        "The user name is set in a file that the Git config includes, so it cannot be removed here. Change it in that file."
-      );
+      ).rejects.toThrow("error.configValueIncluded user.name");
 
       const localConfig = fs.readFileSync(path.join(repo, ".git", "config"), "utf8");
       expect(localConfig).not.toContain("t@t.com");

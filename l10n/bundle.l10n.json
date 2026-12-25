@@ -493,6 +493,7 @@
   "error.unableToDeleteRemoteBranch": "Unable to Delete Remote Branch",
   "error.unableToDeleteTag": "Unable to Delete Tag",
   "error.unableToDeleteUserDetails": "Unable to Remove User Details",
+  "error.configValueIncluded": "Still set in a file that the Git config includes, so change it there: {0}",
   "error.unableToDropCommit": "Unable to Drop Commit",
   "error.unableToDropSelection": "Unable to Drop Selection",
   "error.unableToDropStash": "Unable to Drop Stash",

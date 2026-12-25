@@ -10842,6 +10842,15 @@ function handleActionResponse(msg: GGL.ResponseMessage) {
     return true;
   }
 
+  if (
+    (msg.command === "deleteUserDetails" || msg.command === "editUserDetails") &&
+    msg.status !== null
+  ) {
+    // One value can be changed although the other one could not be. Refresh
+    // first, as a hard refresh closes every open dialog, the error included.
+    gitGraph.refreshAfterAction();
+  }
+
   const errorLabel = actionErrorLabels[msg.command as keyof typeof actionErrorLabels];
   if (errorLabel === undefined || !("status" in msg)) return false;
   refreshGraphOrDisplayError(

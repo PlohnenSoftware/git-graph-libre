@@ -1210,14 +1210,10 @@ export function registerMessageHandlers(
     );
   });
   registerAction("editUserDetails", (msg) =>
-    editUserDetails(gitClient.getInstance(), { ...msg, binary: config.gitPath() }, recordGitCommand)
+    editUserDetails(gitClient.getInstance(), msg, recordGitCommand)
   );
   registerAction("deleteUserDetails", (msg) =>
-    deleteUserDetails(
-      gitClient.getInstance(),
-      { ...msg, binary: config.gitPath() },
-      recordGitCommand
-    )
+    deleteUserDetails(gitClient.getInstance(), msg, recordGitCommand)
   );
   registerAction("exportRepoConfig", async (msg) => {
     const repoState = getKnownRepoState(msg.repo);
