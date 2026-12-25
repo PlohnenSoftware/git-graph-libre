@@ -9,7 +9,7 @@ summary: >-
 
 # WT1 — Reading a file version must not move the Git client
 
-Status: ready (`2026-12-25`)
+Status: claimed by Claude Sonnet 5.5 (agy) on 2026-12-25 01:57
 
 Needs: —
 
