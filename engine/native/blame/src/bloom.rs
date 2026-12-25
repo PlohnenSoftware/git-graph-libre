@@ -537,5 +537,18 @@ mod tests {
         assert!(split_idx.maybe_changed(&c4, &unrelated_keys));
         assert!(split_idx.maybe_changed(&c3, &target_keys));
         assert!(!split_idx.maybe_changed(&c2, &target_keys));
+
+        // When both a single commit-graph file (without Bloom chunks) and a split chain (with
+        // Bloom chunks) are present, `BloomIndex::open` must prefer the single file and return
+        // `None`, matching Git and gitoxide rather than reading an unchecked split chain.
+        let graphs_dir = objects_dir.join("info/commit-graphs");
+        let saved_dir = objects_dir.join("info/commit-graphs-saved");
+        std::fs::rename(&graphs_dir, &saved_dir).unwrap();
+        run(&["commit-graph", "write", "--reachable"]);
+        std::fs::rename(&saved_dir, &graphs_dir).unwrap();
+        assert!(
+            BloomIndex::open(&objects_dir, gix_hash::Kind::Sha1).is_none(),
+            "single commit-graph without Bloom must not fall through to split chain"
+        );
     }
 }

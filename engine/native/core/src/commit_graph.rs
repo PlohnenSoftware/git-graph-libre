@@ -66,6 +66,13 @@ struct State {
     usage: Usage,
 }
 
+#[derive(Clone, Copy)]
+enum CachedVerdict {
+    Unknown,
+    Accepted,
+    Refused,
+}
+
 /// The verdict on a repository's commit-graph file, kept as long as its handle.
 #[derive(Default)]
 pub(crate) struct CommitGraphFile(Mutex<State>);
@@ -79,21 +86,28 @@ impl CommitGraphFile {
     pub(crate) fn checked(&self, git: &gix::Repository) -> Option<(Graph, Stamp)> {
         let info = git.objects.store_ref().path().join("info");
         let stamp = stamp_of(&info);
-        let known = {
+        let verdict = {
             let mut state = self.state();
             if state.judged.as_ref() != Some(&stamp) {
                 state.judged = None;
                 state.usage.refusal = None;
+                CachedVerdict::Unknown
+            } else if state.usage.refusal.is_some() {
+                CachedVerdict::Refused
+            } else {
+                CachedVerdict::Accepted
             }
-            state.judged.is_some()
         };
-        if stamp.is_empty() || (known && self.usage().refusal.is_some()) {
+        if stamp.is_empty() || matches!(verdict, CachedVerdict::Refused) {
             return None;
         }
         let graph = match git.commit_graph_if_enabled() {
             Ok(graph) => graph?,
             Err(_) => {
-                self.judge(stamp, Some(Refusal::Unreadable));
+                // Skip caching a refusal if Git was mid-replacement and the stamp already moved.
+                if stamp_of(&info) == stamp {
+                    self.judge(stamp, Some(Refusal::Unreadable));
+                }
                 return None;
             }
         };
@@ -102,17 +116,46 @@ impl CommitGraphFile {
         if stamp_of(&info) != stamp {
             return None;
         }
-        if !known {
+        if matches!(verdict, CachedVerdict::Unknown) {
             let passed = graph
                 .verify_integrity(|_| Ok::<_, std::convert::Infallible>(()))
                 .is_ok();
-            self.state().usage.checks += 1;
-            self.judge(stamp.clone(), (!passed).then_some(Refusal::FailedCheck));
-            if !passed {
+            let still_current = stamp_of(&info) == stamp;
+            if !self.record_check(stamp.clone(), passed, still_current) {
                 return None;
             }
         }
         Some((graph, stamp))
+    }
+
+    /// Does `objects/info` on disk still match `stamp`? Callers that open a second view of the
+    /// same commit-graph files after [`Self::checked`] (such as `BloomIndex`) use this to discard
+    /// that view if Git replaced the files in between.
+    pub(crate) fn stamp_matches(&self, git: &gix::Repository, stamp: &Stamp) -> bool {
+        stamp_of(&git.objects.store_ref().path().join("info")) == *stamp
+    }
+
+    /// Record the outcome of `verify_integrity` under one lock without clobbering a concurrent
+    /// page-check refusal for the same stamp or a verdict already stored for a newer file.
+    /// Returns whether the caller may proceed with this graph.
+    fn record_check(&self, stamp: Stamp, passed: bool, still_current: bool) -> bool {
+        let mut state = self.state();
+        state.usage.checks += 1;
+        if !passed {
+            if still_current {
+                state.judged = Some(stamp);
+                state.usage.refusal = Some(Refusal::FailedCheck);
+            }
+            return false;
+        }
+        if state.judged.as_ref() == Some(&stamp) && state.usage.refusal.is_some() {
+            return false;
+        }
+        if still_current {
+            state.judged = Some(stamp);
+            state.usage.refusal = None;
+        }
+        true
     }
 
     /// Leave the file with this `stamp` alone until it changes.
@@ -157,4 +200,37 @@ fn stamp_of(info: &Path) -> Stamp {
         .collect();
     stamp.sort();
     stamp
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fake_stamp(name: &str, len: u64) -> Stamp {
+        vec![(PathBuf::from(name), len, SystemTime::UNIX_EPOCH)]
+    }
+
+    #[test]
+    fn a_passing_file_check_does_not_overwrite_a_concurrent_refusal_for_the_same_stamp() {
+        let file = CommitGraphFile::default();
+        let stamp = fake_stamp("commit-graph", 100);
+        file.refuse(stamp.clone(), Refusal::Contradicted);
+
+        assert!(!file.record_check(stamp, true, true));
+        assert_eq!(file.usage().checks, 1);
+        assert_eq!(file.usage().refusal, Some(Refusal::Contradicted));
+    }
+
+    #[test]
+    fn a_stale_check_does_not_overwrite_a_newer_stamps_verdict() {
+        let file = CommitGraphFile::default();
+        let old = fake_stamp("commit-graph", 100);
+        let newer = fake_stamp("commit-graph", 200);
+
+        assert!(file.record_check(newer.clone(), true, true));
+        assert!(!file.record_check(old, false, false));
+        assert_eq!(file.usage().checks, 2);
+        assert_eq!(file.usage().refusal, None);
+        assert_eq!(file.state().judged, Some(newer));
+    }
 }

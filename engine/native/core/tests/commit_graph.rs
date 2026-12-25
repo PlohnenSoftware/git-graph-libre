@@ -743,3 +743,147 @@ fn load_commits_reports_commit_graph_refusal_only_for_plain_topological_order() 
     let without_file = load_commits(&engine, &base).expect("topo load without file failed");
     assert_eq!(without_file.commit_graph_refused, None);
 }
+
+#[test]
+fn a_damaged_split_layer_is_refused() {
+    require_git!();
+    let mut fixture = Fixture::with_file();
+    let split = ["commit-graph", "write", "--reachable", "--split=no-merge"];
+    fixture.repo.git(&split);
+    fixture.repo.commit("newer");
+    fixture.repo.git(&split);
+    let parts = fixture.repo.path().join(".git/objects/info/commit-graphs");
+    let chain = std::fs::read_to_string(parts.join("commit-graph-chain")).unwrap();
+    let first_hash = chain.lines().next().expect("split chain must have a base");
+    let part = parts.join(format!("graph-{first_hash}.graph"));
+
+    let mut file = GraphFile::read(part);
+    let at = file.fields(&fixture.hashes[5]) + 3;
+    file.bytes[at] ^= 1;
+    file.write();
+
+    let engine = fixture.open();
+    fixture.assert_pages(&engine, Some(Refusal::FailedCheck), false);
+}
+
+#[test]
+fn a_file_without_generations_is_refused() {
+    require_git!();
+    let fixture = Fixture::with_file();
+    let mut file = GraphFile::read(fixture.file());
+    let cdat = file.chunk(b"CDAT");
+    let count = (cdat.end - cdat.start) / ENTRY;
+    // Clear the top 30 bits (v1 topological generation) of every CDAT entry to 0 (uncomputed),
+    // keeping the 34-bit committer timestamp intact, and recompute the trailer checksum.
+    for idx in 0..count {
+        let gen_date_at = cdat.start + idx * ENTRY + HASH + 8;
+        let raw = u64::from_be_bytes(file.bytes[gen_date_at..gen_date_at + 8].try_into().unwrap());
+        let without_gen = raw & ((1_u64 << 34) - 1);
+        file.bytes[gen_date_at..gen_date_at + 8].copy_from_slice(&without_gen.to_be_bytes());
+    }
+    file.reseal();
+    file.write();
+
+    fixture.assert_pages(&fixture.open(), Some(Refusal::FailedCheck), false);
+}
+
+#[test]
+fn an_octopus_merge_matches_git_and_catches_a_forged_extra_parent() {
+    require_git!();
+    let repo = TestRepo::new();
+    // Root commit plus four sibling commits (same generation = 2), then a 3-parent octopus merge
+    // of the first three (which writes an EDGE chunk in the commit-graph).
+    let stream = "\
+commit refs/heads/p1\nmark :1\nauthor A <a@example.com> 1600000000 +0000\ncommitter T <t@example.com> 1600000000 +0000\ndata 4\nroot\nM 100644 inline a.txt\ndata 2\n0\n\n\
+commit refs/heads/p1\nmark :2\nauthor A <a@example.com> 1600000060 +0000\ncommitter T <t@example.com> 1600000060 +0000\ndata 2\np1\nfrom :1\nM 100644 inline p1.txt\ndata 2\n1\n\n\
+commit refs/heads/p2\nmark :3\nauthor A <a@example.com> 1600000120 +0000\ncommitter T <t@example.com> 1600000120 +0000\ndata 2\np2\nfrom :1\nM 100644 inline p2.txt\ndata 2\n2\n\n\
+commit refs/heads/p3\nmark :4\nauthor A <a@example.com> 1600000180 +0000\ncommitter T <t@example.com> 1600000180 +0000\ndata 2\np3\nfrom :1\nM 100644 inline p3.txt\ndata 2\n3\n\n\
+commit refs/heads/p4\nmark :5\nauthor A <a@example.com> 1600000240 +0000\ncommitter T <t@example.com> 1600000240 +0000\ndata 2\np4\nfrom :1\nM 100644 inline p4.txt\ndata 2\n4\n\n\
+commit refs/heads/main\nmark :6\nauthor A <a@example.com> 1600000300 +0000\ncommitter T <t@example.com> 1600000300 +0000\ndata 7\noctopus\nfrom :2\nmerge :3\nmerge :4\nM 100644 inline m.txt\ndata 2\nm\n\n";
+    repo.git_stdin(
+        &["fast-import", "--quiet", "--export-marks=.git/marks.txt"],
+        stream,
+    );
+    repo.git(&["symbolic-ref", "HEAD", "refs/heads/main"]);
+    let marks = std::fs::read_to_string(repo.path().join(".git/marks.txt")).unwrap();
+    let mut hashes = vec![String::new(); 6];
+    for line in marks.lines() {
+        let (mark, hash) = line.split_once(' ').unwrap();
+        let mark: usize = mark.trim_start_matches(':').parse().unwrap();
+        hashes[mark - 1] = hash.to_string();
+    }
+    repo.git(&["commit-graph", "write", "--reachable"]);
+
+    let expected: Vec<String> = repo
+        .git(&["-c", "core.commitGraph=false", "log", "--format=%H", "--topo-order", "--branches"])
+        .lines()
+        .map(str::to_string)
+        .collect();
+    let engine = Repo::discover(repo.path()).unwrap();
+    assert_eq!(rows(&engine, &topo(100)), expected);
+    assert_eq!(engine.commit_graph_usage().pages, 1);
+    assert_eq!(engine.commit_graph_usage().refusal, None);
+
+    // Forge the 3rd parent in the EDGE chunk: replace p3 with p4 (same generation = 2) and reseal.
+    let mut file = GraphFile::read(repo.path().join(".git/objects/info/commit-graph"));
+    let edge = file.chunk(b"EDGE");
+    let p3_pos = u32::try_from(file.position(&hashes[3])).unwrap();
+    let p4_pos = u32::try_from(file.position(&hashes[4])).unwrap();
+    let mut replaced = false;
+    for at in (edge.start..edge.end).step_by(4) {
+        let raw = file.u32_at(at);
+        if (raw & 0x7FFF_FFFF) == p3_pos {
+            let forged = (raw & 0x8000_0000) | p4_pos;
+            file.bytes[at..at + 4].copy_from_slice(&forged.to_be_bytes());
+            replaced = true;
+            break;
+        }
+    }
+    assert!(replaced, "p3 must appear in the EDGE chunk");
+    file.reseal();
+    file.write();
+
+    let engine = Repo::discover(repo.path()).unwrap();
+    assert_eq!(rows(&engine, &topo(100)), expected);
+    assert_eq!(
+        engine.commit_graph_usage().refusal,
+        Some(Refusal::Contradicted)
+    );
+}
+
+#[test]
+fn blame_ignores_a_poisoned_split_chain_when_a_single_file_exists() {
+    require_git!();
+    let fixture = fixture();
+    let blame = || {
+        let engine = fixture.open();
+        let answer = read_blame(&engine, "g.txt", "HEAD").expect("the engine declined");
+        format!("{answer:?}")
+    };
+    let expected = blame();
+
+    // Build a split commit-graph with Bloom filters and zero out its BDAT filters (without
+    // resealing — if BloomIndex read it instead of the single file, blame would miss edits).
+    fixture.repo.git(&[
+        "commit-graph",
+        "write",
+        "--reachable",
+        "--changed-paths",
+        "--split=no-merge",
+    ]);
+    let parts = fixture.repo.path().join(".git/objects/info/commit-graphs");
+    let chain = std::fs::read_to_string(parts.join("commit-graph-chain")).unwrap();
+    let part = parts.join(format!("graph-{}.graph", chain.lines().next().unwrap()));
+    let mut split_file = GraphFile::read(part);
+    let filters = split_file.chunk(b"BDAT");
+    split_file.bytes[filters.start + 12..filters.end].fill(0);
+    split_file.write();
+
+    // Keep the poisoned split chain beside a valid single file that has no Bloom chunks.
+    let saved = fixture.repo.path().join(".git/objects/info/commit-graphs-saved");
+    std::fs::rename(&parts, &saved).unwrap();
+    fixture.write_file();
+    std::fs::rename(&saved, &parts).unwrap();
+
+    assert_eq!(blame(), expected);
+}

@@ -159,16 +159,19 @@ pub fn read_blame(repo: &Repo, file_path: &str, rev: &str) -> Result<BlameResult
 
     // Checked before anything is read from it: a wrong changed-path filter would hide the commit
     // that wrote a line, and a wrong parent would skip it.
-    let commit_graph = repo.commit_graph.checked(&git).map(|(graph, _)| graph);
+    let checked = repo.commit_graph.checked(&git);
+    let commit_graph = checked.as_ref().map(|(graph, _)| graph);
     let mut graph = git
-        .revision_graph_with_commit_graph::<ggl_blame::CommitMetadata>(commit_graph.as_ref())
+        .revision_graph_with_commit_graph::<ggl_blame::CommitMetadata>(commit_graph)
         .map_err(|e| decline(format!("could not open revision graph: {e}")))?;
     let mut resource_cache = git
         .diff_resource_cache_for_tree_diff()
         .map_err(|e| decline(format!("could not prepare diff resource cache: {e}")))?;
 
-    let bloom = commit_graph.as_ref().and_then(|_| {
-        ggl_blame::BloomIndex::open(git.objects.store_ref().path(), git.object_hash())
+    let bloom = checked.as_ref().and_then(|(_, stamp)| {
+        let bloom = ggl_blame::BloomIndex::open(git.objects.store_ref().path(), git.object_hash())?;
+        // Git replaced the file between the check and this read: drop the unchecked filters.
+        repo.commit_graph.stamp_matches(&git, stamp).then_some(bloom)
     });
 
     let options = ggl_blame::Options {

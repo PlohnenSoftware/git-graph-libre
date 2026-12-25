@@ -29,8 +29,11 @@ struct Reader<'repo> {
 
 impl Reader<'_> {
     fn read(&self, id: ObjectId) -> Result<Node> {
-        if let Some(commit) = self.graph.as_ref().and_then(|graph| graph.commit_by_id(id)) {
-            let graph = self.graph.as_ref().expect("the commit came from it");
+        if let Some((graph, commit)) = self
+            .graph
+            .as_ref()
+            .and_then(|graph| Some((graph, graph.commit_by_id(id)?)))
+        {
             let mut parents = Vec::new();
             for parent in commit.iter_parents() {
                 let position = parent.git_ctx("Could not read the commit-graph")?;
