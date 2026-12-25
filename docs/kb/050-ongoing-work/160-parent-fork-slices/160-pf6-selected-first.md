@@ -89,9 +89,10 @@ The commands are in the register.
 - **Branch and commits:** `feat/pf6-dropdown-selected-first` — `ba070591 G wip(toolbar): selected entries first in the dropdowns, unfinished (PF6)` (the maintainer's save of my unfinished code, now in main), `d3809df5 G test(toolbar): pin the selected-first dropdown order and document it (PF6)`
 - **Pull request:** opens once main is pushed
 - **Changelog and docs:** entry under Added in `CHANGELOG.md`; one sentence at the dropdown widget in the Webview UI Styling Guide
-- **Files changed:** `src/webview/dropdown.ts` (+45/−7, in ba070591; re-read, no correction needed), `tests/webview/dropdown.test.ts` (+109), `CHANGELOG.md` (+3/−1), styling guide (+3)
+- **Files changed:** `src/webview/dropdown.ts` (+45/−7, in ba070591; re-read, no correction needed), `tests/webview/dropdown.test.ts` (+109), `CHANGELOG.md` (+3), styling guide (+3)
 - **Tests added or changed:** 7 added in `dropdown.test.ts` (13 before, 20 after in that file)
 - **Gates:** dropdown and remoteFilterDropdown webview tests 32/32 pass; with the code from before ba070591 put back, 4 of the new tests fail; `tsc` for `src/webview` and `tests` clean; strict Biome clean on both touched code files; no new texts, so no l10n check; Sonar: integrator
 - **Acceptance:** Show All, b, d, a, c, e order: met (test). A click moves no row, next opening gives Show All, a, b, d, c, e: met. Show All selected keeps today's order: met. Filter and Enter in the new order: met (filter goes by entry, not by row number). Options arriving while open keep the first rows: met. Repository list unchanged: met (test). Not tried by hand in VS Code.
 - **Deviations from the slice:** `filter()` maps rows through a `rowOrder` list instead of reading `data-id`; headers have no `data-id`, and the result is the same.
+- **Review by the manager (Claude Opus 5.6):** the browser keeps the scroll position of a hidden list, so a list that had been scrolled down opened there again, without the selected entries in view. A list with several choices now opens at the top; 2 more tests, 34 pass, and one of them fails without the change. A line of the wildcard entry in `CHANGELOG.md` had been deleted by accident and is back.
 - **Open questions / follow-ups:** none
