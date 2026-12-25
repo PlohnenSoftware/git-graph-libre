@@ -15,7 +15,7 @@ Needs: —
 Upstream issue: [#86](https://github.com/asispts/neo-git-graph/issues/86). The
 maintainer chose "Color by type" out of the ways to do it.
 
-Branch: `feat/color-commit-types`
+Branch: `feat/pf9-color-commit-types`
 
 Pull request title: `feat(graph): add a setting that colors commit types such as feat and fix`
 
@@ -106,8 +106,9 @@ The commands are in the register.
   - `d82aa3c0 G feat(graph): color Conventional Commits type prefixes when enabled (PF9)`
   - `0d97b6fc G fix(styles): apply light-theme token fallbacks in High Contrast Light (PF9)`
   - `c48d5d09 G docs(graph): document repository.colorCommitTypes in README and CHANGELOG (PF9)`
-  - plus this report commit
-- **Pull request:** none yet (manager opens the pull request)
+  - `0b9f7cc5 G docs(kb): record PF9 report and mark done (PF9)`
+  - plus this PR-number report update commit
+- **Pull request:** #135, ready for review
 - **Changelog and docs:** Added user-facing entry under `[Unreleased]` / `### Added` in `CHANGELOG.md` and a `repository.colorCommitTypes` row in `README.md`'s Configuration table.
 - **Files changed:** 25 files changed before this report (`+391 / -3` from `git diff --stat 4973d353..HEAD`):
   - Manifest & l10n: `package.json` (+5), `package.nls.json` (+2), `package.nls.nl.json` (+2), `package.nls.pl.json` (+2), `package.nls.zh-cn.json` (+2), `package.nls.zh-tw.json` (+2)
@@ -144,5 +145,5 @@ The commands are in the register.
 - **Deviations from the slice:**
   - Typed `colorCommitTypes?: boolean` as optional on `GitGraphViewState` in `src/types.ts` (matching recent opt-in booleans like `multiMergeShowLaneMode`, `showPullButton`, and `showStatusStrip`, defaulting via `viewState.colorCommitTypes ?? false` in `src/webview/main.ts`), avoiding edits to ~40 unrelated webview test fixtures while still asserting it in `webviewHtml.test.ts`, `telemetryConsentScreen.test.ts`, `graph.test.ts`, and `rendering.test.ts`.
   - Re-declared `--ngg-commit-type-*` aliases inside `body.vscode-light` as well as `:root` because CSS custom properties resolve `var()` at the declaring element, and added `body.vscode-high-contrast-light` to that light-theme block so High Contrast Light receives the darkened OKLCH fallback for `--ngg-commit-type-refactor` (no new color literals added).
-  - Branch was named `feat/pf9-color-commit-types` (instead of `feat/color-commit-types` written in the slice).
+  - Branch carries the slice ID (`feat/pf9-color-commit-types`, renamed from `feat/color-commit-types`).
 - **Open questions / follow-ups:** None.
