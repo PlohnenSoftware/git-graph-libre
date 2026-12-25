@@ -9972,6 +9972,9 @@ class GitGraphView {
     addListenerToClass("commitDetailsComparisonExternalDiff", "click", () => {
       this.openComparisonInExternalDiffTool();
     });
+    addListenerToClass("commitDetailsComparisonOpenAllChanges", "click", () => {
+      this.openAllComparisonChanges();
+    });
     addListenerToClass("commitDetailsParent", "click", (e) => {
       const hash = closestHTMLElement(e.target, ".commitDetailsParent")?.dataset.hash;
       if (hash !== undefined) this.showParentCommit(hash);
@@ -10351,6 +10354,34 @@ class GitGraphView {
       repo: this.currentRepo,
       baseRef: comparison.baseRef,
       compareRef: comparison.compareRef
+    });
+  }
+
+  private openAllComparisonChanges() {
+    const comparison = this.expandedCommit?.comparison;
+    const commitDetails = this.expandedCommit?.commitDetails;
+    if (
+      comparison === null ||
+      comparison === undefined ||
+      commitDetails === null ||
+      commitDetails === undefined
+    ) {
+      return;
+    }
+    // The refs, never their labels, as the external diff tool takes them:
+    // every opened version then belongs to the points this comparison
+    // lists, even if a picked name has moved since. The files travel in
+    // the comparison's own order, each as `viewDiff` sends one file.
+    sendMessage({
+      command: "viewComparisonChanges",
+      repo: this.currentRepo,
+      oldRef: comparison.baseRef,
+      newRef: comparison.compareRef,
+      fileChanges: commitDetails.fileChanges.map((fileChange) => ({
+        oldFilePath: fileChange.oldFilePath,
+        newFilePath: fileChange.newFilePath,
+        type: fileChange.type
+      }))
     });
   }
 
@@ -11002,6 +11033,7 @@ const responseHandlers: ResponseHandlerMap = {
   uncommittedDetails: handleUncommittedDetailsResponse,
   openDiffTab: (msg) => handleSuccessFlagResponse(msg, l10n.unableToViewDiff),
   viewDiff: (msg) => handleSuccessFlagResponse(msg, l10n.unableToViewDiff),
+  viewComparisonChanges: handleViewComparisonChangesResponse,
   viewFileAtRevision: (msg) => handleSuccessFlagResponse(msg, l10n.unableToViewFileAtRevision)
 };
 
@@ -11125,6 +11157,13 @@ function handleExternalDirDiffResponse(
   } else if (msg.success === false) {
     showErrorDialog(l10n.unableToOpenExternalDiffTool, null, null);
   }
+}
+function handleViewComparisonChangesResponse(
+  msg: Extract<GGL.ResponseMessage, { command: "viewComparisonChanges" }>
+) {
+  // Turning down the large-comparison question is an answer, not a failure.
+  if (msg.canceled) return;
+  if (msg.success === false) showErrorDialog(l10n.unableToOpenAllChanges, null, null);
 }
 function handleSuccessFlagResponse(msg: { success: boolean }, errorMessage: string) {
   if (msg.success === false) showErrorDialog(errorMessage, null, null);
