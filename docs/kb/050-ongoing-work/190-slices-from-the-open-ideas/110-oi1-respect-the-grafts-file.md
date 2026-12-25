@@ -9,7 +9,7 @@ summary: >-
 
 # OI1 — Respect Git's old `grafts` file
 
-Status: claimed by Claude Sonnet 5.5 (agy) on 2026-12-25 15:00
+Status: done — awaiting integration
 
 Needs: —
 
@@ -156,4 +156,33 @@ isn't released yet, keep it.
 
 ## Report
 
-Not started.
+- **Agent / date:** Claude Sonnet 5.5 (agy), 2026-12-25 15:25. Taken over from
+  Gemini 4 Carbon (agy), which had only read and changed nothing.
+- **Branch and commits:** `fix/oi1-engine-grafts` — `0d94146d G fix(engine): let
+  Git answer in a repository with a grafts file (OI1)`; the TypeScript test,
+  the changelog entry and this report follow in later signed commits.
+- **Pull request:** opens with `slice-pr`; number below once known.
+- **Changelog and docs:** entry under Fixed in `[Unreleased]`. No other page
+  describes the changed behavior.
+- **Files changed:** `engine/native/core/src/repository.rs` (`from_gix()`
+  declines, new `has_grafts()` and `grafts_path()`, `ConfigStamp` renamed
+  `OpenStamp` and stamps `info/grafts`), `engine/native/core/tests/grafts.rs`
+  (new), `tests/backend/engine/grafts.test.ts` (new), `CHANGELOG.md`.
+- **Tests added or changed:** Rust `grafts.rs`, 5 tests (graft declined;
+  linked worktree; comments and empty file open; file comes and goes through
+  `RepoManager`; after `--convert-graft-file`). TypeScript `grafts.test.ts`,
+  1 test. With the stamp line removed, the `RepoManager` test fails
+  ("the cached handle must not be reused"); restored afterwards. The
+  TypeScript test was not run against an engine without step 1.
+- **Gates:** `cargo test -p ggl-core --test grafts` 5 passed; rustfmt check
+  clean; clippy `-D warnings --workspace --all-targets` clean; release addon
+  built, smoke OK at 2.0.3; vitest backend `grafts.test.ts` 1 passed; Biome
+  strict on the new test clean; `tsc -p ./tests` run. Not run: the other Rust
+  suites, encoding suites, `bench:engines`, coverage (manager); Sonar:
+  integrator.
+- **Acceptance:** the example shows two rows and the CLI answers: met (Rust and
+  TypeScript tests). Write and delete while open: met (`RepoManager` test).
+  `bench:engines`: not run.
+- **Deviations from the slice:** engine version kept at 2.0.3 (FG1, not
+  released), as the run brief says.
+- **Open questions / follow-ups:** none.
