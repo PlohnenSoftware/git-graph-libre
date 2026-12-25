@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Keep mode in Reset dialogs.** The **Reset current branch** dialog in the
+  graph and **Reset Current Branch to Here…** in the Reflog tab now offer
+  **Keep** (`git reset --keep`) between **Mixed** and **Hard**, moving files to
+  the target commit while keeping uncommitted changes (staged changes come out
+  unstaged). When Git refuses because an uncommitted file differs between the
+  two commits, the error dialog explains why nothing changed and shows Git's
+  message below.
+
 ## [1.13.0] - 2026-12-24
 
 Prune the branches you have merged, step from a commit to its parents, and see
