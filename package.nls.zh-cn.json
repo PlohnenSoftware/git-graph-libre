@@ -65,6 +65,8 @@
   "config.repository.stashDisplay.table": "图形上方的贮藏表格",
   "config.repository.stashDisplay.graph": "图形中的贮藏",
   "config.repository.stashDisplay.both": "贮藏表格和图形",
+  "config.repository.showWorktreeChanges": "在图表中为每个有未提交更改的其他工作树显示一行，位于其所在提交的上方。默认关闭。",
+  "config.repository.showWorktreeChanges.title": "显示工作树更改",
   "config.repository.showTags": "默认显示标签。仓库设置可按仓库覆盖此值。",
   "config.repository.showTags.title": "显示标签",
   "config.repository.includeReflog": "默认包含仅由 reflog 提到的提交。仓库设置可按仓库覆盖此值。",

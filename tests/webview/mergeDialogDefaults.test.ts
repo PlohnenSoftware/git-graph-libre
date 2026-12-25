@@ -36,6 +36,7 @@ function makeViewState({ mergeNoFastForward, pullBranchNoFastForward }: Defaults
     muteCommitsNotAncestorsOfHead: false,
     muteMergeCommits: false,
     boldCheckedOutCommit: false,
+    showWorktreeChanges: false,
     fetchTagsByDefault: true,
     showTagRemotes: "all",
     mergeNoFastForward,

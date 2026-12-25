@@ -72,6 +72,7 @@ function makeViewState(
     muteCommitsNotAncestorsOfHead: false,
     muteMergeCommits: false,
     boldCheckedOutCommit: false,
+    showWorktreeChanges: false,
     fetchTagsByDefault: true,
     showTagRemotes: "origin",
     mergeNoFastForward: true,

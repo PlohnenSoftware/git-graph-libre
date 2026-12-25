@@ -668,6 +668,11 @@
           "default": "both",
           "description": "%config.repository.stashDisplay%"
         },
+        "git-graph-libre.repository.showWorktreeChanges": {
+          "type": "boolean",
+          "default": false,
+          "description": "%config.repository.showWorktreeChanges%"
+        },
         "git-graph-libre.repository.showTags": {
           "type": "boolean",
           "default": true,

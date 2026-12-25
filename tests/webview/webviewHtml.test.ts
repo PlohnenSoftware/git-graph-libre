@@ -42,6 +42,7 @@ function makeConfig(): Config {
     muteCommitsNotAncestorsOfHead: () => true,
     muteMergeCommits: () => false,
     boldCheckedOutCommit: () => true,
+    showWorktreeChanges: () => true,
     colorCommitTypes: () => true,
     fetchTagsByDefault: () => false,
     showTagRemotes: () => "off",
@@ -126,6 +127,7 @@ describe("webview HTML", () => {
     // Both carry non-default values here, so the assertion proves the config
     // accessor reaches the view state rather than matching a coincidental default.
     expect(viewState.boldCheckedOutCommit).toBe(true);
+    expect(viewState.showWorktreeChanges).toBe(true);
     expect(viewState.colorCommitTypes).toBe(true);
     expect(viewState.fetchTagsByDefault).toBe(false);
     expect(viewState.showTagRemotes).toBe("off");

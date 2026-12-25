@@ -59,6 +59,14 @@ describe("configuration", () => {
     expect(config.boldCheckedOutCommit()).toBe(true);
   });
 
+  it("keeps worktree change rows off until they are turned on", async () => {
+    const { config } = await import("@/config");
+    expect(config.showWorktreeChanges()).toBe(false);
+
+    settings.set("git-graph-libre.repository.showWorktreeChanges", true);
+    expect(config.showWorktreeChanges()).toBe(true);
+  });
+
   it("keeps commit type coloring off until it is turned on", async () => {
     const { config } = await import("@/config");
     expect(config.colorCommitTypes()).toBe(false);
@@ -408,6 +416,7 @@ describe("configuration", () => {
     { accessor: "muteCommitsNotAncestorsOfHead", expected: false },
     { accessor: "muteMergeCommits", expected: false },
     { accessor: "boldCheckedOutCommit", expected: false },
+    { accessor: "showWorktreeChanges", expected: false },
     { accessor: "colorCommitTypes", expected: false },
     { accessor: "fetchTagsByDefault", expected: true },
     { accessor: "showTagRemotes", expected: "origin" },

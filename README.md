@@ -260,6 +260,7 @@ All settings use the `git-graph-libre` prefix.
 | `repository.showTagRemotes`                    | `"origin"`      | Remotes checked for tag badges: `"off"`, `"origin"` or `"all"` |
 | `repository.hideBranches`                      | `[]`            | Branch names/globs the graph never shows (the checked-out branch stays) |
 | `repository.stashDisplay`                      | `"both"`        | Show stashes in the `"table"`, the `"graph"`, or `"both"` |
+| `repository.showWorktreeChanges`               | `false`         | Show each other worktree's uncommitted changes as a row in the graph (opt-in) |
 | `repository.worktreePathTemplate`              | `""`            | Folder for a new worktree: `${repo}` and `${branch}`; empty means `<repo>.worktrees/<branch>` |
 | `repository.worktreesOutsideWorkspace`         | `true`          | List linked worktrees outside the workspace in the dropdown |
 | `remotesControl`                               | `"checkbox"`    | Toolbar control for remote branches: the quick `"checkbox"` or a `"dropdown"` to pick all, specific remotes, or local only |

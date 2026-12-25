@@ -365,6 +365,7 @@ describe("rebaseEditor conflict prediction", () => {
       muteCommitsNotAncestorsOfHead: false,
       muteMergeCommits: false,
       boldCheckedOutCommit: false,
+      showWorktreeChanges: false,
       fetchTagsByDefault: true,
       showTagRemotes: "all",
       mergeNoFastForward: true,

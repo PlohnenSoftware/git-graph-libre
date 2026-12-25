@@ -31,6 +31,7 @@ const defaultViewState: GGL.GitGraphViewState = {
   muteCommitsNotAncestorsOfHead: false,
   muteMergeCommits: false,
   boldCheckedOutCommit: false,
+  showWorktreeChanges: false,
   fetchTagsByDefault: true,
   showTagRemotes: "all",
   mergeNoFastForward: true,

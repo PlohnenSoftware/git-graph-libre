@@ -40,6 +40,7 @@ function makeViewState(addTagAutoIncrementName?: boolean): GGL.GitGraphViewState
     muteCommitsNotAncestorsOfHead: false,
     muteMergeCommits: false,
     boldCheckedOutCommit: false,
+    showWorktreeChanges: false,
     fetchTagsByDefault: true,
     showTagRemotes: "off",
     ...(addTagAutoIncrementName === undefined ? {} : { addTagAutoIncrementName }),

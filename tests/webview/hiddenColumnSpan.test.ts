@@ -38,6 +38,7 @@ const viewState: GGL.GitGraphViewState = {
   muteCommitsNotAncestorsOfHead: false,
   muteMergeCommits: false,
   boldCheckedOutCommit: false,
+  showWorktreeChanges: false,
   fetchTagsByDefault: false,
   showTagRemotes: "all",
   mergeNoFastForward: true,

@@ -61,6 +61,7 @@ const defaultViewState: GGL.GitGraphViewState = {
   muteCommitsNotAncestorsOfHead: true,
   muteMergeCommits: false,
   boldCheckedOutCommit: false,
+  showWorktreeChanges: false,
   colorCommitTypes: false,
   // Deliberately off, unlike the manifest default: the fetch-dialog tests in
   // this file drive the tags checkbox explicitly and assert the "tags not

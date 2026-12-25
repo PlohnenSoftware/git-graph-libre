@@ -33,6 +33,7 @@ declare global {
     muteCommitsNotAncestorsOfHead: boolean;
     muteMergeCommits: boolean;
     boldCheckedOutCommit: boolean;
+    showWorktreeChanges: boolean;
     colorCommitTypes: boolean;
     fetchTagsByDefault: boolean;
     showTagRemotes: GGL.TagRemotesMode;

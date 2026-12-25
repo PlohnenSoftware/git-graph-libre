@@ -28,6 +28,7 @@ const config: Config = {
   muteCommitsNotAncestorsOfHead: false,
   muteMergeCommits: false,
   boldCheckedOutCommit: false,
+  showWorktreeChanges: false,
   colorCommitTypes: false,
   fetchTagsByDefault: true,
   showTagRemotes: "all",

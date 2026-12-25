@@ -65,6 +65,8 @@
   "config.repository.stashDisplay.table": "Stash table above the graph",
   "config.repository.stashDisplay.graph": "Stashes in the graph",
   "config.repository.stashDisplay.both": "Stash table and graph",
+  "config.repository.showWorktreeChanges": "Show a row of uncommitted changes in the graph for each other worktree that has some, above the commit it is on. Disabled by default.",
+  "config.repository.showWorktreeChanges.title": "Show Worktree Changes",
   "config.repository.showTags": "Show tags by default. Repository settings can override this per repository.",
   "config.repository.showTags.title": "Show Tags",
   "config.repository.includeReflog": "Include commits only mentioned by reflog entries by default. Repository settings can override this per repository.",

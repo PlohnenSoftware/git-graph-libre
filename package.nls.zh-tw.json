@@ -65,6 +65,8 @@
   "config.repository.stashDisplay.table": "圖表上方的貯藏表格",
   "config.repository.stashDisplay.graph": "圖表中的貯藏",
   "config.repository.stashDisplay.both": "貯藏表格與圖表",
+  "config.repository.showWorktreeChanges": "在圖表中為每個有未提交更改的其他工作樹顯示一列，位於其所在提交的上方。預設關閉。",
+  "config.repository.showWorktreeChanges.title": "顯示工作樹更改",
   "config.repository.showTags": "預設顯示標籤。存放庫設定可依存放庫覆寫此值。",
   "config.repository.showTags.title": "顯示標籤",
   "config.repository.includeReflog": "預設包含僅由 reflog 提到的提交。存放庫設定可依存放庫覆寫此值。",

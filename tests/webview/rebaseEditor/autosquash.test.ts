@@ -263,6 +263,7 @@ describe("fixup/squash/reword context menu visibility and dialogs (F2-06)", () =
     muteCommitsNotAncestorsOfHead: false,
     muteMergeCommits: false,
     boldCheckedOutCommit: false,
+    showWorktreeChanges: false,
     fetchTagsByDefault: true,
     showTagRemotes: "origin",
     worktreePathTemplate: "",

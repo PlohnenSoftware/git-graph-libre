@@ -78,6 +78,7 @@ export function buildWebviewHtml(opts: {
     muteCommitsNotAncestorsOfHead: config.muteCommitsNotAncestorsOfHead(),
     muteMergeCommits: config.muteMergeCommits(),
     boldCheckedOutCommit: config.boldCheckedOutCommit(),
+    showWorktreeChanges: config.showWorktreeChanges(),
     colorCommitTypes: config.colorCommitTypes(),
     fetchTagsByDefault: config.fetchTagsByDefault(),
     showTagRemotes: config.showTagRemotes(),

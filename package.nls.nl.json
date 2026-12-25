@@ -65,6 +65,8 @@
   "config.repository.stashDisplay.table": "Stashtabel boven de grafiek",
   "config.repository.stashDisplay.graph": "Stashes in de grafiek",
   "config.repository.stashDisplay.both": "Stashtabel en grafiek",
+  "config.repository.showWorktreeChanges": "Toon in de grafiek een rij met niet-gecommitte wijzigingen voor elke andere worktree die er heeft, boven de commit waarop die staat. Standaard uitgeschakeld.",
+  "config.repository.showWorktreeChanges.title": "Worktreewijzigingen weergeven",
   "config.repository.showTags": "Tags standaard weergeven. Repository-instellingen kunnen dit per repository overschrijven.",
   "config.repository.showTags.title": "Tags weergeven",
   "config.repository.includeReflog": "Commits die alleen in reflog-vermeldingen voorkomen standaard meenemen. Repository-instellingen kunnen dit per repository overschrijven.",

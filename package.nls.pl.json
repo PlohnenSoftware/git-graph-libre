@@ -65,6 +65,8 @@
   "config.repository.stashDisplay.table": "Tabela schowków nad grafem",
   "config.repository.stashDisplay.graph": "Schowki na grafie",
   "config.repository.stashDisplay.both": "Tabela schowków i graf",
+  "config.repository.showWorktreeChanges": "Pokazuj na grafie wiersz niezatwierdzonych zmian dla każdego innego worktree, który je ma, nad commitem, na którym stoi. Domyślnie wyłączone.",
+  "config.repository.showWorktreeChanges.title": "Pokazuj zmiany worktree",
   "config.repository.showTags": "Domyślnie pokazuj tagi. Ustawienia repozytorium mogą nadpisać to dla konkretnego repozytorium.",
   "config.repository.showTags.title": "Pokazywanie tagów",
   "config.repository.includeReflog": "Domyślnie uwzględniaj commity wspomniane tylko w reflogu. Ustawienia repozytorium mogą nadpisać to dla konkretnego repozytorium.",

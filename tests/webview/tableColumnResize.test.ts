@@ -47,6 +47,7 @@ function viewState(
     muteCommitsNotAncestorsOfHead: true,
     muteMergeCommits: false,
     boldCheckedOutCommit: false,
+    showWorktreeChanges: false,
     fetchTagsByDefault: true,
     showTagRemotes: "all",
     mergeNoFastForward: true,
