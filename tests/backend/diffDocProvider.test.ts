@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 
 import * as fs from "node:fs";
-import { makeRepo, removeDir } from "@tests/backend/helpers";
+import * as path from "node:path";
+import { git, makeRepo, removeDir } from "@tests/backend/helpers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { gitClientFactory } from "@/backend/gitClient";
 import type { DiffDocProviderDeps } from "@/diffDocProvider";
 
 type FakeUri = { scheme: string; path: string; query: string; toString: () => string };
 
-const closeHandlers = vi.hoisted(() => ({
-  registered: [] as Array<(doc: { uri: FakeUri }) => void>,
-  disposed: 0
-}));
+const mockState = vi.hoisted(() => ({ disposedEmitters: 0 }));
 
 vi.mock("vscode", () => {
   // Mirrors VS Code's Uri: components are kept decoded, `toString()`
@@ -31,10 +28,10 @@ vi.mock("vscode", () => {
     return `${uri.scheme}:${encodedPath}${uri.query === "" ? "" : `?${encodedQuery}`}`;
   }
 
-  function fakeUri(scheme: string, path: string, query: string): FakeUri {
+  function fakeUri(scheme: string, pathPart: string, query: string): FakeUri {
     const uri: FakeUri = {
       scheme,
-      path,
+      path: pathPart,
       query,
       toString: () => toStringOf(uri)
     };
@@ -57,37 +54,73 @@ vi.mock("vscode", () => {
     return fakeUri(components.scheme, components.path ?? "", components.query ?? "");
   }
 
+  class FakeFileSystemError extends Error {
+    public readonly code: string;
+    constructor(code: string, uri?: unknown) {
+      super(`${code}: ${String(uri)}`);
+      this.code = code;
+    }
+    public static FileNotFound(uri?: unknown) {
+      return new FakeFileSystemError("FileNotFound", uri);
+    }
+    public static FileNotADirectory(uri?: unknown) {
+      return new FakeFileSystemError("FileNotADirectory", uri);
+    }
+    public static NoPermissions(uri?: unknown) {
+      return new FakeFileSystemError("NoPermissions", uri);
+    }
+  }
+
   return {
     Uri: { parse, from },
     EventEmitter: class {
-      public event = vi.fn();
-      public dispose = vi.fn();
+      public event = () => ({ dispose: () => undefined });
+      public fire = vi.fn();
+      public dispose = () => {
+        mockState.disposedEmitters += 1;
+      };
     },
-    workspace: {
-      onDidCloseTextDocument: (handler: (doc: { uri: FakeUri }) => void) => {
-        closeHandlers.registered.push(handler);
-        return {
-          dispose: () => {
-            closeHandlers.disposed += 1;
-          }
-        };
+    Disposable: class {
+      private readonly onDispose?: () => void;
+      constructor(onDispose?: () => void) {
+        this.onDispose = onDispose;
       }
+      public dispose() {
+        this.onDispose?.();
+      }
+    },
+    FileType: { Unknown: 0, File: 1, Directory: 2, SymbolicLink: 64 },
+    FileSystemError: FakeFileSystemError,
+    workspace: {
+      onDidCloseTextDocument: () => ({ dispose: () => undefined })
     }
   };
 });
 
-function makeGitClient(result: string | Error) {
-  const show = vi.fn(() =>
-    result instanceof Error ? Promise.reject(result) : Promise.resolve(result)
-  );
-  const cwd = vi.fn(() => ({ show }));
-  return { client: () => ({ cwd }) as never, cwd, show };
+function commitFile(dir: string, name: string, contents: Buffer | string) {
+  const target = path.join(dir, name);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, contents);
+  git(["add", "."], dir);
+  git(["commit", "-m", `add ${name}`], dir);
+}
+
+function decodeText(bytes: Uint8Array): string {
+  return new TextDecoder().decode(bytes);
+}
+
+function thrownCode(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    return (error as { code: string }).code;
+  }
+  throw new Error("Expected the call to throw");
 }
 
 describe("diff document uris", () => {
   afterEach(() => {
-    closeHandlers.registered.length = 0;
-    closeHandlers.disposed = 0;
+    mockState.disposedEmitters = 0;
     vi.resetModules();
   });
 
@@ -136,106 +169,129 @@ describe("diff document uris", () => {
   });
 });
 
-describe("diff document provider", () => {
+describe("diff file system provider through the CLI", () => {
   afterEach(() => {
-    closeHandlers.registered.length = 0;
-    closeHandlers.disposed = 0;
+    mockState.disposedEmitters = 0;
     vi.resetModules();
   });
 
-  it("reads file content at a commit through the git client", async () => {
-    const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
-    const git = makeGitClient("line one\n");
-    const provider = new DiffDocProvider(git.client);
+  it("serves a committed file's bytes and its real size", async () => {
+    const dir = makeRepo();
+    try {
+      const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
+      const { FileType } = await import("vscode");
+      const provider = new DiffDocProvider();
+      const uri = encodeDiffDocUri(dir, "f", "HEAD") as never;
 
-    const content = await provider.provideTextDocumentContent(
-      encodeDiffDocUri("/repo", "f.ts", "abc123") as never
-    );
+      const stat = await provider.stat(uri);
+      const bytes = await provider.readFile(uri);
 
-    expect(content).toBe("line one\n");
-    expect(git.cwd).toHaveBeenCalledWith({ path: "/repo", root: false });
-    expect(git.show).toHaveBeenCalledWith(["abc123:f.ts"]);
+      expect(stat.type).toBe(FileType.File);
+      expect(stat.size).toBe(1);
+      expect(decodeText(bytes)).toBe("x");
+    } finally {
+      removeDir(dir);
+    }
   });
 
-  it("serves a second read from the cache", async () => {
-    const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
-    const git = makeGitClient("cached");
-    const provider = new DiffDocProvider(git.client);
-    const uri = encodeDiffDocUri("/repo", "f.ts", "abc123") as never;
+  it("reads Git once for stat and readFile, then again for the next readFile", async () => {
+    const dir = makeRepo();
+    const { setOperationLog } = await import("@/backend/utils/operationLog");
+    const lines: string[] = [];
+    const log = setOperationLog((line) => lines.push(line));
+    try {
+      const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
+      const provider = new DiffDocProvider();
+      const uri = encodeDiffDocUri(dir, "f", "HEAD") as never;
+      const shows = () => lines.filter((line) => line.includes("operation=diffDoc.show")).length;
 
-    await provider.provideTextDocumentContent(uri);
-    const second = await provider.provideTextDocumentContent(uri);
+      await provider.stat(uri);
+      await provider.readFile(uri);
+      // However many log lines one `git show` writes, stat and readFile
+      // together wrote exactly one show's worth.
+      const oneShow = shows();
+      expect(oneShow).toBeGreaterThan(0);
 
-    expect(second).toBe("cached");
-    expect(git.show).toHaveBeenCalledTimes(1);
+      // The bytes are dropped once readFile has handed them over, so a
+      // later open reads Git again instead of serving kept bytes.
+      await provider.readFile(uri);
+      expect(shows()).toBe(oneShow * 2);
+    } finally {
+      log.dispose();
+      removeDir(dir);
+    }
   });
 
-  it("yields empty content when git cannot show the file", async () => {
-    const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
-    const git = makeGitClient(new Error("unknown revision"));
-    const provider = new DiffDocProvider(git.client);
+  it("keeps one modification time across reads", async () => {
+    const dir = makeRepo();
+    try {
+      const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
+      const provider = new DiffDocProvider();
+      const uri = encodeDiffDocUri(dir, "f", "HEAD") as never;
 
-    const content = await provider.provideTextDocumentContent(
-      encodeDiffDocUri("/repo", "gone.ts", "abc123") as never
-    );
+      const first = await provider.stat(uri);
+      await provider.readFile(uri);
+      const second = await provider.stat(uri);
 
-    expect(content).toBe("");
+      expect(second.mtime).toBe(first.mtime);
+      expect(second.ctime).toBe(first.ctime);
+    } finally {
+      removeDir(dir);
+    }
   });
 
-  it("drops the cached document when its editor closes", async () => {
-    const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
-    const git = makeGitClient("first");
-    const provider = new DiffDocProvider(git.client);
-    const uri = encodeDiffDocUri("/repo", "f.ts", "abc123") as never;
+  it("answers an unreadable version as an empty file, not as missing", async () => {
+    const dir = makeRepo();
+    try {
+      const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
+      const { FileType } = await import("vscode");
+      const provider = new DiffDocProvider();
+      const uri = encodeDiffDocUri(dir, "gone.ts", "HEAD") as never;
 
-    await provider.provideTextDocumentContent(uri);
-    expect(closeHandlers.registered).toHaveLength(1);
-    closeHandlers.registered[0]({ uri: uri as unknown as FakeUri });
-    await provider.provideTextDocumentContent(uri);
+      const stat = await provider.stat(uri);
+      const bytes = await provider.readFile(uri);
 
-    expect(git.show).toHaveBeenCalledTimes(2);
+      expect(stat.type).toBe(FileType.File);
+      expect(stat.size).toBe(0);
+      expect(bytes.byteLength).toBe(0);
+    } finally {
+      removeDir(dir);
+    }
   });
 
-  it("exposes a change event and releases its subscription on dispose", async () => {
-    const { DiffDocProvider } = await import("@/diffDocProvider");
-    const git = makeGitClient("x");
-    const provider = new DiffDocProvider(git.client);
+  it("serves the exact bytes of a file that is not UTF-8", async () => {
+    const dir = makeRepo();
+    try {
+      // Two Shift-JIS characters and a newline: no byte here survives a
+      // UTF-8 decoding, which is what the text provider used to hand back.
+      const shiftJis = Buffer.from([0x82, 0xa0, 0x82, 0xa2, 0x0a]);
+      commitFile(dir, "sjis.txt", shiftJis);
+      const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
+      const provider = new DiffDocProvider();
 
-    expect(provider.onDidChange).toBeTypeOf("function");
-    provider.dispose();
+      const stat = await provider.stat(encodeDiffDocUri(dir, "sjis.txt", "HEAD") as never);
+      const bytes = await provider.readFile(encodeDiffDocUri(dir, "sjis.txt", "HEAD") as never);
 
-    expect(closeHandlers.disposed).toBe(1);
+      expect(stat.size).toBe(shiftJis.byteLength);
+      expect(Buffer.from(bytes)).toEqual(shiftJis);
+    } finally {
+      removeDir(dir);
+    }
   });
 
-  it("declares the uri scheme used for registration", async () => {
-    const { DiffDocProvider } = await import("@/diffDocProvider");
-
-    expect(DiffDocProvider.scheme).toBe("git-graph-libre");
-  });
-});
-
-describe("diff document provider with real Git", () => {
-  afterEach(() => {
-    closeHandlers.registered.length = 0;
-    closeHandlers.disposed = 0;
-    vi.resetModules();
-  });
-
-  it("reads a file of another repository without moving the shared git client", async () => {
+  it("reads each address in its own repository", async () => {
     const repoA = makeRepo();
     const repoB = makeRepo();
     try {
-      const factory = gitClientFactory(repoA, "git");
+      commitFile(repoB, "f", "y");
       const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
-      const provider = new DiffDocProvider(factory.getInstance);
+      const provider = new DiffDocProvider();
 
-      const content = await provider.provideTextDocumentContent(
-        encodeDiffDocUri(repoB, "f", "HEAD") as never
-      );
-      const toplevel = await factory.getInstance().revparse(["--show-toplevel"]);
+      const fromA = await provider.readFile(encodeDiffDocUri(repoA, "f", "HEAD") as never);
+      const fromB = await provider.readFile(encodeDiffDocUri(repoB, "f", "HEAD") as never);
 
-      expect(content).toBe("x");
-      expect(fs.realpathSync(toplevel.trim())).toBe(fs.realpathSync(repoA));
+      expect(decodeText(fromA)).toBe("x");
+      expect(decodeText(fromB)).toBe("y");
     } finally {
       removeDir(repoA);
       removeDir(repoB);
@@ -243,10 +299,41 @@ describe("diff document provider with real Git", () => {
   });
 });
 
-describe("diff document provider on the engine backend", () => {
+describe("diff file system provider surface", () => {
   afterEach(() => {
-    closeHandlers.registered.length = 0;
-    closeHandlers.disposed = 0;
+    mockState.disposedEmitters = 0;
+    vi.resetModules();
+  });
+
+  it("refuses every write and treats no address as a directory", async () => {
+    const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
+    const provider = new DiffDocProvider();
+    const uri = encodeDiffDocUri("/repo", "f.ts", "abc123") as never;
+
+    expect(
+      thrownCode(() => provider.writeFile(uri, new Uint8Array(), { create: true, overwrite: true }))
+    ).toBe("NoPermissions");
+    expect(thrownCode(() => provider.createDirectory(uri))).toBe("NoPermissions");
+    expect(thrownCode(() => provider.delete(uri, { recursive: false }))).toBe("NoPermissions");
+    expect(thrownCode(() => provider.rename(uri, uri, { overwrite: true }))).toBe("NoPermissions");
+    expect(thrownCode(() => provider.readDirectory(uri))).toBe("FileNotADirectory");
+    expect(provider.watch(uri, { recursive: false, excludes: [] }).dispose).toBeTypeOf("function");
+    expect(provider.onDidChangeFile).toBeTypeOf("function");
+  });
+
+  it("declares the scheme and disposes its change emitter", async () => {
+    const { DiffDocProvider } = await import("@/diffDocProvider");
+    const provider = new DiffDocProvider();
+
+    expect(DiffDocProvider.scheme).toBe("git-graph-libre");
+    provider.dispose();
+    expect(mockState.disposedEmitters).toBe(1);
+  });
+});
+
+describe("diff file system provider on the engine backend", () => {
+  afterEach(() => {
+    mockState.disposedEmitters = 0;
     vi.resetModules();
   });
 
@@ -262,43 +349,47 @@ describe("diff document provider on the engine backend", () => {
 
   // Verified unless a case says otherwise: the engine paths below are only
   // reachable for a repository Git has confirmed.
-  async function readWith(git: ReturnType<typeof makeGitClient>, deps: DiffDocProviderDeps = {}) {
+  async function readBytesWith(repo: string, deps: DiffDocProviderDeps = {}, file = "f") {
     const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
-    const provider = new DiffDocProvider(git.client, { isVerified: () => true, ...deps });
-    return {
-      content: await provider.provideTextDocumentContent(
-        encodeDiffDocUri("/repo", "f.ts", "abc123") as never
-      ),
-      provider
-    };
+    const provider = new DiffDocProvider({ isVerified: () => true, ...deps });
+    return provider.readFile(encodeDiffDocUri(repo, file, "HEAD") as never);
   }
 
-  it("serves engine text without touching the git client", async () => {
-    const git = makeGitClient("cli text");
+  it("serves engine text as its UTF-8 bytes without the CLI", async () => {
     const addon = fileAddon(JSON.stringify({ contents: "engine text\n", binary: false }));
-    const { content } = await readWith(git, {
+    const bytes = await readBytesWith("/repo", {
       backend: () => "auto",
       addonProvider: addon.provider
     });
 
-    expect(content).toBe("engine text\n");
-    expect(git.show).not.toHaveBeenCalled();
-    expect(addon.loadCommitFile).toHaveBeenCalledWith("/repo", "abc123", "f.ts");
+    expect(Buffer.from(bytes)).toEqual(Buffer.from("engine text\n", "utf8"));
+    expect(addon.loadCommitFile).toHaveBeenCalledWith("/repo", "HEAD", "f");
   });
 
-  it("logs one engine route line when the engine serves file text", async () => {
+  it("keeps non-ASCII text and a byte order mark byte-exact", async () => {
+    const contents = "\uFEFFhéllo\n";
+    const addon = fileAddon(JSON.stringify({ contents, binary: false }));
+    const bytes = await readBytesWith("/repo", {
+      backend: () => "auto",
+      addonProvider: addon.provider
+    });
+
+    expect(Buffer.from(bytes)).toEqual(Buffer.from(contents, "utf8"));
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  });
+
+  it("logs one engine route line when the engine serves the file", async () => {
     const { setOperationLog } = await import("@/backend/utils/operationLog");
     const lines: string[] = [];
     const log = setOperationLog((line) => lines.push(line));
-    const git = makeGitClient("cli text");
     const addon = fileAddon(JSON.stringify({ contents: "engine text\n", binary: false }));
     try {
-      const { content } = await readWith(git, {
+      const bytes = await readBytesWith("/repo", {
         backend: () => "auto",
         addonProvider: addon.provider
       });
 
-      expect(content).toBe("engine text\n");
+      expect(decodeText(bytes)).toBe("engine text\n");
       expect(
         lines.filter((line) => line.includes("operation=loadCommitFile backend=engine"))
       ).toHaveLength(1);
@@ -307,61 +398,42 @@ describe("diff document provider on the engine backend", () => {
     }
   });
 
-  it("logs no engine route line on the git-cli preference", async () => {
+  it("never loads the addon on the git-cli preference, and logs no engine line", async () => {
+    const dir = makeRepo();
     const { setOperationLog } = await import("@/backend/utils/operationLog");
     const lines: string[] = [];
     const log = setOperationLog((line) => lines.push(line));
-    const git = makeGitClient("cli text");
     const addon = fileAddon(JSON.stringify({ contents: "engine text", binary: false }));
+    const load = vi.fn(addon.provider);
     try {
-      const { content } = await readWith(git, {
-        backend: () => "git-cli",
-        addonProvider: addon.provider
-      });
+      const bytes = await readBytesWith(dir, { backend: () => "git-cli", addonProvider: load });
 
-      expect(content).toBe("cli text");
+      expect(decodeText(bytes)).toBe("x");
+      expect(load).not.toHaveBeenCalled();
       expect(lines.some((line) => line.includes("operation=loadCommitFile backend=engine"))).toBe(
         false
       );
     } finally {
       log.dispose();
+      removeDir(dir);
     }
   });
 
-  it("caches the engine answer like the CLI one", async () => {
-    const git = makeGitClient("cli text");
-    const addon = fileAddon(JSON.stringify({ contents: "engine text", binary: false }));
-    const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
-    const provider = new DiffDocProvider(git.client, {
-      backend: () => "auto",
-      addonProvider: addon.provider,
-      isVerified: () => true
-    });
-    const uri = encodeDiffDocUri("/repo", "f.ts", "abc123") as never;
-
-    await provider.provideTextDocumentContent(uri);
-    const second = await provider.provideTextDocumentContent(uri);
-
-    expect(second).toBe("engine text");
-    expect(addon.loadCommitFile).toHaveBeenCalledTimes(1);
-    expect(git.show).not.toHaveBeenCalled();
-  });
-
   it("reads a repository Git has not confirmed through the CLI, and says why", async () => {
+    const dir = makeRepo();
     const { setOperationLog } = await import("@/backend/utils/operationLog");
     const lines: string[] = [];
     const log = setOperationLog((line) => lines.push(line));
-    const git = makeGitClient("cli text");
     const addon = fileAddon(JSON.stringify({ contents: "engine text", binary: false }));
     const load = vi.fn(addon.provider);
     try {
-      const { content } = await readWith(git, {
+      const bytes = await readBytesWith(dir, {
         backend: () => "auto",
         addonProvider: load,
-        isVerified: (repo) => repo !== "/repo"
+        isVerified: () => false
       });
 
-      expect(content).toBe("cli text");
+      expect(decodeText(bytes)).toBe("x");
       expect(load).not.toHaveBeenCalled();
       expect(lines).toContainEqual(
         expect.stringContaining("operation=loadCommitFile backend=cli reason=unverified")
@@ -369,64 +441,69 @@ describe("diff document provider on the engine backend", () => {
       expect(lines).toContainEqual(expect.stringContaining("operation=diffDoc.show"));
     } finally {
       log.dispose();
+      removeDir(dir);
     }
   });
 
-  it("never loads the addon on the git-cli preference", async () => {
-    const git = makeGitClient("cli text");
-    const addon = fileAddon(JSON.stringify({ contents: "engine text", binary: false }));
-    const load = vi.fn(addon.provider);
-    const { content } = await readWith(git, { backend: () => "git-cli", addonProvider: load });
-
-    expect(content).toBe("cli text");
-    expect(load).not.toHaveBeenCalled();
-    expect(git.show).toHaveBeenCalledWith(["abc123:f.ts"]);
-  });
-
   it("falls back to the CLI when no addon is available", async () => {
-    const git = makeGitClient("cli text");
-    const { content } = await readWith(git, { backend: () => "auto", addonProvider: () => null });
+    const dir = makeRepo();
+    try {
+      const bytes = await readBytesWith(dir, { backend: () => "auto", addonProvider: () => null });
 
-    expect(content).toBe("cli text");
-    expect(git.show).toHaveBeenCalledWith(["abc123:f.ts"]);
+      expect(decodeText(bytes)).toBe("x");
+    } finally {
+      removeDir(dir);
+    }
   });
 
   it.each(["a decline", "a genuine failure"])("falls back to the CLI on %s", async (name) => {
-    const git = makeGitClient("cli text");
-    const addon =
-      name === "a decline"
-        ? fileAddon(new Error("Unsupported: file not stubbed"))
-        : fileAddon(new Error("Git: corrupt object"));
-    const { content } = await readWith(git, {
-      backend: () => "auto",
-      addonProvider: addon.provider
-    });
+    const dir = makeRepo();
+    try {
+      const addon =
+        name === "a decline"
+          ? fileAddon(new Error("Unsupported: file not stubbed"))
+          : fileAddon(new Error("Git: corrupt object"));
+      const bytes = await readBytesWith(dir, {
+        backend: () => "auto",
+        addonProvider: addon.provider
+      });
 
-    expect(content).toBe("cli text");
-    expect(git.show).toHaveBeenCalledWith(["abc123:f.ts"]);
+      expect(decodeText(bytes)).toBe("x");
+    } finally {
+      removeDir(dir);
+    }
   });
 
-  it("falls back to the CLI on the binary marker, keeping the binary presentation", async () => {
-    const git = makeGitClient("binary\tbytes");
-    const addon = fileAddon(JSON.stringify({ contents: null, binary: true }));
-    const { content } = await readWith(git, {
-      backend: () => "auto",
-      addonProvider: addon.provider
-    });
+  it("serves the exact CLI bytes on the binary marker, images included", async () => {
+    const dir = makeRepo();
+    try {
+      const binary = Buffer.from([0x00, 0x01, 0xff, 0x82, 0xa0]);
+      commitFile(dir, "bin.dat", binary);
+      const addon = fileAddon(JSON.stringify({ contents: null, binary: true }));
+      const bytes = await readBytesWith(
+        dir,
+        { backend: () => "auto", addonProvider: addon.provider },
+        "bin.dat"
+      );
 
-    expect(content).toBe("binary\tbytes");
-    expect(git.show).toHaveBeenCalledWith(["abc123:f.ts"]);
+      expect(Buffer.from(bytes)).toEqual(binary);
+    } finally {
+      removeDir(dir);
+    }
   });
 
   it("falls back to the CLI on a malformed payload", async () => {
-    const git = makeGitClient("cli text");
-    const addon = fileAddon("not json");
-    const { content } = await readWith(git, {
-      backend: () => "auto",
-      addonProvider: addon.provider
-    });
+    const dir = makeRepo();
+    try {
+      const addon = fileAddon("not json");
+      const bytes = await readBytesWith(dir, {
+        backend: () => "auto",
+        addonProvider: addon.provider
+      });
 
-    expect(content).toBe("cli text");
-    expect(git.show).toHaveBeenCalledWith(["abc123:f.ts"]);
+      expect(decodeText(bytes)).toBe("x");
+    } finally {
+      removeDir(dir);
+    }
   });
 });

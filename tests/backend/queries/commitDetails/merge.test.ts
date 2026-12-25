@@ -4,7 +4,6 @@ import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
 import { simpleGit } from "simple-git";
 import { describe, expect, it, vi } from "vitest";
-import { gitClientFactory } from "@/backend/gitClient";
 import { commitDetails } from "@/backend/queries/commitDetails";
 import type { GitCommitDetails, QueryResult } from "@/backend/types";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
@@ -31,6 +30,19 @@ vi.mock("vscode", () => {
     EventEmitter: class {
       public event = vi.fn();
       public dispose = vi.fn();
+    },
+    Disposable: class {
+      public dispose = vi.fn();
+    },
+    FileType: { Unknown: 0, File: 1, Directory: 2, SymbolicLink: 64 },
+    FileSystemError: class extends Error {
+      public code = "Unknown";
+      public static FileNotADirectory() {
+        return new this("not a directory");
+      }
+      public static NoPermissions() {
+        return new this("no permissions");
+      }
     },
     workspace: {
       onDidCloseTextDocument: () => ({ dispose: () => undefined })
@@ -125,7 +137,7 @@ describe("commitDetails for a merge commit on the CLI path", () => {
   it("opens a non-empty diff for every listed file through the provider", async () => {
     const { DiffDocProvider, encodeDiffDocUri } = await import("@/diffDocProvider");
     const { dir, mergeHash } = makeMergeRepo();
-    const provider = new DiffDocProvider(gitClientFactory(dir, "git").getInstance);
+    const provider = new DiffDocProvider();
     try {
       const details = expectCommitDetails(
         await commitDetails(simpleGit(dir), {
@@ -139,13 +151,14 @@ describe("commitDetails for a merge commit on the CLI path", () => {
       for (const change of details.fileChanges) {
         // The two sides `viewDiff` opens for a commit-details file: the
         // first parent (`<hash>^`) against the commit itself.
+        const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
         const [oldText, newText] = await Promise.all([
-          provider.provideTextDocumentContent(
-            encodeDiffDocUri(dir, change.oldFilePath, `${mergeHash}^`) as never
-          ),
-          provider.provideTextDocumentContent(
-            encodeDiffDocUri(dir, change.newFilePath, mergeHash) as never
-          )
+          provider
+            .readFile(encodeDiffDocUri(dir, change.oldFilePath, `${mergeHash}^`) as never)
+            .then(decode),
+          provider
+            .readFile(encodeDiffDocUri(dir, change.newFilePath, mergeHash) as never)
+            .then(decode)
         ]);
         expect(oldText, `${change.newFilePath} old side`).not.toBe(newText);
       }

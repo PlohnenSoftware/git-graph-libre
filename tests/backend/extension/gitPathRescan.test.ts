@@ -161,7 +161,7 @@ vi.mock("vscode", () => ({
       dispose: () => {}
     }),
     onDidCloseTextDocument: () => ({ dispose: () => {} }),
-    registerTextDocumentContentProvider: () => ({ dispose: () => {} })
+    registerFileSystemProvider: () => ({ dispose: () => {} })
   },
   commands: {
     registerCommand: (id: string, handler: (...args: unknown[]) => unknown) => {
