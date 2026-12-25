@@ -573,5 +573,24 @@ order when:
   - 250 rows of 150,000 commits with old tags take at most a fifth of today's time after the first load: **met** (median 56.7 ms against 399.2 ms before, about one seventh; first loads 75.0 ms against 578.3 ms in the same side-by-side series).
   - No change in results or timings without the file, and in the other orders: **met** (rows identical before/after in every measured order; without the file 391.4 ms against 395.1 ms; topological and date medians within run variance; `bench:engines` outputs identical).
   - All engine tests, `bench:engines`, the full gate, and a look at it in VS Code: **partially met** — the focused suites, the release build and a limited `bench:engines` run pass as listed; the full gate and the VS Code look remain for the manager.
+- **Review by the manager (Claude Opus 5.6), 2026-12-25:** found and fixed one
+  gap: the committer date of a starting commit was taken from the file without
+  a check when that commit was not on the page itself. With a date the file
+  cannot hold (after the year 2514, or before 1970) and equal author dates, the
+  page began with the wrong commit. The walk opens every commit that becomes
+  ready anyway, so it now compares the whole entry there, which costs nothing.
+  `commit_graph` has 30 tests now, and the new one fails without the fix.
+  **Topological order has the same gap** (part 1, on `main`): there a check
+  costs one more read per branch and tag, so it is left as it is.
+  Compared with the engine of `main` on 121 random repositories (many equal
+  dates, the file covering a part of the history or all of it, one and two
+  generation numbers): 3,872 pages, no difference, and every whole list equal
+  to Git's. Times for 150,000 commits, best of 4, before and after: 250 rows
+  458 and 76 ms, 50,000 rows 735 and 426 ms, an author without commits 742 and
+  637 ms, so no case became slower. After the fix: fmt, clippy, all suites
+  listed above, release build and smoke check pass. **Tried in a real VS Code**
+  (1.152.0-insider): **Author Date Order** from the column menu shows the rows
+  Git shows, and with one wrong bit in the file the rows stay right and the
+  output channel says `commitGraph=ignored reason=failedCheck`.
 - **Deviations from the slice:** The cut recorded under Subslices: the walk stands beside `ranked.rs` reusing its `Ready` ranking; topological order stays on gitoxide's walk, and plain author-date only — first-parent-only author-date loads keep the normal traversal, as first-parent topological loads do, until moving topological order is decided by measuring. A commit in the file with no usable ancestry generation and a commit outside the file that cannot be read take the normal traversal without refusing the file (`FileWalkFailure::Unusable`), where the slice only names the outcome. The 250,000 filtered-walk limit is the shared `read_steps` bound and is exercised by the filtered cases, not by a dedicated at-the-boundary history. Facts that differed from the slice text: `Commit::ancestry_generation()` returns a result in the pinned gitoxide and its key is ordered through `topological_level()`/`corrected_commit_date()`; the part 2 branch is `perf/fg1p2-engine-author-date-order`, not the name the page held.
 - **Open questions / follow-ups:** Manager to run the encoding suites, the full test suite, coverage, SonarQube, and the VS Code check (a large repository after `git commit-graph write --reachable`, **Author-Date Order**, then a damaged file and its log line). Later, by measuring: whether topological order and first-parent-only loads should move to this walk.
