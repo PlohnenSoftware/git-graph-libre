@@ -87,7 +87,7 @@ The commands are in the register.
 
 - **Agent / date:** Claude Sonnet 5.5 (agy), 2026-12-25 15:10
 - **Branch and commits:** `feat/pf6-dropdown-selected-first` — `ba070591 G wip(toolbar): selected entries first in the dropdowns, unfinished (PF6)` (the maintainer's save of my unfinished code, now in main), `d3809df5 G test(toolbar): pin the selected-first dropdown order and document it (PF6)`
-- **Pull request:** opens once main is pushed
+- **Pull request:** #137
 - **Changelog and docs:** entry under Added in `CHANGELOG.md`; one sentence at the dropdown widget in the Webview UI Styling Guide
 - **Files changed:** `src/webview/dropdown.ts` (+45/−7, in ba070591; re-read, no correction needed), `tests/webview/dropdown.test.ts` (+109), `CHANGELOG.md` (+3), styling guide (+3)
 - **Tests added or changed:** 7 added in `dropdown.test.ts` (13 before, 20 after in that file)
