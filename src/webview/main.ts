@@ -1581,13 +1581,14 @@ class GitGraphView {
       return;
     }
 
+    const activeFindHash = this.getActiveFindHash();
     this.moreCommitsAvailable = moreAvailable;
     this.commits = page;
     this.commitHead = commitHead;
     // Before the rows are drawn: a tag the snapshot lacks then shows no status
     // while this request runs, rather than "unavailable".
     this.requestRemoteTags();
-    const avatarsNeeded = this.drawCommitPage();
+    const avatarsNeeded = this.drawCommitPage(activeFindHash);
     this.flushPendingExpandedDetailsRefresh();
     this.revealPendingFocusCommit();
 
@@ -1601,10 +1602,10 @@ class GitGraphView {
    * selection and the open details by hash and the Find matches with them.
    * Shared by the changed-page end of `loadCommits` and a worktree-status
    * answer that adds, removes or moves a row, so both rebuild the page the
-   * same way.
+   * same way. The active Find match is kept as an index into the page, so the
+   * caller must read `activeFindHash` before it replaces `this.commits`.
    */
-  private drawCommitPage() {
-    const activeFindHash = this.getActiveFindHash();
+  private drawCommitPage(activeFindHash: string | null) {
     if (this.commits.length > 0 && this.commits[0].hash === "*") {
       const updated = { ...this.commits[0] };
       this.localizeUncommittedCommitMessage(updated);
@@ -7454,8 +7455,9 @@ class GitGraphView {
    */
   private replaceCommitPage(nextPage: GitCommitNode[]) {
     const anchor = this.firstVisibleRowAnchor();
+    const activeFindHash = this.getActiveFindHash();
     this.commits = nextPage;
-    this.drawCommitPage();
+    this.drawCommitPage(activeFindHash);
     this.restoreRowAnchor(anchor);
   }
   private firstVisibleRowAnchor(): { hash: string; top: number } | null {

@@ -960,6 +960,33 @@ describe("worktree change rows on refresh (WT2)", () => {
     expect((row?.nextElementSibling as HTMLElement | null)?.dataset.hash).toBe("def45600");
   });
 
+  it("keeps the active Find match when a row arrives above it", async () => {
+    // Three matches and the last one active: the row above it moves it by one.
+    const [head, feature] = defaultCommits;
+    const oldest: GitCommitNode = { ...feature, hash: "ghi78900", message: "Oldest", refs: [] };
+    const { vscodeMock } = await bootWebview({
+      commits: [head, { ...feature, parentHashes: [oldest.hash] }, oldest],
+      showWorktreeChanges: true,
+      worktrees: [makeWorktree(), otherWorktree()]
+    });
+    const click = (id: string) =>
+      document.getElementById(id)?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const activeHash = () =>
+      document.querySelector<HTMLElement>("tr.commit.findMatchActive")?.dataset.hash;
+    click("findBtn");
+    const input = document.getElementById("findInput") as HTMLInputElement;
+    input.value = "00";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    click("findNextBtn");
+    click("findNextBtn");
+    expect(activeHash()).toBe("ghi78900");
+
+    answerWorktreeStatus(vscodeMock.sentMessages, dirtyStatus(3));
+
+    expect(document.querySelector("tr.worktreeChangesRow")).not.toBeNull();
+    expect(activeHash()).toBe("ghi78900");
+  });
+
   it("draws nothing on a refresh whose answer has the same rows and counts", async () => {
     const { vscodeMock } = await bootWithWorktreeRow();
     const worktreeRowBefore = document.querySelector("tr.worktreeChangesRow");
