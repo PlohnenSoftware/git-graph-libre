@@ -98,7 +98,8 @@ function register(
       gitPath: () => "git",
       dateType: () => "Author Date",
       hideBranches: () => [],
-      showUncommittedChanges: () => false
+      showUncommittedChanges: () => false,
+      showWorktreeChanges: () => false
     } as unknown as Config,
     gitClient: { getInstance: () => instance, setRepo: vi.fn() } as unknown as GitClient,
     repoManager: { getRepos: () => ({}) } as unknown as RepoManager,

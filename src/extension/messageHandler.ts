@@ -1578,6 +1578,13 @@ export function registerMessageHandlers(
         recordGitCommand,
         readWorktrees
       });
+      // The rows' signal, only while they are shown: a popup read with the
+      // setting off shows no row, so it must not count as one seen.
+      if (config.showWorktreeChanges()) {
+        viewFeatures.recordWorktreeStatus({
+          hasChanges: Object.values(result.statuses).some((status) => status.state === "dirty")
+        });
+      }
       await bridge.post({
         command: "worktreeStatus",
         requestId: msg.requestId,

@@ -89,7 +89,9 @@
   local changes only after a second confirmation that lists them. The
   repository dropdown groups a repository's worktrees, including nested ones
   and, if `repository.worktreesOutsideWorkspace` allows, ones outside the
-  workspace
+  workspace. With `repository.showWorktreeChanges` on, each other worktree's
+  uncommitted changes also appear as a row in the graph, above the commit it
+  is on
 - **Tag actions**: Create, push, view details, and delete locally or on selected
   remotes; signed tags are marked with a verified badge in the graph
   - Tags show whether remotes hold the same tag object. Set
@@ -303,7 +305,8 @@ third-party analytics provider.
   opened on one, the uncommitted-changes staging panel being opened, that
   panel actually grouping changes into folders, a stash row appearing in
   the graph, a branch in the graph being marked as checked out in another
-  worktree, the graph being opened on a linked worktree, the built-in Rust
+  worktree, the graph being opened on a linked worktree, another worktree's
+  uncommitted changes appearing as a row in the graph, the built-in Rust
   engine actually serving a repository read,
   that engine being unable to start although the `backend` setting allowed
   it (only which of the five fixed reasons — missing, failed to load, wrong

@@ -61,7 +61,11 @@ function setup(gitBinary = "git") {
     }
   } as unknown as WebviewBridge;
   registerMessageHandlers(bridge, {
-    config: { gitPath: () => gitBinary, backend: () => "git-cli" } as unknown as Config,
+    config: {
+      gitPath: () => gitBinary,
+      backend: () => "git-cli",
+      showWorktreeChanges: () => false
+    } as unknown as Config,
     gitClient: {
       getInstance: () => createSimpleGit({ baseDir: repo, allowWorktreeDirFlag: true })
     } as unknown as GitClient,

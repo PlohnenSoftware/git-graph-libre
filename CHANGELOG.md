@@ -38,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `feature/*login` finds `feature/kim/login`, and `v1.?` finds `v1.2` and
   `v1.20`. Pressing Enter or clicking **Invert selection** toggles the matching
   rows.
+- **See other worktrees' uncommitted changes in the graph.** Turn on
+  `git-graph-libre.repository.showWorktreeChanges` (off by default) and each
+  worktree that has uncommitted changes gets a row in the graph, above the
+  commit it is on, showing its folder and how many changes it has. The row
+  follows commits and checkouts in that worktree, staging included, and
+  opens a menu to go to that worktree. Nothing is staged, reset or cleaned
+  from it.
 
 ### Changed
 

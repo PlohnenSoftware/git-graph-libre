@@ -24,6 +24,7 @@ import {
   VIEW_FEATURE_UNCOMMITTED_PANEL,
   VIEW_FEATURE_UNCOMMITTED_TREE,
   VIEW_FEATURE_UNREACHABLE,
+  VIEW_FEATURE_WORKTREE_CHANGES,
   VIEW_FEATURE_WORKTREE_MARKER
 } from "@/telemetry/viewFeatures";
 
@@ -368,6 +369,21 @@ describe("view feature reporting", () => {
     ]);
   });
 
+  // A worktree-status answer is not a commit load either, so it has its own
+  // entry point — reporting only when a row was actually there to draw.
+  it("reports worktree changes once, only when an answer had changes", () => {
+    const clean = createTelemetrySpy();
+    createViewFeatureReporter(clean.telemetry).recordWorktreeStatus({ hasChanges: false });
+    expect(clean.sent).toEqual([]);
+
+    const spy = createTelemetrySpy();
+    const reporter = createViewFeatureReporter(spy.telemetry);
+    reporter.recordWorktreeStatus({ hasChanges: true });
+    reporter.recordWorktreeStatus({ hasChanges: true });
+
+    expect(spy.sent).toEqual([{ feature: VIEW_FEATURE_WORKTREE_CHANGES, ok: true }]);
+  });
+
   it("shares one session budget between loads and panel opens", () => {
     const spy = createTelemetrySpy();
     const reporter = createViewFeatureReporter(spy.telemetry);
@@ -406,6 +422,7 @@ describe("view feature reporting", () => {
   // so a malformed id here would silently drop up to 25 unrelated events.
   it.each([
     VIEW_FEATURE_UNCOMMITTED_TREE,
+    VIEW_FEATURE_WORKTREE_CHANGES,
     VIEW_FEATURE_WORKTREE_MARKER,
     VIEW_FEATURE_LINKED_WORKTREE_REPO,
     VIEW_FEATURE_ENGINE_BACKEND,

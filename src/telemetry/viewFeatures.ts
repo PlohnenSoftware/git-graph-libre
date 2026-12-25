@@ -88,6 +88,11 @@ export const VIEW_FEATURE_UNCOMMITTED_TREE = "view.uncommittedTree";
 export const VIEW_FEATURE_WORKTREE_MARKER = "view.worktreeMarker";
 /** The graph was loaded on a linked worktree, not on a main worktree or a plain repository. */
 export const VIEW_FEATURE_LINKED_WORKTREE_REPO = "view.linkedWorktreeRepo";
+/**
+ * A worktree-status answer had changes while the graph shows each worktree's
+ * uncommitted changes as its own row (WT2): a row was there to draw.
+ */
+export const VIEW_FEATURE_WORKTREE_CHANGES = "view.worktreeChanges";
 
 /** Exactly the pattern the ingest applies. Kept here so a test can assert it. */
 export const INGEST_FEATURE_NAME_PATTERN = /^[a-z][a-zA-Z0-9._-]{0,63}$/;
@@ -150,6 +155,13 @@ export type ViewFeatureReporter = {
    * module — the payload stays the fixed feature id.
    */
   recordUncommittedDetailsOpened: (facts: { grouped: boolean }) => void;
+  /**
+   * Call after a worktree-status read answers, while the rows are shown.
+   * `hasChanges` says whether any other worktree had changes, computed by
+   * the caller from the statuses, which never reach this module — the
+   * payload stays the fixed feature id.
+   */
+  recordWorktreeStatus: (facts: { hasChanges: boolean }) => void;
 };
 
 function hasSignedTag(commits: readonly Pick<GitCommitNode, "refs">[]): boolean {
@@ -399,6 +411,9 @@ export function createViewFeatureReporter(
     recordUncommittedDetailsOpened(facts) {
       reportOnce(VIEW_FEATURE_UNCOMMITTED_PANEL);
       if (facts.grouped) reportOnce(VIEW_FEATURE_UNCOMMITTED_TREE);
+    },
+    recordWorktreeStatus(facts) {
+      if (facts.hasChanges) reportOnce(VIEW_FEATURE_WORKTREE_CHANGES);
     }
   };
 }

@@ -55,6 +55,12 @@ Client rules that must survive any refactor:
   Only the fixed id is sent. The marker covers the W11 branch badge only: the
   W12 detached-HEAD marker sits on a commit row, not a branch, and is not
   reported. The marker's read runs only until it has fired.
+  `view.worktreeChanges` (WT2) differs: it is decided from a worktree-status
+  answer, so it has its own entry point (`recordWorktreeStatus()`), called
+  from the `worktreeStatus` route only while the rows are shown, and fires
+  when an answer had changes. The statuses themselves never reach the
+  reporter — the caller reduces them to one boolean, and only the fixed id
+  is sent.
 - **Client modules** in `src/telemetry/`: `index.ts`
   (`createTelemetryReporter()`), `endpoint.ts` (the compiled-in ingest URL),
   `sender.ts` (TelemetrySender → fetch transport), `eventQueue.ts` (pure
