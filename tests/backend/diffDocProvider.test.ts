@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { gitClientFactory } from "@/backend/gitClient";
 import type { DiffDocProviderDeps } from "@/diffDocProvider";
 
-type FakeUri = { path: string; query: string; toString: () => string };
+type FakeUri = { scheme: string; path: string; query: string; toString: () => string };
 
 const closeHandlers = vi.hoisted(() => ({
   registered: [] as Array<(doc: { uri: FakeUri }) => void>,
@@ -14,15 +14,51 @@ const closeHandlers = vi.hoisted(() => ({
 }));
 
 vi.mock("vscode", () => {
+  // Mirrors VS Code's Uri: components are kept decoded, `toString()`
+  // percent-encodes them, and `parse()` percent-decodes one level and
+  // treats `#` as the fragment start and `?` as the query start.
+  function decodePart(value: string): string {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  }
+
+  function toStringOf(uri: Omit<FakeUri, "toString">): string {
+    const encodedPath = uri.path.split("/").map(encodeURIComponent).join("/");
+    const encodedQuery = uri.query.replaceAll("%", "%25").replaceAll("#", "%23");
+    return `${uri.scheme}:${encodedPath}${uri.query === "" ? "" : `?${encodedQuery}`}`;
+  }
+
+  function fakeUri(scheme: string, path: string, query: string): FakeUri {
+    const uri: FakeUri = {
+      scheme,
+      path,
+      query,
+      toString: () => toStringOf(uri)
+    };
+    return uri;
+  }
+
   function parse(value: string): FakeUri {
-    const separator = value.indexOf("?");
-    const head = separator === -1 ? value : value.slice(0, separator);
-    const query = separator === -1 ? "" : value.slice(separator + 1);
-    return { path: head.slice(head.indexOf(":") + 1), query, toString: () => value };
+    const colon = value.indexOf(":");
+    const scheme = value.slice(0, colon);
+    let rest = value.slice(colon + 1);
+    const fragment = rest.indexOf("#");
+    if (fragment !== -1) rest = rest.slice(0, fragment);
+    const separator = rest.indexOf("?");
+    const rawPath = separator === -1 ? rest : rest.slice(0, separator);
+    const rawQuery = separator === -1 ? "" : rest.slice(separator + 1);
+    return fakeUri(scheme, rawPath.split("/").map(decodePart).join("/"), decodePart(rawQuery));
+  }
+
+  function from(components: { scheme: string; path?: string; query?: string }): FakeUri {
+    return fakeUri(components.scheme, components.path ?? "", components.query ?? "");
   }
 
   return {
-    Uri: { parse },
+    Uri: { parse, from },
     EventEmitter: class {
       public event = vi.fn();
       public dispose = vi.fn();
@@ -72,9 +108,31 @@ describe("diff document uris", () => {
 
     const uri = encodeDiffDocUri("/repos/a b", "f.ts", "HEAD~1");
 
-    expect(uri.toString().startsWith("git-graph-libre:f.ts?")).toBe(true);
+    expect(uri.toString().startsWith("git-graph-libre:/f.ts?")).toBe(true);
+    // The query values are escaped once for the query itself, and that
+    // escaping is escaped again in the address as text.
     expect(uri.toString()).toContain("commit=HEAD~1");
-    expect(uri.toString()).toContain("repo=%2Frepos%2Fa%20b");
+    expect(uri.toString()).toContain("repo=%252Frepos%252Fa%2520b");
+    expect(uri.query).toContain("repo=%2Frepos%2Fa%20b");
+  });
+
+  it.each([
+    ["a # in the path", "/repos/r", "src/C#/a.cs"],
+    ["a ? in the path", "/repos/r", "what?.md"],
+    ["a % in the path", "/repos/r", "100%25.txt"],
+    ["an & in the repository folder", "/repos/R&D", "f.ts"]
+  ])("round-trips %s through the address as text", async (_name, repo, filePath) => {
+    const { encodeDiffDocUri, decodeDiffDocUri } = await import("@/diffDocProvider");
+    const { Uri } = await import("vscode");
+
+    const uri = encodeDiffDocUri(repo, filePath, "abc123");
+    // VS Code hands the provider an address it took apart again, so the
+    // round trip goes through the text form, not only the object built here.
+    const reparsed = Uri.parse(uri.toString());
+
+    expect(decodeDiffDocUri(reparsed as never)).toEqual({ filePath, commit: "abc123", repo });
+    expect(decodeDiffDocUri(uri)).toEqual({ filePath, commit: "abc123", repo });
+    expect(uri.path.startsWith("/")).toBe(true);
   });
 });
 

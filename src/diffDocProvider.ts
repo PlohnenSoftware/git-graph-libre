@@ -127,22 +127,34 @@ class DiffDocument {
   }
 }
 
+/**
+ * The address of one old file version. Built with `Uri.from`, not by joining
+ * strings for `Uri.parse`: a `#` or `?` in the path used to end the path
+ * there and drop the commit and repository, and a `%` was decoded once too
+ * often. The path gets a leading `/` because a file system refuses an
+ * address without one; `decodeDiffDocUri` takes it off again.
+ */
 export function encodeDiffDocUri(repo: string, path: string, commit: string): vscode.Uri {
   const query = `commit=${encodeURIComponent(commit)}&repo=${encodeURIComponent(repo)}`;
-  return vscode.Uri.parse(`${DiffDocProvider.scheme}:${getPathFromStr(path)}?${query}`);
+  return vscode.Uri.from({
+    scheme: DiffDocProvider.scheme,
+    path: `/${getPathFromStr(path)}`,
+    query
+  });
 }
 
 export function decodeDiffDocUri(uri: vscode.Uri) {
   const queryArgs = decodeUriQueryArgs(uri.query);
-  return { filePath: uri.path, commit: queryArgs.commit, repo: queryArgs.repo };
+  const filePath = uri.path.startsWith("/") ? uri.path.slice(1) : uri.path;
+  return { filePath, commit: queryArgs.commit, repo: queryArgs.repo };
 }
 
 function decodeUriQueryArgs(query: string) {
-  const queryComps = query.split("&");
   const queryArgs: { [key: string]: string } = {};
-  for (const queryComp of queryComps) {
-    const pair = queryComp.split("=");
-    queryArgs[pair[0]] = decodeURIComponent(pair[1]);
+  for (const queryComp of query.split("&")) {
+    const separator = queryComp.indexOf("=");
+    if (separator === -1) continue;
+    queryArgs[queryComp.slice(0, separator)] = decodeURIComponent(queryComp.slice(separator + 1));
   }
   return queryArgs;
 }

@@ -19,8 +19,15 @@ vi.mock("vscode", () => {
     return { path: head.slice(head.indexOf(":") + 1), query, toString: () => value };
   }
 
+  function from(components: { scheme: string; path?: string; query?: string }): FakeUri {
+    const path = components.path ?? "";
+    const query = components.query ?? "";
+    const value = `${components.scheme}:${path}${query === "" ? "" : `?${query}`}`;
+    return { path, query, toString: () => value };
+  }
+
   return {
-    Uri: { parse },
+    Uri: { parse, from },
     EventEmitter: class {
       public event = vi.fn();
       public dispose = vi.fn();
