@@ -358,7 +358,7 @@ export function createRepoReader(deps: RepoReaderDeps): RepoReader {
   return {
     getRemoteUrl: (repoPath: string) => readRemoteUrl(preference, deps.gitPath, provider, repoPath),
     loadRepoInfo: (args: RepoInfoArgs) =>
-      readRepoInfo(forced ? "git-cli" : preference, provider, args),
+      readRepoInfo(forced ? "git-cli" : preference, deps.gitPath, provider, args),
     loadCommits: (args: LoadCommitsArgs) =>
       readCommits(preference, deps.gitPath, provider, args, commitsRoute),
     loadCommitDetails: (args: CommitDetailsArgs) => readCommitDetails(preference, provider, args),
@@ -392,6 +392,7 @@ async function readRemoteUrl(
 
 async function readRepoInfo(
   preference: EngineBackend,
+  gitPath: string,
   provider: AddonProvider,
   args: RepoInfoArgs
 ): Promise<QueryResult<"loadRepoInfo">> {
@@ -399,6 +400,7 @@ async function readRepoInfo(
     loadRepoInfo(args.git, {
       repo: args.repoPath,
       showStashes: args.showStashes,
+      gitPath,
       recordGitCommand: args.recordGitCommand
     });
   // The total no-op path: the addon is not even loaded.

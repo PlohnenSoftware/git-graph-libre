@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -5,7 +7,6 @@ import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineAddon } from "@/backend/engine/addon";
-import { createSimpleGit } from "@/backend/gitClient";
 import {
   type AddonProvider,
   type CommitComparisonArgs,
@@ -24,6 +25,7 @@ import {
   openEngineRepositoryCount,
   resetEngineServedRead
 } from "@/backend/engine/index";
+import { createSimpleGit } from "@/backend/gitClient";
 import { commitComparison } from "@/backend/queries/commitComparison";
 import { commitDetails } from "@/backend/queries/commitDetails";
 import { loadCommits } from "@/backend/queries/loadCommits";
@@ -31,7 +33,10 @@ import { loadRepoInfo } from "@/backend/queries/loadRepoInfo";
 import { setOperationLog } from "@/backend/utils/operationLog";
 
 const cliCalls = vi.hoisted(() => ({ count: 0 }));
-const fallbackReads = vi.hoisted(() => ({ count: 0 }));
+const fallbackReads = vi.hoisted(() => ({
+  count: 0,
+  lastGitPath: undefined as string | undefined
+}));
 const commitReads = vi.hoisted(() => ({ count: 0 }));
 const detailsReads = vi.hoisted(() => ({ count: 0 }));
 const comparisonReads = vi.hoisted(() => ({ count: 0 }));
@@ -42,6 +47,7 @@ vi.mock("@/backend/queries/loadRepoInfo", async (importOriginal) => {
     ...original,
     loadRepoInfo: (...args: Parameters<typeof original.loadRepoInfo>) => {
       fallbackReads.count += 1;
+      fallbackReads.lastGitPath = args[1]?.gitPath;
       return original.loadRepoInfo(...args);
     }
   };
@@ -115,6 +121,7 @@ afterAll(() => {
 beforeEach(() => {
   cliCalls.count = 0;
   fallbackReads.count = 0;
+  fallbackReads.lastGitPath = undefined;
   commitReads.count = 0;
   detailsReads.count = 0;
   comparisonReads.count = 0;
@@ -430,12 +437,13 @@ describe("createRepoReader repoInfo", () => {
     expect(didEngineServeRead()).toBe(false);
   });
 
-  it("uses the CLI when no addon is available", async () => {
+  it("uses the CLI when no addon is available and forwards gitPath", async () => {
     const result = await repoInfoReader("auto", () => null);
 
     expect(result.error).toBeNull();
     expect(result.repoInfo.isRepo).toBe(true);
     expect(fallbackReads.count).toBe(1);
+    expect(fallbackReads.lastGitPath).toBe("git");
   });
 
   it("composes the engine payload with CLI fills and the engine config", async () => {
