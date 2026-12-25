@@ -201,7 +201,14 @@ export class Dropdown {
       this.filter();
     }
     this.elem.classList.toggle("dropdownOpen");
-    if (this.dropdownVisible) this.filterInput.focus();
+    if (!this.dropdownVisible) {
+      this.openSelection = null;
+      return;
+    }
+    // The browser keeps the scroll position of a hidden list, which would hide the selected
+    // entries at the top. It can only be set once the list is shown.
+    if (this.multiple) this.optionsElem.scrollTop = 0;
+    this.filterInput.focus();
   }
 
   private selectClickedOption(target: HTMLElement) {

@@ -1332,7 +1332,7 @@ describe("registerMessageHandlers", () => {
       success: true
     });
     expect(openedTextDocuments[openedTextDocuments.length - 1]?.value).toContain(
-      "git-graph-libre:src/example.ts"
+      "git-graph-libre:/src/example.ts"
     );
     expect(openedTextDocuments[openedTextDocuments.length - 1]?.query).toContain(
       "commit=abcdef1234567890"
@@ -1359,7 +1359,7 @@ describe("registerMessageHandlers", () => {
     });
     const command = executedCommands[executedCommands.length - 1];
     expect(command?.[0]).toBe("vscode.diff");
-    expect(command?.[1]).toMatchObject({ path: "src/example.ts" });
+    expect(command?.[1]).toMatchObject({ path: "/src/example.ts" });
     expect(command?.[2]).toMatchObject({ fsPath: path.join(repo, "src/example.ts") });
     expect(command?.[3]).toBe("example.ts (abcd ↔ Working Tree)");
   });
@@ -1384,7 +1384,7 @@ describe("registerMessageHandlers", () => {
     expect(posts[posts.length - 1]).toEqual({ command: "viewDiff", success: true });
     const command = executedCommands[executedCommands.length - 1];
     expect(command?.[0]).toBe("vscode.diff");
-    expect(command?.[1]).toMatchObject({ path: "src/example.ts" });
+    expect(command?.[1]).toMatchObject({ path: "/src/example.ts" });
     // The right side is the file: URI (it carries an fsPath, unlike the
     // diff document on the left, which carries a path instead).
     expect(command?.[2]).toMatchObject({ fsPath: path.join(repo, "src/example.ts") });
@@ -1411,7 +1411,7 @@ describe("registerMessageHandlers", () => {
     expect(posts[posts.length - 1]).toEqual({ command: "viewDiff", success: true });
     const command = executedCommands[executedCommands.length - 1];
     expect(command?.[0]).toBe("vscode.open");
-    expect(command?.[1]).toMatchObject({ path: "src/example.ts" });
+    expect(command?.[1]).toMatchObject({ path: "/src/example.ts" });
     expect(command?.[2]).toEqual({ preview: true });
   });
 
@@ -1436,7 +1436,7 @@ describe("registerMessageHandlers", () => {
     const command = executedCommands[executedCommands.length - 1];
     expect(command?.[0]).toBe("vscode.diff");
     expect(command?.[1]).toMatchObject({ fsPath: path.join(repo, "src/example.ts") });
-    expect(command?.[2]).toMatchObject({ path: "src/example.ts" });
+    expect(command?.[2]).toMatchObject({ path: "/src/example.ts" });
     expect(command?.[3]).toBe("example.ts (Working Tree ↔ abcd)");
   });
 

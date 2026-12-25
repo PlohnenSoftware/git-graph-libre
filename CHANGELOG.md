@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `feature/*login` finds `feature/kim/login`, and `v1.?` finds `v1.2` and
   `v1.20`. Pressing Enter or clicking **Invert selection** toggles the matching
   rows.
+- **Selected entries first in the dropdowns.** When you open the Branches,
+  Authors, Tags, or Remotes list, the entries you selected are at the top,
+  after Show All. Rows do not move while the list is open.
 
 ### Changed
 
@@ -58,6 +61,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A repository with a `.git/info/grafts` file now shows the same graph as
+  `git log`.** Git still obeys that old file and gives commits other parents,
+  but the Rust engine did not read it, so the graph showed commits and lines
+  that Git does not. Now the Git CLI answers for such a repository, also when
+  the file is added or removed while the graph is open. The Statistics tab and
+  the engine's own diff tab are not available there. You can turn the file into
+  the newer replace refs with `git replace --convert-graft-file`.
 - **Showing an old file version of another repository no longer moves Git
   there.** When the Git CLI read a file version of another repository, for
   example from a Blame tab or a restored diff tab, the graph's Git client stayed
@@ -96,6 +106,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Typing or stepping in Find no longer runs `git status` again, which made the
   open panel of uncommitted changes flicker, and no longer draws the previous
   commits over a load error. It now scrolls to matching stash rows too.
+- **Old file versions use your VS Code encoding.** Diffs, **View File at
+  Revision** and **Compare with Working Tree** now hand VS Code the
+  file's raw bytes, so your `files.encoding` setting, also one set for
+  a single language, decodes them. Shift-JIS, Latin-1 and similar
+  files show their characters instead of replacement marks, and a
+  comparison with the working tree marks only the lines that changed.
+- **Diffs open for paths with special characters.** A file whose path
+  contains `#`, `?` or `%`, and a repository in a folder whose name
+  contains `&`, now show their diff and old versions instead of an
+  empty document.
 
 ## [1.13.0] - 2026-12-24
 
