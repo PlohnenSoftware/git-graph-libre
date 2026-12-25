@@ -171,7 +171,9 @@ pub fn read_blame(repo: &Repo, file_path: &str, rev: &str) -> Result<BlameResult
     let bloom = checked.as_ref().and_then(|(_, stamp)| {
         let bloom = ggl_blame::BloomIndex::open(git.objects.store_ref().path(), git.object_hash())?;
         // Git replaced the file between the check and this read: drop the unchecked filters.
-        repo.commit_graph.stamp_matches(&git, stamp).then_some(bloom)
+        repo.commit_graph
+            .stamp_matches(&git, stamp)
+            .then_some(bloom)
     });
 
     let options = ggl_blame::Options {

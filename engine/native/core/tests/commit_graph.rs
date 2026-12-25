@@ -815,7 +815,14 @@ commit refs/heads/main\nmark :6\nauthor A <a@example.com> 1600000300 +0000\ncomm
     repo.git(&["commit-graph", "write", "--reachable"]);
 
     let expected: Vec<String> = repo
-        .git(&["-c", "core.commitGraph=false", "log", "--format=%H", "--topo-order", "--branches"])
+        .git(&[
+            "-c",
+            "core.commitGraph=false",
+            "log",
+            "--format=%H",
+            "--topo-order",
+            "--branches",
+        ])
         .lines()
         .map(str::to_string)
         .collect();
@@ -880,7 +887,10 @@ fn blame_ignores_a_poisoned_split_chain_when_a_single_file_exists() {
     split_file.write();
 
     // Keep the poisoned split chain beside a valid single file that has no Bloom chunks.
-    let saved = fixture.repo.path().join(".git/objects/info/commit-graphs-saved");
+    let saved = fixture
+        .repo
+        .path()
+        .join(".git/objects/info/commit-graphs-saved");
     std::fs::rename(&parts, &saved).unwrap();
     fixture.write_file();
     std::fs::rename(&saved, &parts).unwrap();
