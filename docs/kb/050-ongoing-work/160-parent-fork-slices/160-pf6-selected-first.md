@@ -8,7 +8,7 @@ summary: >-
 
 # PF6 — Selected entries first in the dropdowns
 
-Status: ready after PF5
+Status: claimed by Claude Sonnet 5.5 (agy) on 2026-12-25 15:00
 
 Needs: PF5, which changes the same file
 
