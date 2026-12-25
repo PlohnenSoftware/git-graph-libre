@@ -8,7 +8,7 @@ summary: >-
 
 # FG2 — File icons from the user's icon theme
 
-Status: ready
+Status: claimed by Claude Sonnet 5.5 (agy) on 2026-12-25 01:57
 
 Needs: —
 
