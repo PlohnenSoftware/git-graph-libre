@@ -27,6 +27,7 @@ describe("mergedBranches", () => {
       branches: ["feat/one", "feat/two"],
       defaultBranches: [],
       skippedCheckedOut: [],
+      worktreeBranches: [],
       error: null
     });
   });

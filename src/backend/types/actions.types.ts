@@ -268,7 +268,12 @@ type ActionPayloads = {
   revealWorktree: { path: string };
   switchGraphToWorktree: { path: string };
   /** Deletes the listed local branches that are still merged into `targetBranch`, never by force. */
-  pruneMergedBranches: { targetBranch: string; branches: string[] };
+  pruneMergedBranches: {
+    targetBranch: string;
+    branches: string[];
+    /** Branches to delete together with the worktree that has each checked out. */
+    worktreeBranches?: string[];
+  };
   pruneWorktrees: unknown;
   /** `path` is the stale entry; `newPath` is the folder it moved to, or null to ask the user. */
   repairWorktree: { path: string; newPath: string | null };
@@ -282,6 +287,8 @@ export type ActionRequest = {
 export type GitPrunedBranches = {
   deleted: string[];
   failed: { branch: string; reason: string }[];
+  /** The folders of the worktrees that were removed, as Git listed them. */
+  removedWorktrees: string[];
 };
 
 type ActionResponseExtras = {
