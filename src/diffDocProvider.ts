@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as vscode from "vscode";
 
 import { type EngineAddon, loadEngineAddon } from "./backend/engine/addon";
@@ -66,14 +68,22 @@ export class DiffDocProvider implements vscode.TextDocumentContentProvider {
     return doc.value;
   }
 
-  /** The file through `git show`; an unreadable revision is an empty document. */
+  /**
+   * The file through `git show`; an unreadable revision is an empty document.
+   * `root: false` keeps the folder to this one command: a plain `cwd(path)`
+   * would move the shared client, and every later stage, reset or clean in the
+   * graph would run in this repository instead of the graph's own.
+   */
   private readFromCli(request: DiffDocRequest): Promise<string> {
     const object = `${request.commit}:${request.filePath}`;
-    return runGitCommand(() => this.gitClient().cwd(request.repo).show([object]), {
-      label: "diffDoc.show",
-      repo: request.repo,
-      args: ["show", object]
-    }).catch(() => "");
+    return runGitCommand(
+      () => this.gitClient().cwd({ path: request.repo, root: false }).show([object]),
+      {
+        label: "diffDoc.show",
+        repo: request.repo,
+        args: ["show", object]
+      }
+    ).catch(() => "");
   }
 
   /**

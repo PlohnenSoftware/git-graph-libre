@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Read-side feature reporting, deduplicated per session.
  *
@@ -250,18 +252,24 @@ function isLinkedWorktree(repo: string): boolean {
   return gitDir !== commonDir;
 }
 
+/** Whether `<repo>/.git` is a file (gitfile), as in a submodule or linked worktree. */
+function hasGitFile(repo: string): boolean {
+  try {
+    return fs.statSync(path.join(repo, ".git")).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Whether `repo` sits inside another repository in the same set and is not a
- * linked worktree of it.
+ * Whether `repo` is a submodule nested inside another repository in the same
+ * set.
  *
- * That containment is the observable effect of submodule discovery: the route
- * to a nested submodule in the dropdown is `.gitmodules`, because the
- * workspace scan stops at a known repository's boundary. A worktree placed
- * inside its main worktree, such as `.worktrees/<name>`, also nests by path
- * but is not a submodule, so `isWorktree` excludes it. A repository the user
- * added by hand with Add Repository can also land inside another one and still
- * counts, so read these two signals as "a nested repository had something to
- * show", not as a count of `.gitmodules` entries.
+ * Workspace discovery now walks below repositories as well, so an ordinary
+ * repository with its own `.git` directory can also sit inside another
+ * repository by path, and a linked worktree placed inside its main worktree
+ * (such as `.worktrees/<name>`) has a `.git` file too. Only a submodule
+ * combines path containment, a `.git` file, and a non-worktree git layout.
  *
  * Trailing-slash comparison on `/`, matching `isDirectoryWithinRepos()` and
  * `searchDirectoryForRepos()`; every repository path reaching the extension
@@ -271,20 +279,20 @@ function isLinkedWorktree(repo: string): boolean {
 function isNestedRepo(
   repo: string,
   repoPaths: readonly string[],
-  isWorktree: (repo: string) => boolean
+  isSubmodule: (repo: string) => boolean
 ): boolean {
   return (
     repoPaths.some((candidate) => candidate !== repo && repo.startsWith(`${candidate}/`)) &&
-    !isWorktree(repo)
+    isSubmodule(repo)
   );
 }
 
 /** Whether any repository in the set is a submodule nested inside another one. */
 function hasNestedRepo(
   repoPaths: readonly string[],
-  isWorktree: (repo: string) => boolean
+  isSubmodule: (repo: string) => boolean
 ): boolean {
-  return repoPaths.some((repo) => isNestedRepo(repo, repoPaths, isWorktree));
+  return repoPaths.some((repo) => isNestedRepo(repo, repoPaths, isSubmodule));
 }
 
 export function createViewFeatureReporter(
@@ -292,13 +300,23 @@ export function createViewFeatureReporter(
 ): ViewFeatureReporter {
   const reported = new Set<string>();
   // Asked on every load while a nested path is present, and a path's worktree
-  // status does not change under a running session, so the answer is kept.
+  // or submodule kind does not change under a running session, so both answers
+  // are kept.
   const worktrees = new Map<string, boolean>();
+  const submodules = new Map<string, boolean>();
   function isWorktree(repo: string): boolean {
     let known = worktrees.get(repo);
     if (known === undefined) {
       known = isLinkedWorktree(repo);
       worktrees.set(repo, known);
+    }
+    return known;
+  }
+  function isSubmodule(repo: string): boolean {
+    let known = submodules.get(repo);
+    if (known === undefined) {
+      known = hasGitFile(repo) && !isWorktree(repo);
+      submodules.set(repo, known);
     }
     return known;
   }
@@ -367,13 +385,13 @@ export function createViewFeatureReporter(
       // drawn for this submodule", not "the entry existed".
       if (
         !reported.has(VIEW_FEATURE_SUBMODULE_REPO) &&
-        hasNestedRepo(facts.repoPaths, isWorktree)
+        hasNestedRepo(facts.repoPaths, isSubmodule)
       ) {
         reportOnce(VIEW_FEATURE_SUBMODULE_REPO);
       }
       if (
         !reported.has(VIEW_FEATURE_SUBMODULE_ACTIVE) &&
-        isNestedRepo(facts.repo, facts.repoPaths, isWorktree)
+        isNestedRepo(facts.repo, facts.repoPaths, isSubmodule)
       ) {
         reportOnce(VIEW_FEATURE_SUBMODULE_ACTIVE);
       }

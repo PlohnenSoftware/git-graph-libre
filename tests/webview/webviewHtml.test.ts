@@ -42,6 +42,7 @@ function makeConfig(): Config {
     muteCommitsNotAncestorsOfHead: () => true,
     muteMergeCommits: () => false,
     boldCheckedOutCommit: () => true,
+    colorCommitTypes: () => true,
     fetchTagsByDefault: () => false,
     showTagRemotes: () => "off",
     worktreePathTemplate: () => "",
@@ -125,6 +126,7 @@ describe("webview HTML", () => {
     // Both carry non-default values here, so the assertion proves the config
     // accessor reaches the view state rather than matching a coincidental default.
     expect(viewState.boldCheckedOutCommit).toBe(true);
+    expect(viewState.colorCommitTypes).toBe(true);
     expect(viewState.fetchTagsByDefault).toBe(false);
     expect(viewState.showTagRemotes).toBe("off");
     expect(viewState.addTagAutoIncrementName).toBe(true);
@@ -265,5 +267,30 @@ describe("webview HTML", () => {
     const autoBtn = autoResult.html.match(/<button id="statisticsBtn"[^>]*>/)?.[0] ?? "";
     const expectedAvailable = isStatsTabAvailable({ backend: () => "auto" });
     expect(autoBtn.includes(" hidden>")).toBe(!expectedAvailable);
+  });
+
+  it("allows data URIs for both file icon images and icon fonts in CSP", () => {
+    const result = buildWebviewHtml({
+      webview: {
+        cspSource: "vscode-webview:",
+        asWebviewUri: (uri: vscode.Uri) => `webview://${uri.fsPath}` as unknown as vscode.Uri
+      } as unknown as vscode.Webview,
+      config: makeConfig(),
+      extensionPath: "/extension",
+      extensionState: {
+        isAvatarStorageAvailable: () => true,
+        getLastActiveRepo: () => "/repo"
+      } as ExtensionState,
+      repoManager: {
+        getRepos: () => ({ "/repo": { columnWidths: null } }),
+        getLayout: () => ({ worktrees: {}, outside: [] })
+      } as unknown as RepoManager,
+      extensionVersion: "1.2.0"
+    });
+
+    const csp =
+      result.html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? "";
+    expect(csp).toContain("img-src data:;");
+    expect(csp).toContain("font-src data:;");
   });
 });

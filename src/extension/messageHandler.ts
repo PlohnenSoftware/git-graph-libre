@@ -148,6 +148,7 @@ import {
   updateExtensionSetting
 } from "./extensionSettings";
 import { exportExtensionSettingsFile, importExtensionSettingsFile } from "./extensionSettingsFile";
+import { createFileIconService } from "./fileIcons";
 import { buildPullRequestUrl } from "./pullRequest";
 import { createReflogSource } from "./reflogTab/reflogData";
 import { openReflogTab as openGglReflogTab } from "./reflogTab/reflogTabPanel";
@@ -1380,6 +1381,32 @@ export function registerMessageHandlers(
     });
   });
 
+  // File and folder icons from the user's active VS Code icon theme, read
+  // after commit details have already rendered with default icons. Theme
+  // assets travel as data URIs so theme changes never rewrite webview.options.
+  let handlersDisposed = false;
+  const fileIcons = createFileIconService({
+    log: (line) => outputChannel?.appendLine(line)
+  });
+  const fileIconThemeSubscription = fileIcons.onThemeChanged(() => {
+    if (handlersDisposed) return;
+    void Promise.resolve(bridge.post({ command: "fileIconThemeChanged" })).catch(() => undefined);
+  });
+
+  bridge.onMessage("fileIcons", async (msg) => {
+    const result = await fileIcons.resolveIcons({
+      files: msg.files,
+      folders: msg.folders,
+      loadedFontRevision: msg.loadedFontRevision
+    });
+    if (handlersDisposed) return;
+    bridge.post({
+      command: "fileIcons",
+      requestId: msg.requestId,
+      ...result
+    });
+  });
+
   bridge.onMessage("loadBranches", async (msg) => {
     const result = await loadBranches(gitClient.getInstance(), {
       showRemoteBranches: msg.showRemoteBranches,
@@ -1949,8 +1976,13 @@ export function registerMessageHandlers(
   });
 
   return {
-    /** Ends the panel's running remote tag read; call when the panel is disposed. */
-    dispose: () => remoteTagsRead?.abort(),
+    /** Ends the panel's running remote tag read and file-icon listeners; call when the panel is disposed. */
+    dispose: () => {
+      handlersDisposed = true;
+      remoteTagsRead?.abort();
+      fileIconThemeSubscription.dispose();
+      fileIcons.dispose();
+    },
     onPanelShown: () => {
       currentRepo = null;
     }

@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
 import { isGitRepository } from "@/backend/utils/git";
 import { evalPromises } from "@/backend/utils/promise";
+import { hasGitMarker } from "@/backend/utils/repositoryProbe";
 
 async function isDirectory(pathname: string): Promise<boolean> {
   return fs
@@ -69,39 +72,90 @@ type RootCheck = (candidate: string) => Promise<boolean>;
 /** Directory probes in flight at once; every probe may spawn `git`. */
 const MAX_PARALLEL_PROBES = 2;
 
-async function searchSubmodules(
-  repoPath: string,
-  maxDepth: number,
-  gitPath: string,
-  knownRepoPaths: string[],
-  probe: RootCheck = (candidate) => isGitRepository(candidate, gitPath)
-): Promise<string[]> {
-  const unrelatedKnownRepoPaths = knownRepoPaths.filter(
-    (knownPath) => repoPath !== knownPath && !repoPath.startsWith(`${knownPath}/`)
-  );
-  const submodules = (await readSubmodulePaths(repoPath)).filter(
-    (submodulePath) =>
-      !unrelatedKnownRepoPaths.some(
-        (knownPath) => submodulePath === knownPath || submodulePath.startsWith(`${knownPath}/`)
-      )
-  );
-  const perSubmodule = await evalPromises(
-    submodules,
-    MAX_PARALLEL_PROBES,
-    async (submodulePath) => {
-      if (!(await probe(submodulePath))) return [];
-      if (maxDepth <= 0) return [submodulePath];
-      const nested = await searchDirectoryForRepos(
-        submodulePath,
-        maxDepth - 1,
-        gitPath,
-        [...knownRepoPaths, repoPath],
-        probe
-      );
-      return [submodulePath, ...nested];
+/** Directory names never descended into while scanning for repositories. */
+const SKIPPED_DIRECTORY_NAMES = new Set([".git", "node_modules"]);
+
+type SearchContext = {
+  known: ReadonlySet<string>;
+  probe: RootCheck;
+  /** In-flight and completed probe answers, keyed by directory path, so no path is probed twice. */
+  probed: Map<string, Promise<boolean>>;
+  /** Repositories whose `.gitmodules` entries have been walked, keyed by real path to break cycles. */
+  scannedSubmoduleParents: Set<string>;
+  /** Discovered repository paths in discovery order. */
+  found: Set<string>;
+};
+
+async function realPathOrSelf(directory: string): Promise<string> {
+  return fs
+    .realpath(directory)
+    .then((resolved) => resolved.replaceAll("\\", "/"))
+    .catch(() => directory);
+}
+
+/**
+ * Probes `directory` at most once per search. When `checkMarker` is true (every
+ * folder below the entry directory), checks for a `.git` entry first so plain
+ * folders do not spawn Git; an indeterminate `null` still falls through to the
+ * probe.
+ */
+function probeOnce(directory: string, checkMarker: boolean, ctx: SearchContext): Promise<boolean> {
+  const existing = ctx.probed.get(directory);
+  if (existing !== undefined) return existing;
+  const pending = (async () => {
+    if (checkMarker && (await hasGitMarker(directory)) === false) return false;
+    return ctx.probe(directory);
+  })();
+  ctx.probed.set(directory, pending);
+  return pending;
+}
+
+async function searchSubmodules(repoPath: string, ctx: SearchContext): Promise<void> {
+  const canonical = await realPathOrSelf(repoPath);
+  if (ctx.scannedSubmoduleParents.has(canonical)) return;
+  ctx.scannedSubmoduleParents.add(canonical);
+
+  const submodules = await readSubmodulePaths(repoPath);
+  await evalPromises(submodules, MAX_PARALLEL_PROBES, async (submodulePath) => {
+    if (ctx.known.has(submodulePath)) {
+      await searchSubmodules(submodulePath, ctx);
+      return;
     }
+    if (!(await probeOnce(submodulePath, true, ctx))) return;
+    ctx.found.add(submodulePath);
+    await searchSubmodules(submodulePath, ctx);
+  });
+}
+
+async function readChildDirectories(directory: string): Promise<string[]> {
+  const dirContents = await fs.readdir(directory).catch(() => null);
+  if (dirContents === null) return [];
+  const entries = dirContents
+    .filter((entry) => !SKIPPED_DIRECTORY_NAMES.has(entry))
+    .map((entry) => `${directory}/${entry}`);
+  const flags = await Promise.all(entries.map(isDirectory));
+  return entries.filter((_, index) => flags[index]);
+}
+
+async function walkDirectory(
+  directory: string,
+  maxDepth: number,
+  isRoot: boolean,
+  ctx: SearchContext
+): Promise<void> {
+  if (ctx.known.has(directory)) {
+    await searchSubmodules(directory, ctx);
+  } else if (await probeOnce(directory, !isRoot, ctx)) {
+    ctx.found.add(directory);
+    await searchSubmodules(directory, ctx);
+  }
+
+  if (maxDepth <= 0) return;
+
+  const dirs = await readChildDirectories(directory);
+  await evalPromises(dirs, MAX_PARALLEL_PROBES, (dir) =>
+    walkDirectory(dir, maxDepth - 1, false, ctx)
   );
-  return [...new Set(perSubmodule.flat())];
 }
 
 export async function searchDirectoryForRepos(
@@ -111,45 +165,13 @@ export async function searchDirectoryForRepos(
   knownRepoPaths: string[],
   probe: RootCheck = (candidate) => isGitRepository(candidate, gitPath)
 ): Promise<string[]> {
-  if (knownRepoPaths.includes(directory)) {
-    return searchSubmodules(directory, maxDepth, gitPath, knownRepoPaths, probe);
-  }
-  if (knownRepoPaths.some((repoPath) => directory.startsWith(`${repoPath}/`))) {
-    return [];
-  }
-
-  const isRepo = await probe(directory);
-  if (isRepo) {
-    const found = new Set<string>([directory]);
-    for (const submodulePath of await searchSubmodules(
-      directory,
-      maxDepth,
-      gitPath,
-      knownRepoPaths,
-      probe
-    )) {
-      found.add(submodulePath);
-    }
-    return [...found];
-  }
-
-  if (maxDepth <= 0) {
-    return [];
-  }
-
-  const dirContents = await fs.readdir(directory).catch(() => null);
-  if (dirContents === null) {
-    return [];
-  }
-
-  const entries = dirContents
-    .filter((entry) => entry !== ".git")
-    .map((entry) => `${directory}/${entry}`);
-  const isDir = await Promise.all(entries.map(isDirectory));
-  const dirs = entries.filter((_, index) => isDir[index]);
-
-  const results = await evalPromises(dirs, MAX_PARALLEL_PROBES, (dir) =>
-    searchDirectoryForRepos(dir, maxDepth - 1, gitPath, knownRepoPaths, probe)
-  );
-  return results.flat();
+  const ctx: SearchContext = {
+    known: new Set(knownRepoPaths),
+    probe,
+    probed: new Map(),
+    scannedSubmoduleParents: new Set(),
+    found: new Set()
+  };
+  await walkDirectory(directory, maxDepth, true, ctx);
+  return [...ctx.found];
 }

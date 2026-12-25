@@ -1143,12 +1143,33 @@ describe("reflog safe recovery actions (F1-06)", () => {
     expect(dialog.querySelector(".dialogTitle")?.textContent).toContain("the current branch");
     expect(dialog.querySelector(".dialogTitle")?.textContent).not.toContain("topic");
     const select = dialog.querySelector<HTMLSelectElement>("#dialogInput0") as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.value)).toEqual([
+      "soft",
+      "mixed",
+      "keep",
+      "hard"
+    ]);
     expect(select.value).toBe("mixed");
     dialog.querySelector<HTMLElement>("#dialogAction")?.click();
     expect(onAction).toHaveBeenLastCalledWith({
       kind: "resetToCommit",
       commitHash: HASH,
       resetMode: "mixed",
+      worktreePath: null
+    });
+
+    // Choosing "keep" submits directly without a second confirmation.
+    openContextMenu(root);
+    clickMenuItem(root, "resetBranch");
+    const selectKeep = dialog.querySelector<HTMLSelectElement>(
+      "#dialogInput0"
+    ) as HTMLSelectElement;
+    selectKeep.value = "keep";
+    dialog.querySelector<HTMLElement>("#dialogAction")?.click();
+    expect(onAction).toHaveBeenLastCalledWith({
+      kind: "resetToCommit",
+      commitHash: HASH,
+      resetMode: "keep",
       worktreePath: null
     });
 
@@ -1160,7 +1181,7 @@ describe("reflog safe recovery actions (F1-06)", () => {
     ) as HTMLSelectElement;
     selectHard.value = "hard";
     dialog.querySelector<HTMLElement>("#dialogAction")?.click();
-    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onAction).toHaveBeenCalledTimes(2);
     expect(dialog.className).toBe("active");
     expect(dialog.querySelector(".dialogTitle")?.textContent).toContain(
       "discard all uncommitted staged and working-tree changes"
@@ -1168,7 +1189,7 @@ describe("reflog safe recovery actions (F1-06)", () => {
 
     // Cancelling the second confirmation runs no reset.
     dialog.querySelector<HTMLElement>("#dialogDismiss")?.click();
-    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onAction).toHaveBeenCalledTimes(2);
 
     // Confirming the second confirmation runs the hard reset.
     openContextMenu(root);

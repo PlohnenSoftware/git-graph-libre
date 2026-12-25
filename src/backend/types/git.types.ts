@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 /* Git Data Model Types */
 
 export type GitRef = {
@@ -199,4 +200,4 @@ export type GitRepoInfo = {
 
 export type GitFileChangeType = "A" | "M" | "D" | "R" | "T";
 export type DateType = "Author Date" | "Commit Date";
-export type GitResetMode = "soft" | "mixed" | "hard";
+export type GitResetMode = "soft" | "mixed" | "keep" | "hard";

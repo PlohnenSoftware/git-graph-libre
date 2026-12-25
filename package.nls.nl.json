@@ -79,6 +79,8 @@
   "config.repository.muteMergeCommits.title": "Merge-commits dimmen",
   "config.repository.boldCheckedOutCommit": "Het bericht van de uitgecheckte commit vet weergeven. Labels van branches en tags houden altijd normale dikte. Standaard uitgeschakeld.",
   "config.repository.boldCheckedOutCommit.title": "Uitgecheckte commit vet",
+  "config.repository.colorCommitTypes": "Kleur het typewoord (feat, fix, docs, test, refactor, perf) aan het begin van een commitbericht in de graaf. Standaard uitgeschakeld.",
+  "config.repository.colorCommitTypes.title": "Committypes kleuren",
   "config.repository.fetchTagsByDefault": "\"Alle tags fetchen\" vooraf aanvinken in het Fetch-dialoogvenster. Standaard ingeschakeld.",
   "config.repository.fetchTagsByDefault.title": "Standaard tags fetchen",
   "config.repository.showTagRemotes": "Kies welke remotes met `git ls-remote` worden gecontroleerd om op elke tagbadge te tonen of de remote de tag bevat. Standaard origin.",

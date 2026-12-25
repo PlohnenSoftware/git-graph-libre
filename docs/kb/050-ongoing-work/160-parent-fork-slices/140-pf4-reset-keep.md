@@ -8,7 +8,7 @@ summary: >-
 
 # PF4 — Keep in the reset dialogs
 
-Status: ready
+Status: done — awaiting integration
 
 Needs: —
 
@@ -102,4 +102,30 @@ The commands are in the register.
 
 ## Report
 
-Not started.
+- **Agent / date:** Gemini 4 Hydrogen (agy), 2026-12-25 02:20
+- **Branch and commits:** `feat/reset-keep` —
+  - `ba5768c8 G docs(kb): claim PF4 for Gemini 4 Hydrogen (agy)`
+  - `8071e260 G feat(reset): support keep mode and explain refusals (PF4)`
+  - `1e5ef244 G feat(reset): offer Keep mode in graph and Reflog reset dialogs (PF4)`
+  - `03e365ee G docs(changelog): document Keep reset mode (PF4)`
+  - report and status commit (HEAD)
+- **Pull request:** none (manager opens the pull request)
+- **Changelog and docs:** `CHANGELOG.md` (`[Unreleased]` entry under `### Added` for Keep mode and refusal explanation); no `README.md` update needed
+- **Files changed:** 21 files (+284 / -31 before this report): `CHANGELOG.md` (+10), `docs/kb/050-ongoing-work/160-parent-fork-slices/140-pf4-reset-keep.md` (+1/-1), `l10n/bundle.l10n.json` (+2), `l10n/bundle.l10n.nl.json` (+2), `l10n/bundle.l10n.pl.json` (+2), `l10n/bundle.l10n.zh-cn.json` (+2), `l10n/bundle.l10n.zh-tw.json` (+2), `src/backend/actions/commit.ts` (+30/-7), `src/backend/types/actions.types.ts` (+1/-1), `src/backend/types/git.types.ts` (+2/-1), `src/extension/reflogTab/reflogTabPanel.ts` (+3), `src/extension/webviewL10n.ts` (+1), `src/reflogTabTypes.ts` (+6/-2), `src/webview/main.ts` (+2/-1), `src/webview/reflogTab/dialogs.ts` (+7/-8), `tests/backend/actions/commit/reset.test.ts` (+108/-4), `tests/webview/reflogTab/fixtures.ts` (+1), `tests/webview/reflogTab/reflogData.test.ts` (+35), `tests/webview/reflogTab/rowModel.test.ts` (+15/-2), `tests/webview/reflogTab/view.test.ts` (+23/-2), `tests/webview/rendering.test.ts` (+29/-2)
+- **Tests added or changed:** `tests/backend/actions/commit/reset.test.ts` (4 -> 7 tests: identical-file keep, staged-file unstaged keep, refusal explanation and unchanged files); `tests/webview/reflogTab/reflogData.test.ts` (+1 test for Keep recovery and refusal via `runAction`); `tests/webview/reflogTab/rowModel.test.ts` (accept `keep`, reject `merge`); `tests/webview/reflogTab/view.test.ts` (assert `soft`/`mixed`/`keep`/`hard` order and direct `keep` action); `tests/webview/rendering.test.ts` (assert `Reset Changes` stays `mixed`/`hard` and `Reset current branch` offers `soft`/`mixed`/`keep`/`hard` with `mixed` selected and submits `keep`)
+- **Gates:**
+  - `biome check --config-path biome.strict.jsonc --error-on-warnings` on all touched `.ts`/`.json` files: passed (0 errors)
+  - `tsc -p ./src --noEmit`, `tsc -p ./src/webview --noEmit`, `tsc -p ./tests --noEmit`: passed
+  - `scripts/check-l10n.js`: passed (1,203 `bundle.l10n` keys, 163 `package.nls` keys, 100% across all 4 locales)
+  - `vitest --project backend tests/backend/actions/commit/reset.test.ts tests/backend/actions/stash.test.ts`: 2 files, 12/12 passed
+  - `vitest --project webview tests/webview/rendering.test.ts tests/webview/reflogTab/rowModel.test.ts tests/webview/reflogTab/reflogData.test.ts tests/webview/reflogTab/view.test.ts`: 4 files, 198/198 passed
+  - `docs/kb/housekeeping.mjs` and `--check`: passed
+  - Sonar: integrator
+- **Acceptance:**
+  - Both dialogs list Soft, Mixed, Keep, Hard with Mixed selected: met (`src/webview/main.ts`, `src/webview/reflogTab/dialogs.ts`, `tests/webview/rendering.test.ts`, `tests/webview/reflogTab/view.test.ts`)
+  - Choosing Keep runs `git reset --keep <commit>` from both dialogs: met (`src/backend/actions/commit.ts`, `src/webview/main.ts`, `src/webview/reflogTab/dialogs.ts`, `src/reflogTabTypes.ts`)
+  - Backend real-Git test covers the first three rows and verifies commit and files unchanged after refusal: met (`tests/backend/actions/commit/reset.test.ts`, 12/12 backend tests pass)
+  - Error dialog shows explanation and Git's words in both places: met (`resetToCommit()` throws translated `error.resetKeepFailed` + Git output; verified in `reset.test.ts` and `reflogData.test.ts`)
+  - `check-l10n.js` reports everything complete: met (100% across all locales)
+- **Deviations from the slice:** none
+- **Open questions / follow-ups:** none (non-English translations in `bundle.l10n.{nl,pl,zh-cn,zh-tw}.json` can be reviewed by native speakers if desired)

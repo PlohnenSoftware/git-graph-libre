@@ -1,13 +1,32 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { git, makeRepo } from "@tests/backend/helpers";
+import { git, makeRepo, removeDir } from "@tests/backend/helpers";
 import type { SimpleGit } from "simple-git";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSimpleGit } from "@/backend/gitClient";
 import { loadRepoInfo } from "@/backend/queries/loadRepoInfo";
-import type { GitCommandRecord } from "@/backend/utils/gitRunner";
+import type { GitCommandRecord, GitEnvOptions } from "@/backend/utils/gitRunner";
+
+const envCalls = vi.hoisted(() => [] as GitEnvOptions[]);
+
+vi.mock("@/backend/utils/gitRunner", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/backend/utils/gitRunner")>();
+  return {
+    ...original,
+    runGitWithEnv: (gitClient: SimpleGit, options: GitEnvOptions) => {
+      envCalls.push(options);
+      return original.runGitWithEnv(gitClient, options);
+    }
+  };
+});
+
+beforeEach(() => {
+  envCalls.length = 0;
+});
 
 let repo: string;
 let repoWithRemote: string;
@@ -69,6 +88,80 @@ describe("loadRepoInfo", () => {
       },
       error: null
     });
+  });
+
+  it("runs rev-parse with LC_ALL=C via runGitWithEnv when gitPath is provided", async () => {
+    const result = await loadRepoInfo(createSimpleGit(repo), { repo, gitPath: "git" });
+
+    expect(result.error).toBeNull();
+    expect(result.repoInfo.isRepo).toBe(true);
+    expect(envCalls).toContainEqual(
+      expect.objectContaining({
+        label: "loadRepoInfo.isRepo",
+        args: ["rev-parse", "--is-inside-work-tree"],
+        repo,
+        binary: "git",
+        env: { LC_ALL: "C" }
+      })
+    );
+  });
+
+  it("classifies non-git directories and broken gitfiles as isRepo: false while preserving other access errors", async () => {
+    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-repo-info-probe-"));
+    try {
+      const plainDir = path.join(tempRoot, "plain");
+      fs.mkdirSync(plainDir);
+      const brokenGitfileDir = path.join(tempRoot, "broken-gitfile");
+      fs.mkdirSync(brokenGitfileDir);
+      fs.writeFileSync(path.join(brokenGitfileDir, ".git"), "gitdir: /nonexistent\n");
+
+      const plainResult = await loadRepoInfo(createSimpleGit(plainDir), {
+        repo: plainDir,
+        gitPath: "git"
+      });
+      expect(plainResult).toEqual({
+        repoInfo: expect.objectContaining({ isRepo: false }),
+        error: null
+      });
+      expect(envCalls).toContainEqual(
+        expect.objectContaining({
+          label: "loadRepoInfo.isRepo",
+          repo: plainDir,
+          binary: "git",
+          env: { LC_ALL: "C" }
+        })
+      );
+
+      const brokenResult = await loadRepoInfo(createSimpleGit(brokenGitfileDir), {
+        repo: brokenGitfileDir,
+        gitPath: "git"
+      });
+      expect(brokenResult).toEqual({
+        repoInfo: expect.objectContaining({ isRepo: false }),
+        error: null
+      });
+    } finally {
+      removeDir(tempRoot);
+    }
+
+    const invalidGitfileGit = {
+      raw: async () => {
+        throw new Error("fatal: invalid gitfile format: /repo/.git");
+      }
+    } as unknown as SimpleGit;
+    expect(await loadRepoInfo(invalidGitfileGit, { repo: "/repo" })).toEqual({
+      repoInfo: expect.objectContaining({ isRepo: false }),
+      error: null
+    });
+
+    const ownershipGit = {
+      raw: async () => {
+        throw new Error("fatal: detected dubious ownership in repository at '/repo'");
+      }
+    } as unknown as SimpleGit;
+    const ownershipResult = await loadRepoInfo(ownershipGit, { repo: "/repo" });
+    expect(ownershipResult.repoInfo.isRepo).toBe(true);
+    expect(ownershipResult.error?.message).toContain("detected dubious ownership");
   });
 
   it("parses fetch and push remote URLs without losing URL credentials in data", async () => {

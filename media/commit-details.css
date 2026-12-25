@@ -90,6 +90,27 @@
 #commitTable tr.stashGraphRow.mutedCommit td:nth-child(2) .commitMessage {
   color: var(--vscode-descriptionForeground, var(--ngg-neutral-icon));
 }
+/* Commit type prefix (PF9): only non-muted commit rows color the leading
+   Conventional Commits word, so merge commits and commits outside HEAD's
+   history keep their dimmed message color even when the setting is on. */
+#commitTable tr.commit:not(.mutedCommit) td:nth-child(2) .commitMessage .commitType-feat {
+  color: var(--ngg-commit-type-feat);
+}
+#commitTable tr.commit:not(.mutedCommit) td:nth-child(2) .commitMessage .commitType-fix {
+  color: var(--ngg-commit-type-fix);
+}
+#commitTable tr.commit:not(.mutedCommit) td:nth-child(2) .commitMessage .commitType-docs {
+  color: var(--ngg-commit-type-docs);
+}
+#commitTable tr.commit:not(.mutedCommit) td:nth-child(2) .commitMessage .commitType-test {
+  color: var(--ngg-commit-type-test);
+}
+#commitTable tr.commit:not(.mutedCommit) td:nth-child(2) .commitMessage .commitType-refactor {
+  color: var(--ngg-commit-type-refactor);
+}
+#commitTable tr.commit:not(.mutedCommit) td:nth-child(2) .commitMessage .commitType-perf {
+  color: var(--ngg-commit-type-perf);
+}
 #commitTable tr.commit.findMatch td,
 #commitTable tr.stashGraphRow.findMatch td {
   background-color: var(--ngg-find-highlight);
@@ -367,6 +388,47 @@ svg.fileIcon {
 .gitFile .fileIcon {
   margin-top: 0;
   flex: 0 0 auto;
+}
+.gitFileIcon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.gitFolderIcon {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: top;
+}
+.gitFileThemeIcon {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  flex: 0 0 auto;
+  display: inline-block;
+  vertical-align: top;
+  object-fit: contain;
+}
+.gitFolder .gitFileThemeIcon {
+  margin-top: 1px;
+}
+/* Theme font glyphs carry their own color (or default editor foreground) and
+   never inherit the git status color of `.gitFile`. The fixed 16px box keeps
+   row height locked at 22px even when a font theme scales glyphs (e.g. 150%). */
+.gitFileThemeGlyph {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  vertical-align: top;
+  color: var(--vscode-editor-foreground);
+  -webkit-font-smoothing: antialiased;
+}
+.gitFolder .gitFileThemeGlyph {
+  margin-top: 1px;
 }
 .gitFile.A {
   color: var(--vscode-gitDecoration-addedResourceForeground);

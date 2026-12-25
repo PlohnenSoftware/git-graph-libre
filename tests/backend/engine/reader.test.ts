@@ -33,7 +33,10 @@ import { loadRepoInfo } from "@/backend/queries/loadRepoInfo";
 import { setOperationLog } from "@/backend/utils/operationLog";
 
 const cliCalls = vi.hoisted(() => ({ count: 0 }));
-const fallbackReads = vi.hoisted(() => ({ count: 0 }));
+const fallbackReads = vi.hoisted(() => ({
+  count: 0,
+  lastGitPath: undefined as string | undefined
+}));
 const commitReads = vi.hoisted(() => ({ count: 0 }));
 const detailsReads = vi.hoisted(() => ({ count: 0 }));
 const comparisonReads = vi.hoisted(() => ({ count: 0 }));
@@ -44,6 +47,7 @@ vi.mock("@/backend/queries/loadRepoInfo", async (importOriginal) => {
     ...original,
     loadRepoInfo: (...args: Parameters<typeof original.loadRepoInfo>) => {
       fallbackReads.count += 1;
+      fallbackReads.lastGitPath = args[1]?.gitPath;
       return original.loadRepoInfo(...args);
     }
   };
@@ -117,6 +121,7 @@ afterAll(() => {
 beforeEach(() => {
   cliCalls.count = 0;
   fallbackReads.count = 0;
+  fallbackReads.lastGitPath = undefined;
   commitReads.count = 0;
   detailsReads.count = 0;
   comparisonReads.count = 0;
@@ -432,12 +437,13 @@ describe("createRepoReader repoInfo", () => {
     expect(didEngineServeRead()).toBe(false);
   });
 
-  it("uses the CLI when no addon is available", async () => {
+  it("uses the CLI when no addon is available and forwards gitPath", async () => {
     const result = await repoInfoReader("auto", () => null);
 
     expect(result.error).toBeNull();
     expect(result.repoInfo.isRepo).toBe(true);
     expect(fallbackReads.count).toBe(1);
+    expect(fallbackReads.lastGitPath).toBe("git");
   });
 
   it("composes the engine payload with CLI fills and the engine config", async () => {

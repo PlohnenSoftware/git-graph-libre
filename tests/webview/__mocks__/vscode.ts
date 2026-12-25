@@ -42,6 +42,41 @@ export const ConfigurationTarget = {
   WorkspaceFolder: 3
 } as const;
 
+export const ColorThemeKind = {
+  Light: 1,
+  Dark: 2,
+  HighContrast: 3,
+  HighContrastLight: 4
+} as const;
+
+type ConfigChangeEvent = {
+  affectsConfiguration: (section: string) => boolean;
+};
+type MockExtension = {
+  extensionPath: string;
+  packageJSON: unknown;
+};
+
+const configChangeListeners = new Set<(event: ConfigChangeEvent) => void>();
+const colorThemeChangeListeners = new Set<(theme: { kind: number }) => void>();
+const extensionsChangeListeners = new Set<() => void>();
+let activeColorThemeKind: number = ColorThemeKind.Dark;
+let mockExtensions: MockExtension[] = [];
+
+export const extensions = {
+  get all(): readonly MockExtension[] {
+    return mockExtensions;
+  },
+  onDidChange: (listener: () => void) => {
+    extensionsChangeListeners.add(listener);
+    return {
+      dispose: () => {
+        extensionsChangeListeners.delete(listener);
+      }
+    };
+  }
+};
+
 export const Uri = {
   file: (fsPath: string) => ({ fsPath }),
   parse: (value: string) => {
@@ -215,10 +250,29 @@ export const workspace = {
   openTextDocument: async (uri: MockUri) => {
     openedTextDocuments.push(uri);
     return { uri };
+  },
+  onDidChangeConfiguration: (listener: (event: ConfigChangeEvent) => void) => {
+    configChangeListeners.add(listener);
+    return {
+      dispose: () => {
+        configChangeListeners.delete(listener);
+      }
+    };
   }
 };
 
 export const window = {
+  get activeColorTheme() {
+    return { kind: activeColorThemeKind };
+  },
+  onDidChangeActiveColorTheme: (listener: (theme: { kind: number }) => void) => {
+    colorThemeChangeListeners.add(listener);
+    return {
+      dispose: () => {
+        colorThemeChangeListeners.delete(listener);
+      }
+    };
+  },
   showOpenDialog: async (options: unknown) => {
     shownOpenDialogs.push(options);
     const next = openDialogResults.shift();
@@ -274,7 +328,41 @@ export function setConfigurationValue(
   }
 }
 
+export function setMockExtensions(next: MockExtension[]) {
+  mockExtensions = [...next];
+}
+
+export function fireExtensionsChange() {
+  for (const listener of [...extensionsChangeListeners]) {
+    listener();
+  }
+}
+
+export function setActiveColorTheme(kind: number) {
+  activeColorThemeKind = kind;
+  for (const listener of [...colorThemeChangeListeners]) {
+    listener({ kind });
+  }
+}
+
+export function fireConfigurationChange(section: string) {
+  const event: ConfigChangeEvent = {
+    affectsConfiguration: (candidate: string) =>
+      candidate === section ||
+      section.startsWith(`${candidate}.`) ||
+      candidate.startsWith(`${section}.`)
+  };
+  for (const listener of [...configChangeListeners]) {
+    listener(event);
+  }
+}
+
 export function resetVscodeMock() {
+  configChangeListeners.clear();
+  colorThemeChangeListeners.clear();
+  extensionsChangeListeners.clear();
+  activeColorThemeKind = ColorThemeKind.Dark;
+  mockExtensions = [];
   executedCommands.splice(0);
   telemetryLoggers.splice(0);
   env.isTelemetryEnabled = true;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { SimpleGit } from "simple-git";
 
 import type {
@@ -9,8 +11,9 @@ import type {
   QueryResult
 } from "@/backend/types";
 import { isScopedGitConfigAbsent } from "@/backend/utils/gitConfigPaths";
-import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
+import { type GitCommandRecorder, runGitRaw, runGitWithEnv } from "@/backend/utils/gitRunner";
 import { toGitQueryError } from "@/backend/utils/queryError";
+import { isGitNotRepositoryError } from "@/backend/utils/repositoryProbe";
 
 import { loadStashes } from "./stashes";
 
@@ -20,11 +23,14 @@ const gitFieldSeparatorOutput = "\0";
 type LoadRepoInfoInput = {
   repo?: string | null;
   showStashes?: boolean;
+  /** Resolved Git binary path, threaded from `config.gitPath()` (mirrors `loadCommits`). */
+  gitPath?: string;
   recordGitCommand?: GitCommandRecorder;
 };
 
 type GitQueryContext = {
   repo: string | null;
+  gitPath?: string;
   record?: GitCommandRecorder;
 };
 
@@ -124,17 +130,32 @@ function mergeConfig(local: ScopedGitConfig, global: ScopedGitConfig): GitRepoCo
 }
 
 async function isInsideWorkTree(git: SimpleGit, context: GitQueryContext): Promise<boolean> {
+  const binary = context.gitPath ?? "";
   try {
-    const stdout = await runGitRaw(git, {
-      label: "loadRepoInfo.isRepo",
-      args: ["rev-parse", "--is-inside-work-tree"],
-      repo: context.repo,
-      record: context.record
-    });
+    // Run with `LC_ALL=C` when the Git binary path is known so Git's
+    // "not a git repository" wording stays in English under localized Linux
+    // Git packages. Callers without `gitPath` (mocked SimpleGit unit tests)
+    // keep using `runGitRaw`.
+    const stdout =
+      binary !== ""
+        ? await runGitWithEnv(git, {
+            label: "loadRepoInfo.isRepo",
+            args: ["rev-parse", "--is-inside-work-tree"],
+            repo: context.repo,
+            binary,
+            env: { LC_ALL: "C" },
+            record: context.record
+          })
+        : await runGitRaw(git, {
+            label: "loadRepoInfo.isRepo",
+            args: ["rev-parse", "--is-inside-work-tree"],
+            repo: context.repo,
+            record: context.record
+          });
     return stdout.trim() === "true";
   } catch (error) {
     const queryError = toGitQueryError(error, "Unable to access repository");
-    if (queryError.message.includes("not a git repository")) return false;
+    if (isGitNotRepositoryError(queryError.message)) return false;
     throw error;
   }
 }
@@ -277,7 +298,11 @@ export async function loadRepoInfo(
   git: SimpleGit,
   input: LoadRepoInfoInput
 ): Promise<QueryResult<"loadRepoInfo">> {
-  const context = { repo: input.repo ?? null, record: input.recordGitCommand };
+  const context: GitQueryContext = {
+    repo: input.repo ?? null,
+    gitPath: input.gitPath,
+    record: input.recordGitCommand
+  };
   const showStashes = input.showStashes !== false;
   let isRepo: boolean;
   try {

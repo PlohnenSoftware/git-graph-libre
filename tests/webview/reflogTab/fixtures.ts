@@ -121,6 +121,7 @@ export const LABELS: ReflogLabels = {
   labelCurrentBranch: "the current branch",
   dialogResetSoft: "Soft - Keep all changes, but reset head",
   dialogResetMixed: "Mixed - Keep working tree, but reset index",
+  dialogResetKeep: "Keep - Move files to the commit, but keep uncommitted changes",
   dialogResetHard: "Hard - Discard all changes",
   dialogYesReset: "Yes, reset",
   dialogResetHardConfirm:

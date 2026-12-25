@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 
+import { existsSync } from "node:fs";
 import * as vscode from "vscode";
 import type { DateType } from "./backend/types";
 import { normalizeHiddenBranches } from "./backend/utils/hiddenBranches";
@@ -114,6 +115,38 @@ export function normalizeWorktreePathTemplate(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function isUsableGitPath(candidate: unknown): candidate is string {
+  return typeof candidate === "string" && candidate.trim() !== "";
+}
+
+function isBareCommandName(candidate: string): boolean {
+  return !/[\\/]/.test(candidate);
+}
+
+/**
+ * Picks the Git program from the raw value of VS Code's `git.path`, the way
+ * VS Code's own Git extension reads it: a string is used as written, a list
+ * yields its first entry that exists, and anything else means `git` on the
+ * `PATH`.
+ *
+ * A string is returned even when no such file exists, so that the startup
+ * screen can name the wrong path instead of this extension failing to start.
+ * In a list, a bare name (no folder part, such as `git`) counts as existing
+ * because only the `PATH` can say whether it does. A list with no usable entry
+ * falls back to `git`, never to its first entry: that entry is known to be
+ * missing, and handing a list to the Git client makes the second entry Git's
+ * first argument.
+ */
+export function pickGitPath(raw: unknown, exists: (candidate: string) => boolean): string {
+  if (typeof raw === "string") return isUsableGitPath(raw) ? raw : "git";
+  if (!Array.isArray(raw)) return "git";
+  const found = raw.find(
+    (candidate): candidate is string =>
+      isUsableGitPath(candidate) && (isBareCommandName(candidate) || exists(candidate))
+  );
+  return found ?? "git";
+}
+
 function isGraphColor(value: string): boolean {
   return (
     hexGraphColorRegex.exec(value) !== null ||
@@ -191,11 +224,12 @@ export const config = {
   includeUnreachableCommits: (): boolean =>
     getConfig("repository.includeUnreachableCommits", false),
   loadMoreCommits: (): number => getConfig("loadMoreCommits", 750),
-  maxDepthOfRepoSearch: (): number => getConfig("maxDepthOfRepoSearch", 0),
+  maxDepthOfRepoSearch: (): number => getConfig("maxDepthOfRepoSearch", 1),
   muteCommitsNotAncestorsOfHead: (): boolean =>
     getConfig("repository.muteCommitsNotAncestorsOfHead", false),
   muteMergeCommits: (): boolean => getConfig("repository.muteMergeCommits", false),
   boldCheckedOutCommit: (): boolean => getConfig("repository.boldCheckedOutCommit", false),
+  colorCommitTypes: (): boolean => getConfig("repository.colorCommitTypes", false),
   fetchTagsByDefault: (): boolean => getConfig("repository.fetchTagsByDefault", true),
   showTagRemotes: (): TagRemotesMode =>
     getStringUnionConfig("repository.showTagRemotes", "origin", ["off", "origin", "all"]),
@@ -231,7 +265,8 @@ export const config = {
   },
   showPullButton: (): boolean => getConfig("showPullButton", false),
   backend: (): EngineBackend => getStringUnionConfig("backend", "auto", ["auto", "git-cli"]),
-  gitPath: (): string => vscode.workspace.getConfiguration("git").get("path", null) ?? "git"
+  gitPath: (): string =>
+    pickGitPath(vscode.workspace.getConfiguration("git").get<unknown>("path", null), existsSync)
 };
 
 export type Config = typeof config;

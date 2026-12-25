@@ -102,7 +102,11 @@ export function activate(context: vscode.ExtensionContext) {
     logger,
     onSuppressed: () => setSeasonalTabIconHoliday(null)
   });
-  const gitClient = gitClientFactory(extensionState.getLastActiveRepo() ?? "", config.gitPath());
+  const gitClient = gitClientFactory(
+    extensionState.getLastActiveRepo() ?? "",
+    config.gitPath(),
+    logger.log
+  );
   const repoManager = createRepoManager(extensionState, statusBarItem, config);
   const worktreeDiscovery = createWorktreeDiscovery({
     repoManager,
@@ -294,14 +298,24 @@ export function activate(context: vscode.ExtensionContext) {
         // Answering the prompt writes this setting, so this is what swaps the
         // consent screen for the graph the moment the user chooses.
         currentPanel?.applyTelemetryConsentChange();
-      } else if (e.affectsConfiguration("git.path")) {
+      }
+      if (e.affectsConfiguration("git.path")) {
         // The binary changed under us: known repositories were validated
         // with the old one, so point the client at the new binary and
-        // re-scan, pushing the updated list to the graph.
-        gitClient.setGitPath(config.gitPath());
-        logger.log("[config] git.path changed; rescanning workspace repositories");
-        void repoSearch.searchWorkspaceForRepos();
-        void currentPanel?.refreshComponentStatus();
+        // re-scan, pushing the updated list to the graph. Force the scan so an
+        // in-flight scan started with the previous binary does not swallow it,
+        // and refresh component status after the rescan publishes fresh state.
+        const nextGitPath = config.gitPath();
+        gitClient.setGitPath(nextGitPath);
+        logger.log(
+          `[config] git.path changed (${JSON.stringify(nextGitPath)}); rescanning workspace repositories`
+        );
+        void repoSearch
+          .searchWorkspaceForRepos(true)
+          .catch(() => undefined)
+          .then(() => {
+            void currentPanel?.refreshComponentStatus();
+          });
       }
     }),
     repoWatcher

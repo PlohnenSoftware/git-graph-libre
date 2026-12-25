@@ -9,13 +9,13 @@ summary: >-
 
 # PF1 — Start with any `git.path`, and without the last repository
 
-Status: ready
+Status: done — awaiting integration
 
 Needs: —
 
 Upstream issue: [#89](https://github.com/asispts/neo-git-graph/issues/89)
 
-Branch: `fix/start-with-any-git-path`
+Branch: `fix/pf1-start-with-any-git-path`
 
 Pull request title: `fix(startup): start with any git.path, and when the last repository is gone`
 
@@ -106,4 +106,50 @@ The commands are in the register. Run both new cases in
 
 ## Report
 
-Not started.
+- **Agent / date:** Claude Sonnet 5.5 (agy), 2026-12-25 01:57 (config fix and initial `gitClient` draft); Gemini 4 Neon (agy), 2026-12-25 12:51 (client verification/commit, `extension.ts` wiring, activation tests, changelog, refactor, report)
+- **Branch and commits:** `fix/pf1-start-with-any-git-path`:
+  - `f0959677 G docs(kb): claim PF1 for Claude Sonnet 5.5 (agy)`
+  - `e2f5a1c1 G fix(config): pick the Git program from git.path like VS Code does (PF1)`
+  - `2ca72637 G fix(git): accept any custom binary path and missing start folder (PF1)`
+  - `160291e6 G fix(startup): log missing start folder and rescan reliably on git.path changes (PF1)`
+  - `22f24254 G test(startup): tighten FakePanel mock types for tsc (PF1)`
+  - `5bdc19b9 G docs(changelog): note startup fix for git.path and missing last repo (PF1)`
+  - `4e50cd58 G refactor(config): hoist pickGitPath helpers to module scope (PF1)`
+  - `b54e78e9 G docs(kb): record PF1 report and mark done (PF1)`
+  - plus the commit recording PR #133 and the renamed branch on this slice page
+- **Pull request:** #133, ready for review
+- **Changelog and docs:** Added an `[Unreleased]` `### Fixed` entry in `CHANGELOG.md` ("Starting with any valid `git.path` or after the last repository disappears."); updated `Status:` and `## Report` in this slice file. No `README.md` or l10n changes were needed because no settings or user-visible texts were added or changed.
+- **Files changed:**
+  - `src/config.ts` (+35 / −1)
+  - `src/backend/gitClient.ts` (+53 / −8)
+  - `src/extension.ts` (+21 / −7)
+  - `tests/backend/config.test.ts` (+62 / −0)
+  - `tests/backend/gitClient.test.ts` (+84 / −0)
+  - `tests/backend/extension/gitPathRescan.test.ts` (+444 / −16)
+  - `CHANGELOG.md` (+14 / −0)
+  - `docs/kb/050-ongoing-work/160-parent-fork-slices/110-pf1-start-with-any-git-path.md` (status and report)
+- **Tests added or changed:**
+  - `tests/backend/config.test.ts`: 96 → 108 (+12: `pickGitPath` edge cases and `config.gitPath()` on-disk list check)
+  - `tests/backend/gitClient.test.ts`: 5 → 15 (+10: unusual binary paths with parens/brackets/accents, missing binary failing on command rather than creation, missing start folder logged once, missing folder on later `setRepo`/`setGitPath`, empty start folder, switching to/from unusual path, running Git from a path with a space; 8/15 failed with `allowUnsafeCustomBinary` and `startFolder` temporarily undone)
+  - `tests/backend/extension/gitPathRescan.test.ts`: 8 → 20 (+12: real `activate()` against a `vscode` stand-in covering all 7 table cases registering 24 commands, startup screen naming a missing `git.path`, missing remembered repo opening graph on another repo or startup screen when none exists, two-entry list with working spaced path, and live switching to/from bad values; plus mocked assertions for `logger.log` and `searchWorkspaceForRepos(true)`; 11/20 failed with PF1 fixes temporarily undone)
+  - `tests/backend/extension/statsContextKey.test.ts`: unchanged (2 passed, regression check on `activate()`)
+- **Gates:**
+  - `slice-check node node_modules/@biomejs/biome/bin/biome check --config-path biome.strict.jsonc --error-on-warnings src/config.ts src/backend/gitClient.ts src/extension.ts tests/backend/config.test.ts tests/backend/gitClient.test.ts tests/backend/extension/gitPathRescan.test.ts`: passed (6 files, 0 errors, 0 warnings)
+  - `slice-check node node_modules/typescript/bin/tsc -p ./src --noEmit`: passed (0 errors)
+  - `slice-check node node_modules/typescript/bin/tsc -p ./src/webview --noEmit`: passed (0 errors)
+  - `slice-check node node_modules/typescript/bin/tsc -p ./tests --noEmit`: passed (0 errors)
+  - `slice-check node node_modules/vitest/vitest.mjs run --project backend tests/backend/config.test.ts tests/backend/gitClient.test.ts tests/backend/extension/gitPathRescan.test.ts tests/backend/extension/statsContextKey.test.ts --maxWorkers=2 --testTimeout 60000`: passed (4 files, 145 tests)
+  - `slice-check node docs/kb/housekeeping.mjs --check`: passed
+  - `l10n:check` and webview tests: not run (no localized strings or webview files changed)
+  - Sonar: integrator
+- **Acceptance:**
+  - Each case in the table registers all 24 commands: **met** (`tests/backend/extension/gitPathRescan.test.ts`, 7-case `it.each` running real `activate()` against the `vscode` stand-in, verifying 24 registered commands and the missing-folder `[git]` log line).
+  - With a path that doesn't exist, the startup screen opens and names it: **met** (`tests/backend/config.test.ts` returns a missing string as written; `tests/backend/extension/gitPathRescan.test.ts` opens `git-graph-libre.view`, verifies `repositoryStartup`, and verifies `repositoryStatus` reports `components.git` `{ state: "failed", path: "C:/Program Files (x86)/Missing Git/cmd/git.exe" }`).
+  - With the remembered repository gone, the graph opens on another repository, or the startup screen appears if there is none: **met** (two dedicated real-`activate()` tests in `tests/backend/extension/gitPathRescan.test.ts`).
+  - A list whose second entry is the working one finds repositories: **met** (`tests/backend/config.test.ts` and real-`activate()` discovery test in `tests/backend/extension/gitPathRescan.test.ts`).
+  - Changing `git.path` while VS Code runs still switches at once, also to and from a bad value: **met** (`tests/backend/gitClient.test.ts` and live-switch test in `tests/backend/extension/gitPathRescan.test.ts` switching graph → missing path with parens startup screen → `""` graph recovery → `[]` → 3-entry list).
+  - A path with a space keeps working: **met** (`tests/backend/gitClient.test.ts` executes real `git --version` via a path containing a space, and `tests/backend/extension/gitPathRescan.test.ts` discovers a real repository via a list whose second entry has a space).
+- **Deviations from the slice:**
+  - In `src/extension.ts`'s `git.path` handler (`:297`), changed `else if (e.affectsConfiguration("git.path"))` to an independent `if`, passed `force = true` to `repoSearch.searchWorkspaceForRepos(true)`, logged the resolved binary path, and chained `currentPanel?.refreshComponentStatus()` after the rescan settles so an in-flight scan started with the old binary cannot swallow the update or leave stale diagnostics on the startup screen.
+  - Hoisted `pickGitPath`'s two non-capturing predicate helpers (`isUsableGitPath`, `isBareCommandName`) to module scope in `src/config.ts` to prevent SonarQube S7721 findings at integration.
+- **Open questions / follow-ups:** none

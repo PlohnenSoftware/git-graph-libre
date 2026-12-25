@@ -164,6 +164,16 @@ export async function pushBranch(
   });
 }
 
+/**
+ * Deletes `input.branchName` on `input.remote` by its full ref name
+ * (`refs/heads/<branch>`), mirroring `deleteRemoteTag`'s `refs/tags/<tag>`.
+ *
+ * With the full ref, Git reports success when the branch is already absent
+ * and removes the local remote-tracking ref itself — avoiding dependence on
+ * Git's localized "remote ref does not exist" error wording — and
+ * disambiguates when a tag on the remote shares the branch's name. The
+ * `isMissingRemoteRefError` fallback stays for servers that refuse it.
+ */
 export async function deleteRemoteBranch(
   git: SimpleGit,
   input: ActionInput<"deleteRemoteBranch">,
@@ -174,7 +184,7 @@ export async function deleteRemoteBranch(
     await runGitRaw(git, {
       label: "branchRemote.deleteRemoteBranch",
       kind: "action",
-      args: ["push", input.remote, "--delete", input.branchName],
+      args: ["push", input.remote, "--delete", `refs/heads/${input.branchName}`],
       repo,
       record
     });

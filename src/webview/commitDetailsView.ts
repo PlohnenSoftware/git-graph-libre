@@ -2,11 +2,42 @@
 import type { GitCommitDetails, GitFileChange } from "@/backend/types";
 import type { LocalizedStrings } from "@/extension/webviewL10n";
 import { octicon } from "@/octicons";
-import type { CommitDetailsFileViewMode, IssueLinkingConfig } from "@/types";
+import type {
+  CommitDetailsFileViewMode,
+  FileIconDefinition,
+  FileIconFontFace,
+  FolderIconIds,
+  IssueLinkingConfig
+} from "@/types";
 
 import { escapeHtml } from "./utils/html";
 import { svgIcons } from "./utils/icons";
 import { linkifyText } from "./utils/linkify";
+
+/** Active icon-theme lookup table resolved for the open commit details pane. */
+export type CommitDetailsFileIcons = {
+  active: boolean;
+  definitions: Record<string, FileIconDefinition>;
+  files: Record<string, string>;
+  folders: Record<string, FolderIconIds>;
+};
+
+const SAFE_FONT_FAMILY = /^[a-zA-Z0-9_-]+$/;
+const SAFE_FONT_DATA_URI = /^data:[a-z0-9.+-]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_IMAGE_DATA_URI = /^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i;
+const ALLOWED_FONT_FORMATS = new Set([
+  "woff2",
+  "woff",
+  "truetype",
+  "opentype",
+  "embedded-opentype",
+  "svg"
+]);
+const SAFE_FONT_WEIGHT = /^(?:normal|bold|[1-9]00|[1-9]\d{1,2}|1000)$/i;
+const SAFE_FONT_STYLE = /^(?:normal|italic|oblique)$/i;
+const SAFE_FONT_SIZE = /^\d+(?:\.\d+)?(?:%|px|em|rem)$/i;
+const SAFE_COLOR =
+  /^(?:#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|[a-z]{1,30}|(?:rgb|rgba|hsl|hsla|oklch|oklab)\([\d\s.,/%+-]+\))$/i;
 
 type RenderCommitDetailsOptions = {
   /** Visible columns the panel spans: every shown column except the graph one. */
@@ -14,6 +45,7 @@ type RenderCommitDetailsOptions = {
   commitDetails: GitCommitDetails;
   fileTree: GitFolder;
   fileView?: CommitDetailsFileViewOptions;
+  fileIcons?: CommitDetailsFileIcons | null;
   avatars: AvatarImageCollection;
   l10n: LocalizedStrings;
   sections: CommitDetailsSectionState;
@@ -64,6 +96,7 @@ export function renderCommitDetailsRowHtml({
   commitDetails,
   fileTree,
   fileView,
+  fileIcons,
   avatars,
   l10n,
   sections,
@@ -93,7 +126,8 @@ export function renderCommitDetailsRowHtml({
       resolvedFileView,
       // A comparison lists the files between its two points, whatever the
       // attached commit's parents are.
-      resolvedComparison === null && commitDetails.parents.length > 1
+      resolvedComparison === null && commitDetails.parents.length > 1,
+      fileIcons ?? null
     ),
     renderCommitDetailsResizeHandle(l10n, sections.detailsHeight),
     "</td>"
@@ -218,7 +252,8 @@ export function renderCommitDetailsFiles(
   l10n: LocalizedStrings,
   open = true,
   fileView?: CommitDetailsFileViewOptions,
-  comparedWithFirstParent = false
+  comparedWithFirstParent = false,
+  fileIcons: CommitDetailsFileIcons | null = null
 ): string {
   const fileViewMode = fileView?.mode ?? "tree";
   const bodyClass = `commitDetailsPaneBody${open ? "" : " hidden"}`;
@@ -236,8 +271,8 @@ export function renderCommitDetailsFiles(
     `<div id="commitDetailsFilesBody" class="${bodyClass}">`,
     firstParentNote,
     fileViewMode === "list"
-      ? renderGitFileListHtml(fileChanges, l10n)
-      : renderGitFileTreeHtml(fileTree, fileChanges, l10n),
+      ? renderGitFileListHtml(fileChanges, l10n, fileIcons)
+      : renderGitFileTreeHtml(fileTree, fileChanges, l10n, fileIcons),
     "</div></div>"
   ].join("");
 }
@@ -282,10 +317,11 @@ export function generateGitFileTree(
 export function renderGitFileTreeHtml(
   folder: GitFolder,
   gitFiles: GitFileChange[],
-  l10n: LocalizedStrings
+  l10n: LocalizedStrings,
+  fileIcons: CommitDetailsFileIcons | null = null
 ): string {
   const folderOpenClass = folder.open ? "" : " hidden";
-  let html = `${renderGitFolderHeader(folder)}<ul class="gitFolderContents${folderOpenClass}">`;
+  let html = `${renderGitFolderHeader(folder, fileIcons)}<ul class="gitFolderContents${folderOpenClass}">`;
   const keys = Object.keys(folder.contents);
   keys.sort((a, b) => compareGitFolderEntries(folder.contents[a], folder.contents[b]));
 
@@ -293,9 +329,9 @@ export function renderGitFileTreeHtml(
     const entry = folder.contents[key];
     if (entry.type === "folder") {
       const closedClass = entry.open ? "" : ' class="closed"';
-      html += `<li${closedClass}>${renderGitFileTreeHtml(entry, gitFiles, l10n)}</li>`;
+      html += `<li${closedClass}>${renderGitFileTreeHtml(entry, gitFiles, l10n, fileIcons)}</li>`;
     } else {
-      html += renderGitFileListItem(entry, gitFiles[entry.index], l10n);
+      html += renderGitFileListItem(entry, gitFiles[entry.index], l10n, fileIcons);
     }
   }
 
@@ -307,7 +343,11 @@ export function alterGitFileTree(folder: GitFolder, folderPath: string, open: bo
   if (match !== null) match.open = open;
 }
 
-export function renderGitFileListHtml(gitFiles: GitFileChange[], l10n: LocalizedStrings): string {
+export function renderGitFileListHtml(
+  gitFiles: GitFileChange[],
+  l10n: LocalizedStrings,
+  fileIcons: CommitDetailsFileIcons | null = null
+): string {
   const files = gitFiles
     .map((fileChange, index) => ({
       gitFile: { type: "file" as const, name: fileChange.newFilePath, index },
@@ -316,16 +356,22 @@ export function renderGitFileListHtml(gitFiles: GitFileChange[], l10n: Localized
     .sort((a, b) => a.fileChange.newFilePath.localeCompare(b.fileChange.newFilePath));
 
   return `<ul class="gitFileList">${files
-    .map(({ gitFile, fileChange }) => renderGitFileListItem(gitFile, fileChange, l10n))
+    .map(({ gitFile, fileChange }) => renderGitFileListItem(gitFile, fileChange, l10n, fileIcons))
     .join("")}</ul>`;
 }
 
-function renderGitFolderHeader(folder: GitFolder): string {
+function renderGitFolderHeader(
+  folder: GitFolder,
+  fileIcons: CommitDetailsFileIcons | null = null
+): string {
   if (folder.name === "") return "";
+  const iconDef = resolveFolderIconDefinition(folder.folderPath, folder.open, fileIcons);
+  const iconHtml =
+    renderThemeIconHtml(iconDef) ?? (folder.open ? svgIcons.openFolder : svgIcons.closedFolder);
   return [
     `<span class="gitFolder" data-folderpath="${encodeURIComponent(folder.folderPath)}">`,
     '<span class="gitFolderIcon">',
-    folder.open ? svgIcons.openFolder : svgIcons.closedFolder,
+    iconHtml,
     '</span><span class="gitFolderName">',
     escapeHtml(folder.name),
     "</span></span>"
@@ -425,8 +471,11 @@ function compareGitFolderEntries(a: GitFolderOrFile, b: GitFolderOrFile): number
 function renderGitFileListItem(
   gitFile: GitFile,
   fileChange: GitFileChange,
-  l10n: LocalizedStrings
+  l10n: LocalizedStrings,
+  fileIcons: CommitDetailsFileIcons | null = null
 ): string {
+  const iconDef = resolveFileIconDefinition(fileChange.newFilePath, fileIcons);
+  const iconHtml = renderThemeIconHtml(iconDef) ?? svgIcons.file;
   return [
     '<li class="gitFile ',
     fileChange.type,
@@ -439,7 +488,7 @@ function renderGitFileListItem(
       ? ` title="${l10n.tooltipBinaryFile}"`
       : "",
     '><span class="gitFileMain"><span class="gitFileIcon">',
-    svgIcons.file,
+    iconHtml,
     '</span><span class="gitFileName">',
     escapeHtml(gitFile.name),
     "</span>",
@@ -524,4 +573,179 @@ function renderAddDelSummary(fileChange: GitFileChange, l10n: LocalizedStrings):
     fileChange.deletions,
     "</span>)</span>"
   ].join("");
+}
+
+function collectFolderPaths(folder: GitFolder, out: Set<string>): void {
+  if (folder.folderPath !== "") out.add(folder.folderPath);
+  for (const entry of Object.values(folder.contents)) {
+    if (entry.type === "folder") collectFolderPaths(entry, out);
+  }
+}
+
+/** Collects the unique file and folder paths rendered in commit details. */
+export function collectCommitDetailsIconTargets(
+  fileTree: GitFolder,
+  fileChanges: readonly GitFileChange[],
+  mode: CommitDetailsFileViewMode
+): { files: string[]; folders: string[] } {
+  const files = new Set<string>();
+  for (const change of fileChanges) {
+    if (change.newFilePath !== "") files.add(change.newFilePath);
+  }
+  const folders = new Set<string>();
+  if (mode === "tree") collectFolderPaths(fileTree, folders);
+  return { files: [...files], folders: [...folders] };
+}
+
+function buildFontFaceSrcRule(src: FileIconFontFace["src"]): string | null {
+  const parts: string[] = [];
+  for (const entry of src) {
+    if (!SAFE_FONT_DATA_URI.test(entry.dataUri)) continue;
+    const format =
+      entry.format !== undefined && ALLOWED_FONT_FORMATS.has(entry.format)
+        ? ` format("${entry.format}")`
+        : "";
+    parts.push(`url("${entry.dataUri}")${format}`);
+  }
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+/** Builds validated `@font-face` rules for a font-based icon theme. */
+export function buildFileIconFontCss(fonts: readonly FileIconFontFace[]): string {
+  const rules: string[] = [];
+  for (const font of fonts) {
+    if (!SAFE_FONT_FAMILY.test(font.family)) continue;
+    const srcRule = buildFontFaceSrcRule(font.src);
+    if (srcRule === null) continue;
+    const declarations = [
+      `font-family: "${font.family}"`,
+      `src: ${srcRule}`,
+      "font-display: block"
+    ];
+    if (font.weight !== undefined && SAFE_FONT_WEIGHT.test(font.weight)) {
+      declarations.push(`font-weight: ${font.weight}`);
+    }
+    if (font.style !== undefined && SAFE_FONT_STYLE.test(font.style)) {
+      declarations.push(`font-style: ${font.style}`);
+    }
+    rules.push(`@font-face { ${declarations.join("; ")}; }`);
+  }
+  return rules.join("\n");
+}
+
+function resolveFileIconDefinition(
+  filePath: string,
+  fileIcons: CommitDetailsFileIcons | null | undefined
+): FileIconDefinition | undefined {
+  if (!fileIcons?.active || !Object.hasOwn(fileIcons.files, filePath)) return undefined;
+  const defId = fileIcons.files[filePath];
+  return Object.hasOwn(fileIcons.definitions, defId) ? fileIcons.definitions[defId] : undefined;
+}
+
+function resolveFolderIconDefinition(
+  folderPath: string,
+  open: boolean,
+  fileIcons: CommitDetailsFileIcons | null | undefined
+): FileIconDefinition | undefined {
+  if (!fileIcons?.active || !Object.hasOwn(fileIcons.folders, folderPath)) return undefined;
+  const entry = fileIcons.folders[folderPath];
+  const defId = open ? entry.open : entry.closed;
+  if (defId === undefined || !Object.hasOwn(fileIcons.definitions, defId)) return undefined;
+  return fileIcons.definitions[defId];
+}
+
+function buildFontGlyphStyle(def: Extract<FileIconDefinition, { kind: "font" }>): string | null {
+  if (!SAFE_FONT_FAMILY.test(def.fontFamily)) return null;
+  const parts = [`font-family: "${def.fontFamily}"`];
+  if (def.color !== undefined && SAFE_COLOR.test(def.color)) {
+    parts.push(`color: ${def.color}`);
+  }
+  if (def.size !== undefined && SAFE_FONT_SIZE.test(def.size)) {
+    parts.push(`font-size: ${def.size}`);
+  }
+  return parts.join("; ");
+}
+
+function renderThemeIconHtml(definition: FileIconDefinition | undefined): string | null {
+  if (definition === undefined) return null;
+  if (definition.kind === "image") {
+    if (!SAFE_IMAGE_DATA_URI.test(definition.dataUri)) return null;
+    // Always render SVGs and rasters via `<img>`, never inline SVG markup.
+    return `<img class="gitFileThemeIcon" src="${escapeHtml(definition.dataUri)}" alt="" aria-hidden="true" draggable="false">`;
+  }
+  const style = buildFontGlyphStyle(definition);
+  if (style === null) return null;
+  return `<span class="gitFileThemeGlyph" aria-hidden="true" style="${escapeHtml(style)}">${escapeHtml(definition.character)}</span>`;
+}
+
+function createThemeIconElement(definition: FileIconDefinition | undefined): HTMLElement | null {
+  if (definition === undefined) return null;
+  if (definition.kind === "image") {
+    if (!SAFE_IMAGE_DATA_URI.test(definition.dataUri)) return null;
+    const img = document.createElement("img");
+    img.className = "gitFileThemeIcon";
+    img.src = definition.dataUri;
+    img.alt = "";
+    img.setAttribute("aria-hidden", "true");
+    img.draggable = false;
+    return img;
+  }
+  if (!SAFE_FONT_FAMILY.test(definition.fontFamily)) return null;
+  const glyph = document.createElement("span");
+  glyph.className = "gitFileThemeGlyph";
+  glyph.setAttribute("aria-hidden", "true");
+  glyph.style.fontFamily = `"${definition.fontFamily}"`;
+  if (definition.color !== undefined && SAFE_COLOR.test(definition.color)) {
+    glyph.style.color = definition.color;
+  }
+  if (definition.size !== undefined && SAFE_FONT_SIZE.test(definition.size)) {
+    glyph.style.fontSize = definition.size;
+  }
+  glyph.textContent = definition.character;
+  return glyph;
+}
+
+/** Updates one folder header's icon element for open/closed state with fallback. */
+export function updateFolderIconElement(
+  iconElem: HTMLElement,
+  folderPath: string,
+  open: boolean,
+  fileIcons: CommitDetailsFileIcons | null
+): void {
+  const def = resolveFolderIconDefinition(folderPath, open, fileIcons);
+  const el = createThemeIconElement(def);
+  if (el !== null) {
+    iconElem.replaceChildren(el);
+  } else {
+    iconElem.innerHTML = open ? svgIcons.openFolder : svgIcons.closedFolder;
+  }
+}
+
+/** Swaps rendered file and folder icons in place after the theme reply arrives. */
+export function applyCommitDetailsFileIcons(
+  container: ParentNode,
+  fileIcons: CommitDetailsFileIcons | null
+): void {
+  const fileItems = container.querySelectorAll<HTMLElement>(".gitFile");
+  for (const item of fileItems) {
+    const encodedPath = item.dataset.newfilepath;
+    const iconElem = item.querySelector<HTMLElement>(".gitFileIcon");
+    if (encodedPath === undefined || iconElem === null) continue;
+    const def = resolveFileIconDefinition(decodeURIComponent(encodedPath), fileIcons);
+    const el = createThemeIconElement(def);
+    if (el !== null) {
+      iconElem.replaceChildren(el);
+    } else {
+      iconElem.innerHTML = svgIcons.file;
+    }
+  }
+
+  const folderItems = container.querySelectorAll<HTMLElement>(".gitFolder");
+  for (const folder of folderItems) {
+    const encodedPath = folder.dataset.folderpath;
+    const iconElem = folder.querySelector<HTMLElement>(".gitFolderIcon");
+    if (encodedPath === undefined || iconElem === null) continue;
+    const isOpen = !folder.parentElement?.classList.contains("closed");
+    updateFolderIconElement(iconElem, decodeURIComponent(encodedPath), isOpen, fileIcons);
+  }
 }

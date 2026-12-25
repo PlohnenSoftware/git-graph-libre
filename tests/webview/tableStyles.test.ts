@@ -123,6 +123,39 @@ describe("commit table styles", () => {
     expect(css).not.toMatch(/#commitTable tr\.stashGraphRow\.mutedCommit td:nth-child\(2\)\s*\{/);
   });
 
+  it("colors commit type prefixes through Reflog tokens and keeps muted rows muted (PF9)", () => {
+    const tokens = readFileSync(join(process.cwd(), "media/tokens.css"), "utf8");
+    const rootBlock = /:root \{([\s\S]*?)\n\}/.exec(tokens)?.[1] ?? "";
+    const lightBlock = /body\.vscode-light \{([\s\S]*?)\n\}/.exec(tokens)?.[1] ?? "";
+    expect(tokens).toContain("body.vscode-high-contrast-light,\nbody.vscode-light {");
+
+    const mapping = [
+      ["feat", "--ngg-reflog-kind-commit"],
+      ["fix", "--ngg-reflog-kind-reset"],
+      ["docs", "--ngg-reflog-kind-checkout"],
+      ["test", "--ngg-reflog-kind-rebase"],
+      ["refactor", "--ngg-reflog-kind-merge"],
+      ["perf", "--ngg-reflog-kind-revert"]
+    ] as const;
+
+    for (const [type, reflogToken] of mapping) {
+      const decl = `--ngg-commit-type-${type}: var(${reflogToken});`;
+      // Both :root and body.vscode-light declare the alias so light themes
+      // re-evaluate var(--ngg-reflog-kind-*) instead of inheriting the dark
+      // resolved value from :root.
+      expect(rootBlock, `:root ${type}`).toContain(decl);
+      expect(lightBlock, `light ${type}`).toContain(decl);
+
+      const rule = css.match(
+        new RegExp(
+          `#commitTable tr\\.commit:not\\(\\.mutedCommit\\) td:nth-child\\(2\\) \\.commitMessage \\.commitType-${type} \\{[^}]+\\}`
+        )
+      )?.[0];
+      expect(rule, `.commitType-${type} rule`).toBeDefined();
+      expect(rule).toContain(`color: var(--ngg-commit-type-${type});`);
+    }
+  });
+
   it("renders grouped local and remote refs as one segmented badge", () => {
     expect(css).toContain(".gitRefGroup {");
     expect(css).toContain("display: inline-flex;");
@@ -450,5 +483,20 @@ describe("commit table styles", () => {
     expect(token).toBeDefined();
     expect(muted).toBeDefined();
     expect(token).toBe(muted);
+  });
+
+  it("styles theme file icons at 16px without tinting them with git status colors", () => {
+    const img = css.match(/^\.gitFileThemeIcon \{[^}]+\}/m)?.[0] ?? "";
+    expect(img).toContain("width: 16px;");
+    expect(img).toContain("height: 16px;");
+
+    const glyph = css.match(/^\.gitFileThemeGlyph \{[^}]+\}/m)?.[0] ?? "";
+    expect(glyph).toContain("width: 16px;");
+    expect(glyph).toContain("height: 16px;");
+    expect(glyph).toContain("line-height: 1;");
+    expect(glyph).toContain("color: var(--vscode-editor-foreground);");
+
+    const fileRow = css.match(/^\.gitFile \{[^}]+\}/m)?.[0] ?? "";
+    expect(fileRow).toContain("min-height: 22px;");
   });
 });

@@ -63,8 +63,21 @@
      the activity heat ramp are mixed from. The theme's chart blue
      comes first; the OKLCH fallback darkens on light themes below. */
   --ngg-stats-accent: var(--vscode-charts-blue, oklch(68% 0.14 250));
+  /* Commit type prefixes in the graph (PF9): point at the Reflog tab's
+     action colors so both surfaces share one palette today and can
+     diverge later. Re-declared in body.vscode-light below because CSS
+     custom properties resolve var() where they are declared. */
+  --ngg-commit-type-feat: var(--ngg-reflog-kind-commit);
+  --ngg-commit-type-fix: var(--ngg-reflog-kind-reset);
+  --ngg-commit-type-docs: var(--ngg-reflog-kind-checkout);
+  --ngg-commit-type-test: var(--ngg-reflog-kind-rebase);
+  --ngg-commit-type-refactor: var(--ngg-reflog-kind-merge);
+  --ngg-commit-type-perf: var(--ngg-reflog-kind-revert);
 }
 
+/* VS Code High Contrast Light sets vscode-high-contrast-light without
+   vscode-light, so both selectors share the darkened light-theme fallbacks. */
+body.vscode-high-contrast-light,
 body.vscode-light {
   --ngg-reflog-kind-commit: var(--vscode-charts-green, oklch(50% 0.14 150));
   --ngg-reflog-kind-checkout: var(--vscode-charts-blue, oklch(50% 0.14 250));
@@ -84,4 +97,10 @@ body.vscode-light {
   --ngg-reflog-intent-advance: oklch(48% 0.13 245);
   --ngg-reflog-intent-ref: oklch(48% 0.13 140);
   --ngg-stats-accent: var(--vscode-charts-blue, oklch(50% 0.14 250));
+  --ngg-commit-type-feat: var(--ngg-reflog-kind-commit);
+  --ngg-commit-type-fix: var(--ngg-reflog-kind-reset);
+  --ngg-commit-type-docs: var(--ngg-reflog-kind-checkout);
+  --ngg-commit-type-test: var(--ngg-reflog-kind-rebase);
+  --ngg-commit-type-refactor: var(--ngg-reflog-kind-merge);
+  --ngg-commit-type-perf: var(--ngg-reflog-kind-revert);
 }

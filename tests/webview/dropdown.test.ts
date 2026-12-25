@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import { getWebviewLocalizedStrings } from "@/extension/webviewL10n";
-import { Dropdown } from "@/webview/dropdown";
+import { Dropdown, matchesDropdownFilter } from "@/webview/dropdown";
 import { buildRepoOptions } from "@/webview/repoOptions";
 import { getRepoDisplayName } from "@/webview/settingsWidget";
 
@@ -411,5 +411,148 @@ describe("Dropdown", () => {
     expect(selectedValues.at(-1)).toEqual(["none"]);
     dropdown.selectOption("remote:upstream");
     expect(selectedValues.at(-1)).toEqual(["remote:upstream"]);
+  });
+
+  it("matches * and ? wildcards case-insensitively without building a RegExp", () => {
+    const branches = [
+      "Show All",
+      "HEAD",
+      "main",
+      "users/kim/login",
+      "users/kim/billing",
+      "users/kim/",
+      "users/kim",
+      "origin/users/kim/login",
+      "upstream/users/kim/deep/path",
+      "users/kimberly/login",
+      "users/lee/kim"
+    ];
+    expect(branches.filter((name) => matchesDropdownFilter(name, "users/kim/*"))).toEqual(
+      branches.filter((name) => matchesDropdownFilter(name, "users/kim/"))
+    );
+    expect(branches.filter((name) => matchesDropdownFilter(name, "USERS/KIM/*"))).toEqual([
+      "users/kim/login",
+      "users/kim/billing",
+      "users/kim/",
+      "origin/users/kim/login",
+      "upstream/users/kim/deep/path"
+    ]);
+
+    expect(matchesDropdownFilter("feature/kim/login", "feature/*login")).toBe(true);
+    expect(matchesDropdownFilter("feature/login", "feature/*login")).toBe(true);
+    expect(matchesDropdownFilter("origin/feature/kim/deep/login-flow", "feature/*login")).toBe(
+      true
+    );
+    expect(matchesDropdownFilter("feature/kim/logout", "feature/*login")).toBe(false);
+    expect(matchesDropdownFilter("login/feature/kim", "feature/*login")).toBe(false);
+
+    expect(matchesDropdownFilter("v1.2", "v1.?")).toBe(true);
+    expect(matchesDropdownFilter("v1.20", "v1.?")).toBe(true);
+    expect(matchesDropdownFilter("v1.", "v1.?")).toBe(false);
+    expect(matchesDropdownFilter("v1", "v1.?")).toBe(false);
+
+    expect(matchesDropdownFilter("main", "*")).toBe(true);
+    expect(matchesDropdownFilter("", "*")).toBe(true);
+    expect(matchesDropdownFilter("main", "***")).toBe(true);
+    expect(matchesDropdownFilter("main", "")).toBe(true);
+    expect(matchesDropdownFilter("", "")).toBe(true);
+    expect(matchesDropdownFilter("", "?")).toBe(false);
+
+    // Author names with literal wildcard characters and regex metacharacters still match.
+    expect(matchesDropdownFilter("Kim * (Bot) <kim@example.test>", "Kim * (Bot)")).toBe(true);
+    expect(matchesDropdownFilter("Who? <who@example.test>", "Who?")).toBe(true);
+    expect(matchesDropdownFilter("fix(ui+css): [a-z] $1^", "fix(*+*): [a-z] $?^")).toBe(true);
+    expect(matchesDropdownFilter("fix(ui+css): b $1^", "fix(*+*): [a-z] $?^")).toBe(false);
+
+    // Single `?` matches one full Unicode code point, including astral characters.
+    expect(matchesDropdownFilter("feat/🚀-menu", "feat/?-menu")).toBe(true);
+    expect(matchesDropdownFilter("feat/🚀-menu", "feat/??-menu")).toBe(false);
+    expect(matchesDropdownFilter("🚀-v1.2", "v1.?")).toBe(true);
+
+    // Repeated `*` across long inputs and 5,000 names finishes linearly without backtracking.
+    expect(matchesDropdownFilter("a".repeat(80), "*a*a*a*a*a*a*a*a*z")).toBe(false);
+    const largeList = Array.from({ length: 5000 }, (_, i) => `origin/users/dev-${i}/topic`);
+    expect(largeList.filter((name) => matchesDropdownFilter(name, "users/*-4999/*topic*"))).toEqual(
+      ["origin/users/dev-4999/topic"]
+    );
+  });
+
+  it("filters rows and flips only visible wildcard matches on Enter and the filter button", () => {
+    const selectedValues: string[][] = [];
+    const dropdown = new Dropdown(
+      "repoSelect",
+      false,
+      "branches",
+      (values) => {
+        selectedValues.push(values);
+      },
+      true
+    );
+    dropdown.setOptions(
+      [
+        { name: "Show All", value: "" },
+        { name: "main", value: "main" },
+        { name: "users/kim/login", value: "users/kim/login" },
+        { name: "users/kim/billing", value: "users/kim/billing" },
+        { name: "origin/users/kim/login", value: "origin/users/kim/login" },
+        { name: "users/lee/login", value: "users/lee/login" },
+        { name: "v1.", value: "v1." },
+        { name: "v1.2", value: "v1.2" },
+        { name: "v1.20", value: "v1.20" }
+      ],
+      ["main", "users/kim/login"]
+    );
+
+    document
+      .querySelector<HTMLElement>(".dropdownCurrentValue")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const filterInput = document.querySelector<HTMLInputElement>(".dropdownFilterInput");
+    const toggle = document.querySelector<HTMLButtonElement>(".dropdownFilterToggle");
+    if (filterInput === null || toggle === null) throw new Error("Missing filter controls");
+
+    const visibleNames = () =>
+      [...document.querySelectorAll<HTMLElement>(".dropdownOption")]
+        .filter((elem) => elem.style.display !== "none")
+        .map((elem) => elem.querySelector(".dropdownOptionLabel")?.textContent ?? "");
+
+    filterInput.value = "users/kim/";
+    filterInput.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+    const slashVisible = visibleNames();
+
+    filterInput.value = "users/kim/*";
+    filterInput.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+    expect(visibleNames()).toEqual(slashVisible);
+    expect(slashVisible).toEqual([
+      "users/kim/login",
+      "users/kim/billing",
+      "origin/users/kim/login"
+    ]);
+
+    // Enter flips the three visible wildcard matches and leaves `main` untouched.
+    filterInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(selectedValues.at(-1)).toEqual(["main", "users/kim/billing", "origin/users/kim/login"]);
+
+    // `v1.?` shows `v1.2` and `v1.20` (not `v1.`), and the toggle button flips only those two.
+    filterInput.value = "v1.?";
+    filterInput.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+    expect(visibleNames()).toEqual(["v1.2", "v1.20"]);
+    toggle.click();
+    expect(selectedValues.at(-1)).toEqual([
+      "main",
+      "users/kim/billing",
+      "origin/users/kim/login",
+      "v1.2",
+      "v1.20"
+    ]);
+
+    // `*` alone and an empty field both show every row.
+    filterInput.value = "*";
+    filterInput.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+    expect(visibleNames()).toHaveLength(9);
+    expect(document.querySelector<HTMLElement>(".dropdownNoResults")?.style.display).toBe("none");
+
+    filterInput.value = "";
+    filterInput.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+    expect(visibleNames()).toHaveLength(9);
   });
 });

@@ -1,5 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import * as cp from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { git, makeRepo, removeDir } from "@tests/backend/helpers";
 import type { SimpleGit } from "simple-git";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   deleteRemoteBranch,
@@ -8,6 +15,7 @@ import {
   pushBranch,
   updateBranchFromUpstream
 } from "@/backend/actions/branchRemote";
+import { createSimpleGit } from "@/backend/gitClient";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 
 function gitWithRaw(raw: (args: string[]) => Promise<string>): SimpleGit {
@@ -161,9 +169,31 @@ describe("branch remote actions", () => {
       (record) => records.push(record)
     );
 
-    expect(git.raw).toHaveBeenNthCalledWith(1, ["push", "origin", "--delete", "deleted"]);
+    expect(git.raw).toHaveBeenNthCalledWith(1, [
+      "push",
+      "origin",
+      "--delete",
+      "refs/heads/deleted"
+    ]);
     expect(git.raw).toHaveBeenNthCalledWith(2, ["branch", "-d", "-r", "origin/deleted"]);
     expect(records.map((record) => record.success)).toEqual([false, true]);
+  });
+
+  it("deletes a remote branch using its full refs/heads/ ref name", async () => {
+    const gitClient = gitWithRaw(async () => "");
+
+    await deleteRemoteBranch(gitClient, {
+      repo: "/repo",
+      remote: "origin",
+      branchName: "feature/menu"
+    });
+
+    expect(gitClient.raw).toHaveBeenCalledWith([
+      "push",
+      "origin",
+      "--delete",
+      "refs/heads/feature/menu"
+    ]);
   });
 
   it("pulls a remote branch with merge options", async () => {
@@ -231,5 +261,76 @@ describe("branch remote actions", () => {
     });
 
     expect(git.raw).toHaveBeenCalledWith(["push", "--no-verify", "origin", "feature/menu"]);
+  });
+});
+
+describe("deleteRemoteBranch (real Git)", () => {
+  const tempDirs: string[] = [];
+
+  function makeRemotePair(): { bare: string; local: string } {
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-remote-bare-"));
+    tempDirs.push(bare);
+    git(["init", "--bare"], bare);
+    const local = makeRepo();
+    tempDirs.push(local);
+    git(["remote", "add", "origin", bare], local);
+    git(["push", "origin", "main"], local);
+    return { bare, local };
+  }
+
+  function refExists(ref: string, cwd: string): boolean {
+    return cp.spawnSync("git", ["show-ref", "--verify", "--quiet", ref], { cwd }).status === 0;
+  }
+
+  afterEach(() => {
+    while (tempDirs.length > 0) {
+      removeDir(tempDirs.pop() as string);
+    }
+  });
+
+  it("deletes an already-gone remote branch without error and removes its remote-tracking branch", async () => {
+    const { bare, local } = makeRemotePair();
+    git(["branch", "gone"], local);
+    git(["push", "origin", "gone"], local);
+    git(["branch", "-D", "gone"], bare);
+
+    expect(refExists("refs/heads/gone", bare)).toBe(false);
+    expect(refExists("refs/remotes/origin/gone", local)).toBe(true);
+
+    const records: GitCommandRecord[] = [];
+    await deleteRemoteBranch(
+      createSimpleGit(local),
+      { repo: local, remote: "origin", branchName: "gone" },
+      (record) => records.push(record)
+    );
+
+    expect(refExists("refs/remotes/origin/gone", local)).toBe(false);
+    // With the full ref, Git succeeds directly without falling back to matching
+    // its (localized) "remote ref does not exist" error message.
+    expect(records.map((record) => [record.label, record.success])).toEqual([
+      ["branchRemote.deleteRemoteBranch", true]
+    ]);
+  });
+
+  it("deletes only the remote branch when a tag has the same name, leaving the tag intact", async () => {
+    const { bare, local } = makeRemotePair();
+    git(["branch", "release"], local);
+    git(["tag", "release"], local);
+    git(["push", "origin", "refs/heads/release", "refs/tags/release"], local);
+
+    expect(refExists("refs/heads/release", bare)).toBe(true);
+    expect(refExists("refs/tags/release", bare)).toBe(true);
+    expect(refExists("refs/remotes/origin/release", local)).toBe(true);
+
+    await deleteRemoteBranch(createSimpleGit(local), {
+      repo: local,
+      remote: "origin",
+      branchName: "release"
+    });
+
+    expect(refExists("refs/heads/release", bare)).toBe(false);
+    expect(refExists("refs/remotes/origin/release", local)).toBe(false);
+    expect(refExists("refs/tags/release", bare)).toBe(true);
+    expect(refExists("refs/tags/release", local)).toBe(true);
   });
 });

@@ -79,6 +79,8 @@
   "config.repository.muteMergeCommits.title": "Mute Merge Commits",
   "config.repository.boldCheckedOutCommit": "Render the checked-out commit's message in bold. Branch and tag labels always keep regular weight. Disabled by default.",
   "config.repository.boldCheckedOutCommit.title": "Bold Checked-out Commit",
+  "config.repository.colorCommitTypes": "Color the type word (feat, fix, docs, test, refactor, perf) at the start of a commit message in the graph. Disabled by default.",
+  "config.repository.colorCommitTypes.title": "Color Commit Types",
   "config.repository.fetchTagsByDefault": "Pre-check \"Fetch all tags\" in the Fetch dialog. Enabled by default.",
   "config.repository.fetchTagsByDefault.title": "Fetch Tags by Default",
   "config.repository.showTagRemotes": "Choose which remotes are checked with `git ls-remote` to show on each tag badge whether the remote holds the tag. Defaults to origin.",

@@ -1,11 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Worktree discovery after a scan (release 1.10.0, W32).
  *
- * The scan stops at a repository boundary, so a worktree nested inside the
- * main one (`.worktrees/x`) and one outside every workspace folder are never
- * walked to. This asks Git instead: for each group of listed repositories that
- * share a common git directory, `git worktree list` names every worktree of
- * that repository. Then, per Y9 and Y10:
+ * The scan's depth limit can miss a worktree nested deeper inside the main
+ * repository (such as `.worktrees/x`), and a worktree outside every workspace
+ * folder is never walked to. This asks Git instead: for each group of listed
+ * repositories that share a common git directory, `git worktree list` names
+ * every worktree of that repository. Then, per Y9 and Y10:
  *
  * - a listed worktree inside a workspace folder that the scan missed is added;
  * - a listed worktree outside the workspace is offered as an "outside

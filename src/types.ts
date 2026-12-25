@@ -337,6 +337,7 @@ export type GitGraphViewState = {
   muteCommitsNotAncestorsOfHead: boolean;
   muteMergeCommits: boolean;
   boldCheckedOutCommit: boolean;
+  colorCommitTypes?: boolean;
   fetchTagsByDefault: boolean;
   showTagRemotes: TagRemotesMode;
   addTagAutoIncrementName?: boolean;
@@ -719,6 +720,76 @@ export type ResponseOpenExternalDirDiff = {
   success: boolean;
 };
 
+/** A `@font-face` rule for a font-based VS Code file icon theme, sent as `data:` URIs. */
+export type FileIconFontFace = {
+  /** Unique CSS `font-family` name scoped to the resolved theme revision. */
+  family: string;
+  /** Font file `data:` URI sources with optional validated CSS `format(...)` token. */
+  src: Array<{ dataUri: string; format?: string }>;
+  weight?: string;
+  style?: string;
+  size?: string;
+};
+
+/** One deduplicated icon definition from the user's active file icon theme. */
+export type FileIconDefinition =
+  | {
+      kind: "image";
+      dataUri: string;
+    }
+  | {
+      kind: "font";
+      fontFamily: string;
+      /** Decoded Unicode glyph character(s) to render. */
+      character: string;
+      color?: string;
+      size?: string;
+    };
+
+/** Closed and open icon definition ids resolved for a folder path. */
+export type FolderIconIds = {
+  closed?: string;
+  open?: string;
+};
+
+/**
+ * Asks the host for file and folder icons from the user's active VS Code icon
+ * theme after commit details have already rendered with default icons.
+ */
+export type RequestFileIcons = {
+  command: "fileIcons";
+  requestId: number;
+  files: string[];
+  folders: string[];
+  /** Theme revision whose `@font-face` rules the webview already installed. */
+  loadedFontRevision?: number;
+};
+
+export type ResponseFileIcons = {
+  command: "fileIcons";
+  requestId: number;
+  /** Monotonic revision of the active theme state; changes on invalidation. */
+  themeRevision: number;
+  /** False when no icon theme is active or the active theme could not be loaded. */
+  active: boolean;
+  /** Font faces to install for this revision (empty if already loaded or image-only). */
+  fonts: FileIconFontFace[];
+  /** Deduplicated icon definitions keyed by opaque id. */
+  definitions: Record<string, FileIconDefinition>;
+  /** Requested file path -> key in `definitions`. */
+  files: Record<string, string>;
+  /** Requested folder path -> closed/open keys in `definitions`. */
+  folders: Record<string, FolderIconIds>;
+};
+
+/**
+ * Pushed when `workbench.iconTheme`, the active color theme, or installed
+ * extensions change so an open details view re-requests icons without a reload.
+ */
+export type ResponseFileIconThemeChanged = {
+  command: "fileIconThemeChanged";
+};
+
 export type RequestMessage =
   | RequestRepositoryRecovery
   | ActionRequest
@@ -750,7 +821,8 @@ export type RequestMessage =
   | RequestSetTemporaryLanguage
   | RequestShowTelemetryConsent
   | RequestPickFolder
-  | RequestGraphReady;
+  | RequestGraphReady
+  | RequestFileIcons;
 
 export type ResponseMessage =
   | ResponseRepositoryStatus
@@ -780,4 +852,6 @@ export type ResponseMessage =
   | ResponseShowFileHistory
   | ResponseShowPruneWorktrees
   | ResponseShowCommit
-  | ResponsePickFolder;
+  | ResponsePickFolder
+  | ResponseFileIcons
+  | ResponseFileIconThemeChanged;

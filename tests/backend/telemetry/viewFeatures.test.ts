@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { GitRef } from "@/backend/types";
 import {
@@ -45,28 +48,46 @@ const signedTag: GitRef = { hash: "a".repeat(40), name: "v1.0.0", type: "tag", s
 const unsignedTag: GitRef = { hash: "b".repeat(40), name: "v1.1.0", type: "tag", signed: false };
 const branch: GitRef = { hash: "c".repeat(40), name: "main", type: "head" };
 
-const PARENT_REPO = "/home/someone/projects/secret-client-work";
-const SUBMODULE_REPO = `${PARENT_REPO}/modules/private-vendor-lib`;
+let fixtureRoot = "";
+let PARENT_REPO = "/home/someone/projects/secret-client-work";
+let SUBMODULE_REPO = `${PARENT_REPO}/modules/private-vendor-lib`;
 
-const quietLoad = {
-  includeReflog: false,
-  includeUnreachableCommits: false,
-  showsAllRefs: true,
-  commits: [commitWith(branch)],
-  repoPaths: [PARENT_REPO],
-  repo: PARENT_REPO,
-  engineServed: false,
-  engineUnavailable: null,
-  engineFailed: false,
-  engineDeclined: false,
-  forcedCli: false
-};
+function makeQuietLoad() {
+  return {
+    includeReflog: false,
+    includeUnreachableCommits: false,
+    showsAllRefs: true,
+    commits: [commitWith(branch)],
+    repoPaths: [PARENT_REPO],
+    repo: PARENT_REPO,
+    engineServed: false,
+    engineUnavailable: null,
+    engineFailed: false,
+    engineDeclined: false,
+    forcedCli: false
+  };
+}
 
 describe("view feature reporting", () => {
+  beforeAll(() => {
+    fixtureRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ngg-view-features-")));
+    const parentDir = path.join(fixtureRoot, "secret-client-work");
+    const subDir = path.join(parentDir, "modules", "private-vendor-lib");
+    fs.mkdirSync(path.join(parentDir, ".git"), { recursive: true });
+    fs.mkdirSync(subDir, { recursive: true });
+    fs.writeFileSync(path.join(subDir, ".git"), "gitdir: ../../.git/modules/private-vendor-lib\n");
+    PARENT_REPO = parentDir.split(path.sep).join("/");
+    SUBMODULE_REPO = subDir.split(path.sep).join("/");
+  });
+
+  afterAll(() => {
+    fs.rmSync(fixtureRoot, { recursive: true, force: true });
+  });
+
   it("reports nothing for an ordinary load", () => {
     const spy = createTelemetrySpy();
 
-    createViewFeatureReporter(spy.telemetry).recordCommitLoad(quietLoad);
+    createViewFeatureReporter(spy.telemetry).recordCommitLoad(makeQuietLoad());
 
     expect(spy.sent).toEqual([]);
   });
@@ -75,7 +96,7 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       includeReflog: true
     });
 
@@ -86,7 +107,7 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       includeUnreachableCommits: true
     });
 
@@ -100,7 +121,7 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       includeUnreachableCommits: true,
       showsAllRefs: false
     });
@@ -112,11 +133,11 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
     const reporter = createViewFeatureReporter(spy.telemetry);
 
-    reporter.recordCommitLoad({ ...quietLoad, commits: [commitWith(unsignedTag)] });
+    reporter.recordCommitLoad({ ...makeQuietLoad(), commits: [commitWith(unsignedTag)] });
     expect(spy.sent).toEqual([]);
 
     reporter.recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       commits: [commitWith(branch), commitWith(signedTag)]
     });
     expect(spy.sent).toEqual([{ feature: VIEW_FEATURE_SIGNED_TAG, ok: true }]);
@@ -128,7 +149,7 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       commits: [commitWith({ ...branch, signed: true })]
     });
 
@@ -139,17 +160,17 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
     const reporter = createViewFeatureReporter(spy.telemetry);
 
-    reporter.recordCommitLoad(quietLoad);
+    reporter.recordCommitLoad(makeQuietLoad());
     expect(spy.sent).toEqual([]);
 
     reporter.recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       commits: [{ refs: [], stash: { ref: "stash@{0}" } }]
     });
     expect(spy.sent).toEqual([{ feature: VIEW_FEATURE_STASH_ROWS, ok: true }]);
 
     reporter.recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       commits: [{ refs: [], stash: { ref: "stash@{0}" } }]
     });
     expect(spy.sent).toEqual([{ feature: VIEW_FEATURE_STASH_ROWS, ok: true }]);
@@ -159,13 +180,13 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
     const reporter = createViewFeatureReporter(spy.telemetry);
 
-    reporter.recordCommitLoad(quietLoad);
+    reporter.recordCommitLoad(makeQuietLoad());
     expect(spy.sent).toEqual([]);
 
-    reporter.recordCommitLoad({ ...quietLoad, engineServed: true });
+    reporter.recordCommitLoad({ ...makeQuietLoad(), engineServed: true });
     expect(spy.sent).toEqual([{ feature: VIEW_FEATURE_ENGINE_BACKEND, ok: true }]);
 
-    reporter.recordCommitLoad({ ...quietLoad, engineServed: true });
+    reporter.recordCommitLoad({ ...makeQuietLoad(), engineServed: true });
     expect(spy.sent).toEqual([{ feature: VIEW_FEATURE_ENGINE_BACKEND, ok: true }]);
   });
 
@@ -175,8 +196,8 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
     const reporter = createViewFeatureReporter(spy.telemetry);
 
-    reporter.recordCommitLoad({ ...quietLoad, engineUnavailable: "loadFailed" });
-    reporter.recordCommitLoad({ ...quietLoad, engineUnavailable: "loadFailed" });
+    reporter.recordCommitLoad({ ...makeQuietLoad(), engineUnavailable: "loadFailed" });
+    reporter.recordCommitLoad({ ...makeQuietLoad(), engineUnavailable: "loadFailed" });
 
     expect(spy.sent).toEqual([{ feature: "view.engineUnavailable.loadFailed", ok: true }]);
   });
@@ -185,9 +206,9 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
     const reporter = createViewFeatureReporter(spy.telemetry);
 
-    reporter.recordCommitLoad({ ...quietLoad, engineFailed: true });
-    reporter.recordCommitLoad({ ...quietLoad, engineFailed: true, engineDeclined: true });
-    reporter.recordCommitLoad({ ...quietLoad, engineFailed: true, engineDeclined: true });
+    reporter.recordCommitLoad({ ...makeQuietLoad(), engineFailed: true });
+    reporter.recordCommitLoad({ ...makeQuietLoad(), engineFailed: true, engineDeclined: true });
+    reporter.recordCommitLoad({ ...makeQuietLoad(), engineFailed: true, engineDeclined: true });
 
     expect(spy.sent).toEqual([
       { feature: VIEW_FEATURE_ENGINE_FAILED, ok: true },
@@ -199,9 +220,9 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
     const reporter = createViewFeatureReporter(spy.telemetry);
 
-    reporter.recordCommitLoad(quietLoad);
-    reporter.recordCommitLoad({ ...quietLoad, forcedCli: true });
-    reporter.recordCommitLoad({ ...quietLoad, forcedCli: true });
+    reporter.recordCommitLoad(makeQuietLoad());
+    reporter.recordCommitLoad({ ...makeQuietLoad(), forcedCli: true });
+    reporter.recordCommitLoad({ ...makeQuietLoad(), forcedCli: true });
 
     expect(spy.sent).toEqual([{ feature: VIEW_FEATURE_FORCE_CLI_RELOAD, ok: true }]);
   });
@@ -210,7 +231,7 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       repoPaths: [PARENT_REPO, SUBMODULE_REPO],
       repo: PARENT_REPO
     });
@@ -222,7 +243,7 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       repoPaths: [PARENT_REPO, SUBMODULE_REPO],
       repo: SUBMODULE_REPO
     });
@@ -240,7 +261,7 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       repoPaths: [PARENT_REPO, `${PARENT_REPO}-tools`],
       repo: `${PARENT_REPO}-tools`
     });
@@ -255,7 +276,7 @@ describe("view feature reporting", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       includeReflog: true,
       includeUnreachableCommits: true,
       commits: [commitWith(signedTag)],
@@ -269,8 +290,7 @@ describe("view feature reporting", () => {
       PARENT_REPO,
       SUBMODULE_REPO,
       "secret-client-work",
-      "private-vendor-lib",
-      "someone"
+      "private-vendor-lib"
     ]) {
       expect(serialized).not.toContain(secret);
     }
@@ -353,7 +373,7 @@ describe("view feature reporting", () => {
     const reporter = createViewFeatureReporter(spy.telemetry);
 
     reporter.recordUncommittedDetailsOpened({ grouped: false });
-    reporter.recordCommitLoad({ ...quietLoad, includeReflog: true });
+    reporter.recordCommitLoad({ ...makeQuietLoad(), includeReflog: true });
     reporter.recordUncommittedDetailsOpened({ grouped: false });
 
     expect(spy.sent).toEqual([
@@ -440,13 +460,13 @@ describe("submodule and worktree signals against real repositories", () => {
     const reporter = createViewFeatureReporter(spy.telemetry);
 
     reporter.recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       repoPaths: [parentPath, worktreePath],
       repo: parentPath
     });
     // Opened as its own repository, the worktree is not an active submodule.
     reporter.recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       repoPaths: [parentPath, worktreePath],
       repo: worktreePath
     });
@@ -471,14 +491,14 @@ describe("submodule and worktree signals against real repositories", () => {
     const reporter = createViewFeatureReporter(spy.telemetry);
 
     reporter.recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       repoPaths: [parentPath, submodulePath],
       repo: parentPath
     });
     expect(spy.sent).toEqual([{ feature: VIEW_FEATURE_SUBMODULE_REPO, ok: true }]);
 
     reporter.recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       repoPaths: [parentPath, submodulePath],
       repo: submodulePath
     });
@@ -498,7 +518,7 @@ describe("submodule and worktree signals against real repositories", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       repoPaths: [parentPath, siblingPath],
       repo: siblingPath
     });
@@ -510,10 +530,10 @@ describe("submodule and worktree signals against real repositories", () => {
     expect(features).not.toContain(VIEW_FEATURE_SUBMODULE_ACTIVE);
   });
 
-  // An independent repository nested by path (a `.git` directory, not a
-  // linked worktree) keeps counting as before: the fix narrows the signal
-  // for worktrees only.
-  it("keeps counting an independent repository nested by path", () => {
+  // Discovery now walks below repositories as well, so an ordinary repository
+  // nested by path (with its own `.git` directory) appears in the dropdown
+  // alongside submodules and must not be counted as a submodule.
+  it("does not count an ordinary nested repository (.git directory) as a submodule", () => {
     const parent = fixtureRepo();
     const nested = path.join(parent, "vendor", "tool");
     fs.mkdirSync(nested, { recursive: true });
@@ -521,14 +541,20 @@ describe("submodule and worktree signals against real repositories", () => {
     const parentPath = repoPath(parent);
     const nestedPath = repoPath(nested);
     const spy = createTelemetrySpy();
+    const reporter = createViewFeatureReporter(spy.telemetry);
 
-    createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+    reporter.recordCommitLoad({
+      ...makeQuietLoad(),
       repoPaths: [parentPath, nestedPath],
       repo: parentPath
     });
+    reporter.recordCommitLoad({
+      ...makeQuietLoad(),
+      repoPaths: [parentPath, nestedPath],
+      repo: nestedPath
+    });
 
-    expect(spy.sent).toEqual([{ feature: VIEW_FEATURE_SUBMODULE_REPO, ok: true }]);
+    expect(spy.sent).toEqual([]);
   });
 
   // A branch the graph draws, checked out in a linked worktree, is what the
@@ -543,12 +569,12 @@ describe("submodule and worktree signals against real repositories", () => {
     const featBranch = { ...branch, name: "feat" };
 
     reporter.recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       commits: [commitWith(featBranch)],
       repo: parentPath
     });
     reporter.recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       commits: [commitWith(featBranch)],
       repo: parentPath
     });
@@ -565,7 +591,7 @@ describe("submodule and worktree signals against real repositories", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       commits: [commitWith(branch)],
       repoPaths: [parentPath, worktreePath],
       repo: worktreePath
@@ -586,7 +612,7 @@ describe("submodule and worktree signals against real repositories", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       commits: [commitWith({ ...branch, name: "feat" })],
       repoPaths: [parentPath, worktreePath],
       repo: worktreePath
@@ -603,7 +629,7 @@ describe("submodule and worktree signals against real repositories", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       commits: [commitWith(branch)],
       repoPaths: [parentPath],
       repo: parentPath
@@ -626,7 +652,7 @@ describe("submodule and worktree signals against real repositories", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
-      ...quietLoad,
+      ...makeQuietLoad(),
       commits: [commitWith(branch)],
       repoPaths: [worktreePath],
       repo: worktreePath

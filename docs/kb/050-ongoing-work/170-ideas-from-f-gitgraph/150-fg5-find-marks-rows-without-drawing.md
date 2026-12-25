@@ -10,7 +10,7 @@ summary: >-
 
 # FG5 — Find marks rows without drawing
 
-Status: ready (`2026-12-25`)
+Status: done — awaiting integration
 
 Needs: —
 
@@ -166,4 +166,27 @@ we have the search button beside Find.
 
 ## Report
 
-Not started.
+- **Agent / date:** Gemini 4 Neon (agy), 2026-12-25 02:07
+- **Branch and commits:** `perf/find-marks-rows` —
+  - `f8842b74` G `docs(kb): claim FG5 for Gemini 4 Neon (agy)`
+  - `9f281974` G `perf(find): mark matching rows without redrawing the table (FG5)`
+  - `45651cee` G `docs(changelog): note faster Find and the three Find bug fixes (FG5)`
+  - (plus this report commit)
+- **Pull request:** none yet (opened by the manager)
+- **Changelog and docs:** Added `[Unreleased]` entries under `Changed` and `Fixed` in `CHANGELOG.md` covering faster Find and the three repaired bugs; updated `Status` and `Report` in `docs/kb/050-ongoing-work/170-ideas-from-f-gitgraph/150-fg5-find-marks-rows-without-drawing.md`. `README.md` had no Find references to update.
+- **Files changed:** `src/webview/main.ts` (+17/−8), `tests/webview/findMarks.test.ts` (+542/−0), `CHANGELOG.md` (+14/−0), `docs/kb/050-ongoing-work/170-ideas-from-f-gitgraph/150-fg5-find-marks-rows-without-drawing.md`
+- **Tests added or changed:** Added `tests/webview/findMarks.test.ts` (7 new tests; 6 of 7 failed against unmodified `src/webview/main.ts` before the fix). Targeted webview suite (`findMarks.test.ts`, `rendering.test.ts`, `keyboardNavigation.test.ts`, `commitFind.test.ts`, `settingsSearch.test.ts`, `tableStyles.test.ts`, `inPlaceRefresh.test.ts`): 181 → 188 passed (7 files).
+- **Gates:**
+  - `slice-check node node_modules/vitest/vitest.mjs run --project webview tests/webview/findMarks.test.ts tests/webview/rendering.test.ts tests/webview/keyboardNavigation.test.ts tests/webview/commitFind.test.ts tests/webview/settingsSearch.test.ts tests/webview/tableStyles.test.ts tests/webview/inPlaceRefresh.test.ts --maxWorkers=2 --testTimeout 60000` — 7 files, 188 passed (0 failed)
+  - `slice-check node node_modules/typescript/bin/tsc -p ./src --noEmit` — pass (0 errors)
+  - `slice-check node node_modules/typescript/bin/tsc -p ./src/webview --noEmit` — pass (0 errors)
+  - `slice-check node node_modules/typescript/bin/tsc -p ./tests --noEmit` — pass (0 errors)
+  - `slice-check node node_modules/@biomejs/biome/bin/biome check --config-path biome.strict.jsonc --error-on-warnings src/webview/main.ts tests/webview/findMarks.test.ts` — pass (2 files, 0 errors, 0 warnings)
+  - `slice-check node docs/kb/housekeeping.mjs --check` — pass
+  - Sonar: integrator
+- **Acceptance:**
+  - Seven new tests pass, and existing Find-related tests pass unchanged — met (188/188 passed; 6 of 7 new tests verified failing before the fix).
+  - Real VS Code manual check with 1,000 rows and staging panel open — not run in this headless slice environment (launching VS Code is forbidden); covered programmatically by `findMarks.test.ts` asserting zero `uncommittedDetails` requests and unchanged `#commitDetails` DOM node.
+  - `CHANGELOG.md` names the faster Find and the three bugs — met.
+- **Deviations from the slice:** `revealActiveFindMatch()` queries `this.tableElem.querySelector(...)` instead of `document.querySelector(...)` to stay scoped to `#commitTable` consistently with `markFindMatches()`.
+- **Open questions / follow-ups:** Manual smoke check in a live VS Code window with 1,000 rows and the staging panel open remains for the maintainer/integrator.

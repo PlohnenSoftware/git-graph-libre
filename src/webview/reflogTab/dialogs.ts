@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { abbrevCommit } from "@/backend/utils/string";
 import type {
   ReflogActionResultMessage,
@@ -19,12 +21,7 @@ export type ReflogDialogCallbacks = {
 };
 
 type MenuActionId =
-  | "createBranch"
-  | "createTag"
-  | "checkoutDetached"
-  | "copyHash"
-  | "showInGraph"
-  | "resetBranch";
+  "createBranch" | "createTag" | "checkoutDetached" | "copyHash" | "showInGraph" | "resetBranch";
 
 type MenuSpec = {
   id: MenuActionId;
@@ -391,7 +388,7 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
     const title = (labels.dialogResetConfirm ?? "Are you sure you want to reset {0} to commit {1}?")
       .replace("{0}", () => `<b>${escapeHtml(branch)}</b>`)
       .replace("{1}", () => boldCode(shortHash));
-    const html = `${dialogTitleHtml(title)}<table class="dialogForm single"><tr id="dialogInputRow0"><td><select id="dialogInput0"><option value="soft">${escapeHtml(labels.dialogResetSoft ?? "Soft - Keep all changes, but reset head")}</option><option value="mixed" selected>${escapeHtml(labels.dialogResetMixed ?? "Mixed - Keep working tree, but reset index")}</option><option value="hard">${escapeHtml(labels.dialogResetHard ?? "Hard - Discard all changes")}</option></select></td></tr></table>`;
+    const html = `${dialogTitleHtml(title)}<table class="dialogForm single"><tr id="dialogInputRow0"><td><select id="dialogInput0"><option value="soft">${escapeHtml(labels.dialogResetSoft ?? "Soft - Keep all changes, but reset head")}</option><option value="mixed" selected>${escapeHtml(labels.dialogResetMixed ?? "Mixed - Keep working tree, but reset index")}</option><option value="keep">${escapeHtml(labels.dialogResetKeep ?? "Keep - Move files to the commit, but keep uncommitted changes")}</option><option value="hard">${escapeHtml(labels.dialogResetHard ?? "Hard - Discard all changes")}</option></select></td></tr></table>`;
     showDialog(
       html,
       labels.dialogYesReset ?? "Yes, reset",
@@ -399,7 +396,9 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
       () => {
         const select = dialog.querySelector<HTMLSelectElement>("#dialogInput0");
         const mode: ReflogResetMode =
-          select?.value === "soft" || select?.value === "hard" ? select.value : "mixed";
+          select?.value === "soft" || select?.value === "keep" || select?.value === "hard"
+            ? select.value
+            : "mixed";
         hideDialog();
         if (mode === "hard") {
           openResetHardConfirmDialog(row, state, labels, sourceElem);

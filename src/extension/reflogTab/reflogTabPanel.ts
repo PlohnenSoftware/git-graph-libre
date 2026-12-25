@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as vscode from "vscode";
 
 import { DEFAULT_REFLOG_PAGE_SIZE, MAX_REFLOG_PAGE_SIZE } from "@/backend/queries/reflog";
@@ -476,6 +478,7 @@ function readLabels(): ReflogLabels {
     labelCurrentBranch: l10n.t("label.currentBranch"),
     dialogResetSoft: l10n.t("dialog.reset.soft"),
     dialogResetMixed: l10n.t("dialog.reset.mixed"),
+    dialogResetKeep: l10n.t("dialog.reset.keep"),
     dialogResetHard: l10n.t("dialog.reset.hard"),
     dialogYesReset: l10n.t("dialog.yesReset"),
     dialogResetHardConfirm: l10n.t("reflog.resetHard.confirm"),

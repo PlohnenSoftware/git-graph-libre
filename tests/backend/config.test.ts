@@ -59,6 +59,14 @@ describe("configuration", () => {
     expect(config.boldCheckedOutCommit()).toBe(true);
   });
 
+  it("keeps commit type coloring off until it is turned on", async () => {
+    const { config } = await import("@/config");
+    expect(config.colorCommitTypes()).toBe(false);
+
+    settings.set("git-graph-libre.repository.colorCommitTypes", true);
+    expect(config.colorCommitTypes()).toBe(true);
+  });
+
   it("checks origin only by default, honors off and all, and rejects anything else", async () => {
     const { config } = await import("@/config");
     expect(config.showTagRemotes()).toBe("origin");
@@ -396,10 +404,11 @@ describe("configuration", () => {
     { accessor: "includeReflog", expected: false },
     { accessor: "includeUnreachableCommits", expected: false },
     { accessor: "loadMoreCommits", expected: 750 },
-    { accessor: "maxDepthOfRepoSearch", expected: 0 },
+    { accessor: "maxDepthOfRepoSearch", expected: 1 },
     { accessor: "muteCommitsNotAncestorsOfHead", expected: false },
     { accessor: "muteMergeCommits", expected: false },
     { accessor: "boldCheckedOutCommit", expected: false },
+    { accessor: "colorCommitTypes", expected: false },
     { accessor: "fetchTagsByDefault", expected: true },
     { accessor: "showTagRemotes", expected: "origin" },
     { accessor: "worktreesOutsideWorkspace", expected: true },
@@ -476,6 +485,20 @@ describe("configuration", () => {
       expected: "/usr/local/bin/git"
     },
     {
+      name: "preserves an explicit maxDepthOfRepoSearch of 0",
+      setting: "git-graph-libre.maxDepthOfRepoSearch",
+      value: 0,
+      accessor: "maxDepthOfRepoSearch",
+      expected: 0
+    },
+    {
+      name: "preserves an explicit maxDepthOfRepoSearch above the default",
+      setting: "git-graph-libre.maxDepthOfRepoSearch",
+      value: 3,
+      accessor: "maxDepthOfRepoSearch",
+      expected: 3
+    },
+    {
       name: "falls back when the reveal highlight color is not a color",
       setting: "git-graph-libre.revealHighlightColor",
       value: "definitely not a color",
@@ -489,5 +512,67 @@ describe("configuration", () => {
     const read = (config as unknown as Record<string, () => unknown>)[accessor];
 
     expect(read()).toEqual(expected);
+  });
+});
+
+describe("pickGitPath", () => {
+  const present = new Set(["/opt/git/bin/git", "C:/Program Files (x86)/Git/cmd/git.exe"]);
+  const exists = (candidate: string) => present.has(candidate);
+
+  it.each([
+    { name: "unset", raw: null },
+    { name: "an empty string", raw: "" },
+    { name: "a blank string", raw: "   " },
+    { name: "an empty list", raw: [] },
+    { name: "a list of blank and non-text entries", raw: ["", 3, null, " "] },
+    { name: "a list of missing files", raw: ["/nowhere/git", "/also/missing/git"] },
+    { name: "a number", raw: 7 }
+  ])("falls back to git for $name", async ({ raw }) => {
+    const { pickGitPath } = await import("@/config");
+
+    expect(pickGitPath(raw, exists)).toBe("git");
+  });
+
+  it("returns a string as written, even when the file is missing", async () => {
+    const { pickGitPath } = await import("@/config");
+
+    expect(pickGitPath("/nowhere/git", exists)).toBe("/nowhere/git");
+    expect(pickGitPath("C:/Program Files (x86)/Git/cmd/git.exe", exists)).toBe(
+      "C:/Program Files (x86)/Git/cmd/git.exe"
+    );
+  });
+
+  it("takes the first entry of a list that exists, skipping missing ones", async () => {
+    const { pickGitPath } = await import("@/config");
+
+    expect(pickGitPath(["/nowhere/git", "/opt/git/bin/git", "/another/git"], exists)).toBe(
+      "/opt/git/bin/git"
+    );
+  });
+
+  it("counts a bare name in a list as existing", async () => {
+    const { pickGitPath } = await import("@/config");
+
+    expect(pickGitPath(["/nowhere/git", "git", "/opt/git/bin/git"], exists)).toBe("git");
+    expect(pickGitPath(["/nowhere/git", "git.exe"], exists)).toBe("git.exe");
+  });
+
+  it("reads git.path through the accessor, checking list entries on disk", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-git-path-"));
+    try {
+      const real = path.join(folder, "git");
+      fs.writeFileSync(real, "");
+      settings.set("git.path", [path.join(folder, "missing"), real, path.join(folder, "later")]);
+      const { config } = await import("@/config");
+
+      expect(config.gitPath()).toBe(real);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+      settings.clear();
+      vi.resetModules();
+    }
   });
 });

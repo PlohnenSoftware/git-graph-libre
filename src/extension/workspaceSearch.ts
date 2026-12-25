@@ -52,7 +52,7 @@ export function createRepoSearch(
     logger?.log(
       `[repos] probe path=${JSON.stringify(directory)} state=${result.state} repository=${result.repository} via=${result.detectedBy ?? "unknown"}${detail}`
     );
-    // Known but blocked roots stop recursion, and remain visible in diagnostics.
+    // A repository Git refuses still counts as one, so it stays visible in diagnostics.
     return result.state === "ready" || result.state === "untrusted" || result.repository === true;
   }
 
