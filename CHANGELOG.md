@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Faster Find in the graph.** Typing in Find, stepping between matches, and
+  clearing Find now toggle the match highlights on the existing commit and
+  stash rows instead of redrawing the entire table and graph on every key
+
+### Fixed
+
+- **Find with the staging panel open, on an error screen, or on stash rows.**
+  Typing or stepping in Find no longer re-queries `git status` and flickers
+  the open uncommitted-changes staging panel, no longer draws the previous
+  commit table over a load error message, and now scrolls to matching stash
+  rows in the graph
+
 ## [1.13.0] - 2026-12-24
 
 Prune the branches you have merged, step from a commit to its parents, and see
