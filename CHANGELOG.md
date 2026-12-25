@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Repository discovery in subfolders and inside other repositories.**
+  `maxDepthOfRepoSearch` now defaults to `1` instead of `0`, so a workspace
+  folder containing repositories lists them without extra configuration while
+  keeping any depth you have already set. Discovery now skips `node_modules`,
+  checks for a `.git` entry before starting Git for subfolders, and continues
+  searching subfolders inside discovered repositories within the configured
+  depth (while still finding declared Git submodules at any depth).
+
 ## [1.13.0] - 2026-12-24
 
 Prune the branches you have merged, step from a commit to its parents, and see

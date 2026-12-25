@@ -123,8 +123,11 @@
   engine. Set `showStatusStrip` to `false` to hide the strip and view the
   current status, version, and component details at the top of **Settings →
   Extension** instead
-- **Multi-repo**: Work with multiple repositories and declared Git submodules in
-  one workspace; reload the extension after changing `.gitmodules`
+- **Multi-repo**: Work with multiple repositories — including repositories in
+  subfolders (one level down by default via `maxDepthOfRepoSearch`, skipping
+  `node_modules`), nested repositories inside another repository, and declared
+  Git submodules — in one workspace; reload the extension after changing
+  `.gitmodules`
 - **Startup diagnostics and recovery**: See Git availability, repository
   discovery, and Rust engine status when the graph cannot open. If Git rejects
   a repository's ownership, confirm **Trust this repository in Git** to add
@@ -247,7 +250,7 @@ All settings use the `git-graph-libre` prefix.
 | `graphStyle`                                   | `"rounded"`     | `"rounded"` or `"angular"`                       |
 | `initialLoadCommits`                           | `250`           | Commits to load on open                          |
 | `loadMoreCommits`                              | `750`           | Commits to load on demand                        |
-| `maxDepthOfRepoSearch`                         | `0`             | Folder depth for repo search                     |
+| `maxDepthOfRepoSearch`                         | `1`             | Folder depth for repo search (skips `node_modules`) |
 | `repository.boldCheckedOutCommit`              | `false`         | Bold the checked-out commit's message            |
 | `repository.fetchTagsByDefault`                | `true`          | Pre-check "Fetch all tags" in the Fetch dialog   |
 | `repository.includeReflog`                     | `false`         | Include commits referenced only by reflogs       |
