@@ -13,7 +13,7 @@ Status: done — awaiting integration
 
 Needs: —
 
-Branch: `fix/any-git-language`
+Branch: `fix/fg4-any-git-language`
 
 Pull request title: `fix(git): work with a Git that speaks the user's language`
 
@@ -85,14 +85,15 @@ for repositories of another owner, which already asks for English.
 ## Report
 
 - **Agent / date:** Gemini 4 Neon (agy), 2026-12-25 12:48
-- **Branch and commits:** `fix/any-git-language` (base `4973d353`)
+- **Branch and commits:** `fix/fg4-any-git-language` (base `4973d353`)
   - `b8a4a420 G docs(kb): claim FG4 for Gemini 4 Neon (agy)`
   - `f876d45f G fix(git): run git fsck in the C locale for unreachable and lost commits (FG4)`
   - `18d2d2c8 G fix(git): delete remote branches by full refs/heads/ ref name (FG4)`
   - `39f97c78 G fix(git): run loadRepoInfo rev-parse in the C locale and match all non-repo errors (FG4)`
   - `0918629c G docs(changelog): document localized Git and branch/tag deletion fixes (FG4)`
-  - plus the signed report and final status commit
-- **Pull request:** none (manager opens the pull request)
+  - `2cb6b188 G docs(kb): record FG4 report and mark done awaiting integration (FG4)`
+  - plus the signed PR/branch update commit
+- **Pull request:** #132, ready for review
 - **Changelog and docs:** added a `Fixed` entry under `[Unreleased]` in `CHANGELOG.md` covering localized `git fsck`, full-ref remote branch deletion (including same-name tag disambiguation), and C-locale non-repository detection in `loadRepoInfo`; updated Status and Report in this slice file. `README.md` and other knowledge base pages needed no changes.
 - **Files changed:** 12 files (+413/−21 before this report commit):
   - `src/backend/queries/unreachableCommits.ts` (+8/−0)
