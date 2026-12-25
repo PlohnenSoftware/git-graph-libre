@@ -127,6 +127,7 @@ describe("commit table styles", () => {
     const tokens = readFileSync(join(process.cwd(), "media/tokens.css"), "utf8");
     const rootBlock = /:root \{([\s\S]*?)\n\}/.exec(tokens)?.[1] ?? "";
     const lightBlock = /body\.vscode-light \{([\s\S]*?)\n\}/.exec(tokens)?.[1] ?? "";
+    expect(tokens).toContain("body.vscode-high-contrast-light,\nbody.vscode-light {");
 
     const mapping = [
       ["feat", "--ngg-reflog-kind-commit"],

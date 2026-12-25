@@ -75,6 +75,9 @@
   --ngg-commit-type-perf: var(--ngg-reflog-kind-revert);
 }
 
+/* VS Code High Contrast Light sets vscode-high-contrast-light without
+   vscode-light, so both selectors share the darkened light-theme fallbacks. */
+body.vscode-high-contrast-light,
 body.vscode-light {
   --ngg-reflog-kind-commit: var(--vscode-charts-green, oklch(50% 0.14 150));
   --ngg-reflog-kind-checkout: var(--vscode-charts-blue, oklch(50% 0.14 250));
