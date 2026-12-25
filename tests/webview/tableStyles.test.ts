@@ -451,4 +451,19 @@ describe("commit table styles", () => {
     expect(muted).toBeDefined();
     expect(token).toBe(muted);
   });
+
+  it("styles theme file icons at 16px without tinting them with git status colors", () => {
+    const img = css.match(/^\.gitFileThemeIcon \{[^}]+\}/m)?.[0] ?? "";
+    expect(img).toContain("width: 16px;");
+    expect(img).toContain("height: 16px;");
+
+    const glyph = css.match(/^\.gitFileThemeGlyph \{[^}]+\}/m)?.[0] ?? "";
+    expect(glyph).toContain("width: 16px;");
+    expect(glyph).toContain("height: 16px;");
+    expect(glyph).toContain("line-height: 1;");
+    expect(glyph).toContain("color: var(--vscode-editor-foreground);");
+
+    const fileRow = css.match(/^\.gitFile \{[^}]+\}/m)?.[0] ?? "";
+    expect(fileRow).toContain("min-height: 22px;");
+  });
 });

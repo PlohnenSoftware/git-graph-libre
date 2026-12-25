@@ -35,16 +35,21 @@ import { normalizeContextMenuActionsVisibility } from "@/contextMenuVisibility";
 import { octicon } from "@/octicons";
 import {
   alterGitFileTree,
+  applyCommitDetailsFileIcons,
+  buildFileIconFontCss,
   COMMIT_DETAILS_COLLAPSED_HEIGHT,
   COMMIT_DETAILS_DEFAULT_HEIGHT,
   COMMIT_DETAILS_KEYBOARD_RESIZE_STEP,
   COMMIT_DETAILS_MAX_HEIGHT,
   COMMIT_DETAILS_MIN_HEIGHT,
   type CommitComparisonDisplay,
+  type CommitDetailsFileIcons,
   type CommitDetailsSection,
   clampCommitDetailsHeight,
+  collectCommitDetailsIconTargets,
   generateGitFileTree,
-  renderCommitDetailsRowHtml
+  renderCommitDetailsRowHtml,
+  updateFolderIconElement
 } from "./commitDetailsView";
 import { findCommitIndexes, formatFindMatchCount } from "./commitFind";
 import {
@@ -662,6 +667,14 @@ class GitGraphView {
   private signaturesRepo = "";
   /** The hashes each unanswered `commitSignatures` request asked for. */
   private readonly signatureRequests = new Map<number, string[]>();
+  /** Latest `fileIcons` request id for the open commit details; null when none is active. */
+  private activeFileIconsRequestId: number | null = null;
+  /** Theme revision whose `@font-face` rules are currently installed in `#fileIconFontStyle`. */
+  private fileIconsFontRevision: number | null = null;
+  /** Resolved theme icons for the open commit details pane (used on folder toggle too). */
+  private commitDetailsFileIcons: CommitDetailsFileIcons | null = null;
+  /** Whether the currently rendered commit details pane has theme icons painted in its DOM. */
+  private commitDetailsHasThemeIcons = false;
   /**
    * Set by the hidden menu's "Reload once with Git CLI": the next repository
    * info and commit loads ask the host to use the Git CLI whatever the backend
@@ -9166,6 +9179,9 @@ class GitGraphView {
         this.expandedCommit.srcElem.setAttribute("aria-selected", "false");
       }
       this.expandedCommit = null;
+      this.activeFileIconsRequestId = null;
+      this.commitDetailsFileIcons = null;
+      this.commitDetailsHasThemeIcons = false;
       this.pendingExpandedDetailsRefresh = false;
       this.suppressNextCommitDetailsScroll = false;
       this.saveState();
@@ -9529,6 +9545,8 @@ class GitGraphView {
 
     expandedCommit.commitDetails = commitDetails;
     expandedCommit.fileTree = fileTree;
+    this.commitDetailsFileIcons = null;
+    this.commitDetailsHasThemeIcons = false;
     expandedRow.classList.add("commitDetailsOpen");
     expandedRow.setAttribute("aria-selected", "true");
     this.saveState();
@@ -9609,11 +9627,18 @@ class GitGraphView {
       }
       parent.classList.toggle("closed");
       const isOpen = !parent.classList.contains("closed");
-      parent.children[0].children[0].innerHTML = isOpen
-        ? svgIcons.openFolder
-        : svgIcons.closedFolder;
+      const decodedFolderPath = decodeURIComponent(folderPath);
+      const folderIconElem = sourceElem.querySelector<HTMLElement>(".gitFolderIcon");
+      if (folderIconElem !== null) {
+        updateFolderIconElement(
+          folderIconElem,
+          decodedFolderPath,
+          isOpen,
+          this.commitDetailsFileIcons
+        );
+      }
       parent.children[1].classList.toggle("hidden");
-      alterGitFileTree(this.expandedCommit.fileTree, decodeURIComponent(folderPath), isOpen);
+      alterGitFileTree(this.expandedCommit.fileTree, decodedFolderPath, isOpen);
       this.saveState();
     });
     addListenerToClass("gitFileCopyPath", "click", (e) => {
@@ -9657,6 +9682,94 @@ class GitGraphView {
         sourceElem
       );
     });
+
+    this.requestCommitDetailsFileIcons(commitDetails, fileTree);
+  }
+  private requestCommitDetailsFileIcons(commitDetails: GitCommitDetails, fileTree: GitFolder) {
+    const { files, folders } = collectCommitDetailsIconTargets(
+      fileTree,
+      commitDetails.fileChanges,
+      this.config.commitDetailsFileViewMode
+    );
+    if (files.length === 0 && folders.length === 0) {
+      this.activeFileIconsRequestId = null;
+      return;
+    }
+    const requestId = this.createRequestId();
+    this.activeFileIconsRequestId = requestId;
+    sendMessage({
+      command: "fileIcons",
+      requestId,
+      files,
+      folders,
+      ...(this.fileIconsFontRevision === null
+        ? {}
+        : { loadedFontRevision: this.fileIconsFontRevision })
+    });
+  }
+  private syncFileIconFontStyle(fonts: readonly GGL.FileIconFontFace[]) {
+    const css = buildFileIconFontCss(fonts);
+    const existing = document.getElementById("fileIconFontStyle");
+    if (css === "") {
+      existing?.remove();
+      return;
+    }
+    const style = existing ?? document.createElement("style");
+    style.id = "fileIconFontStyle";
+    style.textContent = css;
+    if (existing === null) document.head.appendChild(style);
+  }
+  /** Apply a `fileIcons` reply in place once commit details have already rendered. */
+  public loadFileIcons(msg: Extract<GGL.ResponseMessage, { command: "fileIcons" }>) {
+    if (this.activeFileIconsRequestId === null || msg.requestId !== this.activeFileIconsRequestId) {
+      return;
+    }
+    if (this.expandedCommit === null) return;
+    const detailsRow = document.getElementById("commitDetails");
+    if (detailsRow === null || detailsRow.classList.contains("uncommittedDetails")) return;
+    const filesBody = document.getElementById("commitDetailsFilesBody");
+    if (filesBody === null) return;
+
+    if (!msg.active) {
+      this.syncFileIconFontStyle([]);
+      this.fileIconsFontRevision = null;
+      this.commitDetailsFileIcons = null;
+      if (this.commitDetailsHasThemeIcons) {
+        applyCommitDetailsFileIcons(filesBody, null);
+        this.commitDetailsHasThemeIcons = false;
+      }
+      return;
+    }
+
+    if (msg.themeRevision !== this.fileIconsFontRevision) {
+      this.syncFileIconFontStyle(msg.fonts);
+      this.fileIconsFontRevision = msg.themeRevision;
+    }
+    this.commitDetailsFileIcons = {
+      active: true,
+      definitions: msg.definitions,
+      files: msg.files,
+      folders: msg.folders
+    };
+    applyCommitDetailsFileIcons(filesBody, this.commitDetailsFileIcons);
+    this.commitDetailsHasThemeIcons = true;
+  }
+  /** Re-request icons when the user changes icon theme, color theme, or extensions. */
+  public handleFileIconThemeChanged() {
+    this.fileIconsFontRevision = null;
+    const expanded = this.expandedCommit;
+    if (
+      expanded !== null &&
+      expanded.commitDetails !== null &&
+      expanded.fileTree !== null &&
+      document.getElementById("commitDetailsFilesBody") !== null
+    ) {
+      this.requestCommitDetailsFileIcons(expanded.commitDetails, expanded.fileTree);
+      return;
+    }
+    this.syncFileIconFontStyle([]);
+    this.commitDetailsFileIcons = null;
+    this.commitDetailsHasThemeIcons = false;
   }
   private scrollCommitDetailsIntoView(detailsRow: HTMLElement) {
     const detailsHeight = this.getCommitDetailsRenderedHeight();
@@ -10451,6 +10564,8 @@ const responseHandlers: ResponseHandlerMap = {
   copyToClipboard: handleCopyToClipboardResponse,
   createArchive: handleCreateArchiveResponse,
   fetchAvatar: (msg) => gitGraph.loadAvatar(msg.email, msg.image),
+  fileIcons: (msg) => gitGraph.loadFileIcons(msg),
+  fileIconThemeChanged: () => gitGraph.handleFileIconThemeChanged(),
   loadBranches: (msg) =>
     gitGraph.loadBranches({
       requestId: msg.requestId,

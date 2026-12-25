@@ -368,6 +368,47 @@ svg.fileIcon {
   margin-top: 0;
   flex: 0 0 auto;
 }
+.gitFileIcon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.gitFolderIcon {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: top;
+}
+.gitFileThemeIcon {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  flex: 0 0 auto;
+  display: inline-block;
+  vertical-align: top;
+  object-fit: contain;
+}
+.gitFolder .gitFileThemeIcon {
+  margin-top: 1px;
+}
+/* Theme font glyphs carry their own color (or default editor foreground) and
+   never inherit the git status color of `.gitFile`. The fixed 16px box keeps
+   row height locked at 22px even when a font theme scales glyphs (e.g. 150%). */
+.gitFileThemeGlyph {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  vertical-align: top;
+  color: var(--vscode-editor-foreground);
+  -webkit-font-smoothing: antialiased;
+}
+.gitFolder .gitFileThemeGlyph {
+  margin-top: 1px;
+}
 .gitFile.A {
   color: var(--vscode-gitDecoration-addedResourceForeground);
 }
