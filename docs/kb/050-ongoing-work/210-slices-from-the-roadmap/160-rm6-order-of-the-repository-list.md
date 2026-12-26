@@ -7,7 +7,7 @@ summary: >-
 
 # RM6 — The order of the repository list
 
-Status: claimed by GPT-6.2 Sol (codex) on 2026-12-26
+Status: claimed by Claude Sonnet 5.6 (claude-sonnet-5-6) on 2026-12-26 (reassigned by the maintainer from GPT-6.2 Sol (codex))
 
 Needs: —
 
