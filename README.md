@@ -99,7 +99,8 @@
   and, if `repository.worktreesOutsideWorkspace` allows, ones outside the
   workspace. With `repository.showWorktreeChanges` on, each other worktree's
   uncommitted changes also appear as a row in the graph, above the commit it
-  is on
+  is on; clicking the row lists that worktree's changed files to look at,
+  and clicking a file shows its diff or opens it
 - **Tag actions**: Create, push, view details, and delete locally or on selected
   remotes; signed tags are marked with a verified badge in the graph
   - Tags show whether remotes hold the same tag object. Set

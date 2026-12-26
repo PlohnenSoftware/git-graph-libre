@@ -43,8 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   worktree that has uncommitted changes gets a row in the graph, above the
   commit it is on, showing its folder and how many changes it has. The row
   follows commits and checkouts in that worktree, staging included, and
-  opens a menu to go to that worktree. Nothing is staged, reset or cleaned
-  from it.
+  opens a menu to go to that worktree. Clicking the row lists that
+  worktree's changed files, to look at only, and clicking a file shows its
+  diff or opens it, so you can read and edit in that worktree without
+  switching first. Nothing is staged, reset or cleaned from it.
 - **Choose the date a multi-merge sorts by.** Both multi-merge dialogs have a
   new **Sort by** list with the commit date and the author date. It starts with
   the date that the graph is sorted by at that moment, or with the commit date
