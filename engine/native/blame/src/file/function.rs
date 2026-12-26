@@ -1125,7 +1125,7 @@ fn tree_diff_with_rewrites_at_file_path(
     let result = gix_diff::tree_with_rewrites(
         parent_tree_iter,
         tree_iter,
-        resource_cache,
+        || Ok(resource_cache),
         state,
         &odb,
         |change_ref| {

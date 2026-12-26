@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Turn on **Format Commit Messages** in Git Graph Libre settings to show
+- **Formatted commit messages.** Turn on **Format Commit Messages**
+  (`git-graph-libre.commitDetails.formatMessage`, off by default) to show
   lists, headings, code, bold text, and links in commit details.
 - **File history in VS Code's Timeline view.** On VS Code 1.145 or newer, when
   the Rust engine is active, Git Graph Libre registers as a source in the
@@ -120,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `git-graph-libre.showPushAllTagsButton` in **Settings → Extension →
   Workflow Shortcuts** to show it again. **Push Tag** in a tag's menu is
   unchanged.
+- **Dependencies.** The Rust engine (`2.0.3`) moves to gitoxide `3dbdcc6e`.
 
 ### Fixed
 
