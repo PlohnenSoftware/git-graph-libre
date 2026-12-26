@@ -8,11 +8,12 @@ summary: >-
 
 # WT3 — The files behind a row
 
-Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-25
+Status: done — awaiting integration
 
 Needs: WT1, because the diffs of another folder set off that bug each time; WT2
 
-Branch: `feat/wt3-worktree-change-files`, from the finished branch of WT2
+Branch: `feat/wt3-worktree-change-files`, from `main` at `6602cf18` (WT1 and
+WT2 merged; this corrects the earlier line, which named WT2's branch)
 
 Pull request title: `feat(worktrees): show the changed files of another worktree`
 
@@ -141,4 +142,109 @@ commit details.
 
 ## Report
 
-Not started.
+- **Agent / date:** Muse Wonder Full 1.0 (muse), 2026-12-26 01:10 (work
+  started 2026-12-25, paused from outside, finished on the maintainer's word;
+  `main` moved in between and the branch was left as it is, unrebased)
+- **Branch and commits:** `feat/wt3-worktree-change-files` —
+  `e4c1bb9d G feat(worktrees): render the uncommitted panel read-only (WT3)`;
+  `cc56b245 G feat(worktrees): show the changed files of another worktree (WT3)`;
+  `b78ea0c3 G test(worktrees): prove staging stays in the open worktree (WT3)`;
+  `7224ce49 G fix(worktrees): keep read-only folders from starting a drag (WT3)`;
+  `8f73103d G docs(worktrees): document the files behind a row (WT3)`;
+  the report commit that holds this text; the pull-request commit follows
+- **Pull request:** opened with `slice-pr` after this report; see the follow-up
+  commit
+- **Changelog and docs:** the `[Unreleased]` → Added entry WT2 wrote for the
+  rows now also says that clicking a row lists its files and clicking a file
+  shows its diff or opens it; `README.md`'s Worktrees bullet says the same.
+  No new setting and no new user-visible string, so no package or bundle text
+  and no `check-l10n` run
+- **Files changed:** 18 files, +874/−85 against `6602cf18` before this
+  report. By area: message and backend (`src/backend/types/queries.types.ts`,
+  `src/backend/queries/uncommittedDetails.ts` (+49/−7, SPDX line added),
+  `src/backend/actions/worktree.ts` (only `findWorktree()` exported),
+  `src/extension/messageHandler.ts`); page (`src/webview/main.ts` +179/−35,
+  `src/webview/uncommittedDetailsView.ts`, `media/commit-details.css`); 9
+  test files; `CHANGELOG.md` and `README.md`
+- **Tests added or changed:** 11 new `it` blocks: 3 real-Git in
+  `tests/backend/queries/uncommittedDetails.test.ts` (8 → 11: a linked
+  worktree's files with a space and an umlaut in its path, a refused folder,
+  a stale entry; the same test reads the open worktree clean); 1 real-Git
+  proof in `tests/backend/diffDocProvider.test.ts` (27 tests run, staging
+  stays in the open worktree after the panel read and the diff's left side,
+  on the `git-cli` backend); 2 in `tests/webview/uncommittedDetailsView.test.ts`
+  (10 → 12: the open-action table, `readOnly` rendering); 5 in
+  `tests/webview/worktreeChangesRow.test.ts` (8 → 13: each kind's message,
+  answers in the wrong order with two other rows, a faked drop sending no
+  `stageFiles`/`unstageFiles`, refresh and row disappearance, Enter on the
+  row). The faked-drop test was shown to fail with the
+  `moveUncommittedPaths()` guard removed for one run, then the guard was put
+  back. Protocol-shape updates only (no test added or removed) in
+  `tests/webview/uncommittedDetails.test.ts` (21, plus a stale-answer
+  assertion inside its first test), `findMarks`, `hiddenColumnSpan`,
+  `inPlaceRefresh` and `messageHandler` tests
+- **Gates:** every test file that imports a touched file, in groups through
+  `slice-check` (57 webview files importing `main.ts`/`messageHandler.ts`,
+  6 more reading the touched CSS, 6 backend files): all passed except the
+  failures below. Counts from the runs: backend `uncommittedDetails` 11,
+  `diffDocProvider` 27, `rebaseEditorHandler` 3; backend worktree group
+  (stage, worktree, worktreeStatus, worktrees) 78 passed, 6 skipped, 1 suite
+  failed (`worktreeStatus through the built engine`: no built `.node` addon
+  exists in this worktree, so the engine tests cannot start — nothing here
+  touches the engine). Webview: `uncommittedDetailsView` 12,
+  `uncommittedDetails`/`findMarks`/`hiddenColumnSpan`/`inPlaceRefresh` 71,
+  `worktreeChangesRow` 13, `messageHandler` 66 passed and 2 skipped, CSS
+  readers 140, and groups of the remaining importing files with 141, 98, 90,
+  189 and 68 passed. Failures, all pre-existing on this computer and none in
+  a file this slice changed: `worktreeHandlers` 6 path-separator failures
+  (the known Windows ones), `reflogAssembly` 2 and
+  `messageHandlerTrustGate` 2, both `reason=engineUnavailable` from the same
+  missing addon. `tsc -p ./src`, `./src/webview` and `./tests` all clean;
+  strict Biome clean on the touched code and CSS files (15 checked; it
+  prints only the schema-version note every run prints). Whole suite and coverage: not
+  run, per the brief. Sonar: integrator
+- **Acceptance:**
+  - Three worktrees with changes, each row showing its own files when
+    clicked quickly one after the other: met in tests — two other rows plus
+    the open one, answers arriving in the wrong order, the slow one dropped,
+    a second click swapping the one panel, a refresh keeping it, its row
+    going away closing it. Not tried by hand in VS Code (below)
+  - A file opened from there and edited is saved in that worktree: met by
+    construction and by message test — `viewDiff`'s right side is that
+    worktree's file on disk (`repo` is its path), and `openFile` opens it
+    there. The saving itself was not tried in an editor
+  - After diffs of another worktree, staging in the open one stages in the
+    open one, also with `backend` set to `git-cli`: met with real Git
+    (`diffDocProvider` test above: shared client still answers from the open
+    worktree, its index holds the staged file, the linked one's does not)
+- **Deviations from the slice:**
+  - The WT3 panel tests live in `tests/webview/worktreeChangesRow.test.ts`,
+    not `uncommittedDetails.test.ts` as the slice lists them: that file
+    boots once, shared, with `showWorktreeChanges: false`, so no worktree
+    row ever appears in it, while the row file boots isolated per test with
+    the setting on (WT2 moved a test the same way). The stale-answer drop
+    for the open row is asserted in `uncommittedDetails.test.ts`
+  - The other-worktree read lists worktrees with `loadWorktrees()` from the
+    queries, as `worktreeStatus()` does, instead of the private
+    `listWorktrees()` wrapper in the actions; only `findWorktree()` was
+    exported, as the slice says
+  - The file-open decision is a pure helper, `getWorktreeFileOpenAction()`
+    in `uncommittedDetailsView.ts`, beside `getStagingDropAction()`; a copy
+    (`C`) opens like the rename it is shown as, a type change (`T`) as its
+    own type, everything else as `M`
+  - A stale answer that is an error is dropped silently with the answer
+    itself, so no error dialog appears for a panel that is no longer open
+  - Line numbers in the slice are from `44e4824f` and had drifted (for
+    example the handler is at `messageHandler.ts:1519`); the code was
+    followed by function name where they differed, as the brief allows
+- **Open questions / follow-ups:**
+  - A try by hand is owed in real VS Code (nobody could start it in this
+    run): three worktrees with changes, click each row quickly; open a
+    changed, a deleted, a renamed and a new file from another worktree's
+    panel and save an edit there; stage in the open worktree right after,
+    also with `git-graph-libre.backend` set to `git-cli`; keyboard only
+    (Enter and Space on the row and on a file, focus ring visible); light,
+    dark and high-contrast themes; remove or clean a worktree while its
+    panel is open
+  - The slice's own open point stands: the same file click for the open
+    worktree's panel — the maintainer decides
