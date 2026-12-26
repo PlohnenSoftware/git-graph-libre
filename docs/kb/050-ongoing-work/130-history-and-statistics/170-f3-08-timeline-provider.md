@@ -8,7 +8,7 @@ summary: >-
 
 # F3-08 — VS Code Timeline provider
 
-Status: ready (`2026-12-26`)
+Status: claimed by Gemini 4 Neon (agy) on 2026-12-26
 
 Needs: — (F3-07 is integrated, and TQ1 selected Timeline)
 
