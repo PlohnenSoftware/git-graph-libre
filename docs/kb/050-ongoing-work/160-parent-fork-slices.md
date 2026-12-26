@@ -1,13 +1,13 @@
 ---
 summary: >-
-  Complete (`2026-12-26`): PF1 to PF10 are merged, unreleased past `v1.13.1`.
+  Complete (`2026-12-26`): PF1 to PF10 are merged, released in `v1.14.0`.
   Holds the decisions, the choices still open to change, shared files, checks,
   order and the log.
 ---
 
 # Slices from the parent fork's issues (`2026-12-24`)
 
-Status: complete (`2026-12-26`). PF1 to PF10 are merged, unreleased past `v1.13.1`.
+Status: complete (`2026-12-26`). PF1 to PF10 are merged, released in `v1.14.0`.
 
 The background to every slice, with what was measured, is in "Parent fork
 issues (`2026-12-24`)" (Future work). Multi-agent releases (Rules) applies. A

@@ -1,8 +1,8 @@
 ---
 summary: >-
-  Now (`2026-12-26`): RM5, OI2, OI6, PF10, OI4 and F3-08 are merged on `main`,
-  after PF1 to PF9, FG1, FG2, FG4, FG5, WT1 to WT3 and OI1 (unreleased past `v1.13.1`).
-  Next: RM1 to RM4 and RM6 to RM8 from "Slices from the roadmap". OI5 is a
+  Now (`2026-12-26`): release 1.14.0, with Rust engine `2.0.3` on gitoxide
+  `3dbdcc6e`. It holds PF1 to PF10, FG1, FG2, FG4, FG5, WT1 to WT3, OI1, OI2,
+  OI4, OI6, RM5 and F3-08, and needs VS Code 1.101. Next: RM1 to RM4 and RM6 to RM8 from "Slices from the roadmap". OI5 is a
   proposal, OI3 comes last. Open issues: `#120` (detailed memo in Future work,
   `sznorbert07` will build it) and `#42` (on hold). Earlier (`2026-12-24`):
   1.13.0 published as `v1.13.0`, with Rust engine `2.0.2` on gitoxide
@@ -12,7 +12,20 @@ always_read: true
 
 # Near-Term Work Order
 
-**Updated `2026-12-26` (`main` at `6e942f3f`, unreleased past `v1.13.1`).** Six pull requests
+**Release 1.14.0 (`2026-12-26`), tagged `v1.14.0`.** Everything merged since
+`v1.13.1`, the first release that needs VS Code 1.101. Before the tag:
+
+- **Cargo dependencies.** gitoxide moved from `3f41593f` to `3dbdcc6e`. Its
+  `tree_with_rewrites()` now takes a function that gives the blob cache, which
+  changed one call in `ggl-blame`. Engine `2.0.3` was never released, so it kept
+  its number.
+- **Telemetry.** Every feature added since 1.12 was checked. Three signals were
+  missing and are in 1.14.0; see "Telemetry" (Reference).
+- **Gates on this Windows computer.** Clippy, format, engine tests, type checks,
+  strict Biome, translations, all TypeScript tests with coverage, and SonarQube.
+  26 tests fail here, the same as before; see "Windows test-suite findings".
+
+**Updated `2026-12-26` (`main` at `6e942f3f`, before release 1.14.0).** Six pull requests
 landed one by one, by the procedure in "Multi-agent releases" (Rules): RM5 (two
 safety guards, #153), OI2 (sync a branch in one click, #152), OI6 (Push All Tags is
 an opt-in shortcut, #155), PF10 (formatted commit messages, #150), OI4 (other

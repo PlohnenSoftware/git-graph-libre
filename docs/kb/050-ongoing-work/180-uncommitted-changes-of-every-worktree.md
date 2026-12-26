@@ -1,15 +1,15 @@
 ---
 summary: >-
-  Complete (`2026-12-26`): WT1, WT2 and WT3 are merged, unreleased past
-  `v1.13.1`. A row of uncommitted changes in the graph for each worktree that
+  Complete (`2026-12-26`): WT1, WT2 and WT3 are merged, released in
+  `v1.14.0`. A row of uncommitted changes in the graph for each worktree that
   has some. Holds the design, the choices the maintainer can
   still change, and why the setting is off by default.
 ---
 
 # Uncommitted changes of every worktree (`2026-12-25`)
 
-Status: complete (`2026-12-26`). WT1, WT2 and WT3 are merged, unreleased past
-`v1.13.1`.
+Status: complete (`2026-12-26`). WT1, WT2 and WT3 are merged, released in
+`v1.14.0`.
 
 Today, the graph has one row "Uncommitted Changes", for the worktree that is open.
 Work that waits in another worktree shows only as a number in the Worktrees list.
