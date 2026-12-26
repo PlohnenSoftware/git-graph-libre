@@ -7,7 +7,7 @@ summary: >-
 
 # RM5 — An unknown push mode, and commits in the wrong order
 
-Status: ready to claim
+Status: claimed by Gemini 4 Carbon (agy) on 2026-12-26
 
 Needs: —
 
