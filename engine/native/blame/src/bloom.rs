@@ -551,4 +551,66 @@ mod tests {
             "single commit-graph without Bloom must not fall through to split chain"
         );
     }
+
+    #[test]
+    #[cfg(feature = "sha256")]
+    fn sha256_commit_graph_filters_work_and_other_kinds_decline() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = |args: &[&str]| {
+            let out = Command::new("git")
+                .args(args)
+                .current_dir(dir.path())
+                .env("GIT_AUTHOR_NAME", "Test")
+                .env("GIT_AUTHOR_EMAIL", "test@example.com")
+                .env("GIT_COMMITTER_NAME", "Test")
+                .env("GIT_COMMITTER_EMAIL", "test@example.com")
+                .output()
+                .expect("git must be available");
+            assert!(
+                out.status.success(),
+                "git {:?} failed: {}",
+                args,
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap().trim().to_string()
+        };
+
+        // A git without SHA-256 repositories cannot build this fixture; skip rather than fail.
+        let probe = Command::new("git")
+            .args(["init", "-q", "-b", "main", "--object-format=sha256"])
+            .current_dir(dir.path())
+            .output()
+            .expect("git must be available");
+        if !probe.status.success() {
+            eprintln!("skipping: this git does not support --object-format=sha256");
+            return;
+        }
+        run(&["config", "commit.gpgsign", "false"]);
+
+        std::fs::write(dir.path().join("target.txt"), "one\n").unwrap();
+        run(&["add", "."]);
+        run(&["commit", "-q", "-m", "c1"]);
+
+        std::fs::write(dir.path().join("unrelated.txt"), "u1\n").unwrap();
+        run(&["add", "."]);
+        run(&["commit", "-q", "-m", "c2"]);
+        let c2 = gix_hash::ObjectId::from_hex(run(&["rev-parse", "HEAD"]).as_bytes()).unwrap();
+        assert_eq!(c2.to_string().len(), 64, "the fixture really is SHA-256");
+
+        run(&["commit-graph", "write", "--reachable", "--changed-paths"]);
+        let objects_dir = dir.path().join(".git/objects");
+        let idx = BloomIndex::open(&objects_dir, gix_hash::Kind::Sha256)
+            .expect("a SHA-256 commit-graph with changed-paths must load");
+        let target_keys = BloomPathKeys::from_path(b"target.txt");
+        let unrelated_keys = BloomPathKeys::from_path(b"unrelated.txt");
+        assert!(!idx.maybe_changed(&c2, &target_keys));
+        assert!(idx.maybe_changed(&c2, &unrelated_keys));
+
+        // The same file under the other hash kind is a version this reader must not guess at:
+        // it declines (`None`), so blame falls back to reading the commits themselves.
+        assert!(
+            BloomIndex::open(&objects_dir, gix_hash::Kind::Sha1).is_none(),
+            "a SHA-256 commit-graph must decline under the SHA-1 kind"
+        );
+    }
 }

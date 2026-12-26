@@ -59,6 +59,28 @@ impl TestRepo {
         repo
     }
 
+    /// Create an empty repository with a non-default object format (`sha256`), when the local
+    /// git supports it.
+    pub fn new_with_object_format(object_format: &str) -> TestRepo {
+        let dir = tempfile::tempdir().expect("could not create a temporary directory");
+        let repo = TestRepo {
+            dir,
+            clock: 1_600_000_000,
+        };
+        repo.git(&[
+            "init",
+            "--quiet",
+            "--initial-branch=main",
+            "--object-format",
+            object_format,
+        ]);
+        repo.git(&["config", "user.name", "Test User"]);
+        repo.git(&["config", "user.email", "test@example.com"]);
+        repo.git(&["config", "commit.gpgsign", "false"]);
+        repo.git(&["config", "gc.auto", "0"]);
+        repo
+    }
+
     pub fn path(&self) -> &Path {
         self.dir.path()
     }
