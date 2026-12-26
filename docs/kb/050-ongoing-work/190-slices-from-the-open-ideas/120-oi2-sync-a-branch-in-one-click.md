@@ -10,7 +10,7 @@ summary: >-
 
 # OI2 — Sync a branch in one click
 
-Status: ready (`2026-12-25`)
+Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-26
 
 Needs: —
 
