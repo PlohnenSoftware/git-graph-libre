@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 
 import type {
+  BranchSyncStateResult,
   CommitOrdering,
   DateType,
   GitCommandStatus,
@@ -24,6 +25,7 @@ import type {
   GitRepoInfo,
   GitResetMode,
   GitStash,
+  GitSyncBranchMethod,
   GitTagDetails,
   GitUncommittedChanges,
   GitWorktree,
@@ -114,6 +116,16 @@ import {
   resolveRepoBooleanOverride
 } from "./settingsWidget";
 import { getStatusStripSnapshot, setStatusStrip, statusStripShows } from "./statusStrip";
+import {
+  syncBranchPlan,
+  syncDivergedTitle,
+  syncFetchingText,
+  syncInfoDialog,
+  syncMenuTitle,
+  syncMethodInputs,
+  syncMethodOf,
+  syncPushTitle
+} from "./syncBranch";
 import { formatToolbarPullLabel, resolveToolbarPullState } from "./toolbarPull";
 import {
   getStagingDropAction,
@@ -891,6 +903,13 @@ class GitGraphView {
     targetBranch: string;
     dialog: HTMLElement | null;
   } | null = null;
+  /** The sync whose branch state is being read; its `dialog` is the fetching one. */
+  private pendingSync: {
+    requestId: number;
+    repo: string;
+    branch: string;
+    dialog: HTMLElement | null;
+  } | null = null;
   private pendingAddTagDialog: {
     requestId: number;
     repo: string;
@@ -932,6 +951,7 @@ class GitGraphView {
       this.gitBranchWorktrees = new Map();
       this.gitDetachedWorktreeHeads = new Map();
       this.pendingPruneMerged = null;
+      this.pendingSync = null;
       this.pendingAddTagDialog = null;
       this.worktreePopup.close();
       this.worktreePopup.update([]);
@@ -6436,6 +6456,16 @@ class GitGraphView {
         })
       );
     }
+    // Opt-in (showSyncBranch), and unlike Pull it also serves a branch in
+    // another worktree, because it runs there. Its upstream may be unset
+    // meanwhile: the read, not this menu, has the last word.
+    const upstream = this.gitUpstreams[refName];
+    if (this.config.showSyncBranch && upstream !== undefined && upstream !== null) {
+      menu.push({
+        title: syncMenuTitle(upstream) + ELLIPSIS,
+        onClick: () => this.requestBranchSync(refName)
+      });
+    }
   }
   private appendBranchMutationItems(
     menu: ContextMenuElement[],
@@ -6537,6 +6567,83 @@ class GitGraphView {
       },
       null
     );
+  }
+  /** Reads where `branch` stands against its upstream, fetching that one branch. */
+  private requestBranchSync(branch: string) {
+    const requestId = this.createRequestId();
+    const repo = this.currentRepo;
+    sendMessage({ command: "branchSyncState", requestId, repo, branch });
+    showActionRunningDialog(syncFetchingText(this.gitUpstreams[branch] ?? branch));
+    this.pendingSync = {
+      requestId,
+      repo,
+      branch,
+      dialog: document.getElementById("actionRunning")
+    };
+  }
+  public loadBranchSyncState(msg: Extract<GGL.ResponseMessage, { command: "branchSyncState" }>) {
+    const pending = this.pendingSync;
+    if (pending?.requestId !== msg.requestId || this.currentRepo !== msg.repo) return;
+    this.pendingSync = null;
+    // Dismissed meanwhile, or another dialog took over: the answer opens nothing.
+    if (pending.dialog?.isConnected !== true) {
+      if (document.getElementById("actionRunning") === null) {
+        setStatusStrip("ready", l10n.statusReady);
+      }
+      return;
+    }
+    if (msg.error !== null) {
+      setStatusStrip("error", l10n.unableToSyncBranch);
+      showErrorDialog(l10n.unableToSyncBranch, formatQueryError(msg.error), null);
+      return;
+    }
+    setStatusStrip("ready", l10n.statusReady);
+    this.showSyncBranchDialog(pending.branch, msg);
+  }
+  private showSyncBranchDialog(branch: string, result: BranchSyncStateResult) {
+    const plan = syncBranchPlan(result);
+    if (plan.kind === "info") {
+      const { title, inputs } = syncInfoDialog(result, branch, plan.reason);
+      showInfoDialog(dialogTitleHtml(title), inputs);
+      return;
+    }
+    if (plan.kind === "fastForward") {
+      this.sendSyncBranch(branch, "fastForward", result);
+      return;
+    }
+    if (plan.kind === "askPush") {
+      showFormDialog(
+        syncPushTitle(result),
+        [],
+        l10n.dialogSyncPushSubmit,
+        () => this.sendSyncBranch(branch, "push", result),
+        null
+      );
+      return;
+    }
+    showFormDialog(
+      syncDivergedTitle(result, branch),
+      syncMethodInputs(result),
+      l10n.dialogSyncSubmit,
+      (values) => this.sendSyncBranch(branch, syncMethodOf(values), result),
+      null
+    );
+  }
+  private sendSyncBranch(
+    branch: string,
+    method: GitSyncBranchMethod,
+    result: BranchSyncStateResult
+  ) {
+    if (result.localHash === null || result.upstreamHash === null) return;
+    sendMessage({
+      command: "syncBranch",
+      repo: this.currentRepo,
+      branchName: branch,
+      method,
+      localHash: result.localHash,
+      upstreamHash: result.upstreamHash
+    });
+    showActionRunningDialog(l10n.statusSyncingBranch);
   }
   /** The branches a multi-merge can fast-forward: local, and held by no other worktree. */
   private multiMergeTargets() {
@@ -10920,6 +11027,7 @@ const actionErrorLabels = {
   createPullRequest: l10n.unableToCreatePullRequest,
   deleteBranch: l10n.unableToDeleteBranch,
   pruneMergedBranches: l10n.unableToPruneMergedBranches,
+  syncBranch: l10n.unableToSyncBranch,
   pruneWorktrees: l10n.unableToPruneWorktrees,
   lockWorktree: l10n.unableToLockWorktree,
   unlockWorktree: l10n.unableToUnlockWorktree,
@@ -11114,6 +11222,7 @@ const responseHandlers: ResponseHandlerMap = {
       pushRemote: msg.pushRemote
     }),
   mergedBranches: (msg) => gitGraph.loadMergedBranches(msg),
+  branchSyncState: (msg) => gitGraph.loadBranchSyncState(msg),
   nearestTag: (msg) => gitGraph.loadNearestTag(msg),
   commitComparison: handleCommitComparisonResponse,
   commitDetails: handleCommitDetailsResponse,
