@@ -7,7 +7,7 @@ summary: >-
 
 # RM7 — Choose the branches that the graph starts with
 
-Status: ready to claim
+Status: claimed by GPT-6.2 Sol (codex) on 2026-12-26
 
 Needs: —
 
