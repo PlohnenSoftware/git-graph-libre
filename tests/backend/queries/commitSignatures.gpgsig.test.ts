@@ -105,6 +105,27 @@ describe("parseGpgsigPresence", () => {
     expect(parseGpgsigPresence(stdout).has(sha)).toBe(true);
   });
 
+  it("reports signed commits in a SHA-256 repository (64-char names)", () => {
+    const sha256Sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const stdout = batch([
+      {
+        sha: sha256Sha,
+        body: [
+          "tree 6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321",
+          "author Alice <a@example.com> 1700000000 +0000",
+          "committer Alice <a@example.com> 1700000000 +0000",
+          "gpgsig -----BEGIN SSH SIGNATURE-----",
+          " U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg",
+          " -----END SSH SIGNATURE-----",
+          "",
+          "Signed under SHA-256"
+        ].join("\n")
+      }
+    ]);
+
+    expect(parseGpgsigPresence(stdout)).toEqual(new Set([sha256Sha]));
+  });
+
   it("returns an empty set for empty input", () => {
     expect(parseGpgsigPresence("")).toEqual(new Set([]));
   });
