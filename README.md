@@ -40,7 +40,11 @@
 - **File history**: **Show File History** (from the Command Palette and editor
   or Explorer file context menus) lists commits touching a file across all refs,
   following renames (`git log --follow`), in the search results dialog to reveal
-  any commit directly in the graph.
+  any commit directly in the graph. On VS Code 1.145 or newer, with the Rust
+  engine active, Git Graph Libre also adds each file's commit history to VS
+  Code's **Timeline** view, where clicking an entry reveals the commit in the
+  graph and selecting two entries compares them with your editor's file
+  encoding.
 - **Reflog tab**: **Show Reflog** lists the reflog page by page, with each
   entry's commit, date, action and message, and the actions colored by kind.
   Each entry says whether its commit is still on a branch or tag, is only in the
