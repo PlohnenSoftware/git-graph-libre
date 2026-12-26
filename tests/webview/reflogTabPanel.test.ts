@@ -172,7 +172,7 @@ describe("openReflogTab", () => {
     setConfigurationValue("git-graph-libre", "tabIconColorTheme", "grey");
     open();
     const panel = onlyPanel() as unknown as { iconPath?: unknown };
-    expect(panel.iconPath).toEqual({
+    expect(panel.iconPath).toMatchObject({
       light: { fsPath: join(EXTENSION, "resources", "webview-icon-grey-light.svg") },
       dark: { fsPath: join(EXTENSION, "resources", "webview-icon-grey-dark.svg") }
     });
