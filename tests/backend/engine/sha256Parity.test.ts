@@ -52,7 +52,12 @@ function commitAt(message: string, author?: { name: string; email: string }): st
   return cp.execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
 }
 
-function commitFile(file: string, contents: string, message: string, author?: { name: string; email: string }): string {
+function commitFile(
+  file: string,
+  contents: string,
+  message: string,
+  author?: { name: string; email: string }
+): string {
   fs.writeFileSync(path.join(dir, file), contents);
   git(["add", "-A"], dir);
   return commitAt(message, author);
@@ -92,7 +97,9 @@ beforeAll(() => {
     email: "other@example.com"
   });
   git(["merge", "--quiet", "--no-ff", "-m", "merge delta", "side"], dir);
-  const merge = cp.execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
+  const merge = cp
+    .execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" })
+    .trim();
   git(["tag", "v1"], dir);
   const tip = commitFile("a.txt", "l1\nl2\nside\nl4\nl5\nl6\n", "tip epsilon");
   hashes = { first, side, main, merge, tip };
@@ -140,10 +147,9 @@ describe("engine/CLI parity on a SHA-256 repository (RM1)", () => {
     expect(hashes.tip).toHaveLength(64);
   });
 
-  it.each(["date", "topo", "author-date"] as const)(
-    "serves the graph in %s order, like the CLI",
-    async (ordering, context) => {
-      requireFixture(context);
+  it("serves the graph in every order, like the CLI", async (context) => {
+    requireFixture(context);
+    for (const ordering of ["date", "topo", "author-date"] as const) {
       const args = baseArgs(ordering);
       const { repoPath, git: _git, ...input } = args;
       resetEngineServedRead();
@@ -162,9 +168,8 @@ describe("engine/CLI parity on a SHA-256 repository (RM1)", () => {
         `${ordering} hashes`
       ).toEqual(direct.commits.map((commit) => commit.hash));
       expect(viaAuto.head, `${ordering} head`).toBe(direct.head);
-    },
-    120000
-  );
+    }
+  }, 120000);
 
   it("serves commit details like the CLI", async (context) => {
     requireFixture(context);
@@ -186,44 +191,54 @@ describe("engine/CLI parity on a SHA-256 repository (RM1)", () => {
     expect(viaAuto, "details result").toEqual(direct);
   }, 120000);
 
-  it.each([
-    ["gamma", "message text"],
-    ["FULL64", "the full 64-char hash"],
-    ["PREFIX50", "a 50-char hash prefix, past the old 40-char limit"]
-  ] as const)("finds commits by %s (%s), through both backends", async (kind, label, context) => {
+  it("finds commits by text and by hash, through both backends", async (context) => {
     requireFixture(context);
-    const query = kind === "FULL64" ? hashes.main : kind === "PREFIX50" ? hashes.main.slice(0, 50) : kind;
-    const args = {
-      repoPath: dir,
-      git: createSimpleGit(dir),
-      query,
-      maxResults: 50,
-      showRemoteBranches: true,
-      showTags: true,
-      branches: null,
-      authors: null,
-      tags: null,
-      dateType: "Commit Date" as const
-    };
-    resetEngineServedRead();
-    const viaAuto = await createRepoReader({ preference: "auto", gitPath: "git" }).searchCommits(args);
-    const served = didEngineServeRead();
-    const viaCli = await createRepoReader({ preference: "git-cli", gitPath: "git" }).searchCommits(args);
-    const direct = await searchCommitsQuery(createSimpleGit(dir), {
-      query,
-      maxResults: 50,
-      showRemoteBranches: true,
-      showTags: true,
-      branches: null,
-      authors: null,
-      tags: null,
-      dateType: "Commit Date",
-      repo: dir
-    });
-    expect(served, `${label} served`).toBe(true);
-    expect(viaAuto, `${label} auto`).toEqual(direct);
-    expect(viaCli, `${label} git-cli`).toEqual(direct);
-    expect(direct.results.map((result) => result.hash), `${label} hit`).toEqual([hashes.main]);
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["gamma", "message text"],
+      [hashes.main, "the full 64-char hash"],
+      [hashes.main.slice(0, 50), "a 50-char hash prefix, past the old 40-char limit"]
+    ];
+    for (const [query, label] of cases) {
+      const args = {
+        repoPath: dir,
+        git: createSimpleGit(dir),
+        query,
+        maxResults: 50,
+        showRemoteBranches: true,
+        showTags: true,
+        branches: null,
+        authors: null,
+        tags: null,
+        dateType: "Commit Date" as const
+      };
+      resetEngineServedRead();
+      const viaAuto = await createRepoReader({ preference: "auto", gitPath: "git" }).searchCommits(
+        args
+      );
+      const served = didEngineServeRead();
+      const viaCli = await createRepoReader({
+        preference: "git-cli",
+        gitPath: "git"
+      }).searchCommits(args);
+      const direct = await searchCommitsQuery(createSimpleGit(dir), {
+        query,
+        maxResults: 50,
+        showRemoteBranches: true,
+        showTags: true,
+        branches: null,
+        authors: null,
+        tags: null,
+        dateType: "Commit Date",
+        repo: dir
+      });
+      expect(served, `${label} served`).toBe(true);
+      expect(viaAuto, `${label} auto`).toEqual(direct);
+      expect(viaCli, `${label} git-cli`).toEqual(direct);
+      expect(
+        direct.results.map((result) => result.hash),
+        `${label} hit`
+      ).toEqual([hashes.main]);
+    }
   }, 120000);
 
   it("serves Statistics, which has no CLI fallback", async (context) => {
