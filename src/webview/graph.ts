@@ -473,6 +473,11 @@ export class Graph {
    * Keeps parent order. A parent off this page keeps a null slot, drawn as a
    * continuation, only where `beyondPage` says the walk reaches it; any other
    * is recorded as undrawn. Only an empty hash denotes a true root.
+   *
+   * Each drawn edge must move strictly downward (`parentRow > row`): if an
+   * unordered list places a parent on or above its child, that upward edge is
+   * left out as undrawn so the layout always terminates and still keeps the
+   * child from looking like a root commit.
    */
   private linkVertices(
     commits: GitCommitNode[],
@@ -480,23 +485,41 @@ export class Graph {
     beyondPage: ParentsBeyondPage
   ) {
     for (const [i, commit] of commits.entries()) {
-      const vertex = this.vertices[i];
-      for (const [index, parentHash] of commit.parentHashes.entries()) {
-        const parentRow = commitLookup[parentHash];
-        if (typeof parentRow === "number") {
-          vertex.addParent(this.vertices[parentRow]);
-        } else if (parentHash === "") {
-          // A root: there is no parent to draw or record.
-        } else if (beyondPage === "all" || (beyondPage === "first" && index === 0)) {
-          vertex.addParentBeyondPage();
-        } else {
-          vertex.addUndrawnParent();
-        }
+      this.linkCommit(i, commit, commitLookup, beyondPage);
+    }
+  }
+
+  private linkCommit(
+    row: number,
+    commit: GitCommitNode,
+    commitLookup: { [hash: string]: number },
+    beyondPage: ParentsBeyondPage
+  ) {
+    const vertex = this.vertices[row];
+    for (const [index, parentHash] of commit.parentHashes.entries()) {
+      const parentRow = commitLookup[parentHash];
+      if (typeof parentRow === "number") {
+        this.linkLoadedParent(vertex, row, parentRow);
+      } else if (parentHash === "") {
+        // A root: there is no parent to draw or record.
+      } else if (beyondPage === "all" || (beyondPage === "first" && index === 0)) {
+        vertex.addParentBeyondPage();
+      } else {
+        vertex.addUndrawnParent();
       }
-      if (commit.stash !== undefined) vertex.setStashRow();
-      // A gray dot and line, like the open worktree's row, but never the
-      // hollow current dot: that one belongs to the open worktree.
-      if (commit.worktreeChanges !== undefined) vertex.setNotCommited();
+    }
+    if (commit.stash !== undefined) vertex.setStashRow();
+    // A gray dot and line, like the open worktree's row, but never the
+    // hollow current dot: that one belongs to the open worktree.
+    if (commit.worktreeChanges !== undefined) vertex.setNotCommited();
+  }
+
+  private linkLoadedParent(vertex: Vertex, row: number, parentRow: number) {
+    const parentVertex = this.vertices[parentRow];
+    if (parentRow > row && parentVertex !== undefined) {
+      vertex.addParent(parentVertex);
+    } else {
+      vertex.addUndrawnParent();
     }
   }
 
