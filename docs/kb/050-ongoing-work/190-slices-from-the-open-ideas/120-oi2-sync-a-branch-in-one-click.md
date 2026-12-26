@@ -10,11 +10,11 @@ summary: >-
 
 # OI2 — Sync a branch in one click
 
-Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-26
+Status: done — awaiting integration
 
 Needs: —
 
-Branch: `feat/sync-branch`
+Branch: `feat/oi2-sync-branch`
 
 Pull request title: `feat(branches): sync a branch with its upstream in one click`
 
@@ -295,4 +295,114 @@ answer opens nothing, and that button and item are absent without the setting.
 
 ## Report
 
-Not started.
+Branch: `feat/oi2-sync-branch` (created from `main` at `493459ba`)
+Pull request: not yet opened
+Checks (what ran, how, and what came out — facts only):
+
+- `slice-check node node_modules/typescript/bin/tsc -p ./src --noEmit`, same
+  for `./src/webview` and `./tests`: all passed, no output.
+- `slice-check node node_modules/vitest/vitest.mjs run --project backend`
+  with `tests/backend/queries/branchSyncState.test.ts` and
+  `tests/backend/actions/syncBranch.test.ts`: 42 passed. Real repositories
+  throughout: a bare repository as the server, two clones, all in a temp
+  folder. The rewritten-remote action test first ran without the action's
+  own fork-point check and the push went through (the server saw a
+  fast-forward); with the check it refuses and the removed commit stays
+  removed.
+- Same runner, `tests/backend/config.test.ts` and
+  `tests/backend/manifest.test.ts`: 152 passed.
+- `--project webview` with `syncBranch`, `pruneMerged`, `webviewToolbar`
+  and `toolbarPullButton` test files: 53 passed. With `webviewHtml`,
+  `telemetryConsentScreen`, `settingsWidget`, `settingsSearch`, `graph`
+  and `remoteFilterDropdown`: 84 passed. `messageHandler.test.ts` alone:
+  72 passed, 2 skipped (as on this machine before).
+- Strict Biome (`biome.strict.jsonc`, `--error-on-warnings`) on every
+  touched source and test file: clean.
+- `node scripts/check-l10n.js`: 1271 bundle keys and 169 package keys, 100%
+  in all five languages.
+- `node docs/kb/housekeeping.mjs --check`: see the last commit of this
+  branch; run with this report.
+- Not run: the full test suite, coverage, SonarQube, `pnpm check`, and a
+  try by hand in VS Code (this run has no VS Code; the manager runs them).
+
+Changed files:
+
+- `src/backend/queries/branchSyncState.ts` (new): the upstream read in one
+  `for-each-ref` call, the fetch and deleted-branch check, ahead/behind,
+  fork-point rewritten check (also exported for the action), worktree,
+  cleanliness, running operation, preferred method, merge prediction.
+- `src/backend/actions/syncBranch.ts` (new): fast-forward, push, rebase or
+  merge plus push, with every guard read again and conflicts aborted.
+- `src/backend/types/queries.types.ts`, `actions.types.ts`: the result,
+  payload and method types.
+- `src/extension/messageHandler.ts`: the `branchSyncState` reader and the
+  `syncBranch` action registration.
+- `src/webview/syncBranch.ts` (new): the decision table and all dialog
+  wording.
+- `src/webview/main.ts`: menu item below Pull, request and answer handling,
+  the dialogs, the Sync toolbar button state, the setting plumbing.
+- `src/extension/webviewToolbar.ts`: the `syncBtn` button beside Pull.
+- `src/extension/webviewL10n.ts`: the new strings for the page.
+- `package.json`, `package.nls*.json`, `src/config.ts`, `src/types.ts`,
+  `src/extension/webviewHtml.ts`, `src/webview/global.d.ts`,
+  `src/webview/settingsGroups.ts`: the `showSyncBranch` setting.
+- `l10n/bundle.l10n*.json`: all Sync texts in five languages.
+- `README.md`, `CHANGELOG.md`: the feature for users.
+- `docs/kb/020-rules/050-product-design-and-workflow-shortcuts.md`: names
+  `showSyncBranch` among the shortcut examples.
+- Tests: `tests/backend/syncFixture.ts`,
+  `tests/backend/queries/branchSyncState.test.ts`,
+  `tests/backend/actions/syncBranch.test.ts`,
+  `tests/webview/syncBranchFixture.ts`, `tests/webview/syncBranch.test.ts`
+  (all new), plus the setting's rows in `config`, `manifest`,
+  `webviewHtml`, `telemetryConsentScreen`, `settingsWidget`, `graph` and
+  `webviewToolbar` tests.
+
+Where the code did not match this page:
+
+- The menu builder is `appendBranchRemoteItems` with `menu.push(...)` and
+  Push before Pull; Sync sits right below Pull there, outside the
+  other-worktree condition, as the page wants.
+- Step 4's fetch and step 2's local fetch carry `--no-tags`, which the
+  page's command lines omit; the page promises "brings no tags", and the
+  flag is what guarantees it.
+- The action repeats the fork-point check before any pushing method. The
+  page puts the check in the query and the stop in the page; the action
+  test showed a direct push of a rewritten branch fast-forwards on the
+  server, so the action refuses it too (`error.syncRewritten`).
+- Two files beyond the Touch list carry one small part each, because the
+  steps need them: `src/extension/webviewToolbar.ts` (the button's HTML
+  is built there) and `src/extension/webviewL10n.ts` (the page's strings
+  are mapped there).
+- The toolbar button uses the `arrow-switch` octicon, because `sync`
+  already means Refresh in this toolbar.
+
+Open questions for the maintainer:
+
+- A worktree whose folder was deleted (prunable) reads as "clean state
+  unknown" and blocks rebase/merge like a dirty worktree; fast-forward
+  into it fails with Git's own error. Whether Sync should say "prunable"
+  in so many words was left open.
+- Fetch and push run with `GIT_TERMINAL_PROMPT=0`; a credential helper
+  that needs the terminal fails with Git's error instead of asking. This
+  matches the multi-merge action's environment.
+
+Not done (and why):
+
+- No try by hand in VS Code: this run may not start it. To try: the Sync
+  button and menu item against a real remote in each state of the table
+  (behind one click, ahead question, diverged rebase and merge, a
+  conflict that undoes itself, a rewritten remote), a branch checked out
+  in a second worktree (clean and dirty), the setting switched live, and
+  the graph refreshing after each outcome.
+- The known 26 Windows failures on this machine were not re-run; none of
+  those files was touched.
+
+Commits:
+
+- `52a21006` feat(sync): read where a branch stands against its upstream (OI2)
+- `7921c88d` feat(sync): do the one sync step that was chosen (OI2)
+- `3954e7da` feat(sync): add the showSyncBranch setting (OI2)
+- `ccab28cf` feat(sync): offer Sync in a branch menu, with its dialogs (OI2)
+- `366b3adf` feat(sync): add the Sync toolbar button (OI2)
+- `cdd2cfbd` docs(sync): describe Sync for users, and keep the state read answering (OI2)
