@@ -67,6 +67,63 @@ describe("formatCommitMessage", () => {
     expect(formatCommitMessage(message, issueLinking)).toBe(linkifyText(message, issueLinking));
   });
 
+  it.each([
+    "src/**/*.ts lib/**/*.ts",
+    "ignore **/node_modules and **/out",
+    "2 ** 3 and 4 ** 5",
+    "prefix**word**",
+    "**word **",
+    "**word/**.",
+    "**word**/suffix",
+    "**word**suffix",
+    "**word***",
+    "**unfinished"
+  ])("keeps non-bold asterisks in %s", (message) => {
+    expect(formatCommitMessage(message, issueLinking)).toBe(linkifyText(message, issueLinking));
+  });
+
+  it.each([
+    ["", ""],
+    ["a\t", " next"],
+    ["(", ")"],
+    ["[", "]"],
+    ['"', '"'],
+    ["'", "'"],
+    ["（", "）"],
+    ["before ", "!"]
+  ])("recognizes bold after %j and before %j", (before, after) => {
+    const host = render(`${before}**word**${after}`);
+
+    expect(host.querySelector("strong")?.textContent).toBe("word");
+    expect(host.textContent).toBe(`${before}word${after}`);
+  });
+
+  it.each(["a ** b ", "**unfinished and "])("finds bold after the unmatched %j", (before) => {
+    expect(formatCommitMessage(`${before}**c**`, null)).toBe(`${before}<strong>c</strong>`);
+  });
+
+  it("pairs the last opener on a long line of unmatched openers", () => {
+    const prefix = "**word ".repeat(100_000);
+    const start = performance.now();
+
+    const html = formatCommitMessage(`${prefix}**end**`, null);
+    expect(performance.now() - start).toBeLessThan(2_000);
+    const end = "<strong>end</strong>";
+    expect(html).toHaveLength(prefix.length + end.length);
+    expect(html.startsWith(prefix)).toBe(true);
+    expect(html.endsWith(end)).toBe(true);
+  });
+
+  it("keeps inline code and links inside bold", () => {
+    const host = render("**`code`** and **[text](https://example.com)**");
+
+    expect(host.querySelector("strong > code")?.textContent).toBe("code");
+    const link = host.querySelector("strong > a.externalLink");
+    expect(link?.textContent).toBe("text");
+    expect(link?.getAttribute("href")).toBe("https://example.com");
+    expect(host.textContent).toBe("code and text");
+  });
+
   it("keeps five consecutive trailers on individual lines", () => {
     const trailers = Array.from({ length: 5 }, (_, i) => `Reviewed-by: Reviewer ${i + 1}`);
 

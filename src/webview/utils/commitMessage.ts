@@ -8,6 +8,48 @@ const listItem = /^([-*]|\d+\.)[ \t]+/;
 const heading = /^(#{1,6})[ \t]+/;
 const openingFence = /^```[ \t]*(?:[\w+-]+[ \t]*)?$/;
 const closingFence = /^```$/;
+const whitespace = /\s/;
+const boldOpeningSigns = new Set([
+  "(",
+  "[",
+  "{",
+  "<",
+  '"',
+  "'",
+  "‘",
+  "“",
+  "‚",
+  "„",
+  "«",
+  "‹",
+  "〈",
+  "《",
+  "「",
+  "『",
+  "【",
+  "〔",
+  "（",
+  "［",
+  "｛"
+]);
+const punctuationRanges: readonly (readonly [number, number])[] = [
+  [0x21, 0x2f],
+  [0x3a, 0x40],
+  [0x5b, 0x60],
+  [0x7b, 0x7e],
+  [0xa1, 0xa1],
+  [0xab, 0xab],
+  [0xb7, 0xb7],
+  [0xbb, 0xbb],
+  [0xbf, 0xbf],
+  [0x2010, 0x2027],
+  [0x2030, 0x205e],
+  [0x3001, 0x303f],
+  [0xff01, 0xff0f],
+  [0xff1a, 0xff20],
+  [0xff3b, 0xff40],
+  [0xff5b, 0xff65]
+];
 
 type ListLevel = { indent: number; tag: "ol" | "ul" };
 type InlineEdit = { start: number; end: number; html: string };
@@ -137,18 +179,19 @@ function renderInline(text: string, issueLinking: IssueLinkingConfig | null): st
 function inlineEdits(line: string): InlineEdit[] {
   const partners = indexPartners(line);
   const edits: InlineEdit[] = [];
+  const boldOpeners: InlineEdit[] = [];
   let cursor = 0;
-  let boldStart: number | undefined;
 
   for (const { 0: marker, index } of line.matchAll(/`+|\*+|!?\[/g)) {
     if (index < cursor) continue;
     if (marker === "**") {
-      if (boldStart === undefined) {
-        boldStart = edits.length;
-        edits.push({ start: index, end: index + 2, html: "<strong>" });
-      } else {
-        boldStart = undefined;
+      if (boldOpeners.length > 0 && isBoldCloser(line, index)) {
+        boldOpeners.pop();
         edits.push({ start: index, end: index + 2, html: "</strong>" });
+      } else if (isBoldOpener(line, index)) {
+        const edit = { start: index, end: index + 2, html: "<strong>" };
+        edits.push(edit);
+        boldOpeners.push(edit);
       }
       continue;
     }
@@ -157,8 +200,31 @@ function inlineEdits(line: string): InlineEdit[] {
     edits.push(edit);
     cursor = edit.end;
   }
-  if (boldStart !== undefined) edits.splice(boldStart, 1);
-  return edits;
+  if (boldOpeners.length === 0) return edits;
+  const unmatched = new Set(boldOpeners);
+  return edits.filter((edit) => !unmatched.has(edit));
+}
+
+function isBoldOpener(line: string, index: number): boolean {
+  const next = line.charAt(index + 2);
+  if (next === "" || next === "/" || whitespace.test(next)) return false;
+  if (index === 0) return true;
+  const previous = line.charAt(index - 1);
+  return whitespace.test(previous) || boldOpeningSigns.has(previous);
+}
+
+function isBoldCloser(line: string, index: number): boolean {
+  if (index === 0) return false;
+  const previous = line.charAt(index - 1);
+  if (previous === "/" || whitespace.test(previous)) return false;
+  const next = line.charAt(index + 2);
+  if (next === "" || whitespace.test(next)) return true;
+  return next !== "/" && next !== "*" && isPunctuationSign(next);
+}
+
+function isPunctuationSign(character: string): boolean {
+  const code = character.charCodeAt(0);
+  return punctuationRanges.some(([low, high]) => code >= low && code <= high);
 }
 
 function readInlineSpan(

@@ -188,6 +188,7 @@ The commands are in the register.
   horizontal scrolling for long fenced code in a narrow pane. Click
   an explicit link, a bare URL, and a configured issue link. Check that
   trailers stay separate and the disabled view shows literal markup.
+- **Manager review fix:** Tightened `**` bold delimiters so glob patterns and `2 ** 3` stay literal; formatter (38), details/linkifier (53), strict Biome, and all three type checks passed via `slice-check`.
 
 ### Known Windows failures
 
