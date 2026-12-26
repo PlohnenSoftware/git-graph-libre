@@ -223,7 +223,12 @@ function renderComparisonHeader(
     `<button type="button" class="commitDetailsComparisonSwap commitDetailsComparisonExternalDiff" ` +
     `title="${externalTitle}" aria-label="${externalTitle}">` +
     `${octicon("link-external", "commitDetailsComparisonSwapIcon")}</button>`;
-  return `<div class="commitDetailsComparison"><span class="commitDetailsComparisonText">${text}</span>${swapButton}${externalButton}</div>`;
+  const openAllTitle = escapeHtml(l10n.openAllChanges);
+  const openAllButton =
+    `<button type="button" class="commitDetailsComparisonSwap commitDetailsComparisonOpenAllChanges" ` +
+    `title="${openAllTitle}" aria-label="${openAllTitle}">` +
+    `${octicon("versions", "commitDetailsComparisonSwapIcon")}</button>`;
+  return `<div class="commitDetailsComparison"><span class="commitDetailsComparisonText">${text}</span>${swapButton}${externalButton}${openAllButton}</div>`;
 }
 
 // Each parent hash is a button that opens that commit's details; main.ts

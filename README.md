@@ -59,7 +59,8 @@
   Selected Commits**, or use **Compare With…** on a commit, branch or tag to
   compare it with any SHA, branch, tag or expression such as `HEAD~2`. A
   comparison says what it compares, swaps sides in one click, can compare a
-  commit with the working tree, and opens in your own `git difftool`
+  commit with the working tree, and opens in your own `git difftool` or, with
+  **Open All Changes**, in one editor with every changed file in it
 - **GGL Diff tab**: A side-by-side diff of Git Graph Libre's own, computed in
   the Rust engine with a port of VS Code's diff algorithm, so it highlights
   lines and characters as VS Code's diff editor does. Open it from a file in

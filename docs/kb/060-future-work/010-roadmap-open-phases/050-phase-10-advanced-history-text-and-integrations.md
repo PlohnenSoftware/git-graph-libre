@@ -26,7 +26,8 @@ address with `Uri.from`, which also fixes diffs of files whose path contains
 `#`, `?` or `%`. **Open rest: the GGL Diff tab and the Blame tab** still decode
 file text themselves as UTF-8 only and call a file in another encoding binary.
 `vscode.workspace.decode()` would decode for them, but it came with VS Code
-1.100 and this extension supports 1.98, so that part waits for a higher floor.
+1.100 and this extension supported 1.98. Slice OI4 (Ongoing work) raised the minimum
+to 1.101; its parts 2 and 3 use the function here.
 PF10 formats the message in commit details, as a setting that is off by
 default. Emoji and the inline body stay open here.
 

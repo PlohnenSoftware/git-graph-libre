@@ -35,6 +35,14 @@ const utf8Encoder = new TextEncoder();
 const UNREAD_BYTES_KEPT_MS = 30_000;
 
 /**
+ * How many version reads run at the same time. VS Code's multi-file diff
+ * editor asks for every file of a comparison at once, so one open can be
+ * hundreds of reads together; the Git clients cap their processes at six
+ * (`maxConcurrentProcesses`), and these reads stay inside the same bound.
+ */
+const MAX_CONCURRENT_READS = 6;
+
+/**
  * Old file versions, handed to VS Code as the bytes Git holds for them.
  *
  * Serving bytes through a file system, instead of finished text through a
@@ -69,6 +77,9 @@ export class DiffDocProvider implements vscode.FileSystemProvider {
    * goes after `UNREAD_BYTES_KEPT_MS`.
    */
   private readonly loads = new Map<string, Promise<Uint8Array>>();
+  /** Reads running now, and the reads waiting for a free slot, in ask order. */
+  private activeReads = 0;
+  private readonly waitingReads: Array<() => void> = [];
 
   constructor(deps: DiffDocProviderDeps = {}) {
     this.gitPath = deps.gitPath ?? (() => "git");
@@ -156,7 +167,26 @@ export class DiffDocProvider implements vscode.FileSystemProvider {
   }
 
   private async readBytes(request: DiffDocRequest): Promise<Uint8Array> {
-    return (await this.readFromEngine(request)) ?? this.readFromCli(request);
+    // One slot covers the whole version read, engine call and any CLI
+    // fallback together, so at most `MAX_CONCURRENT_READS` Git processes
+    // (and engine reads) run at the same time whichever route serves it. A
+    // finished read hands its slot straight to the longest-waiting read
+    // instead of freeing it first, so a read asked for in between can never
+    // slip past the queue and over the limit.
+    if (this.activeReads >= MAX_CONCURRENT_READS) {
+      await new Promise<void>((resolve) => {
+        this.waitingReads.push(resolve);
+      });
+    } else {
+      this.activeReads += 1;
+    }
+    try {
+      return (await this.readFromEngine(request)) ?? (await this.readFromCli(request));
+    } finally {
+      const next = this.waitingReads.shift();
+      if (next === undefined) this.activeReads -= 1;
+      else next();
+    }
   }
 
   /**
@@ -235,20 +265,34 @@ export class DiffDocProvider implements vscode.FileSystemProvider {
  * there and drop the commit and repository, and a `%` was decoded once too
  * often. The path gets a leading `/` because a file system refuses an
  * address without one; `decodeDiffDocUri` takes it off again.
+ *
+ * `diskUri` is the file's place on disk, for a version that VS Code shows
+ * beside the file itself. The address then has the same path, because the
+ * multi-file diff editor calls a file renamed when the two paths differ. The
+ * path in the repository goes into the query instead.
  */
-export function encodeDiffDocUri(repo: string, path: string, commit: string): vscode.Uri {
+export function encodeDiffDocUri(
+  repo: string,
+  path: string,
+  commit: string,
+  diskUri?: vscode.Uri
+): vscode.Uri {
+  const repoPath = getPathFromStr(path);
   const query = `commit=${encodeURIComponent(commit)}&repo=${encodeURIComponent(repo)}`;
-  return vscode.Uri.from({
-    scheme: DiffDocProvider.scheme,
-    path: `/${getPathFromStr(path)}`,
-    query
-  });
+  if (diskUri !== undefined) {
+    return vscode.Uri.from({
+      scheme: DiffDocProvider.scheme,
+      path: diskUri.path,
+      query: `${query}&path=${encodeURIComponent(repoPath)}`
+    });
+  }
+  return vscode.Uri.from({ scheme: DiffDocProvider.scheme, path: `/${repoPath}`, query });
 }
 
 export function decodeDiffDocUri(uri: vscode.Uri) {
   const queryArgs = decodeUriQueryArgs(uri.query);
-  const filePath = uri.path.startsWith("/") ? uri.path.slice(1) : uri.path;
-  return { filePath, commit: queryArgs.commit, repo: queryArgs.repo };
+  const shownPath = uri.path.startsWith("/") ? uri.path.slice(1) : uri.path;
+  return { filePath: queryArgs.path ?? shownPath, commit: queryArgs.commit, repo: queryArgs.repo };
 }
 
 function decodeUriQueryArgs(query: string) {

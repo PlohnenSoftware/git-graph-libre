@@ -8,6 +8,7 @@ import { git, makeRepo } from "@tests/backend/helpers";
 import {
   ConfigurationTarget,
   clipboardWrites,
+  commands,
   configurationGlobalValues,
   configurationUpdateErrors,
   configurationUpdates,
@@ -26,11 +27,13 @@ import {
   warningMessageResults
 } from "@tests/webview/__mocks__/vscode";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as vscode from "vscode";
 import type { AvatarManager } from "@/avatarManager";
 import { createSimpleGit, type GitClient } from "@/backend/gitClient";
 import { setOperationLog, traceRequest } from "@/backend/utils/operationLog";
 import type { BlameOpenTarget } from "@/blameTabTypes";
 import type { Config } from "@/config";
+import { decodeDiffDocUri } from "@/diffDocProvider";
 import type { DiffTabRequest } from "@/diffTabTypes";
 import { registerMessageHandlers } from "@/extension/messageHandler";
 import type { RepoManager } from "@/extension/repoManager";
@@ -1443,6 +1446,271 @@ describe("registerMessageHandlers", () => {
     expect(command?.[1]).toMatchObject({ fsPath: path.join(repo, "src/example.ts") });
     expect(command?.[2]).toMatchObject({ path: "/src/example.ts" });
     expect(command?.[3]).toBe("example.ts (Working Tree ↔ abcd)");
+  });
+
+  it("opens every comparison change in one multi-file diff editor", async () => {
+    resetVscodeMock();
+    const { handlers, posts } = registerHandlersForTest();
+    const handler = handlers.get("viewComparisonChanges");
+
+    expect(handler).toBeDefined();
+    await handler?.({
+      command: "viewComparisonChanges",
+      repo,
+      oldRef: "abcdef1234567890",
+      newRef: "HEAD",
+      fileChanges: [
+        { oldFilePath: "src/changed.ts", newFilePath: "src/changed.ts", type: "M" },
+        { oldFilePath: "src/added.ts", newFilePath: "src/added.ts", type: "A" },
+        { oldFilePath: "src/deleted.ts", newFilePath: "src/deleted.ts", type: "D" },
+        { oldFilePath: "src/before.ts", newFilePath: "src/after.ts", type: "R" }
+      ]
+    });
+
+    expect(posts[posts.length - 1]).toEqual({
+      command: "viewComparisonChanges",
+      success: true,
+      canceled: false
+    });
+    expect(shownWarningMessages).toHaveLength(0);
+    const command = executedCommands[executedCommands.length - 1];
+    expect(command?.[0]).toBe("vscode.changes");
+    expect(command?.[1]).toBe("abcd ↔ HEAD");
+    if (command === undefined) throw new Error("Expected a vscode.changes command");
+    const resources = command[2] as Array<[unknown, unknown, unknown]>;
+    // Every entry has exactly the three parts the command asks for, in the
+    // comparison's own order.
+    expect(resources.map((entry) => entry.length)).toEqual([3, 3, 3, 3]);
+    const [changed, added, deleted, renamed] = resources;
+    expect(changed[1]).toMatchObject({ path: "/src/changed.ts" });
+    expect(changed[1]).toMatchObject(
+      expect.objectContaining({ query: expect.stringContaining("commit=abcdef1234567890") })
+    );
+    expect(changed[2]).toMatchObject({ path: "/src/changed.ts" });
+    expect(changed[2]).toMatchObject(
+      expect.objectContaining({ query: expect.stringContaining("commit=HEAD") })
+    );
+    // The naming part is the right side, or the left when there is no right.
+    expect(changed[0]).toBe(changed[2]);
+    expect(added[1]).toBeUndefined();
+    expect(added[0]).toBe(added[2]);
+    expect(deleted[2]).toBeUndefined();
+    expect(deleted[0]).toBe(deleted[1]);
+    // A renamed file reads its old path on the left.
+    expect(renamed[1]).toMatchObject({ path: "/src/before.ts" });
+    expect(renamed[2]).toMatchObject({ path: "/src/after.ts" });
+  });
+
+  it("swaps the sides of every change with the compared refs", async () => {
+    resetVscodeMock();
+    const { handlers } = registerHandlersForTest();
+    const handler = handlers.get("viewComparisonChanges");
+
+    await handler?.({
+      command: "viewComparisonChanges",
+      repo,
+      oldRef: "HEAD",
+      newRef: "abcdef1234567890",
+      fileChanges: [{ oldFilePath: "src/example.ts", newFilePath: "src/example.ts", type: "M" }]
+    });
+
+    const command = executedCommands[executedCommands.length - 1];
+    expect(command?.[1]).toBe("HEAD ↔ abcd");
+    if (command === undefined) throw new Error("Expected a vscode.changes command");
+    const [entry] = command[2] as Array<[unknown, unknown, unknown]>;
+    expect(entry[1]).toMatchObject(
+      expect.objectContaining({ query: expect.stringContaining("commit=HEAD") })
+    );
+    expect(entry[2]).toMatchObject(
+      expect.objectContaining({ query: expect.stringContaining("commit=abcdef1234567890") })
+    );
+  });
+
+  it("opens comparison changes against the working tree from disk", async () => {
+    resetVscodeMock();
+    const { handlers, posts } = registerHandlersForTest();
+    const handler = handlers.get("viewComparisonChanges");
+
+    await handler?.({
+      command: "viewComparisonChanges",
+      repo,
+      oldRef: "abcdef1234567890",
+      newRef: "*",
+      fileChanges: [
+        { oldFilePath: "src/example.ts", newFilePath: "src/example.ts", type: "M" },
+        { oldFilePath: "src/gone.ts", newFilePath: "src/gone.ts", type: "D" },
+        { oldFilePath: "src/before.ts", newFilePath: "src/after.ts", type: "R" }
+      ]
+    });
+
+    expect(posts[posts.length - 1]).toEqual({
+      command: "viewComparisonChanges",
+      success: true,
+      canceled: false
+    });
+    const command = executedCommands[executedCommands.length - 1];
+    expect(command?.[0]).toBe("vscode.changes");
+    expect(command?.[1]).toBe("abcd ↔ Working Tree");
+    if (command === undefined) throw new Error("Expected a vscode.changes command");
+    type Sides = [unknown, vscode.Uri | undefined, vscode.Uri | undefined];
+    const [changed, deleted, renamed] = command[2] as Sides[];
+    // The editor calls a file renamed when the paths of its sides differ, so
+    // the old version has the path of the file on disk, and only a file that
+    // really was renamed has two.
+    expect(changed[1]?.path).toBe(changed[2]?.path);
+    expect(changed[1]?.query).toContain("commit=abcdef1234567890");
+    expect(renamed[1]?.path).not.toBe(renamed[2]?.path);
+    expect(
+      [changed, deleted, renamed].map(([, left]) => decodeDiffDocUri(left as vscode.Uri))
+    ).toEqual(
+      ["src/example.ts", "src/gone.ts", "src/before.ts"].map((filePath) => ({
+        filePath,
+        commit: "abcdef1234567890",
+        repo
+      }))
+    );
+    expect(changed[2]).toMatchObject({ fsPath: path.join(repo, "src/example.ts") });
+    expect(changed[0]).toBe(changed[2]);
+    expect(deleted[2]).toBeUndefined();
+    expect(deleted[0]).toBe(deleted[1]);
+
+    // Swapped, the working tree is the left side, still from disk.
+    await handler?.({
+      command: "viewComparisonChanges",
+      repo,
+      oldRef: "*",
+      newRef: "abcdef1234567890",
+      fileChanges: [{ oldFilePath: "src/example.ts", newFilePath: "src/example.ts", type: "M" }]
+    });
+    const swapped = executedCommands[executedCommands.length - 1];
+    expect(swapped?.[1]).toBe("Working Tree ↔ abcd");
+    if (swapped === undefined) throw new Error("Expected a vscode.changes command");
+    const [swappedEntry] = swapped[2] as Sides[];
+    expect(swappedEntry[1]).toMatchObject({ fsPath: path.join(repo, "src/example.ts") });
+    expect(swappedEntry[2]?.path).toBe(swappedEntry[1]?.path);
+    expect(decodeDiffDocUri(swappedEntry[2] as vscode.Uri).filePath).toBe("src/example.ts");
+  });
+
+  it("refuses a working-tree path outside the repository and an empty comparison", async () => {
+    resetVscodeMock();
+    const { handlers, posts } = registerHandlersForTest();
+    const handler = handlers.get("viewComparisonChanges");
+
+    await handler?.({
+      command: "viewComparisonChanges",
+      repo,
+      oldRef: "abcdef1234567890",
+      newRef: "*",
+      fileChanges: [{ oldFilePath: "../outside.ts", newFilePath: "../outside.ts", type: "M" }]
+    });
+    await handler?.({
+      command: "viewComparisonChanges",
+      repo,
+      oldRef: "abcdef1234567890",
+      newRef: "HEAD",
+      fileChanges: []
+    });
+
+    expect(posts.slice(-2)).toEqual([
+      { command: "viewComparisonChanges", success: false, canceled: false },
+      { command: "viewComparisonChanges", success: false, canceled: false }
+    ]);
+    expect(executedCommands.some((args) => args[0] === "vscode.changes")).toBe(false);
+  });
+
+  it("reports a failed vscode.changes command", async () => {
+    resetVscodeMock();
+    const { handlers, posts } = registerHandlersForTest();
+    const handler = handlers.get("viewComparisonChanges");
+    const execute = vi
+      .spyOn(commands, "executeCommand")
+      .mockRejectedValueOnce(new Error("no multi diff"));
+    try {
+      await handler?.({
+        command: "viewComparisonChanges",
+        repo,
+        oldRef: "abcdef1234567890",
+        newRef: "HEAD",
+        fileChanges: [{ oldFilePath: "f.ts", newFilePath: "f.ts", type: "M" }]
+      });
+    } finally {
+      execute.mockRestore();
+    }
+
+    expect(posts[posts.length - 1]).toEqual({
+      command: "viewComparisonChanges",
+      success: false,
+      canceled: false
+    });
+  });
+
+  it("asks before opening more than 200 comparison changes", async () => {
+    resetVscodeMock();
+    const { handlers, posts } = registerHandlersForTest();
+    const handler = handlers.get("viewComparisonChanges");
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        oldFilePath: `f${index}.ts`,
+        newFilePath: `f${index}.ts`,
+        type: "M" as const
+      }));
+
+    // 200 files open unasked.
+    await handler?.({
+      command: "viewComparisonChanges",
+      repo,
+      oldRef: "abcdef1234567890",
+      newRef: "HEAD",
+      fileChanges: many(200)
+    });
+    expect(shownWarningMessages).toHaveLength(0);
+    expect(posts[posts.length - 1]).toEqual({
+      command: "viewComparisonChanges",
+      success: true,
+      canceled: false
+    });
+    const opened = executedCommands.filter((args) => args[0] === "vscode.changes");
+    expect(opened).toHaveLength(1);
+    expect(opened[0]?.[2]).toHaveLength(200);
+
+    // The 201st file tips it into asking, with the number; a dismissal
+    // opens nothing and is not a failure.
+    warningMessageResults.push(undefined);
+    await handler?.({
+      command: "viewComparisonChanges",
+      repo,
+      oldRef: "abcdef1234567890",
+      newRef: "HEAD",
+      fileChanges: many(201)
+    });
+    expect(shownWarningMessages).toHaveLength(1);
+    expect(shownWarningMessages[0]?.[0]).toContain("201");
+    expect(shownWarningMessages[0]?.[1]).toEqual({ modal: true });
+    expect(shownWarningMessages[0]?.[2]).toBe("Open All Changes");
+    expect(posts[posts.length - 1]).toEqual({
+      command: "viewComparisonChanges",
+      success: false,
+      canceled: true
+    });
+    expect(executedCommands.filter((args) => args[0] === "vscode.changes")).toHaveLength(1);
+
+    // Confirmed, all 201 open.
+    warningMessageResults.push("Open All Changes");
+    await handler?.({
+      command: "viewComparisonChanges",
+      repo,
+      oldRef: "abcdef1234567890",
+      newRef: "HEAD",
+      fileChanges: many(201)
+    });
+    expect(posts[posts.length - 1]).toEqual({
+      command: "viewComparisonChanges",
+      success: true,
+      canceled: false
+    });
+    const confirmed = executedCommands.filter((args) => args[0] === "vscode.changes");
+    expect(confirmed).toHaveLength(2);
+    expect(confirmed[1]?.[2]).toHaveLength(201);
   });
 
   it("builds the GGL Diff tab request with viewDiff's sides and titles", async () => {

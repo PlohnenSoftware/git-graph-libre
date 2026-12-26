@@ -27,6 +27,7 @@ import { logSessionHeader } from "./extension/sessionHeader";
 import { setStatsTabAvailableContext } from "./extension/statsTab/availability";
 import { setSeasonalTabIconHoliday } from "./extension/tabIcon";
 import { createLogger } from "./extension/utils/logger";
+import { createVscodeDeprecationWarning } from "./extension/vscodeDeprecationWarning";
 import { type WebviewBridge, webviewBridgeFactory } from "./extension/webviewBridge";
 import { createWebviewPanel, type WebviewPanel } from "./extension/webviewPanel";
 import { createRepoSearch } from "./extension/workspaceSearch";
@@ -96,6 +97,9 @@ export function activate(context: vscode.ExtensionContext) {
   // here, where `globalState` lives; "Never Show Again" clears it again for
   // tabs opened afterwards.
   setSeasonalTabIconHoliday(seasonalTabIconHoliday(context.globalState));
+  // Warns hosts below the planned 1.101 minimum while a release that still
+  // runs on them can reach them; does nothing on a current host.
+  const vscodeDeprecationWarning = createVscodeDeprecationWarning({ logger });
   const holidayGreeting = createHolidayGreeting({
     config,
     storage: context.globalState,
@@ -251,6 +255,7 @@ export function activate(context: vscode.ExtensionContext) {
     logger.log(`[telemetry] activation snapshot skipped: ${String(error)}`);
   }
 
+  void vscodeDeprecationWarning.maybeShow();
   void consentPrompt.promptIfUnset();
   void holidayGreeting.maybeShow();
 

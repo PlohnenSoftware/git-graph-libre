@@ -116,7 +116,7 @@ their wording is theirs.
    editor dialog, then reword, squash, fixup and edit. These are one
    user-visible feature and should ship together. F2-06 to F2-08
    (autosquash and fixup creation, protections, conflict prediction) follow.
-   F2-09 and F2-10 are optional.
+   F2-10 is optional; F2-09 was dropped on `2026-12-26`.
 3. **Blame view, F4-01 to F4-08** for the next release (prepared `2026-11-23`):
    a CLI blame query (`git blame --porcelain`, verified on Git `2.56.1`), a
    pure hotspot age-heat scoring model, a dedicated editor-tab panel modeled on

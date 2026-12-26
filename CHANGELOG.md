@@ -62,9 +62,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It is off at first. A worktree is removed only if it is not locked, has no
   uncommitted or untracked files, and Git can delete its branch afterwards
   without force. Otherwise both stay, and the dialog says why.
+- **Open all changes of a comparison in one editor.** A comparison's
+  header has a new **Open All Changes** button beside **Swap comparison**.
+  It opens every changed file in VS Code's multi-file diff editor. Added,
+  deleted and renamed files show the right sides, also against the working
+  tree and after swapping sides. Above 200 files it asks first, because
+  VS Code reads every file at once.
 
 ### Changed
 
+- **Git Graph Libre now needs VS Code 1.101 or newer.** Until now it was 1.98.
+  In an older VS Code you keep the last version that works there, and get new
+  ones again once you update VS Code. The same goes for editors built on it,
+  such as VSCodium and Cursor.
 - **Repositories in subfolders are found by default.** `maxDepthOfRepoSearch`
   now defaults to `1` instead of `0`, so a workspace folder that contains
   repositories lists them without extra configuration. A depth you have set
@@ -150,6 +160,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   because it is not in the file the panel edits. Trying now says so
   and names the value that stayed, and the other value is still
   removed.
+
+## [1.13.1] - 2026-12-24
+
+A heads-up for older VS Code versions ahead of the planned move to VS Code
+1.101, on Rust engine 2.0.2, which is unchanged in this release.
+
+### Added
+
+- **Deprecation warning on older VS Code versions.** On VS Code below 1.101,
+  the extension now shows a warning at startup: release 1.14.0 is planned to
+  require VS Code 1.101 or newer, so it will not install there. Please update
+  VS Code to keep receiving Git Graph Libre updates. Hosts on 1.101 or newer
+  never see the warning.
 
 ## [1.13.0] - 2026-12-24
 
@@ -2097,7 +2120,8 @@ system. Includes everything prepared for 1.5.1, which was never released.
 
 Initial release
 
-[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.13.1...HEAD
+[1.13.1]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.13.0...v1.13.1
 [1.13.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.5...v1.13.0
 [1.12.5]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.4...v1.12.5
 [1.12.4]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.3...v1.12.4

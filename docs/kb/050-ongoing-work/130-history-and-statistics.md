@@ -73,7 +73,7 @@ ran first.
 | F3-05 | Mailmap parity in `author_stats` (decision TQ5) | F3-01 (TQ5 answered) | Muse Code | integrated `d094045d` |
 | F3-06 | Date-range filter (only if TQ1 picks the scrubber reading) | F3-02, TQ1 | Muse Code | not selected |
 | F3-07 | File History: engine path-scoped log (TQ1 answered: taken) | F3-02 (TQ1 answered) | Muse Code → Gemini 4 Neon | integrated `7ab4df18` (merge) |
-| F3-08 | VS Code Timeline provider over F3-07 (only if TQ1 picks Timeline) | F3-07 (TQ1 answered: taken) | Muse Code | ready |
+| F3-08 | VS Code Timeline provider over F3-07, on by itself from VS Code 1.145 | F3-07 (TQ1 answered: taken) | Muse Code | ready |
 
 F3-05 to F3-08 depend on decisions and are decision-dependent as the research
 marks them. TQ1 selected File History (F3-07) and the Timeline provider

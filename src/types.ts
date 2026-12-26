@@ -445,6 +445,27 @@ export type ResponseViewDiff = {
   success: boolean;
 };
 
+/** One changed file of a comparison, the two paths and the kind `viewDiff` sends for one file. */
+export type ComparisonFileChange = {
+  oldFilePath: string;
+  newFilePath: string;
+  type: GitFileChangeType;
+};
+export type RequestViewComparisonChanges = {
+  command: "viewComparisonChanges";
+  repo: string;
+  /** The two compared points as refs (`"*"`, the working tree), never their display labels. */
+  oldRef: string;
+  newRef: string;
+  fileChanges: ComparisonFileChange[];
+};
+export type ResponseViewComparisonChanges = {
+  command: "viewComparisonChanges";
+  success: boolean;
+  /** The user turned down the large-comparison question, so nothing opened. */
+  canceled: boolean;
+};
+
 export type RequestOpenDiffTab = {
   command: "openDiffTab";
   repo: string;
@@ -809,6 +830,7 @@ export type RequestMessage =
   | RequestSaveRepoState
   | RequestCopyToClipboard
   | RequestViewDiff
+  | RequestViewComparisonChanges
   | RequestOpenDiffTab
   | RequestShowReflog
   | RequestShowStatistics
@@ -841,6 +863,7 @@ export type ResponseMessage =
   | ResponseLoadRepos
   | ResponseCopyToClipboard
   | ResponseViewDiff
+  | ResponseViewComparisonChanges
   | ResponseOpenDiffTab
   | ResponseViewFileAtRevision
   | ResponseCompareFileWithWorkingTree

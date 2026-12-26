@@ -137,7 +137,7 @@ describe("openDiffTab", () => {
     setConfigurationValue("git-graph-libre", "tabIconColorTheme", "grey");
     open("a.ts");
     const panel = onlyPanel() as unknown as { iconPath?: unknown };
-    expect(panel.iconPath).toEqual({
+    expect(panel.iconPath).toMatchObject({
       light: { fsPath: `${EXTENSION}/resources/webview-icon-grey-light.svg` },
       dark: { fsPath: `${EXTENSION}/resources/webview-icon-grey-dark.svg` }
     });

@@ -39,6 +39,7 @@ const l10n = {
   comparing: "Comparing {0} → {1}",
   swapComparison: "Swap comparison",
   openInExternalDiffTool: "Open in External Diff Tool",
+  openAllChanges: "Open All Changes",
   detailResize: "Resize commit details",
   copyFilePath: "Copy file path",
   openFile: "Open file",
@@ -205,6 +206,12 @@ describe("commit details view rendering", () => {
     expect(external?.getAttribute("aria-label")).toBe("Open in External Diff Tool");
     expect(external?.querySelector("svg.octicon-link-external")).not.toBeNull();
     expect(external).not.toBe(swap);
+    const openAll = host.querySelector<HTMLButtonElement>(".commitDetailsComparisonOpenAllChanges");
+    expect(openAll?.getAttribute("title")).toBe("Open All Changes");
+    expect(openAll?.getAttribute("aria-label")).toBe("Open All Changes");
+    expect(openAll?.querySelector("svg.octicon-versions")).not.toBeNull();
+    expect(openAll).not.toBe(swap);
+    expect(openAll).not.toBe(external);
     // The summary's own key/value labels are unchanged by the header.
     expect(
       Array.from(host.querySelectorAll(".commitDetailsSummaryKeyValues > b"), (label) =>
@@ -874,6 +881,7 @@ describe("comparison header in the graph view", () => {
     expect(document.querySelector("#commitDetails")).not.toBeNull();
     expect(headerText()).toBeUndefined();
     expect(document.querySelector(".commitDetailsComparisonExternalDiff")).toBeNull();
+    expect(document.querySelector(".commitDetailsComparisonOpenAllChanges")).toBeNull();
   });
 
   it("opens a comparison in the external diff tool by refs, without swapping", async () => {
@@ -916,6 +924,62 @@ describe("comparison header in the graph view", () => {
       baseRef: PLAIN_HASH,
       compareRef: "*"
     });
+  });
+
+  it("opens all changes of a comparison by refs with its files", async () => {
+    const vscode = await bootGraph();
+    document
+      .querySelector('.gitRef[data-name="feature/old"]')
+      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    clickMenuItem("Compare with HEAD");
+    receiveComparison(BRANCH_HASH);
+
+    const button = document.querySelector<HTMLButtonElement>(
+      ".commitDetailsComparisonOpenAllChanges"
+    );
+    expect(button?.getAttribute("title")).toBe("Open All Changes");
+    button?.click();
+
+    // The refs go to the backend, never the picked branch-name label, with
+    // every listed file as one file travels to viewDiff.
+    expect(latestRequest(vscode.sentMessages, "viewComparisonChanges")).toEqual({
+      command: "viewComparisonChanges",
+      repo: REPO,
+      oldRef: BRANCH_HASH,
+      newRef: "HEAD",
+      fileChanges: [{ oldFilePath: "README.md", newFilePath: "README.md", type: "M" }]
+    });
+  });
+
+  it("sends the working-tree sentinel to open all changes too", async () => {
+    const vscode = await bootGraph();
+    graphRow(PLAIN_HASH).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    clickMenuItem("Compare with Working Tree");
+    receiveComparison(PLAIN_HASH);
+
+    document.querySelector<HTMLButtonElement>(".commitDetailsComparisonOpenAllChanges")?.click();
+
+    expect(latestRequest(vscode.sentMessages, "viewComparisonChanges")).toEqual({
+      command: "viewComparisonChanges",
+      repo: REPO,
+      oldRef: PLAIN_HASH,
+      newRef: "*",
+      fileChanges: [{ oldFilePath: "README.md", newFilePath: "README.md", type: "M" }]
+    });
+  });
+
+  it("says nothing when opening all changes was turned down", async () => {
+    await bootGraph();
+    receive({ command: "viewComparisonChanges", success: false, canceled: true });
+    expect(document.querySelector("#dialog")?.textContent ?? "").not.toContain(
+      "Unable to Open All Changes"
+    );
+  });
+
+  it("reports a failed open of all changes as an error", async () => {
+    await bootGraph();
+    receive({ command: "viewComparisonChanges", success: false, canceled: false });
+    expect(document.querySelector("#dialog")?.textContent).toContain("Unable to Open All Changes");
   });
 
   it("explains how to configure a tool when none is configured", async () => {
