@@ -23,6 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back. A name that doesn't exist is skipped, and if none exists, all branches
   are shown. It is part of the exported repository configuration.
 
+- **SHA-256 repositories in the Rust engine.** Repositories created with
+  `git init --object-format=sha256` are now read by the built-in engine like
+  SHA-1 repositories: the graph, commit details and comparisons, Find by hash
+  or text, the Reflog tab, worktrees, blame, and Prune Merged Branches all run
+  in process instead of going through the Git command line, and the
+  engine-only Statistics tab works there too. A repository whose format the
+  engine cannot read is now handed to Git as unsupported instead of being
+  reported as no repository at all.
+
 ### Fixed
 
 - **Blame after a merge that joins renamed files into one.** When a merged
