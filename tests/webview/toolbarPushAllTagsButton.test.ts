@@ -38,6 +38,7 @@ function makeViewState(opts: { showPushAllTagsButton?: boolean }): GGL.GitGraphV
     autoCenterCommitDetailsView: false,
     commitDetailsCompactFolders: false,
     commitDetailsFileViewMode: "tree",
+    commitDetailsFormatMessage: false,
     uncommittedFileViewMode: "tree",
     contextMenuActionsVisibility: DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,
     dateFormat: "Date & Time",
