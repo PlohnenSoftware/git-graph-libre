@@ -160,6 +160,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   because it is not in the file the panel edits. Trying now says so
   and names the value that stayed, and the other value is still
   removed.
+- **Commits out of parent order no longer freeze the graph tab.** If a
+  commit's parent appears above it in the loaded list, the graph now leaves
+  that upward line out and keeps the rows in place instead of hanging. Push
+  actions also refuse an unknown push mode instead of falling back to
+  `--force`.
 
 ## [1.13.1] - 2026-12-24
 
