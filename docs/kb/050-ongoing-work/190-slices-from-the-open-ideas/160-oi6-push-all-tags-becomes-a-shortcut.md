@@ -7,7 +7,7 @@ summary: >-
 
 # OI6: Push All Tags becomes an opt-in shortcut
 
-Status: done — awaiting integration
+Status: integrated `ec443144` (`2026-12-26`, pull request #155)
 
 ## What and why
 

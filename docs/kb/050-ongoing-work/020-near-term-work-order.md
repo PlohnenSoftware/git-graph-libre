@@ -1,10 +1,9 @@
 ---
 summary: >-
-  Now (`2026-12-25`): `main` (`d4a488d5`) merges PF1–PF7, PF9, FG1 (parts 1 and
-  2), FG2, FG4, FG5, WT1, WT2, OI1, MM6 (multi-merge sort date), CFG (included
-  Git config identity), and pruning merged branches of leftover worktrees on
-  Rust engine `2.0.3` (unreleased past `v1.13.0`). Remaining: PF8 and WT3
-  (claimed), PF10, OI2, OI3, open issues `#120` (detailed memo in Future work,
+  Now (`2026-12-26`): RM5, OI2, OI6, PF10, OI4 and F3-08 are merged on `main`,
+  after PF1 to PF9, FG1, FG2, FG4, FG5, WT1 to WT3 and OI1 (unreleased past `v1.13.1`).
+  Next: RM1 to RM4 and RM6 to RM8 from "Slices from the roadmap". OI5 is a
+  proposal, OI3 comes last. Open issues: `#120` (detailed memo in Future work,
   `sznorbert07` will build it) and `#42` (on hold). Earlier (`2026-12-24`):
   1.13.0 published as `v1.13.0`, with Rust engine `2.0.2` on gitoxide
   `3f41593f`. Earlier records follow, newest first.
@@ -13,13 +12,25 @@ always_read: true
 
 # Near-Term Work Order
 
-**Updated `2026-12-25` (`main` at `d4a488d5`, unreleased past `v1.13.0`).**
+**Updated `2026-12-26` (`main` at `6e942f3f`, unreleased past `v1.13.1`).** Six pull requests
+landed one by one, by the procedure in "Multi-agent releases" (Rules): RM5 (two
+safety guards, #153), OI2 (sync a branch in one click, #152), OI6 (Push All Tags is
+an opt-in shortcut, #155), PF10 (formatted commit messages, #150), OI4 (other
+encodings in the Diff and Blame tabs, #154) and F3-08 (VS Code's Timeline, #151).
+PF8 and WT3 landed before them. That completes "Slices from the parent fork's
+issues" and "Uncommitted changes of every worktree".
+
+Next are RM1 to RM4 and RM6 to RM8 from "Slices from the roadmap (`2026-12-26`)".
+None of them is started. OI5 waits for the maintainer's answer to its look, and OI3
+comes last and needs a server.
+
+**Before that, `2026-12-25` (`main` at `d4a488d5`, unreleased past `v1.13.0`).**
 Merged onto `main`: PF1–PF7, PF9, FG1 (parts 1 and 2, engine `2.0.3`), FG2,
 FG4, FG5, WT1, WT2, OI1, MM6 (multi-merge sort date), CFG (included Git config
 identity), pruning merged branches of leftover worktrees, and the detailed
 `#120` memorandum (Future work). `src/webview/contributors.ts` now also lists
 `Gemini 4 Hydrogen`, `Gemini 4 Carbon`, and `Gemini Helium` under Antigravity.
-Still unbuilt: PF8 and WT3 (claimed only, no code merged), PF10 (last), OI2,
+Unbuilt on that day: PF8 and WT3 (claimed only, no code merged), PF10 (last), OI2,
 OI3 (lowest priority), and open GitHub issues `#120` (`sznorbert07`) and `#42`
 (on hold).
 
@@ -218,7 +229,8 @@ revisiting `F4-09`).
   (F3-01..F3-05, GGL tab icon), Show File History (F3-07), Rust engine `1.0.33`
   with `ggl-blame` (F4-09) and bounded 16 MiB pack cache, Blame hotspot color
   schemes, deep commit reveal (`e80550c9`), and stacked Components popup log
-  links (`abeaed7a`). Still open on the Git Graph+ line: F3-08 (Timeline),
+  links (`abeaed7a`). Still open on the Git Graph+ line: F3-08 (Timeline,
+  merged `2026-12-26`),
   `tab.statistics` telemetry, graph-layout loop guard for unordered commits,
   and F2-09 (deferred, IQ8; dropped `2026-12-26`).
 

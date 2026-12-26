@@ -10,7 +10,7 @@ summary: >-
 
 # OI2 — Sync a branch in one click
 
-Status: done — awaiting integration
+Status: integrated `ab41b37d` (`2026-12-26`, pull request #152)
 
 Needs: —
 

@@ -1,15 +1,15 @@
 ---
 summary: >-
-  In progress (`2026-12-26`, `main` `be512645`): WT1 and WT2 are merged; WT3 is
-  done and awaits integration (#147). A row of uncommitted changes in the graph for each
-  worktree that has some. Holds the design, the choices the maintainer can
+  Complete (`2026-12-26`): WT1, WT2 and WT3 are merged, unreleased past
+  `v1.13.1`. A row of uncommitted changes in the graph for each worktree that
+  has some. Holds the design, the choices the maintainer can
   still change, and why the setting is off by default.
 ---
 
 # Uncommitted changes of every worktree (`2026-12-25`)
 
-Status: in progress (`2026-12-26`, `main` `be512645`). WT1 and WT2 are merged;
-WT3 is done and awaits integration (#147).
+Status: complete (`2026-12-26`). WT1, WT2 and WT3 are merged, unreleased past
+`v1.13.1`.
 
 Today, the graph has one row "Uncommitted Changes", for the worktree that is open.
 Work that waits in another worktree shows only as a number in the Worktrees list.
@@ -30,7 +30,7 @@ commit it is on:
 | --- | --- | --- | --- | --- |
 | WT1 | Reading an old file version must not move the Git client | Small, **a bug today** | — | Merged |
 | WT2 | The rows in the graph, and the setting | Medium | — | Merged |
-| WT3 | A click shows the row's files, to look at only | Medium | WT1, WT2 | Awaiting integration |
+| WT3 | A click shows the row's files, to look at only | Medium | WT1, WT2 | merged |
 
 WT1 is worth doing now, whatever happens to the others.
 

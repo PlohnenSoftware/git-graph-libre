@@ -1,14 +1,13 @@
 ---
 summary: >-
-  In progress (`2026-12-26`, `main` `be512645`): PF1–PF9 are merged
-  (unreleased past `v1.13.0`); PF10 comes last. Holds the decisions, the choices still open to change, shared files,
-  checks, order and the log.
+  Complete (`2026-12-26`): PF1 to PF10 are merged, unreleased past `v1.13.1`.
+  Holds the decisions, the choices still open to change, shared files, checks,
+  order and the log.
 ---
 
 # Slices from the parent fork's issues (`2026-12-24`)
 
-Status: in progress (`2026-12-26`, `main` `be512645`). PF1–PF9 are merged;
-PF10 is not started.
+Status: complete (`2026-12-26`). PF1 to PF10 are merged, unreleased past `v1.13.1`.
 
 The background to every slice, with what was measured, is in "Parent fork
 issues (`2026-12-24`)" (Future work). Multi-agent releases (Rules) applies. A
@@ -86,7 +85,7 @@ Chosen while writing the slices, and open to change by the maintainer:
 | PF7 | A test for `\r` in commit messages | #80 | Tiny | — | merged |
 | PF8 | Open All Changes for a comparison | #8 | Small to medium | PF3 | merged |
 | PF9 | Color commit types | #86 | Small | — | merged |
-| PF10 | Format the message in commit details | #53 | Medium | PF1 to PF9 | last |
+| PF10 | Format the message in commit details | #53 | Medium | PF1 to PF9 | merged |
 
 Branch and pull request title are in each slice file. Build PF1 first. The rest
 follow the order of the table, and PF10 comes last, as decided. PF2, PF3, PF4,

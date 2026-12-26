@@ -7,7 +7,7 @@ summary: >-
 
 # RM5 — An unknown push mode, and commits in the wrong order
 
-Status: done — awaiting integration
+Status: integrated `a981cf3f` (`2026-12-26`, pull request #153)
 
 Needs: —
 

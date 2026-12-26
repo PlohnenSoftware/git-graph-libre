@@ -10,7 +10,7 @@ summary: >-
 
 # OI4 — Require VS Code 1.101, and read other encodings in our tabs
 
-Status: done — awaiting integration
+Status: integrated `7493ce40` (`2026-12-26`, pull request #154)
 
 Needs: —
 

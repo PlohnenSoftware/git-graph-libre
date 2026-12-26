@@ -9,7 +9,7 @@ summary: >-
 
 # PF10 — Format the message in commit details
 
-Status: done — awaiting integration
+Status: integrated `7b948e47` (`2026-12-26`, pull request #150)
 
 Needs: PF1 to PF9
 

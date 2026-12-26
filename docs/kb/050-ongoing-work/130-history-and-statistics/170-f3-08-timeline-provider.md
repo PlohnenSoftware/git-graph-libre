@@ -8,7 +8,7 @@ summary: >-
 
 # F3-08 — VS Code Timeline provider
 
-Status: done — awaiting integration
+Status: integrated `ef91f2bd` (`2026-12-26`, pull request #151)
 
 Needs: — (F3-07 is integrated, and TQ1 selected Timeline)
 
