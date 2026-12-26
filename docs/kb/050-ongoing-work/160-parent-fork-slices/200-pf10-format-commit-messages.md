@@ -15,7 +15,7 @@ Needs: PF1 to PF9
 
 Upstream issue: [#53](https://github.com/asispts/neo-git-graph/issues/53)
 
-Branch: `feat/format-commit-messages`
+Branch: `feat/pf10-format-commit-messages`
 
 Pull request title: `feat(details): add a setting that formats commit messages as Markdown`
 
@@ -119,12 +119,13 @@ The commands are in the register.
 
 - **Agent / date:** GPT-6.2 Sol (codex), 2026-12-26 02:40.
 - **Branch and commits:** `feat/pf10-format-commit-messages`.
-  - `67f66097` — manager's claim.
+  - `67f66097` — manager's signed claim.
   - `0003adc8 G feat(details): add a safe commit message formatter (PF10)`.
   - `e140d586 G feat(details): add the Format Commit Messages setting (PF10)`.
-  - The signed report follows these commits. The sandbox shows `E` without
-    the key. The commit helper verified the two implementation commits as `G`.
-- **Pull request:** Pending `slice-pr`.
+  - `70f39a93 G docs(kb): record commit message formatting and checks (PF10)`.
+  - The sandbox shows `E` without the key. The commit helper verified
+    the implementation and report commits as `G`.
+- **Pull request:** [#150](https://github.com/PlohnenSoftware/git-graph-libre/pull/150), ready for review.
 - **Changelog and docs:** Added a user entry under Unreleased → Added and a
   configuration table row in `README.md`. Updated the Phase 10 page and
   roadmap and regenerated the knowledge base index.
