@@ -23,6 +23,7 @@ graph and the engine:
 | Draw only the visible rows (FG3, follow-up 2) | Dropped |
 | Uncommitted changes of every worktree | Slices WT1 to WT3, planned the same day |
 | VS Code 1.101 as the minimum, for our MCP server (`2026-12-26`) | Slice OI4, with the encodings in our tabs as its first use |
+| Hide the Push All Tags button by default (`2026-12-26`) | Slice OI6, an opt-in shortcut like the Pull button |
 
 ## Slices
 
@@ -33,6 +34,7 @@ graph and the engine:
 | OI3 | Measure the data sent to the page | Small | — | **Lowest. After everything else**; not started |
 | OI4 | Require VS Code 1.101, and read other encodings in the Diff and Blame tabs | Medium | — | Normal, before the MCP server; the new minimum is done, the encodings not started |
 | OI5 | Say in the plain Rebase dialog whether conflicts are likely | Small | — | Proposal; waits for the maintainer's answer to its look |
+| OI6 | Push All Tags becomes an opt-in shortcut, hidden by default | Small | — | Next; asked for by the maintainer |
 
 They don't depend on each other. OI1 changes the engine, OI2, OI4 and OI5
 only TypeScript, OI3 nothing that is released.
