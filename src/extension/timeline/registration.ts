@@ -10,7 +10,12 @@ import type { Logger } from "@/extension/utils/logger";
 import { showCommitInGraph } from "@/extension/webviewPanel";
 import * as l10n from "@/l10n";
 
-import { readTimelineFileHistory, type TimelineHistoryReader } from "./fileHistorySource";
+import {
+  type ResolvedTimelineFile,
+  readTimelineFileHistory,
+  resolveTimelineFileTarget,
+  type TimelineHistoryReader
+} from "./fileHistorySource";
 import {
   createGitTimelineProvider,
   type GitTimelineProviderHandle,
@@ -38,6 +43,11 @@ export type TimelineRegistrationDeps = {
   openCommitInGraph?: (repo: string, commitHash: string) => void | Promise<void>;
   /** Injectable per-file history reader; defaults to `readTimelineFileHistory`. */
   readHistory?: TimelineHistoryReader;
+  /** Injectable file-to-repository resolver; defaults to `resolveTimelineFileTarget`. */
+  resolveFileTarget?: (
+    fileFsPath: string,
+    signal?: AbortSignal
+  ) => Promise<ResolvedTimelineFile | null>;
   /** Injectable translation lookup; defaults to `l10n.t`. */
   translate?: (key: string) => string;
   /** Injectable `vscode.TimelineItem` constructor for tests. */
@@ -129,12 +139,23 @@ function attemptRegistration(
     return { active: null, hostUnsupported: probe.state === "unsupported" };
   }
 
+  const resolveFileTarget =
+    deps.resolveFileTarget ??
+    ((fileFsPath: string, signal?: AbortSignal) =>
+      resolveTimelineFileTarget(fileFsPath, {
+        gitPath: deps.config.gitPath(),
+        knownRepos: deps.repoManager.getRepos(),
+        record: (record) => deps.logger.log(formatGitCommandRecord(record)),
+        signal
+      }));
+
   const handle = createGitTimelineProvider({
     getKnownRepos: () => deps.repoManager.getRepos(),
     gitPath: deps.config.gitPath,
     dateType: deps.config.dateType,
     shortHashLength: deps.config.shortHashLength,
     readHistory,
+    resolveFileTarget,
     translate,
     log: deps.logger.log,
     timelineItemCtor: deps.timelineItemCtor,

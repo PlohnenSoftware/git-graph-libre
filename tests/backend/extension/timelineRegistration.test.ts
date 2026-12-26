@@ -534,6 +534,7 @@ describe("createTimelineRegistration", () => {
         }
       },
       commandApi: { registerCommand: () => ({ dispose: () => {} }) },
+      resolveFileTarget: async () => ({ repo: "/workspace/repo", filePath: "src/app.ts" }),
       readHistory: async () => ({
         commits: [],
         hasMore: false,

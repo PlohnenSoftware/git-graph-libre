@@ -8,12 +8,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 import {
-  findKnownRepoForFile,
   MAX_TIMELINE_DEPTH,
   normalizeComparablePath,
   readTimelineFileHistory,
-  resolveFileRepoRoot,
-  toRepoRelativePath
+  resolveTimelineFileTarget
 } from "@/extension/timeline/fileHistorySource";
 
 const tempDirs: string[] = [];
@@ -90,48 +88,107 @@ describe("timeline path helpers", () => {
     expect(normalizeComparablePath("/workspace/repo/")).toBe("/workspace/repo");
     expect(normalizeComparablePath("/")).toBe("/");
   });
-
-  it("matches the deepest known repository and handles Windows drive-letter casing", () => {
-    const repos = {
-      "C:/Workspace/Parent": {},
-      "C:/Workspace/Parent/Nested": {},
-      "/srv/app": {}
-    };
-
-    expect(findKnownRepoForFile(repos, "c:\\Workspace\\Parent\\src\\index.ts")).toBe(
-      "C:/Workspace/Parent"
-    );
-    expect(findKnownRepoForFile(repos, "c:\\Workspace\\Parent\\Nested\\pkg\\a.ts")).toBe(
-      "C:/Workspace/Parent/Nested"
-    );
-    expect(findKnownRepoForFile(repos, "/srv/app-other/file.ts")).toBeNull();
-    expect(findKnownRepoForFile(repos, "/elsewhere/file.ts")).toBeNull();
-  });
-
-  it("derives repository-relative paths preserving segment case and rejecting roots or escapes", () => {
-    expect(toRepoRelativePath("C:/Repo", "c:\\Repo\\src\\MyFile.ts")).toBe("src/MyFile.ts");
-    expect(toRepoRelativePath("/repo", "/repo")).toBeNull();
-    expect(toRepoRelativePath("/repo", "/repo-other/a.ts")).toBeNull();
-    expect(toRepoRelativePath("/repo", "/repo/src/../../outside.ts")).toBeNull();
-  });
 });
 
-describe("resolveFileRepoRoot", () => {
-  it("resolves a real repository root and returns null for non-repos or missing folders", async () => {
+describe("resolveTimelineFileTarget", () => {
+  it("resolves files at repo root and in subdirectories, preserving known repo spelling", async () => {
     const repo = initRepo();
-    const nested = path.join(repo, "sub", "dir");
-    fs.mkdirSync(nested, { recursive: true });
-    const plain = tempDir("ggl-timeline-nonrepo-");
-    const missing = path.join(plain, "does-not-exist");
+    writeFile(repo, "root.txt", "root\n");
+    writeFile(repo, "sub/Nested/App.ts", "nested\n");
 
-    const resolved = await resolveFileRepoRoot(nested, "git");
-    expect(resolved).not.toBeNull();
-    expect(normalizeComparablePath(resolved ?? "")).toBe(
-      normalizeComparablePath(fs.realpathSync(repo))
+    const realRoot = fs.realpathSync(repo).replaceAll("\\", "/");
+    // Simulate a known repo stored with an alternate drive-letter case.
+    const alternateSpelling = /^[A-Za-z]:/.test(realRoot)
+      ? (realRoot[0] === realRoot[0]?.toUpperCase()
+          ? realRoot[0].toLowerCase()
+          : realRoot[0]?.toUpperCase()) + realRoot.slice(1)
+      : realRoot;
+
+    const rootTarget = await resolveTimelineFileTarget(path.join(repo, "root.txt"), {
+      gitPath: "git",
+      knownRepos: { [alternateSpelling]: {} }
+    });
+    expect(rootTarget).toEqual({ repo: alternateSpelling, filePath: "root.txt" });
+
+    const nestedTarget = await resolveTimelineFileTarget(
+      path.join(repo, "sub", "Nested", "App.ts"),
+      {
+        gitPath: "git",
+        knownRepos: { [alternateSpelling]: {} }
+      }
     );
+    expect(nestedTarget).toEqual({ repo: alternateSpelling, filePath: "sub/Nested/App.ts" });
+  });
 
-    expect(await resolveFileRepoRoot(plain, "git")).toBeNull();
-    expect(await resolveFileRepoRoot(missing, "git")).toBeNull();
+  it("resolves a nested unknown repository, a linked worktree, and returns null outside Git", async () => {
+    const outer = initRepo();
+    writeFile(outer, "outer.txt", "outer\n");
+    commitAll(outer, "outer", "2020-01-01T00:00:00Z");
+
+    // Nested repository inside outer that is NOT in knownRepos.
+    const inner = path.join(outer, "sub-repo");
+    fs.mkdirSync(inner, { recursive: true });
+    run(["init", "-q", "-b", "main"], inner);
+    run(["config", "commit.gpgsign", "false"], inner);
+    writeFile(inner, "pkg/file.ts", "inner\n");
+
+    const outerKey = fs.realpathSync(outer).replaceAll("\\", "/");
+    const nestedResult = await resolveTimelineFileTarget(path.join(inner, "pkg", "file.ts"), {
+      gitPath: "git",
+      knownRepos: { [outerKey]: {} }
+    });
+    expect(nestedResult).not.toBeNull();
+    expect(normalizeComparablePath(nestedResult?.repo ?? "")).toBe(
+      normalizeComparablePath(fs.realpathSync(inner))
+    );
+    expect(nestedResult?.filePath).toBe("pkg/file.ts");
+
+    // Linked worktree (nested inside outer worktree, unknown to extension).
+    const linked = path.join(outer, ".worktrees", "wt-branch");
+    run(["worktree", "add", "-q", linked, "-b", "wt-branch"], outer);
+    writeFile(linked, "dir/wt.txt", "wt\n");
+    const wtResult = await resolveTimelineFileTarget(path.join(linked, "dir", "wt.txt"), {
+      gitPath: "git",
+      knownRepos: { [outerKey]: {} }
+    });
+    expect(wtResult).not.toBeNull();
+    expect(normalizeComparablePath(wtResult?.repo ?? "")).toBe(
+      normalizeComparablePath(fs.realpathSync(linked))
+    );
+    expect(wtResult?.filePath).toBe("dir/wt.txt");
+
+    // Outside any repository and missing directory.
+    const plain = tempDir("ggl-timeline-nonrepo-");
+    writeFile(plain, "orphan.txt", "none\n");
+    expect(
+      await resolveTimelineFileTarget(path.join(plain, "orphan.txt"), {
+        gitPath: "git",
+        knownRepos: { [outerKey]: {} }
+      })
+    ).toBeNull();
+    expect(
+      await resolveTimelineFileTarget(path.join(plain, "missing-dir", "a.txt"), {
+        gitPath: "git",
+        knownRepos: { [outerKey]: {} }
+      })
+    ).toBeNull();
+  });
+
+  it("returns null without running Git when the abort signal is already aborted", async () => {
+    const repo = initRepo();
+    const controller = new AbortController();
+    controller.abort();
+    const records: GitCommandRecord[] = [];
+
+    const result = await resolveTimelineFileTarget(path.join(repo, "a.txt"), {
+      gitPath: "git",
+      knownRepos: {},
+      record: (r) => records.push(r),
+      signal: controller.signal
+    });
+
+    expect(result).toBeNull();
+    expect(records).toEqual([]);
   });
 });
 

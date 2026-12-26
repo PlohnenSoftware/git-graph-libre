@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 export {
-  findKnownRepoForFile,
   MAX_TIMELINE_DEPTH,
   normalizeComparablePath,
+  type ResolvedTimelineFile,
+  type ResolveTimelineFileDeps,
   readTimelineFileHistory,
-  resolveFileRepoRoot,
+  resolveTimelineFileTarget,
   type TimelineFileHistorySourceDeps,
   type TimelineHistoryReader,
-  type TimelineHistoryRequest,
-  toRepoRelativePath
+  type TimelineHistoryRequest
 } from "./fileHistorySource";
 export {
   createTimelineRegistration,

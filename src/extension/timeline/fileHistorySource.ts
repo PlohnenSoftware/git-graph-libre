@@ -18,12 +18,27 @@ import type {
   GitFileHistoryResult,
   GitQueryError
 } from "@/backend/types";
+import { canonicalizePath } from "@/backend/utils/git";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
 import { toGitQueryError } from "@/backend/utils/queryError";
 
 const WINDOWS_DRIVE_LETTER = /^[a-zA-Z]:/;
 /** Upper bound on total history depth paged for one file so runaway cursors stay bounded. */
 export const MAX_TIMELINE_DEPTH = 5000;
+
+/** Repository root and repository-relative file path resolved by Git. */
+export type ResolvedTimelineFile = {
+  repo: string;
+  filePath: string;
+};
+
+export type ResolveTimelineFileDeps = {
+  gitPath: string;
+  knownRepos: Record<string, unknown>;
+  record?: GitCommandRecorder;
+  signal?: AbortSignal;
+  createGit?: (directory: string, binary: string, signal?: AbortSignal) => SimpleGit;
+};
 
 /** Parameters for one paginated page of per-file commit history. */
 export type TimelineHistoryRequest = {
@@ -34,6 +49,8 @@ export type TimelineHistoryRequest = {
   /** Maximum commits to return in this page (clamped to `MAX_FILE_HISTORY_LIMIT`). */
   limit: number;
   dateType: DateType;
+  /** Optional abort signal that terminates the underlying Git process on cancellation. */
+  signal?: AbortSignal;
 };
 
 export type TimelineHistoryReader = (
@@ -46,7 +63,7 @@ export type TimelineFileHistorySourceDeps = {
   /** Optional recorder for diagnostics logs. */
   record?: GitCommandRecorder;
   /** Injectable `SimpleGit` factory; defaults to a repo-scoped client. */
-  createGit?: (repo: string, binary: string) => SimpleGit;
+  createGit?: (repo: string, binary: string, signal?: AbortSignal) => SimpleGit;
 };
 
 function queryError(message: string): GitQueryError {
@@ -62,100 +79,118 @@ function logFormat(dateType: DateType): string {
   return ["%H", "%P", "%an", "%ae", dateField, "%s"].join("%x1f");
 }
 
+function trimTrailingSeparators(value: string): string {
+  let end = value.length;
+  while (end > 1 && value.charAt(end - 1) === "/") {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
 /**
  * Normalizes a filesystem path for prefix and equality checks: forward slashes,
  * no trailing slash (except `/`), and a lowercase Windows drive letter so
  * VS Code's `Uri.fsPath` (`c:/...`) matches Git's `C:/...`.
  */
 export function normalizeComparablePath(value: string): string {
-  const forward = value.replaceAll("\\", "/");
-  let end = forward.length;
-  while (end > 1 && forward.charAt(end - 1) === "/") {
-    end -= 1;
-  }
-  const trimmed = forward.slice(0, end);
+  const trimmed = trimTrailingSeparators(value.replaceAll("\\", "/"));
   return WINDOWS_DRIVE_LETTER.test(trimmed)
     ? trimmed.charAt(0).toLowerCase() + trimmed.slice(1)
     : trimmed;
 }
 
-/**
- * Finds the deepest known repository containing `filePath`, returning the
- * repository key as stored in `repos`, or `null` when none matches.
- */
-export function findKnownRepoForFile(
-  repos: Record<string, unknown>,
-  filePath: string
-): string | null {
-  const target = normalizeComparablePath(filePath);
-  const candidates = Object.keys(repos).toSorted((a, b) => b.length - a.length);
-  for (const repoPath of candidates) {
-    const normalizedRepo = normalizeComparablePath(repoPath);
-    if (
-      target === normalizedRepo ||
-      (normalizedRepo === "/" ? target.startsWith("/") : target.startsWith(`${normalizedRepo}/`))
-    ) {
-      return repoPath;
-    }
+function defaultResolveGit(directory: string, binary: string, signal?: AbortSignal): SimpleGit {
+  return createSimpleGit({
+    baseDir: directory,
+    binary,
+    maxConcurrentProcesses: 1,
+    trimmed: false,
+    ...(signal !== undefined ? { abort: signal } : {})
+  });
+}
+
+function parseRevParseFileTarget(
+  stdout: string,
+  fileName: string
+): { root: string; filePath: string } | null {
+  const lines = stdout.split(/\r?\n/);
+  const rawRoot = (lines[0] ?? "").trim();
+  if (rawRoot === "") return null;
+  const rawPrefix = (lines[1] ?? "").replaceAll("\\", "/");
+  let start = 0;
+  while (start < rawPrefix.length && rawPrefix.charAt(start) === "/") {
+    start += 1;
   }
-  return null;
+  const cleanPrefix = rawPrefix.slice(start);
+  const prefix = cleanPrefix === "" || cleanPrefix.endsWith("/") ? cleanPrefix : `${cleanPrefix}/`;
+  const normalized = normalizeFileHistoryPath(`${prefix}${fileName}`);
+  if ("problem" in normalized) return null;
+  return { root: trimTrailingSeparators(rawRoot.replaceAll("\\", "/")), filePath: normalized.path };
 }
 
 /**
- * Computes a repository-relative POSIX path for a file inside `repo`, or `null`
- * when `filePath` is the repository root itself or outside it.
+ * Keeps the extension's own spelling of a known repository root when Git's
+ * `--show-toplevel` points to the same folder (differing only by drive-letter
+ * case, separators, symlink, or mapped drive), so change notifications and
+ * graph reveals match the known repository entry.
  */
-export function toRepoRelativePath(repo: string, filePath: string): string | null {
-  const normalizedRepo = normalizeComparablePath(repo);
-  const normalizedFile = normalizeComparablePath(filePath);
-  const relative = path.posix.relative(normalizedRepo, normalizedFile);
-  if (
-    relative === "" ||
-    relative === ".." ||
-    relative.startsWith("../") ||
-    path.posix.isAbsolute(relative)
-  ) {
-    return null;
+async function matchKnownRepoSpelling(
+  gitRoot: string,
+  knownRepos: Record<string, unknown>
+): Promise<string> {
+  const candidates = Object.keys(knownRepos);
+  if (candidates.length === 0) return gitRoot;
+  const targetComparable = normalizeComparablePath(gitRoot);
+  for (const candidate of candidates) {
+    if (normalizeComparablePath(candidate) === targetComparable) return candidate;
   }
-  return relative;
+  const canonicalRoot = await canonicalizePath(gitRoot);
+  for (const candidate of candidates) {
+    if ((await canonicalizePath(candidate)) === canonicalRoot) return candidate;
+  }
+  return gitRoot;
 }
 
 /**
- * Asks Git for the repository root containing `directory`, returning `null`
- * when the folder does not exist, is not inside a repository, or Git fails.
+ * Asks Git in the file's own folder for the repository root and relative prefix
+ * in a single `git rev-parse --show-toplevel --show-prefix` call. Path prefix
+ * matching against known repositories cannot distinguish an unknown nested
+ * repository, symlink, or mapped drive; Git always answers for the innermost
+ * repository containing the file.
  */
-export async function resolveFileRepoRoot(
-  directory: string,
-  gitPath: string,
-  record?: GitCommandRecorder
-): Promise<string | null> {
+export async function resolveTimelineFileTarget(
+  fileFsPath: string,
+  deps: ResolveTimelineFileDeps
+): Promise<ResolvedTimelineFile | null> {
+  if (deps.signal?.aborted) return null;
+  const fileName = path.basename(fileFsPath);
+  if (fileName === "" || fileName === "." || fileName === "..") return null;
+  const directory = path.dirname(fileFsPath);
   try {
-    const git = createSimpleGit({
-      baseDir: directory,
-      binary: gitPath,
-      maxConcurrentProcesses: 1,
-      trimmed: false
-    });
+    const git = (deps.createGit ?? defaultResolveGit)(directory, deps.gitPath, deps.signal);
     const stdout = await runGitRaw(git, {
-      label: "timeline.resolveRepoRoot",
+      label: "timeline.resolveFileTarget",
       kind: "query",
       repo: directory,
-      args: ["rev-parse", "--show-toplevel"],
-      record
+      args: ["rev-parse", "--show-toplevel", "--show-prefix"],
+      record: deps.record
     });
-    const root = stdout.trim();
-    return root === "" ? null : root.replaceAll("\\", "/");
+    const parsed = parseRevParseFileTarget(stdout, fileName);
+    if (parsed === null) return null;
+    const repo = await matchKnownRepoSpelling(parsed.root, deps.knownRepos);
+    return { repo, filePath: parsed.filePath };
   } catch {
     return null;
   }
 }
 
-function defaultCreateGit(repo: string, binary: string): SimpleGit {
+function defaultCreateGit(repo: string, binary: string, signal?: AbortSignal): SimpleGit {
   return createSimpleGit({
     baseDir: repo,
     binary,
     maxConcurrentProcesses: 2,
-    trimmed: false
+    trimmed: false,
+    ...(signal !== undefined ? { abort: signal } : {})
   });
 }
 
@@ -243,7 +278,7 @@ export async function readTimelineFileHistory(
 
   let git: SimpleGit;
   try {
-    git = (deps.createGit ?? defaultCreateGit)(request.repo, deps.gitPath());
+    git = (deps.createGit ?? defaultCreateGit)(request.repo, deps.gitPath(), request.signal);
   } catch (error: unknown) {
     return failure(toGitQueryError(error, "Unable to read file history"), filePath);
   }

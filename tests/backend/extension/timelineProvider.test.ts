@@ -282,6 +282,7 @@ describe("createGitTimelineProvider", () => {
       dateType: () => "Author Date",
       shortHashLength: () => 8,
       readHistory,
+      resolveFileTarget: async () => ({ repo: "/workspace/repo", filePath: "src/app.ts" }),
       isDirectoryPath: async () => false,
       translate,
       timelineItemCtor: FakeTimelineItem
@@ -346,6 +347,10 @@ describe("createGitTimelineProvider", () => {
       dateType: () => "Author Date",
       shortHashLength: () => 8,
       readHistory,
+      resolveFileTarget: async () => ({
+        repo: "/workspace/repo",
+        filePath: "missing-or-untracked.ts"
+      }),
       isDirectoryPath: async () => false,
       translate
     });
@@ -371,14 +376,14 @@ describe("createGitTimelineProvider", () => {
 
   it("returns undefined for files outside a repository, non-file URIs, and directories", async () => {
     const readHistory = vi.fn();
-    const resolveRepoRoot = vi.fn(async () => null);
+    const resolveFileTarget = vi.fn(async () => null);
     const handle = createGitTimelineProvider({
       getKnownRepos: () => ({ "/workspace/repo": {} }),
       gitPath: () => "git",
       dateType: () => "Author Date",
       shortHashLength: () => 8,
       readHistory,
-      resolveRepoRoot,
+      resolveFileTarget,
       isDirectoryPath: async (p) => p.endsWith("/folder"),
       translate
     });
@@ -392,7 +397,7 @@ describe("createGitTimelineProvider", () => {
         token
       )
     ).toBeUndefined();
-    expect(resolveRepoRoot).toHaveBeenCalledTimes(1);
+    expect(resolveFileTarget).toHaveBeenCalledTimes(1);
 
     // Non-file scheme
     const untitled = {
@@ -422,16 +427,16 @@ describe("createGitTimelineProvider", () => {
     handle.dispose();
   });
 
-  it("honors already-canceled and mid-flight canceled tokens without leaking listeners", async () => {
+  it("honors already-canceled and mid-flight canceled tokens, aborting the Git signal without leaking listeners", async () => {
     const readHistory = vi.fn();
-    const resolveRepoRoot = vi.fn();
+    const resolveFileTarget = vi.fn(async () => ({ repo: "/workspace/repo", filePath: "a.ts" }));
     const handle = createGitTimelineProvider({
       getKnownRepos: () => ({ "/workspace/repo": {} }),
       gitPath: () => "git",
       dateType: () => "Author Date",
       shortHashLength: () => 8,
       readHistory,
-      resolveRepoRoot,
+      resolveFileTarget,
       isDirectoryPath: async () => false,
       translate
     });
@@ -446,16 +451,17 @@ describe("createGitTimelineProvider", () => {
       )
     ).toBeUndefined();
     expect(readHistory).not.toHaveBeenCalled();
-    expect(resolveRepoRoot).not.toHaveBeenCalled();
+    expect(resolveFileTarget).not.toHaveBeenCalled();
 
     // Canceled mid-flight while history read is pending
     let rejectPending!: (err: Error) => void;
-    readHistory.mockImplementationOnce(
-      () =>
-        new Promise<GitFileHistoryResult>((_resolve, reject) => {
-          rejectPending = reject;
-        })
-    );
+    let capturedSignal: AbortSignal | undefined;
+    readHistory.mockImplementationOnce((req: TimelineHistoryRequest) => {
+      capturedSignal = req.signal;
+      return new Promise<GitFileHistoryResult>((_resolve, reject) => {
+        rejectPending = reject;
+      });
+    });
     const inFlight = makeToken(false);
     const pending = handle.provider.provideTimeline(
       makeFileUri("/workspace/repo/a.ts"),
@@ -463,9 +469,11 @@ describe("createGitTimelineProvider", () => {
       inFlight.token
     );
     await vi.waitFor(() => expect(readHistory).toHaveBeenCalledTimes(1));
+    expect(capturedSignal?.aborted).toBe(false);
     inFlight.cancel();
 
     expect(await pending).toBeUndefined();
+    expect(capturedSignal?.aborted).toBe(true);
     expect(inFlight.activeListenerCount()).toBe(0);
     // Rejecting the abandoned promise later must not become an unhandled rejection.
     rejectPending(new Error("late failure"));
@@ -486,6 +494,7 @@ describe("createGitTimelineProvider", () => {
         filePath: "a.ts",
         error: { message: "fatal: dubious ownership", stderr: null, exitCode: 128, task: null }
       }),
+      resolveFileTarget: async () => ({ repo: "/workspace/repo", filePath: "a.ts" }),
       isDirectoryPath: async () => false,
       log: (line) => logs.push(line),
       translate
@@ -522,6 +531,10 @@ describe("createGitTimelineProvider", () => {
       dateType: () => "Author Date",
       shortHashLength: () => 8,
       readHistory,
+      resolveFileTarget: async (fsPath) => ({
+        repo: "C:/Workspace/RepoA",
+        filePath: fsPath.endsWith("one.ts") ? "src/one.ts" : "src/two.ts"
+      }),
       isDirectoryPath: async () => false,
       translate
     });
@@ -574,6 +587,7 @@ describe("createGitTimelineProvider", () => {
       dateType: () => "Author Date",
       shortHashLength: () => 8,
       readHistory,
+      resolveFileTarget: async () => ({ repo: "/repo", filePath: "a.ts" }),
       isDirectoryPath: async () => false,
       translate
     });
