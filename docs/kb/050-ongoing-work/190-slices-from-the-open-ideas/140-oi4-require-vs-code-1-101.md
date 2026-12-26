@@ -141,7 +141,7 @@ Parts 2 and 3. Part 1 was merged as #148.
   - `58dabf0d G feat(diff): decode non-UTF-8 files with the editor’s file settings (OI4)`
   - `2026eb93 G fix(blame): read other file encodings and unsaved changes in the Blame tab (OI4)`
   - `97295de1 G docs(diff): add the changelog entry for other encodings in the tabs (OI4)`
-- **Pull request:** not opened yet
+- **Pull request:** #154, ready for review
 - **Changelog and docs:** a Fixed entry, and Phase 10's row in the roadmap.
   `README.md` says nothing about encodings.
 - **Files changed:** `stagedFile.ts` (+29/−9), `engineSource.ts` (+13/−16),
