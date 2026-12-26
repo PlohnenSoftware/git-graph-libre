@@ -78,6 +78,10 @@ const defaultViewState: GGL.GitGraphViewState = {
   showRemoteBranches: true,
   showStashes: true,
   showTags: true,
+  // On, unlike the opt-in default, so the toolbar Push All Tags test below
+  // can reach the button; its hidden-by-default behavior is covered by
+  // tests/webview/toolbarPushAllTagsButton.test.ts.
+  showPushAllTagsButton: true,
   shortHashLength: 4,
   language: "en",
   languages: [{ id: "en", label: "English" }]

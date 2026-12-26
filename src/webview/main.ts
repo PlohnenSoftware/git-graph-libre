@@ -1332,8 +1332,7 @@ class GitGraphView {
     const hasRemotes = this.currentRepo !== "" && this.gitRemotes.length > 0;
     this.fetchBtn.hidden = !hasRemotes;
     this.fetchBtn.disabled = !hasRemotes;
-    this.pushTagsBtn.hidden = !hasRemotes;
-    this.pushTagsBtn.disabled = !hasRemotes;
+    this.updatePushAllTagsButtonState();
     this.updatePullButtonState();
     this.updateSyncButtonState();
   }
@@ -1349,6 +1348,13 @@ class GitGraphView {
       upstreams: this.gitUpstreams,
       remoteNames: this.getRemoteNames()
     });
+  }
+
+  private updatePushAllTagsButtonState() {
+    const hasRemotes = this.currentRepo !== "" && this.gitRemotes.length > 0;
+    const visible = this.config.showPushAllTagsButton && hasRemotes;
+    this.pushTagsBtn.hidden = !visible;
+    this.pushTagsBtn.disabled = !visible;
   }
 
   private updatePullButtonState() {
@@ -1489,6 +1495,7 @@ class GitGraphView {
 
     this.updateFilterDropdowns();
     this.updateNoCommitsControls();
+    this.updatePushAllTagsButtonState();
     this.updatePullButtonState();
     this.updateSyncButtonState();
 
@@ -3093,6 +3100,7 @@ class GitGraphView {
     this.syncRepoSettingsControls();
     this.updateFilterDropdowns();
     this.updateRemotesControlVisibility();
+    this.updatePushAllTagsButtonState();
     this.updatePullButtonState();
     this.updateSyncButtonState();
     this.updateStatusStripVisibility();

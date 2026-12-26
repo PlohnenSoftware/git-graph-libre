@@ -50,6 +50,9 @@ function makeViewState(fetchTagsByDefault: boolean): GGL.GitGraphViewState {
     showRemoteBranches: true,
     showStashes: true,
     showTags: true,
+    // On so the error test below can use Push All Tags staying visible as
+    // its sign that the remotes survived.
+    showPushAllTagsButton: true,
     shortHashLength: 8,
     language: "en",
     languages: [{ id: "en", label: "English" }]
