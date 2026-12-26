@@ -64,6 +64,7 @@ function makeConfig(graphStyle: "rounded" | "angular" = "rounded"): Config {
     showStashes: true,
     stashDisplay: "both",
     showTags: true,
+    showPushAllTagsButton: false,
     showPullButton: false,
     showSyncBranch: false,
     showStatusStrip: true,
