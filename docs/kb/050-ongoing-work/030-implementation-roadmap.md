@@ -21,7 +21,7 @@ together):
 | 3 Commit hash display | Complete |
 | 4 Find, search, keyboard navigation | Complete |
 | 5 Branch, tag, and author filters | Complete |
-| 6 Repo settings and view options | Mostly complete — initial-branches-on-load remains |
+| 6 Repo settings and view options | Complete once RM7 (branches shown on load) is integrated |
 | 7 Stash management | Complete — actions, stash list panel, and graph stash rows done |
 | 8 Comparison and multi-select | Complete in `1.9.0` (`2026-10-20`) — compare-with-HEAD, multi-select, arbitrary two-commit and ref-to-ref comparison ([issue #26](https://github.com/PlohnenSoftware/git-graph-libre/issues/26), D10–D13), working-tree comparison (D14), and external directory diff (D15) done; the section is in History (`2026-11-05`) |
 | 9 Repository and remote management | Mostly complete — remotes-gated fetch, upstream-aware push/pull, remotes CRUD, add/remove repo, full-path tooltips, no-global-config remotes ([issue #30](https://github.com/PlohnenSoftware/git-graph-libre/issues/30), `1.9.0`), and SCM title-bar repo selection ([issue #32](https://github.com/PlohnenSoftware/git-graph-libre/issues/32), `1.9.0`) done, and push dialog defaults that follow Git ([issue #36](https://github.com/PlohnenSoftware/git-graph-libre/issues/36), W25, `1.10.0`) done; the repository dropdown ordering preference (RM6, `repository.order`) awaits integration |

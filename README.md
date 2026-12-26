@@ -84,6 +84,13 @@
   deleted by force. A checkbox adds the branches that leftover worktrees have
   checked out and removes those worktrees with them, if they are not locked,
   have no changes, and Git can then delete the branch
+- **Branches shown on load**: In a repository's settings, choose which
+  branches its graph starts with: as `showCurrentBranchByDefault` says (the
+  default), all branches, or the branches you name (`main, origin/main`), with
+  the checked-out one if you like. It applies when the repository is first
+  opened in the graph, and what you then pick in the Branches dropdown stays. A
+  name that doesn't exist is skipped; if none exists, all branches are shown.
+  It is exported with the repository configuration
 - **Hidden branches**: Set `repository.hideBranches` to branch names or glob
   patterns (for example `gh-pages` or `dependabot/*`) and the graph leaves
   those branches out — no labels, no history walked from them, no entry in

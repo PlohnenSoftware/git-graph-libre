@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
 import type {
+  BranchesOnLoad,
   GitRepoState,
   IssueLinkingConfig,
   PullRequestCreationConfig,
@@ -18,6 +21,7 @@ type ExportedRepoConfig = {
 
 const repoBooleanOverrides = new Set<RepoBooleanOverride>(["default", "enabled", "disabled"]);
 const exportableKeys = [
+  "branchesOnLoad",
   "columnWidths",
   "commitOrdering",
   "displayName",
@@ -87,6 +91,13 @@ function exportedRepoState(state: GitRepoState): Partial<GitRepoState> {
 
 function sanitizeRepoState(value: Record<string, unknown>): Partial<GitRepoState> {
   const state: Partial<GitRepoState> = {};
+  if (isBranchesOnLoad(value.branchesOnLoad)) {
+    state.branchesOnLoad = {
+      mode: value.branchesOnLoad.mode,
+      names: uniqueNonEmpty(value.branchesOnLoad.names),
+      includeCheckedOut: value.branchesOnLoad.includeCheckedOut
+    };
+  }
   if (isColumnWidths(value.columnWidths)) state.columnWidths = value.columnWidths;
   if (isCommitOrdering(value.commitOrdering)) state.commitOrdering = value.commitOrdering;
   if (typeof value.displayName === "string" || value.displayName === null) {
@@ -130,6 +141,15 @@ function isStringArray(value: unknown): value is string[] {
 
 function uniqueNonEmpty(values: string[]) {
   return [...new Set(values.map((value) => value.trim()).filter((value) => value !== ""))];
+}
+
+function isBranchesOnLoad(value: unknown): value is BranchesOnLoad {
+  if (!isRecord(value)) return false;
+  return (
+    (value.mode === "all" || value.mode === "selected") &&
+    isStringArray(value.names) &&
+    typeof value.includeCheckedOut === "boolean"
+  );
 }
 
 function isColumnWidths(value: unknown): value is number[] {

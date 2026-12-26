@@ -351,6 +351,8 @@ declare global {
     currentBranches?: string[] | null;
     currentAuthors?: string[] | null;
     currentTags?: string[] | null;
+    /** The branch selection of each repository left in this window; absent in older saved states. */
+    branchChoices?: Record<string, string[] | null>;
     currentRepo: string;
     moreCommitsAvailable: boolean;
     maxCommits: number;

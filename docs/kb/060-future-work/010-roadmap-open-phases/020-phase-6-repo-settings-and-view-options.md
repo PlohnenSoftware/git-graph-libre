@@ -1,14 +1,14 @@
 ---
 summary: >-
-  Mostly complete: repo settings modal and per-repo view toggles. Open:
-  initial branches on load. `2026-07-27` record: detached-HEAD visibility,
-  `repository.includeUnreachableCommits` (`git fsck`), segmented local/remote
-  ref badges.
+  Complete once RM7 is integrated: repo settings modal, per-repo view toggles
+  and the branches shown on load. `2026-07-27` record: detached-HEAD
+  visibility, `repository.includeUnreachableCommits` (`git fsck`), segmented
+  local/remote ref badges.
 ---
 
 # Phase 6: Repo Settings and View Options
 
-**Status: mostly complete** — the repository settings modal covers display-name override, per-repo view toggles (stashes, tags, reflog and unreachable commits, first parent, remote branches), user details, remotes, issue linking, and config export. The all-branches view also keeps a detached HEAD visible. Remaining: initial-branches-on-load selection.
+**Status: complete, the last item awaiting integration** — the repository settings modal covers display-name override, per-repo view toggles (stashes, tags, reflog and unreachable commits, first parent, remote branches), user details, remotes, issue linking, and config export. The all-branches view also keeps a detached HEAD visible. The last item, the branches shown on load, is slice RM7 (`2026-12-26`): a repository setting with the three choices *as the extension setting says*, *all branches* and *these branches*. See the slice's Report for how it behaves.
 
 Goal: keep the toolbar clean while still exposing repo-scoped rendering options.
 

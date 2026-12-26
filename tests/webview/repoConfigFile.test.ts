@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -93,6 +95,31 @@ describe("repo configuration file helpers", () => {
     });
     expect(state.showTags).toBeUndefined();
     expect(typeof state.lastConfigImportAt).toBe("number");
+  });
+
+  it("exports and imports the branches shown on load", async () => {
+    const branchesOnLoad: GitRepoState["branchesOnLoad"] = {
+      mode: "selected",
+      names: ["main", "origin/main"],
+      includeCheckedOut: true
+    };
+    await exportRepoConfigFile(repo, { columnWidths: null, branchesOnLoad });
+
+    const state = await importRepoConfigFile(repo, { columnWidths: null });
+
+    expect(state.branchesOnLoad).toEqual(branchesOnLoad);
+  });
+
+  it("ignores malformed branches shown on load", () => {
+    for (const branchesOnLoad of [
+      null,
+      "all",
+      { mode: "some", names: [], includeCheckedOut: false },
+      { mode: "selected", names: [1], includeCheckedOut: false },
+      { mode: "selected", names: [] }
+    ]) {
+      expect(parseExportedRepoConfig({ version: 1, repoState: { branchesOnLoad } })).toEqual({});
+    }
   });
 
   it("returns an empty state for unsupported versions", () => {
