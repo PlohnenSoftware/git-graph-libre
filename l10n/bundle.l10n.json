@@ -984,6 +984,7 @@
   "error.pruneMergedWorktreeUnreadable": "The changes in its worktree {0} could not be read.",
   "error.pruneMergedWorktreeNotDeletable": "Git would not delete the branch without force, so its worktree {0} was kept.",
   "error.pruneMergedWorktreeRemoved": "Its worktree {0} was removed, but Git kept the branch: {1}",
+  "error.syncNoBranch": "The branch {0} does not exist.",
   "rebase.editorTitle": "Interactive Rebase",
   "rebase.editorBranchOnto": "Rebase {0} onto {1}",
   "rebase.editorDetachedOnto": "Rebase detached HEAD onto {0}",

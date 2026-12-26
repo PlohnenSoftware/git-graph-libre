@@ -56,6 +56,55 @@ type BranchPushDefaultsResult = {
   error: GitQueryError | null;
 };
 
+/**
+ * Where a branch stands against its upstream, after fetching that one branch:
+ * `rewritten` means the upstream ref was force-moved, so pushing would bring
+ * removed commits back; `remoteBranchGone` means the remote deleted it.
+ */
+export type BranchSyncStateKind =
+  | "upToDate"
+  | "behind"
+  | "ahead"
+  | "diverged"
+  | "rewritten"
+  | "noUpstream"
+  | "localUpstream"
+  | "remoteBranchGone";
+
+/** How a diverged branch is brought together again, as `git pull` would pick it. */
+export type BranchSyncPreferredMethod = "rebase" | "merge";
+
+export type BranchSyncStateResult = {
+  /** Null exactly when `error` is set. */
+  state: BranchSyncStateKind | null;
+  ahead: number;
+  behind: number;
+  /** The upstream's full ref (`refs/remotes/origin/main`), or null when there is none. */
+  upstream: string | null;
+  /** The remote the upstream tracks, or null when it has no upstream on a remote. */
+  upstreamRemote: string | null;
+  /** The upstream branch's full ref on its remote (`refs/heads/main`), or null. */
+  upstreamRemoteRef: string | null;
+  /** The remote plain `git push` uses, or null when Git names none. */
+  pushRemote: string | null;
+  /** True when pushes go to another remote than the upstream tracks. */
+  pushElsewhere: boolean;
+  /** The worktree that has the branch checked out, as Git lists it, or null. */
+  worktreePath: string | null;
+  localHash: string | null;
+  upstreamHash: string | null;
+  preferredMethod: BranchSyncPreferredMethod;
+  /** Files a merge would conflict in; null when that was not checked or cannot be told. */
+  mergeConflictFiles: string[] | null;
+  /** Whether that worktree has no uncommitted changes; null when unknown or not checked. */
+  worktreeClean: boolean | null;
+  /** An operation already in progress in that worktree, or null. */
+  operation: GitRebaseOperation | null;
+  /** The branch's own merge commits ahead of the upstream, which a rebase drops. */
+  mergeCommits: number;
+  error: GitQueryError | null;
+};
+
 type CommitSignaturesResult = {
   /** Keyed by commit hash: the signature, or null for an unsigned commit. */
   signatures: Record<string, GitCommitSignature | null>;
@@ -168,6 +217,12 @@ type QueryPayloads = {
     request: { requestId: number; repo: string; branch: string };
     result: BranchPushDefaultsResult;
     response: { requestId: number } & BranchPushDefaultsResult;
+  };
+  branchSyncState: {
+    request: { requestId: number; repo: string; branch: string };
+    result: BranchSyncStateResult;
+    /** `repo` comes back so an answer for a repository no longer shown is dropped. */
+    response: { requestId: number; repo: string } & BranchSyncStateResult;
   };
   commitDetails: {
     request: { repo: string; commitHash: string };

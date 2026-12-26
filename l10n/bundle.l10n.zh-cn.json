@@ -984,6 +984,7 @@
   "error.pruneMergedWorktreeUnreadable": "无法读取其工作树 {0} 中的更改。",
   "error.pruneMergedWorktreeNotDeletable": "Git 不会在非强制的情况下删除该分支，因此保留了其工作树 {0}。",
   "error.pruneMergedWorktreeRemoved": "其工作树 {0} 已移除，但 Git 保留了该分支：{1}",
+  "error.syncNoBranch": "分支 {0} 不存在。",
   "rebase.editorTitle": "交互式变基",
   "rebase.editorBranchOnto": "将 {0} 变基到 {1}",
   "rebase.editorDetachedOnto": "将分离的 HEAD 变基到 {0}",

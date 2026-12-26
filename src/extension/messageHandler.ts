@@ -88,6 +88,7 @@ import { readWorktrees as readWorktreeList } from "@/backend/engine/worktrees";
 import type { GitClient } from "@/backend/gitClient";
 import { createSimpleGit } from "@/backend/gitClient";
 import { branchPushDefaults } from "@/backend/queries/branchPushDefaults";
+import { branchSyncState } from "@/backend/queries/branchSyncState";
 import { commitSignatures } from "@/backend/queries/commitSignatures";
 import { loadFileHistory } from "@/backend/queries/fileHistory";
 import { loadBranches, type WorktreeReader } from "@/backend/queries/loadBranches";
@@ -1757,6 +1758,21 @@ export function registerMessageHandlers(
         repo: msg.repo,
         branch: msg.branch,
         recordGitCommand
+      }))
+    });
+  });
+
+  bridge.onMessage("branchSyncState", async (msg) => {
+    bridge.post({
+      command: "branchSyncState",
+      requestId: msg.requestId,
+      repo: msg.repo,
+      ...(await branchSyncState(gitClient.getInstance(), {
+        repo: msg.repo,
+        branch: msg.branch,
+        binary: config.gitPath(),
+        recordGitCommand,
+        readWorktrees
       }))
     });
   });

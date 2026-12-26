@@ -984,6 +984,7 @@
   "error.pruneMergedWorktreeUnreadable": "Nie udało się odczytać zmian w jej worktree {0}.",
   "error.pruneMergedWorktreeNotDeletable": "Git nie usunąłby gałęzi bez wymuszania, więc jej worktree {0} został zachowany.",
   "error.pruneMergedWorktreeRemoved": "Jej worktree {0} został usunięty, ale Git zachował gałąź: {1}",
+  "error.syncNoBranch": "Gałąź {0} nie istnieje.",
   "rebase.editorTitle": "Interaktywny rebase",
   "rebase.editorBranchOnto": "Wykonaj rebase {0} na {1}",
   "rebase.editorDetachedOnto": "Wykonaj rebase odłączonego HEAD na {0}",
