@@ -63,9 +63,12 @@ vi.mock("vscode", () => {
 import type * as vscode from "vscode";
 
 import { DEFAULT_FILE_HISTORY_LIMIT, MAX_FILE_HISTORY_LIMIT } from "@/backend/queries/fileHistory";
-import type { GitFileHistoryEntry, GitFileHistoryResult } from "@/backend/types";
+import type { GitFileHistoryResult } from "@/backend/types";
 import { DiffDocProvider, decodeDiffDocUri } from "@/diffDocProvider";
-import type { TimelineHistoryRequest } from "@/extension/timeline/fileHistorySource";
+import type {
+  TimelineHistoryEntry,
+  TimelineHistoryRequest
+} from "@/extension/timeline/fileHistorySource";
 import {
   createGitTimelineProvider,
   formatCommitTimestamp,
@@ -107,8 +110,8 @@ function makeFileUri(fsPath: string): vscode.Uri {
 
 function makeCommit(
   index: number,
-  overrides: Partial<GitFileHistoryEntry> = {}
-): GitFileHistoryEntry {
+  overrides: Partial<TimelineHistoryEntry> = {}
+): TimelineHistoryEntry {
   const hash = index.toString(16).padStart(40, "0");
   return {
     hash,
@@ -256,6 +259,35 @@ describe("mapCommitToTimelineItem", () => {
     expect(item.label).toBe("1234567");
     expect(item.description).toBe("1234567");
     expect(item.tooltip).toContain("1234567");
+  });
+
+  it("uses the commit's historical path for resourceUri and none for a deletion", () => {
+    const renamed = mapCommitToTimelineItem({
+      commit: makeCommit(2, { historicalPath: "old #name.txt" }),
+      repo: "/repo",
+      filePath: "today.txt",
+      diskUri: makeFileUri("/repo/today.txt"),
+      shortHashLength: 8,
+      translate,
+      timelineItemCtor: FakeTimelineItem
+    });
+    expect(decodeDiffDocUri(renamed.resourceUri as vscode.Uri)).toEqual({
+      repo: "/repo",
+      filePath: "old #name.txt",
+      commit: renamed.id
+    });
+
+    const deleted = mapCommitToTimelineItem({
+      commit: makeCommit(3, { historicalPath: null }),
+      repo: "/repo",
+      filePath: "today.txt",
+      diskUri: makeFileUri("/repo/today.txt"),
+      shortHashLength: 8,
+      translate,
+      timelineItemCtor: FakeTimelineItem
+    });
+    expect(deleted.resourceUri).toBeUndefined();
+    expect(deleted.command?.command).toBe(TIMELINE_OPEN_COMMIT_COMMAND);
   });
 });
 

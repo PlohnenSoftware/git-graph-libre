@@ -7,22 +7,19 @@ import { createSimpleGit } from "@/backend/gitClient";
 import {
   DEFAULT_FILE_HISTORY_FOLLOW,
   FileHistoryFormatError,
-  loadFileHistory,
   MAX_FILE_HISTORY_LIMIT,
-  normalizeFileHistoryPath,
-  parseFileHistoryRecords
+  normalizeFileHistoryPath
 } from "@/backend/queries/fileHistory";
-import type {
-  DateType,
-  GitFileHistoryEntry,
-  GitFileHistoryResult,
-  GitQueryError
-} from "@/backend/types";
+import type { DateType, GitFileHistoryEntry, GitLogEntry, GitQueryError } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
 import { toGitQueryError } from "@/backend/utils/queryError";
 
 const WINDOWS_DRIVE_LETTER = /^[a-zA-Z]:/;
+const OBJECT_NAME = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+const NAME_STATUS_TOKEN = /^[A-Z][0-9]{0,3}$/;
+const NUL = "\0";
+const UNIT_SEPARATOR = "\u001f";
 /** Upper bound on total history depth paged for one file so runaway cursors stay bounded. */
 export const MAX_TIMELINE_DEPTH = 5000;
 
@@ -53,9 +50,27 @@ export type TimelineHistoryRequest = {
   signal?: AbortSignal;
 };
 
+/** One Timeline history commit, carrying the path the file had in that commit. */
+export type TimelineHistoryEntry = GitFileHistoryEntry & {
+  /**
+   * Repository-relative path the file had in this commit, or `null` when this
+   * commit deleted the file. `undefined` only from injected readers that do
+   * not track renames, which fall back to the file's current path.
+   */
+  historicalPath?: string | null;
+};
+
+export type TimelineFileHistoryResult = {
+  commits: TimelineHistoryEntry[];
+  hasMore: boolean;
+  /** Current repository-relative path that was read, or `null` on a validation error. */
+  filePath: string | null;
+  error: GitQueryError | null;
+};
+
 export type TimelineHistoryReader = (
   request: TimelineHistoryRequest
-) => Promise<GitFileHistoryResult>;
+) => Promise<TimelineFileHistoryResult>;
 
 export type TimelineFileHistorySourceDeps = {
   /** Resolved git executable, read live (`config.gitPath`). */
@@ -70,7 +85,7 @@ function queryError(message: string): GitQueryError {
   return { message, stderr: null, exitCode: null, task: null };
 }
 
-function failure(error: GitQueryError, filePath: string | null = null): GitFileHistoryResult {
+function failure(error: GitQueryError, filePath: string | null = null): TimelineFileHistoryResult {
   return { commits: [], hasMore: false, filePath, error };
 }
 
@@ -194,54 +209,131 @@ function defaultCreateGit(repo: string, binary: string, signal?: AbortSignal): S
   });
 }
 
-async function readDeepHistoryPage(
-  git: SimpleGit,
-  repo: string,
-  filePath: string,
-  skip: number,
-  end: number,
-  dateType: DateType,
-  record?: GitCommandRecorder
-): Promise<GitFileHistoryResult> {
-  try {
-    const args = [
-      "log",
-      "-z",
-      "--no-show-signature",
-      "--date-order",
-      "--all",
-      ...(DEFAULT_FILE_HISTORY_FOLLOW ? ["--follow"] : []),
-      `--max-count=${end + 1}`,
-      `--format=${logFormat(dateType)}`,
-      "--end-of-options",
-      "--",
-      filePath
-    ];
-    const stdout = await runGitRaw(git, {
-      label: "timeline.fileHistory.log",
-      kind: "query",
-      args,
-      repo,
-      record
-    });
-    const parsed = parseFileHistoryRecords(stdout);
-    const hasMore = parsed.length > end && end < MAX_TIMELINE_DEPTH;
-    const commits: GitFileHistoryEntry[] = parsed.slice(skip, end).map((entry) => ({
-      ...entry,
-      loadCount: null
-    }));
-    return { commits, hasMore, filePath, error: null };
-  } catch (error: unknown) {
-    if (error instanceof FileHistoryFormatError) {
-      return failure(queryError(error.message), filePath);
-    }
-    return failure(toGitQueryError(error, "Unable to read file history"), filePath);
+type NameStatusEntry = { status: string; oldPath: string; newPath: string | null };
+
+function parseTimelineHistoryHeader(token: string): GitLogEntry {
+  const fields = token.replace(/^[\r\n]+/, "").split(UNIT_SEPARATOR);
+  if (fields.length < 6) {
+    throw new FileHistoryFormatError("Timeline history record has too few fields.");
   }
+  const [hash, parentField, author, email, dateText, ...subjectParts] = fields;
+  if (hash === undefined || !OBJECT_NAME.test(hash)) {
+    throw new FileHistoryFormatError("Timeline history record has an unexpected commit hash.");
+  }
+  const date = Number(dateText);
+  if (!Number.isSafeInteger(date)) {
+    throw new FileHistoryFormatError("Timeline history record has an invalid commit timestamp.");
+  }
+  return {
+    hash,
+    parentHashes: parentField === undefined || parentField === "" ? [] : parentField.split(" "),
+    author: author ?? "",
+    email: email ?? "",
+    date,
+    message: subjectParts.join(UNIT_SEPARATOR)
+  };
+}
+
+function normalizeHistoricalPath(token: string): string {
+  const normalized = normalizeFileHistoryPath(token);
+  if ("problem" in normalized) {
+    throw new FileHistoryFormatError("Timeline history record has an unexpected file path.");
+  }
+  return normalized.path;
+}
+
+function nameStatusOf(token: string): string | null {
+  const status = token.replace(/^[\r\n]+/, "");
+  return NAME_STATUS_TOKEN.test(status) ? status : null;
+}
+
+function chooseNameStatus(names: NameStatusEntry[], trackedPath: string): NameStatusEntry | null {
+  if (names.length === 0) return null;
+  return (
+    names.find((name) => name.newPath === trackedPath) ??
+    names.find((name) => name.oldPath === trackedPath) ??
+    names[0] ??
+    null
+  );
+}
+
+/**
+ * Parses `git log -z --follow --name-status --format=<fields>` output.
+ *
+ * Each commit is one header token, then for each changed name a status token
+ * (`M`, `A`, `D`, `R100`, ...) and its path token(s); a rename carries the old
+ * path first and the new path second. Walking newest-first, an entry's own
+ * new side is the path the file had in that commit, and its old side becomes
+ * the tracked path for older entries. A commit with no name at all (a merge
+ * Git lists without a diff) therefore takes the next newer commit's old side,
+ * which is exactly the tracked path when such a commit is reached. A
+ * deletion yields `historicalPath: null`.
+ */
+export function parseTimelineHistoryRecords(
+  stdout: string,
+  currentFilePath: string
+): TimelineHistoryEntry[] {
+  if (stdout === "") return [];
+  const tokens = stdout.split(NUL);
+  if (tokens.at(-1) === "") tokens.pop();
+
+  const entries: TimelineHistoryEntry[] = [];
+  let trackedPath = currentFilePath;
+  let index = 0;
+  while (index < tokens.length) {
+    const headerToken = tokens[index] ?? "";
+    index += 1;
+    if (headerToken.replace(/[\r\n]+/g, "") === "") continue;
+    const header = parseTimelineHistoryHeader(headerToken);
+
+    const names: NameStatusEntry[] = [];
+    while (index < tokens.length) {
+      const status = nameStatusOf(tokens[index] ?? "");
+      if (status === null) break;
+      index += 1;
+      if (status.startsWith("R") || status.startsWith("C")) {
+        const oldToken = tokens[index];
+        const newToken = tokens[index + 1];
+        if (oldToken === undefined || newToken === undefined) {
+          throw new FileHistoryFormatError("Timeline history rename is missing a file path.");
+        }
+        index += 2;
+        names.push({
+          status,
+          oldPath: normalizeHistoricalPath(oldToken),
+          newPath: normalizeHistoricalPath(newToken)
+        });
+      } else {
+        const pathToken = tokens[index];
+        if (pathToken === undefined) {
+          throw new FileHistoryFormatError("Timeline history entry is missing a file path.");
+        }
+        index += 1;
+        const filePath = normalizeHistoricalPath(pathToken);
+        names.push({
+          status,
+          oldPath: filePath,
+          newPath: status.startsWith("D") ? null : filePath
+        });
+      }
+    }
+
+    const chosen = chooseNameStatus(names, trackedPath);
+    let historicalPath: string | null;
+    if (chosen === null) {
+      historicalPath = trackedPath;
+    } else {
+      historicalPath = chosen.newPath;
+      trackedPath = chosen.oldPath;
+    }
+    entries.push({ ...header, loadCount: null, historicalPath });
+  }
+  return entries;
 }
 
 function validateHistoryRequest(
   request: TimelineHistoryRequest
-): { filePath: string; limit: number } | GitFileHistoryResult {
+): { filePath: string; limit: number } | TimelineFileHistoryResult {
   const normalized = normalizeFileHistoryPath(request.filePath);
   if ("problem" in normalized) return failure(queryError(normalized.problem));
   if (!Number.isInteger(request.skip) || request.skip < 0) {
@@ -259,14 +351,15 @@ function validateHistoryRequest(
  * Uses `--max-count=<skip + limit + 1>` and slices `[skip, skip + limit)`
  * instead of `git log --skip`: in Git, `--skip` suppresses `--follow` rename
  * detection when the rename commit itself falls inside the skipped prefix,
- * dropping every pre-rename commit on later pages. Pages within F3-07's
- * `MAX_FILE_HISTORY_LIMIT` delegate directly to `loadFileHistory`; deeper
- * pages reuse F3-07's validation and record parser up to `MAX_TIMELINE_DEPTH`.
+ * dropping every pre-rename commit on later pages. All pages use this one
+ * `--follow --name-status -z` reader up to `MAX_TIMELINE_DEPTH`, so every
+ * entry carries the path the file had in its own commit and a comparison
+ * against a pre-rename entry reads that commit's path, not today's.
  */
 export async function readTimelineFileHistory(
   request: TimelineHistoryRequest,
   deps: TimelineFileHistorySourceDeps
-): Promise<GitFileHistoryResult> {
+): Promise<TimelineFileHistoryResult> {
   const validated = validateHistoryRequest(request);
   if ("error" in validated) return validated;
   const { filePath, limit } = validated;
@@ -283,35 +376,39 @@ export async function readTimelineFileHistory(
     return failure(toGitQueryError(error, "Unable to read file history"), filePath);
   }
 
-  if (end > MAX_FILE_HISTORY_LIMIT) {
-    return readDeepHistoryPage(
-      git,
-      request.repo,
+  try {
+    const args = [
+      "log",
+      "-z",
+      "--no-show-signature",
+      "--date-order",
+      "--all",
+      ...(DEFAULT_FILE_HISTORY_FOLLOW ? ["--follow"] : []),
+      "--name-status",
+      `--max-count=${end + 1}`,
+      `--format=${logFormat(request.dateType)}`,
+      "--end-of-options",
+      "--",
+      filePath
+    ];
+    const stdout = await runGitRaw(git, {
+      label: "timeline.fileHistory.log",
+      kind: "query",
+      args,
+      repo: request.repo,
+      record: deps.record
+    });
+    const parsed = parseTimelineHistoryRecords(stdout, filePath);
+    return {
+      commits: parsed.slice(request.skip, end),
+      hasMore: parsed.length > end && end < MAX_TIMELINE_DEPTH,
       filePath,
-      request.skip,
-      end,
-      request.dateType,
-      deps.record
-    );
+      error: null
+    };
+  } catch (error: unknown) {
+    if (error instanceof FileHistoryFormatError) {
+      return failure(queryError(error.message), filePath);
+    }
+    return failure(toGitQueryError(error, "Unable to read file history"), filePath);
   }
-
-  const loaded = await loadFileHistory(
-    git,
-    request.repo,
-    {
-      filePath,
-      limit: end,
-      follow: DEFAULT_FILE_HISTORY_FOLLOW,
-      dateType: request.dateType,
-      includeLoadCount: false
-    },
-    deps.record
-  );
-  if (loaded.error !== null) return loaded;
-  return {
-    commits: loaded.commits.slice(request.skip, end),
-    hasMore: loaded.hasMore && end < MAX_TIMELINE_DEPTH,
-    filePath: loaded.filePath,
-    error: null
-  };
 }

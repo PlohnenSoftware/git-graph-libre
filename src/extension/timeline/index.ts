@@ -3,11 +3,14 @@
 export {
   MAX_TIMELINE_DEPTH,
   normalizeComparablePath,
+  parseTimelineHistoryRecords,
   type ResolvedTimelineFile,
   type ResolveTimelineFileDeps,
   readTimelineFileHistory,
   resolveTimelineFileTarget,
+  type TimelineFileHistoryResult,
   type TimelineFileHistorySourceDeps,
+  type TimelineHistoryEntry,
   type TimelineHistoryReader,
   type TimelineHistoryRequest
 } from "./fileHistorySource";

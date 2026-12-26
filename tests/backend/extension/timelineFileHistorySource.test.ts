@@ -10,6 +10,7 @@ import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 import {
   MAX_TIMELINE_DEPTH,
   normalizeComparablePath,
+  parseTimelineHistoryRecords,
   readTimelineFileHistory,
   resolveTimelineFileTarget
 } from "@/extension/timeline/fileHistorySource";
@@ -192,6 +193,65 @@ describe("resolveTimelineFileTarget", () => {
   });
 });
 
+describe("parseTimelineHistoryRecords", () => {
+  const US = "\u001f";
+  const NUL = "\0";
+  const header = (n: number, message: string) =>
+    [
+      n.toString(16).padStart(40, "0"),
+      "",
+      "Ann",
+      "ann@example.test",
+      String(1_700_000_000 + n),
+      message
+    ].join(US);
+
+  it("gives a nameless merge the next newer commit's older side and a deletion no path", () => {
+    const stdout =
+      [
+        header(5, "post edit"),
+        "\nM",
+        "final #name.txt",
+        header(4, "rename"),
+        "\nR090",
+        "mid.txt",
+        "final #name.txt",
+        header(3, "merge without a name"),
+        header(2, "edit mid"),
+        "\nM",
+        "mid.txt",
+        header(1, "create mid"),
+        "\nA",
+        "mid.txt"
+      ].join(NUL) + NUL;
+
+    const parsed = parseTimelineHistoryRecords(stdout, "final #name.txt");
+    expect(parsed.map((entry) => entry.historicalPath)).toEqual([
+      "final #name.txt",
+      "final #name.txt",
+      "mid.txt",
+      "mid.txt",
+      "mid.txt"
+    ]);
+
+    const deleted =
+      [
+        header(3, "recreate"),
+        "\nA",
+        "gone.txt",
+        header(2, "delete"),
+        "\nD",
+        "gone.txt",
+        header(1, "create"),
+        "\nA",
+        "gone.txt"
+      ].join(NUL) + NUL;
+    expect(
+      parseTimelineHistoryRecords(deleted, "gone.txt").map((entry) => entry.historicalPath)
+    ).toEqual(["gone.txt", null, "gone.txt"]);
+  });
+});
+
 describe("readTimelineFileHistory", () => {
   it("pages through renamed file history across skip=0, middle page, and end of history", async () => {
     const repo = initRepo();
@@ -222,8 +282,10 @@ describe("readTimelineFileHistory", () => {
     expect(page1.error).toBeNull();
     expect(page1.hasMore).toBe(true);
     expect(page1.commits.map((c) => c.hash)).toEqual([c5, c4]);
-    // First page delegates directly to F3-07's loadFileHistory.
-    expect(records.at(-1)?.label).toBe("fileHistory.log");
+    expect(page1.commits.map((c) => c.historicalPath)).toEqual(["docs/new.txt", "docs/new.txt"]);
+    // Every page uses the Timeline's own reader, never F3-07's loadFileHistory.
+    expect(records.at(-1)?.label).toBe("timeline.fileHistory.log");
+    expect(records.at(-1)?.args).toContain("--name-status");
 
     const page2 = await readTimelineFileHistory(
       { repo, filePath: "docs/new.txt", skip: 2, limit: 2, dateType: "Author Date" },
@@ -232,7 +294,10 @@ describe("readTimelineFileHistory", () => {
     expect(page2.error).toBeNull();
     expect(page2.hasMore).toBe(true);
     expect(page2.commits.map((c) => c.hash)).toEqual([c3, c2]);
+    expect(page2.commits.map((c) => c.historicalPath)).toEqual(["docs/new.txt", "docs/old.txt"]);
+    expect(records.at(-1)?.label).toBe("timeline.fileHistory.log");
     expect(records.at(-1)?.args).toContain("--follow");
+    expect(records.at(-1)?.args).toContain("--name-status");
     expect(records.at(-1)?.args).toContain("--max-count=5");
 
     const page3 = await readTimelineFileHistory(
@@ -242,6 +307,7 @@ describe("readTimelineFileHistory", () => {
     expect(page3.error).toBeNull();
     expect(page3.hasMore).toBe(false);
     expect(page3.commits.map((c) => c.hash)).toEqual([c1]);
+    expect(page3.commits.map((c) => c.historicalPath)).toEqual(["docs/old.txt"]);
 
     // Reading past the end returns an empty page with hasMore=false and no error.
     const pastEnd = await readTimelineFileHistory(

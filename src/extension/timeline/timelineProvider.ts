@@ -3,7 +3,7 @@
 import * as vscode from "vscode";
 
 import { DEFAULT_FILE_HISTORY_LIMIT, MAX_FILE_HISTORY_LIMIT } from "@/backend/queries/fileHistory";
-import type { DateType, GitFileHistoryEntry } from "@/backend/types";
+import type { DateType } from "@/backend/types";
 import { isDirectory } from "@/backend/utils/path";
 import { abbrevCommit } from "@/backend/utils/string";
 import { encodeDiffDocUri } from "@/diffDocProvider";
@@ -13,6 +13,7 @@ import {
   normalizeComparablePath,
   type ResolvedTimelineFile,
   resolveTimelineFileTarget,
+  type TimelineHistoryEntry,
   type TimelineHistoryReader
 } from "./fileHistorySource";
 import type {
@@ -61,9 +62,10 @@ export type TimelineChangeEmitter = {
 };
 
 export type MapCommitToTimelineItemInput = {
-  commit: GitFileHistoryEntry;
+  commit: TimelineHistoryEntry;
   repo: string;
-  filePath: string;
+  /** Current path, used only when `commit.historicalPath` is `undefined`; `null` shows no `resourceUri`. */
+  filePath: string | null;
   diskUri: vscode.Uri;
   shortHashLength: number;
   translate?: (key: string) => string;
@@ -218,12 +220,18 @@ export function mapCommitToTimelineItem(input: MapCommitToTimelineItemInput): Ti
   item.tooltip = tooltipLines.join("\n");
   const icon = (input.createIcon ?? defaultCreateIcon)("git-commit");
   if (icon !== undefined) item.iconPath = icon;
-  item.resourceUri = encodeDiffDocUri(
-    input.repo,
-    input.filePath,
-    input.commit.hash,
-    hasAbsoluteUriPath(input.diskUri) ? input.diskUri : undefined
-  );
+  // The entry's own historical path wins, so comparing a pre-rename entry
+  // reads the path that commit holds; a deletion has no content to compare.
+  const resourcePath =
+    input.commit.historicalPath !== undefined ? input.commit.historicalPath : input.filePath;
+  if (resourcePath !== null) {
+    item.resourceUri = encodeDiffDocUri(
+      input.repo,
+      resourcePath,
+      input.commit.hash,
+      hasAbsoluteUriPath(input.diskUri) ? input.diskUri : undefined
+    );
+  }
   item.contextValue = TIMELINE_ITEM_CONTEXT;
   item.command = {
     command: TIMELINE_OPEN_COMMIT_COMMAND,

@@ -66,6 +66,7 @@ vi.mock("vscode", () => {
 
 import type * as vscode from "vscode";
 
+import { decodeDiffDocUri } from "@/diffDocProvider";
 import {
   createGitTimelineProvider,
   readTimelineFileHistory,
@@ -226,6 +227,163 @@ describe("timeline real-Git repository resolution and historical paths", () => {
       makeToken()
     );
     expect(outsideTimeline).toBeUndefined();
+    handle.dispose();
+  });
+
+  it("carries each commit's own path across two renames and a merge, so git show works for every entry", async () => {
+    const repo = initRepo(tempDir("ggl-timeline-renames-"));
+    const snap = (lines: string[]) => `${lines.join("\n")}\n`;
+    const current = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`);
+
+    writeFile(repo, "orig.txt", snap(current));
+    const c1 = commitAll(repo, "c1 create orig", "2020-01-01T00:00:00Z");
+
+    current[1] = "line 2 edited";
+    writeFile(repo, "orig.txt", snap(current));
+    const c2 = commitAll(repo, "c2 edit orig", "2020-01-02T00:00:00Z");
+
+    // First rename, with a content change in the same commit.
+    runGit(["mv", "orig.txt", "mid name.txt"], repo);
+    current[2] = "line 3 renamed edit";
+    writeFile(repo, "mid name.txt", snap(current));
+    const c3 = commitAll(repo, "c3 rename and edit", "2020-01-03T00:00:00Z");
+
+    // Second rename, to a name with a space and a hash sign.
+    runGit(["mv", "mid name.txt", "final #name.txt"], repo);
+    const c4 = commitAll(repo, "c4 rename to final", "2020-01-04T00:00:00Z");
+
+    runGit(["checkout", "-q", "-b", "feat"], repo);
+    const branchLines = [...current];
+    branchLines[11] = "line 12 branch";
+    writeFile(repo, "final #name.txt", snap(branchLines));
+    const cBranch = commitAll(repo, "branch edit", "2020-01-05T00:00:00Z");
+
+    runGit(["checkout", "-q", "main"], repo);
+    const mainLines = [...current];
+    mainLines[0] = "line 1 main";
+    writeFile(repo, "final #name.txt", snap(mainLines));
+    const cMain = commitAll(repo, "main edit", "2020-01-06T00:00:00Z");
+
+    runGit(["merge", "-q", "--no-ff", "feat", "-m", "merge feat"], repo, {
+      GIT_AUTHOR_DATE: "2020-01-07T00:00:00Z",
+      GIT_COMMITTER_DATE: "2020-01-07T00:00:00Z"
+    });
+    const cMerge = runGit(["rev-parse", "HEAD"], repo).trim();
+
+    const postLines = [...current];
+    postLines[0] = "line 1 main";
+    postLines[11] = "line 12 branch";
+    postLines.push("post merge");
+    writeFile(repo, "final #name.txt", snap(postLines));
+    const cPost = commitAll(repo, "post merge edit", "2020-01-08T00:00:00Z");
+
+    const expectedPathByHash = new Map<string, string>([
+      [cPost, "final #name.txt"],
+      [cMerge, "final #name.txt"],
+      [cMain, "final #name.txt"],
+      [cBranch, "final #name.txt"],
+      [c4, "final #name.txt"],
+      [c3, "mid name.txt"],
+      [c2, "orig.txt"],
+      [c1, "orig.txt"]
+    ]);
+    // Today's path does not exist in the oldest commit: that was the bug.
+    expect(() => runGit(["show", `${c1}:final #name.txt`], repo)).toThrow();
+
+    // Read every Timeline page through the one Timeline reader.
+    const entries: { hash: string; historicalPath?: string | null }[] = [];
+    for (let skip = 0, guard = 0; guard < 10; guard += 1) {
+      const page = await readTimelineFileHistory(
+        { repo, filePath: "final #name.txt", skip, limit: 2, dateType: "Author Date" },
+        { gitPath: () => "git" }
+      );
+      expect(page.error).toBeNull();
+      entries.push(...page.commits);
+      if (!page.hasMore) break;
+      expect(page.commits.length).toBeGreaterThan(0);
+      skip += page.commits.length;
+    }
+    expect(entries.map((entry) => entry.hash).filter((hash) => hash !== cMerge)).toEqual([
+      cPost,
+      cMain,
+      cBranch,
+      c4,
+      c3,
+      c2,
+      c1
+    ]);
+    for (const entry of entries) {
+      const expectedPath = expectedPathByHash.get(entry.hash);
+      expect(expectedPath, `unexpected commit ${entry.hash}`).toBeDefined();
+      expect(entry.historicalPath).toBe(expectedPath);
+      expect(runGit(["show", `${entry.hash}:${expectedPath ?? ""}`], repo)).not.toBe("");
+    }
+
+    const repoKey = fs.realpathSync(repo).replaceAll("\\", "/");
+    const handle = createGitTimelineProvider({
+      getKnownRepos: () => ({ [repoKey]: {} }),
+      gitPath: () => "git",
+      dateType: () => "Author Date",
+      shortHashLength: () => 8,
+      readHistory: (req) => readTimelineFileHistory(req, { gitPath: () => "git" }),
+      translate: (key) => key
+    });
+    const timeline = await handle.provider.provideTimeline(
+      makeFileUri(path.join(repo, "final #name.txt")),
+      { triggerKind: TimelineTriggerKind.Automatic },
+      makeToken()
+    );
+    expect(timeline?.items.length).toBe(entries.length);
+    for (const item of timeline?.items ?? []) {
+      expect(item.resourceUri).toBeDefined();
+      const decoded = decodeDiffDocUri(item.resourceUri as vscode.Uri);
+      expect(decoded.commit).toBe(item.id);
+      expect(decoded.filePath).toBe(expectedPathByHash.get(item.id ?? ""));
+      expect(runGit(["show", `${decoded.commit}:${decoded.filePath}`], repo)).not.toBe("");
+    }
+    handle.dispose();
+  });
+
+  it("leaves resourceUri undefined where the commit deleted the file", async () => {
+    const repo = initRepo(tempDir("ggl-timeline-deleted-"));
+    writeFile(repo, "gone.txt", "v1\n");
+    const c1 = commitAll(repo, "create gone", "2020-01-01T00:00:00Z");
+    writeFile(repo, "gone.txt", "v1\nv2\n");
+    const c2 = commitAll(repo, "edit gone", "2020-01-02T00:00:00Z");
+    runGit(["rm", "-q", "gone.txt"], repo);
+    const c3 = commitAll(repo, "delete gone", "2020-01-03T00:00:00Z");
+
+    const result = await readTimelineFileHistory(
+      { repo, filePath: "gone.txt", skip: 0, limit: 10, dateType: "Author Date" },
+      { gitPath: () => "git" }
+    );
+    expect(result.error).toBeNull();
+    expect(result.commits.map((entry) => entry.hash)).toEqual([c3, c2, c1]);
+    expect(result.commits.map((entry) => entry.historicalPath)).toEqual([
+      null,
+      "gone.txt",
+      "gone.txt"
+    ]);
+    expect(runGit(["show", `${c2}:gone.txt`], repo)).not.toBe("");
+
+    const repoKey = fs.realpathSync(repo).replaceAll("\\", "/");
+    const handle = createGitTimelineProvider({
+      getKnownRepos: () => ({ [repoKey]: {} }),
+      gitPath: () => "git",
+      dateType: () => "Author Date",
+      shortHashLength: () => 8,
+      readHistory: (req) => readTimelineFileHistory(req, { gitPath: () => "git" }),
+      translate: (key) => key
+    });
+    const timeline = await handle.provider.provideTimeline(
+      makeFileUri(path.join(repo, "gone.txt")),
+      { triggerKind: TimelineTriggerKind.Automatic },
+      makeToken()
+    );
+    expect(timeline?.items.map((item) => item.id)).toEqual([c3, c2, c1]);
+    expect(timeline?.items[0]?.resourceUri).toBeUndefined();
+    expect(timeline?.items[1]?.resourceUri).toBeDefined();
+    expect(timeline?.items[2]?.resourceUri).toBeDefined();
     handle.dispose();
   });
 });
