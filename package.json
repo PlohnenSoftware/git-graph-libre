@@ -918,6 +918,11 @@
           "default": false,
           "description": "%config.showPullButton%"
         },
+        "git-graph-libre.showSyncBranch": {
+          "type": "boolean",
+          "default": false,
+          "description": "%config.showSyncBranch%"
+        },
         "git-graph-libre.backend": {
           "type": "string",
           "enum": [

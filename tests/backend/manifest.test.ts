@@ -178,7 +178,8 @@ describe("extension manifest", () => {
     ["git-graph-libre.dialog.multiMerge.showLaneMode", false],
     ["git-graph-libre.restoreTabOnStartup", true],
     ["git-graph-libre.showStatusStrip", true],
-    ["git-graph-libre.showPullButton", false]
+    ["git-graph-libre.showPullButton", false],
+    ["git-graph-libre.showSyncBranch", false]
   ])("contributes %s as a boolean defaulting to %s", (key, expectedDefault) => {
     const manifest = readManifest();
     const setting = manifest.contributes.configuration.properties[key];

@@ -129,6 +129,14 @@ describe("configuration", () => {
     expect(config.showPullButton()).toBe(true);
   });
 
+  it("hides Sync by default and honors an opt-in", async () => {
+    const { config } = await import("@/config");
+    expect(config.showSyncBranch()).toBe(false);
+
+    settings.set("git-graph-libre.showSyncBranch", true);
+    expect(config.showSyncBranch()).toBe(true);
+  });
+
   it("pre-checks fetch tags by default and honors an opt-out", async () => {
     const { config } = await import("@/config");
     expect(config.fetchTagsByDefault()).toBe(true);
@@ -445,6 +453,7 @@ describe("configuration", () => {
     { accessor: "commitDetailsFileViewMode", expected: "tree" },
     { accessor: "tabIconColorTheme", expected: "color" },
     { accessor: "showPullButton", expected: false },
+    { accessor: "showSyncBranch", expected: false },
     { accessor: "backend", expected: "auto" },
     { accessor: "gitPath", expected: "git" },
     { accessor: "customBranchGlobPatterns", expected: [] }

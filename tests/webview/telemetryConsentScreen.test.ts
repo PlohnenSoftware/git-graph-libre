@@ -188,6 +188,7 @@ function makeConfig(consent: TelemetryConsent): Config {
     telemetryConsent: () => consent,
     tabIconColorTheme: () => "color",
     showPullButton: () => false,
+    showSyncBranch: () => false,
     gitPath: () => "git",
     // `git-cli` keeps the document build from loading the real addon.
     backend: () => "git-cli"

@@ -144,6 +144,8 @@
   "config.tabIconColorTheme.grey": "显示适合以灰度为主的 Visual Studio Code 颜色主题的灰色图标",
   "config.showPullButton": "在图形工具栏中显示“拉取”按钮，用于从上游拉取当前分支。",
   "config.showPullButton.title": "显示拉取按钮",
+  "config.showSyncBranch": "显示分支与其上游的同步：在图形工具栏中显示“同步”按钮，并在本地分支的菜单中显示“与 … 同步”。同步只获取这一个分支，然后对其快进，或在推送、变基或合并之前先询问。它从不在未询问的情况下推送，也从不强制。",
+  "config.showSyncBranch.title": "显示分支同步",
   "config.backend": "选择用于仓库读取的后端。自动模式在可用时使用内置 Rust 引擎，并回退到 Git 命令行；Git CLI 始终使用 Git 命令行。",
   "config.backend.title": "后端",
   "config.backend.auto": "自动（Rust 引擎，Git CLI 回退）",

@@ -69,6 +69,7 @@ function makeConfig(): Config {
     telemetryConsent: () => "enabled" as const,
     tabIconColorTheme: () => "color",
     showPullButton: () => true,
+    showSyncBranch: () => true,
     // Host-only: never called from the view state, but the mock is typed as
     // the whole config shape, so the accessor stays.
     backend: () => "auto",
@@ -136,6 +137,7 @@ describe("webview HTML", () => {
     expect(viewState.mergeNoFastForward).toBe(false);
     expect(viewState.pullBranchNoFastForward).toBe(true);
     expect(viewState.showPullButton).toBe(true);
+    expect(viewState.showSyncBranch).toBe(true);
     expect(viewState.showStatusStrip).toBe(true);
     expect(viewState.remotesControl).toBe("checkbox");
     expect(viewState.shortHashLength).toBe(12);

@@ -53,6 +53,7 @@ declare global {
     stashDisplay: GGL.StashDisplay;
     showTags: boolean;
     showPullButton: boolean;
+    showSyncBranch: boolean;
     showStatusStrip: boolean;
     shortHashLength: number;
   }

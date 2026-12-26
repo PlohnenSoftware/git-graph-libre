@@ -144,6 +144,8 @@
   "config.tabIconColorTheme.grey": "Pokaż szarą ikonę pasującą do motywów Visual Studio Code opartych głównie na skali szarości",
   "config.showPullButton": "Pokaż przycisk Pociągnij na pasku narzędzi grafu, aby pociągnąć bieżącą gałąź z jej gałęzi nadrzędnej.",
   "config.showPullButton.title": "Pokazywanie przycisku Pociągnij",
+  "config.showSyncBranch": "Pokaż synchronizację gałęzi z jej gałęzią nadrzędną: przycisk Synchronizuj na pasku narzędzi grafu i „Synchronizuj z …” w menu lokalnej gałęzi. Synchronizacja pobiera tylko tę jedną gałąź, a potem przewija ją szybko w przód albo pyta przed wypchnięciem, przebazowaniem lub scaleniem. Nigdy nie wypycha bez pytania i nigdy nie wymusza.",
+  "config.showSyncBranch.title": "Pokazywanie synchronizacji gałęzi",
   "config.backend": "Określa, który backend obsługuje odczyty repozytorium. Automatyczny używa wbudowanego silnika Rust, gdy jest dostępny, i przechodzi na wiersz poleceń Git; Git CLI zawsze używa wiersza poleceń Git.",
   "config.backend.title": "Backend",
   "config.backend.auto": "Automatyczny (silnik Rust z awaryjnym Git CLI)",

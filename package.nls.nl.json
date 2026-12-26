@@ -144,6 +144,8 @@
   "config.tabIconColorTheme.grey": "Een grijs pictogram weergeven dat past bij kleurthema's van Visual Studio Code die overwegend grijstinten gebruiken",
   "config.showPullButton": "Een knop Pullen weergeven in de werkbalk van de grafiek om de huidige branch van de upstream te pullen.",
   "config.showPullButton.title": "Knop Pullen weergeven",
+  "config.showSyncBranch": "Synchroniseren van een branch met de upstream weergeven: een knop Synchroniseren in de werkbalk van de grafiek en “Synchroniseren met …” in het menu van een lokale branch. Sync haalt alleen die branch op en fast-forwardt deze daarna, of vraagt eerst voordat er wordt gepusht, gerebased of gemerged. Er wordt nooit gepusht zonder te vragen en nooit geforceerd.",
+  "config.showSyncBranch.title": "Branchsynchronisatie weergeven",
   "config.backend": "Welke backend de repositorygegevens levert. Automatisch gebruikt waar mogelijk de ingebouwde Rust-engine en valt terug op de Git-opdrachtregel; Git CLI gebruikt altijd de Git-opdrachtregel.",
   "config.backend.title": "Backend",
   "config.backend.auto": "Automatisch (Rust-engine met Git CLI als terugvaloptie)",

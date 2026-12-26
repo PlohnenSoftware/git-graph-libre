@@ -144,6 +144,8 @@
   "config.tabIconColorTheme.grey": "Show a grey icon which suits Visual Studio Code color themes that are predominantly grayscale",
   "config.showPullButton": "Show a Pull button in the graph toolbar to pull the current branch from its upstream.",
   "config.showPullButton.title": "Show Pull Button",
+  "config.showSyncBranch": "Show Sync for a branch with its upstream: a Sync button in the graph toolbar and “Sync with …” in a local branch's menu. Sync fetches that one branch, then fast-forwards it, or asks before it pushes, rebases or merges. It never pushes without asking and never forces.",
+  "config.showSyncBranch.title": "Show Sync Branch",
   "config.backend": "Which backend serves repository reads. Automatic uses the built-in Rust engine where available and falls back to the Git command line; Git CLI always uses the Git command line.",
   "config.backend.title": "Backend",
   "config.backend.auto": "Automatic (Rust engine with Git CLI fallback)",

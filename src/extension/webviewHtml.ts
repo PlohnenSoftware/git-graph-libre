@@ -100,6 +100,7 @@ export function buildWebviewHtml(opts: {
     stashDisplay: config.stashDisplay(),
     showTags: config.showTags(),
     showPullButton: config.showPullButton(),
+    showSyncBranch: config.showSyncBranch(),
     showStatusStrip: config.showStatusStrip(),
     shortHashLength: config.shortHashLength(),
     language,

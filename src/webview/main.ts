@@ -3176,6 +3176,9 @@ class GitGraphView {
       case "showPullButton":
         this.config.showPullButton = value;
         return true;
+      case "showSyncBranch":
+        this.config.showSyncBranch = value;
+        return true;
       case "showStatusStrip":
         this.config.showStatusStrip = value;
         return true;
@@ -10898,6 +10901,7 @@ const gitGraph = new GitGraphView(
     stashDisplay: viewState.stashDisplay ?? "both",
     showTags: viewState.showTags,
     showPullButton: viewState.showPullButton ?? false,
+    showSyncBranch: viewState.showSyncBranch ?? false,
     showStatusStrip: viewState.showStatusStrip ?? true,
     shortHashLength: viewState.shortHashLength
   },

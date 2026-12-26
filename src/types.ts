@@ -359,6 +359,7 @@ export type GitGraphViewState = {
   /** The folder template for a new worktree; empty, or missing in older saved states, is the default. */
   worktreePathTemplate?: string;
   showPullButton?: boolean;
+  showSyncBranch?: boolean;
   showStatusStrip?: boolean;
   showTags: boolean;
   includeReflog: boolean;

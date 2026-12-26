@@ -265,6 +265,7 @@ export const config = {
     return value === "grey" ? "grey" : "color";
   },
   showPullButton: (): boolean => getConfig("showPullButton", false),
+  showSyncBranch: (): boolean => getConfig("showSyncBranch", false),
   backend: (): EngineBackend => getStringUnionConfig("backend", "auto", ["auto", "git-cli"]),
   gitPath: (): string =>
     pickGitPath(vscode.workspace.getConfiguration("git").get<unknown>("path", null), existsSync)

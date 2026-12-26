@@ -33,6 +33,7 @@ export const EXTENSION_SETTING_GROUP_ORDER: readonly ExtensionSettingGroupId[] =
  */
 export const WORKFLOW_SHORTCUT_CONFIG_KEYS: readonly string[] = [
   "showPullButton",
+  "showSyncBranch",
   "dialog.createBranch.showPushTargets",
   "dialog.addTag.showPushTargets",
   "dialog.addTag.autoIncrementName"
