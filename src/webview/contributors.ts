@@ -59,9 +59,18 @@ export const COAUTHOR_AGENTS: readonly CoauthorAgent[] = [
   {
     name: "Claude",
     maker: "Anthropic",
-    variants: ["Opus 5", "Opus 5.5", "Opus 5.6", "Sonnet 5", "Sonnet 5.5", "Haiku 5.5", "Fable 5.2"]
+    variants: [
+      "Opus 5",
+      "Opus 5.5",
+      "Opus 5.6",
+      "Sonnet 5",
+      "Sonnet 5.5",
+      "Sonnet 5.6",
+      "Haiku 5.5",
+      "Fable 5.2"
+    ]
   },
-  { name: "Codex", maker: "OpenAI", variants: [] },
+  { name: "Codex", maker: "OpenAI", variants: ["GPT-6.2 Sol", "GPT-6.3 Astra"] },
   { name: "Muse Code", maker: "Meta", variants: ["Muse Spark", "muse-wonder-full-1.0"] },
   {
     name: "Antigravity",

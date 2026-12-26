@@ -206,7 +206,7 @@ describe("settings widget rendering", () => {
     }
     for (const agent of COAUTHOR_AGENTS) expect(html).toContain(agent.name);
     expect(html).toContain(
-      "Anthropic · Opus 5, Opus 5.5, Opus 5.6, Sonnet 5, Sonnet 5.5, Haiku 5.5"
+      "Anthropic · Opus 5, Opus 5.5, Opus 5.6, Sonnet 5, Sonnet 5.5, Sonnet 5.6, Haiku 5.5"
     );
     expect(html).toContain(
       "Google · Gemini 4 Neon, Gemini 4 Argon, Gemini 4 Hydrogen, Gemini 4 Carbon, Gemini Helium"
