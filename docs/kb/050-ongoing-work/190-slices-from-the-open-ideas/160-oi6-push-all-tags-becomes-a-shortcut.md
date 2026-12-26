@@ -93,7 +93,11 @@ after them, and so both merge without a conflict.
   `d509425a G feat(toolbar): hide Push All Tags behind its opt-in setting (OI6)`,
   `cf438e5b G docs(toolbar): document the opt-in Push All Tags button (OI6)`,
   plus the commit that carries this report.
-- **Pull request:** to be opened with `slice-pr` after this report commit.
+- **Pull request:** [#155](https://github.com/PlohnenSoftware/git-graph-libre/pull/155). After it
+  opened, the branch was rebased onto the current `main` by the
+  integration side, so the commit hashes above are the ones this report
+  was written against; the rebased branch also carries its follow-up fix
+  naming the new setting in `graphOrder.test.ts`.
 - **Changelog and docs:** `CHANGELOG.md` under **[Unreleased] → Changed**
   (the button is hidden by default, and `showPushAllTagsButton` in
   Settings → Extension → Workflow Shortcuts brings it back); `README.md`
