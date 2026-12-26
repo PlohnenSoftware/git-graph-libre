@@ -430,11 +430,14 @@ where
         let (suspect_hunks, has_multi) = {
             let current: &[u8] = current_file_path.as_ref();
             let requested: &[u8] = self.file_path.as_ref();
-            let under_current_name = |hunk: &UnblamedHunk| {
-                hunk.source_file_name
-                    .as_ref()
-                    .map_or(requested, |name| name.as_ref())
-                    == current
+            // A hunk with no name of its own reaches `suspect` under the requested name.
+            let requested_is_current = requested == current;
+            let under_current_name = |hunk: &UnblamedHunk| match &hunk.source_file_name {
+                None => requested_is_current,
+                Some(name) => {
+                    let name: &[u8] = name.as_ref();
+                    name == current
+                }
             };
             if suspect_hunks.iter().all(&under_current_name) {
                 (suspect_hunks, pulled_multi)
