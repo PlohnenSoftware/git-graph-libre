@@ -421,6 +421,35 @@ where
             return Ok(self.blame_root(suspect, suspect_hunks, &current_file_path));
         }
 
+        // Lines can reach `suspect` under more than one file name, as after a merge that
+        // joins several renamed files into one. Only the hunks under `current_file_path`
+        // may be blamed against the blob at that name, so the rest wait for another visit
+        // to `suspect`, one name at a time. (The same one-name-at-a-time requeue that
+        // fixed this in gitoxide's `gix-blame`, `5913828f2`.) The common single-name case
+        // keeps the hunks as they are and allocates nothing.
+        let (suspect_hunks, has_multi) = {
+            let current: &[u8] = current_file_path.as_ref();
+            let requested: &[u8] = self.file_path.as_ref();
+            let under_current_name = |hunk: &UnblamedHunk| {
+                hunk.source_file_name
+                    .as_ref()
+                    .map_or(requested, |name| name.as_ref())
+                    == current
+            };
+            if suspect_hunks.iter().all(&under_current_name) {
+                (suspect_hunks, pulled_multi)
+            } else {
+                let (under_current, deferred): (Vec<UnblamedHunk>, Vec<UnblamedHunk>) =
+                    suspect_hunks.into_iter().partition(under_current_name);
+                let has_multi = under_current.iter().any(|hunk| hunk.suspects.len() > 1);
+                for hunk in deferred {
+                    store_hunk(hunk, &mut self.by_commit, &mut self.multi_hunks);
+                }
+                self.enqueue(suspect, meta.commit_time);
+                (under_current, has_multi)
+            }
+        };
+
         let cached_entry = self.take_previous_entry(suspect, &current_file_path);
 
         // Changed-path Bloom filter fast-path against first parent (`parents[0]`):
@@ -431,7 +460,7 @@ where
                 suspect,
                 meta.parents[0],
                 suspect_hunks,
-                pulled_multi,
+                has_multi,
                 cached_entry,
                 current_file_path,
             )?;
@@ -462,7 +491,7 @@ where
                     suspect.id,
                     id,
                     suspect_hunks,
-                    pulled_multi,
+                    has_multi,
                     &mut self.by_commit,
                     &mut self.multi_hunks,
                 );
