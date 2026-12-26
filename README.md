@@ -152,7 +152,8 @@
   subfolders (one level down by default via `maxDepthOfRepoSearch`, skipping
   `node_modules`), nested repositories inside another repository, and declared
   Git submodules — in one workspace; reload the extension after changing
-  `.gitmodules`
+  `.gitmodules`. Set `repository.order` to list repositories by path (the
+  default), by name, or with the one you opened last first
 - **Startup diagnostics and recovery**: See Git availability, repository
   discovery, and Rust engine status when the graph cannot open. If Git rejects
   a repository's ownership, confirm **Trust this repository in Git** to add
@@ -283,6 +284,7 @@ All settings use the `git-graph-libre` prefix.
 | `repository.fetchTagsByDefault`                | `true`          | Pre-check "Fetch all tags" in the Fetch dialog   |
 | `repository.includeReflog`                     | `false`         | Include commits referenced only by reflogs       |
 | `repository.includeUnreachableCommits`         | `false`         | Scan for unreachable commits in Show All         |
+| `repository.order`                             | `"path"`        | Order of the repository list: `"path"`, `"name"`, or `"lastUsed"` (the one opened last first, the others by path); worktrees and nested repositories stay below their repository |
 | `repository.muteMergeCommits`                  | `false`         | Mute merge commit messages (opt-in)              |
 | `repository.showTagRemotes`                    | `"origin"`      | Remotes checked for tag badges: `"off"`, `"origin"` or `"all"` |
 | `repository.hideBranches`                      | `[]`            | Branch names/globs the graph never shows (the checked-out branch stays) |

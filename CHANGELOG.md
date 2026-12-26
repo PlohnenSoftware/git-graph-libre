@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Repository order.** `git-graph-libre.repository.order` sets the order of the
+  repository list: by full path (`path`, the default and the order until now), by
+  the name the list shows (`name`), or with the repository you opened last first
+  (`lastUsed`). Worktrees and nested repositories stay below their repository.
+  Find it in **Settings → Extension**.
+
 ## [1.14.0] - 2026-12-26
 
 Sync a branch in one click, follow a file in VS Code's Timeline, and see what
