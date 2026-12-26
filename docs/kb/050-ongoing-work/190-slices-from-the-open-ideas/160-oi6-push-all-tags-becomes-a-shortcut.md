@@ -7,7 +7,7 @@ summary: >-
 
 # OI6: Push All Tags becomes an opt-in shortcut
 
-Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-26
+Status: done — awaiting integration
 
 ## What and why
 
@@ -85,15 +85,88 @@ after them, and so both merge without a conflict.
 
 ## Report
 
-Branch:
-Checks (what ran, how, and what came out — facts only):
-
-Changed files:
-
-Where the code did not match this page:
-
-Open questions for the maintainer:
-
-Not done (and why):
-
-Commits:
+- **Agent / date:** Muse Wonder Full 1.0 (muse), 2026-12-26 04:26
+- **Branch and commits:** `feat/oi6-push-all-tags-shortcut` —
+  `f8550e6d G docs(kb): claim OI6 for Muse Wonder Full 1.0 (muse)` (the
+  manager's claim commit), then this slice's commits
+  `f32410ef G feat(toolbar): add the showPushAllTagsButton setting (OI6)`,
+  `d509425a G feat(toolbar): hide Push All Tags behind its opt-in setting (OI6)`,
+  `cf438e5b G docs(toolbar): document the opt-in Push All Tags button (OI6)`,
+  plus the commit that carries this report.
+- **Pull request:** to be opened with `slice-pr` after this report commit.
+- **Changelog and docs:** `CHANGELOG.md` under **[Unreleased] → Changed**
+  (the button is hidden by default, and `showPushAllTagsButton` in
+  Settings → Extension → Workflow Shortcuts brings it back); `README.md`
+  settings table row for `showPushAllTagsButton` (that table is the only
+  place the README names this button);
+  `docs/kb/020-rules/050-product-design-and-workflow-shortcuts.md` lists
+  `showPushAllTagsButton` among the bucket 2 examples. A search of the
+  knowledge base found no other current page saying the button is always
+  shown; the remaining mentions are history records and this slice.
+- **Files changed:** 24 files, +300/−4 against the claim commit
+  (`git diff --stat f8550e6d..HEAD`, before this report): `package.json`
+  +5, the five `package.nls*.json` +2 each, `src/config.ts` +1,
+  `src/types.ts` +1, `src/extension/webviewHtml.ts` +1,
+  `src/webview/global.d.ts` +1, `src/webview/settingsGroups.ts` +1,
+  `src/webview/main.ts` +14/−2, `README.md` +1, `CHANGELOG.md` +5, the
+  Workflow Shortcuts page +3/−2, tests (`config` +9, `manifest` +1,
+  `graph` +1, `settingsWidget` +1, `telemetryConsentScreen` +1,
+  `webviewHtml` +2, `rendering` +4, `fetchDialogDefaults` +3, new
+  `toolbarPushAllTagsButton` +235). Every new line sits directly before
+  its `showPullButton` or `updatePullButtonState()` line, as this page
+  asks. The nl, pl, zh-cn and zh-tw setting texts are this agent's
+  translations, following the Pull button's wording and each language's
+  existing "Push All Tags" string.
+- **Tests added or changed:** new `tests/webview/toolbarPushAllTagsButton.test.ts`
+  (5 tests: hidden by default with a remote, also with the setting absent
+  from the view state; shown when on with a remote; hidden without a
+  remote; shows and hides live from the settings hub; a click opens the
+  dialog and submits `pushAllTags`). With the gating line removed for one
+  run, 2 of those 5 failed; the line was put back and they pass. Setting
+  coverage added as for `showSyncBranch` in `config` (a dedicated test and
+  a defaults entry), `manifest`, `webviewHtml`, `telemetryConsentScreen`,
+  `settingsWidget` (the exact Workflow Shortcuts order) and `graph`. The
+  `rendering` and `fetchDialogDefaults` fixtures now opt in, so their
+  existing shown-button assertions are unchanged in what they check.
+- **Gates:** all through `slice-check`. Vitest backend `config` and
+  `manifest`: 152 passed. Vitest webview `webviewHtml`,
+  `telemetryConsentScreen`, `settingsWidget`, `graph`: 62 passed. New
+  file with `toolbarPullButton` and `webviewToolbar`: 20 passed;
+  `toolbarPushAllTagsButton` with `fetchDialogDefaults`: 10 passed;
+  `rendering`: 115 passed. Full webview project: 1846 passed, 2 skipped,
+  25 failed — exactly the known Windows set (6 in `worktreeHandlers`, 1 in
+  `repoFileWatcher`, 9 in `commandManager`, 3 each in `blameTabPanel`,
+  `diffTabPanel` and `statsTabPanel`), no failure outside it. Backend
+  files importing `@/config`, with `config` and `manifest`: 193 passed in
+  7 files. `tsc` for `src`, `src/webview` and `tests`: passed. Strict
+  Biome (`biome.strict.jsonc --error-on-warnings`) on every touched
+  `.ts`/`.json` file: passed, 21 files. `scripts/check-l10n.js`: complete
+  in all five languages (169 `package.nls` keys). Knowledge base
+  housekeeping rebuilt the index (already current) and `--check` passed.
+  Sonar: integrator. Coverage: not run (integrator).
+- **Acceptance:** setting `git-graph-libre.showPushAllTagsButton`,
+  boolean, `false` by default, titled "Show Push All Tags Button", in
+  Settings → Extension → Workflow Shortcuts — met (`manifest`, `config`
+  and `settingsWidget` tests). Off hides the button with or without a
+  remote, on without a remote stays hidden, on with a remote shows it as
+  before — met (the 5 new page tests). Changes at once without a reload —
+  met (the live-toggle test, through `updateExtensionSetting`). The
+  dialog, the `pushAllTags` action, its telemetry name and **Push Tag**
+  in a tag's menu unchanged — met (no diff there; the click test and the
+  existing `rendering` push-all-tags test still submit the same message).
+  The button's state in its own `updatePushAllTagsButtonState()`, called
+  wherever `updatePullButtonState()` is — met (all three call sites, each
+  new call directly before the Pull one). Tests and documents named on
+  this page — met, as listed above.
+- **Deviations from the slice:** none. Where the code did not match this
+  page: nothing material; the places were found by function name
+  (`updateRemoteActionsVisibility` was the one method setting
+  `pushTagsBtn.hidden` and `.disabled`, as the page says).
+- **Open questions / follow-ups:** none for a decision. To be tried by hand
+  in VS Code (nobody could during this run): with a remote, the button is
+  gone by default; turning on **Show Push All Tags Button** under
+  Settings → Extension → Workflow Shortcuts shows it without reloading
+  the graph, turning it off hides it again; in a repository without a
+  remote it stays hidden either way; a click opens the Push All Tags
+  dialog and a push still works; the setting's translated title and
+  description read well in each language.
