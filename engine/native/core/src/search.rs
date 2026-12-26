@@ -29,11 +29,12 @@ use crate::repository::{Repo, Shallow};
 use crate::text::{self, CommitText};
 use crate::types::{GitSearchResult, RefReadOptions, SearchOptions};
 
-/// A query that could be an abbreviated object id. Mirrors the CLI's `/^[0-9a-f]{4,40}$/i`, which
-/// is what decides whether the hash lookup runs at all.
+/// A query that could be an abbreviated object id. Mirrors the CLI's `/^[0-9a-f]{4,64}$/i`, which
+/// is what decides whether the hash lookup runs at all. The upper end is the full length of a
+/// SHA-256 object name; SHA-1 names stop at 40.
 fn is_hash_like(query: &str) -> bool {
     let length = query.len();
-    (4..=40).contains(&length) && query.chars().all(|c| c.is_ascii_hexdigit())
+    (4..=64).contains(&length) && query.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// The tips the search walks, which are the refs the *view is showing* rather than everything.

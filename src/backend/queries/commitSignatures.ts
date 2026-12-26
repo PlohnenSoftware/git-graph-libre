@@ -63,7 +63,7 @@ export function parseCommitSignature(
   };
 }
 
-const commitHeaderRegex = /^([0-9a-f]{40}) commit \d+$/;
+const commitHeaderRegex = /^([0-9a-f]{40}(?:[0-9a-f]{24})?) commit \d+$/;
 const gpgsigPrefix = "gpgsig ";
 
 /**

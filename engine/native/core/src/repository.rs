@@ -228,14 +228,19 @@ fn effective_pack_cache_bytes(configured: Option<i64>) -> usize {
 }
 
 /// What a failed open means to the caller: gix classifies a trust refusal (the ownership check,
-/// whether discovery or the open raised it) as permission denied, which is the only thing that
-/// separates "Git would refuse this" from "there is no repository here".
+/// whether discovery or the open raised it) as permission denied, which separates "Git would
+/// refuse this" from every other failure. Of the rest, only discovery finding no repository at
+/// all is `NotARepository`; a repository that is there but cannot be opened — an object format
+/// or extension this engine does not read, a configuration it cannot load — is `Unsupported`,
+/// so the caller hands it to Git instead of reporting that no repository exists.
 fn open_error(path: &Path, error: &gix::Error) -> Error {
     let message = format!("{}: {error}", path.display());
     if error.is_permission_denied() {
         Error::untrusted(message)
-    } else {
+    } else if error.is_not_found() {
         Error::not_a_repository(message)
+    } else {
+        Error::unsupported(message)
     }
 }
 
