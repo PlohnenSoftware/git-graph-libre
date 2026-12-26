@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { IssueLinkingConfig } from "@/types";
 import { escapeHtml } from "./html";
 
@@ -26,13 +28,16 @@ export function linkifyText(text: string, issueLinking: IssueLinkingConfig | nul
 
   for (const link of links) {
     html += escapeHtml(text.slice(lastIndex, link.start));
-    const escapedUrl = escapeHtml(link.url);
-    html += `<a class="externalLink" href="${escapedUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.displayText)}</a>`;
+    html += renderExternalLink(link);
     lastIndex = link.end;
   }
 
   html += escapeHtml(text.slice(lastIndex));
   return html.replaceAll("\n", "<br>");
+}
+
+export function renderExternalLink({ url, displayText }: TextLink): string {
+  return `<a class="externalLink" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(displayText)}</a>`;
 }
 
 export function extractIssueLinks(
@@ -124,7 +129,7 @@ function buildIssueUrl(match: RegExpExecArray, urlTemplate: string) {
   return isSafeUrl(url) ? url : null;
 }
 
-function isSafeUrl(value: string) {
+export function isSafeUrl(value: string) {
   try {
     const url = new URL(value);
     return url.protocol === "http:" || url.protocol === "https:";
@@ -135,18 +140,21 @@ function isSafeUrl(value: string) {
 
 function splitTrailingUrlPunctuation(rawUrl: string): { url: string; suffix: string } {
   let end = rawUrl.length;
-  while (end > 0 && shouldTrimTrailingCharacter(rawUrl.slice(0, end), rawUrl[end - 1])) {
+  const excessClosers = new Map<string, number>();
+  while (end > 0) {
+    const character = rawUrl[end - 1];
+    if (!trailingPunctuation.has(character)) {
+      if (!isTrailingCloser(character)) break;
+      // Track each balance once. A long run of closers only changes its own balance.
+      const excess =
+        excessClosers.get(character) ??
+        countCharacter(rawUrl, character) - countCharacter(rawUrl, trailingClosers[character]);
+      if (excess <= 0) break;
+      excessClosers.set(character, excess - 1);
+    }
     end -= 1;
   }
   return { url: rawUrl.slice(0, end), suffix: rawUrl.slice(end) };
-}
-
-function shouldTrimTrailingCharacter(url: string, character: string): boolean {
-  if (trailingPunctuation.has(character)) return true;
-  if (!isTrailingCloser(character)) return false;
-
-  const opener = trailingClosers[character];
-  return countCharacter(url, character) > countCharacter(url, opener);
 }
 
 function isTrailingCloser(character: string): character is keyof typeof trailingClosers {
