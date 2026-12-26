@@ -218,3 +218,39 @@ describe("what a sync does with its answer", () => {
     expect(sent(vscode, "syncBranch")).toHaveLength(0);
   });
 });
+
+describe("the Sync toolbar button", () => {
+  function syncButton(): HTMLButtonElement {
+    const button = document.getElementById("syncBtn") as HTMLButtonElement | null;
+    if (button === null) throw new Error("Missing syncBtn");
+    return button;
+  }
+
+  it("sits beside Pull, names branch and upstream, and syncs the checked-out branch", async () => {
+    const vscode = await boot(true);
+    const button = syncButton();
+
+    expect(button.hidden).toBe(false);
+    expect(button.disabled).toBe(false);
+    expect(button.title).toBe("Sync main with origin/main");
+    expect(button.getAttribute("aria-label")).toBe("Sync main with origin/main");
+
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(sent(vscode, "branchSyncState").at(-1)).toMatchObject({ branch: "main" });
+    expect(dialogText()).toContain("Fetching origin/main ...");
+  });
+
+  it("stays hidden with the setting off, and shows disabled without an upstream", async () => {
+    await boot(false);
+    expect(syncButton().hidden).toBe(true);
+
+    vi.resetModules();
+    document.body.innerHTML = "";
+    await boot(true, {});
+
+    expect(syncButton().hidden).toBe(false);
+    expect(syncButton().disabled).toBe(true);
+    expect(syncButton().title).toBe("Sync (current branch has no upstream)");
+  });
+});

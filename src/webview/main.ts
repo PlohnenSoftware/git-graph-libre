@@ -785,6 +785,7 @@ class GitGraphView {
   private readonly findSearchHistoryBtn: HTMLButtonElement;
   private readonly fetchBtn: HTMLButtonElement;
   private readonly pullBtn: HTMLButtonElement;
+  private readonly syncBtn: HTMLButtonElement;
   private readonly pushTagsBtn: HTMLButtonElement;
   private readonly statisticsBtn: HTMLButtonElement | null;
   private readonly branchControlElem: HTMLElement;
@@ -1052,6 +1053,7 @@ class GitGraphView {
     this.findSearchHistoryBtn = requireElement<HTMLButtonElement>("findSearchHistoryBtn");
     this.fetchBtn = requireElement<HTMLButtonElement>("fetchBtn");
     this.pullBtn = requireElement<HTMLButtonElement>("pullBtn");
+    this.syncBtn = requireElement<HTMLButtonElement>("syncBtn");
     this.pushTagsBtn = requireElement<HTMLButtonElement>("pushTagsBtn");
     this.statisticsBtn = document.getElementById("statisticsBtn") as HTMLButtonElement | null;
     this.branchControlElem = requireElement("branchControl");
@@ -1099,6 +1101,9 @@ class GitGraphView {
     });
     this.pullBtn.addEventListener("click", () => {
       this.showToolbarPullDialog();
+    });
+    this.syncBtn.addEventListener("click", () => {
+      if (this.gitBranchHead !== null) this.requestBranchSync(this.gitBranchHead);
     });
     this.pushTagsBtn.addEventListener("click", () => {
       this.showPushAllTagsDialog();
@@ -1330,6 +1335,7 @@ class GitGraphView {
     this.pushTagsBtn.hidden = !hasRemotes;
     this.pushTagsBtn.disabled = !hasRemotes;
     this.updatePullButtonState();
+    this.updateSyncButtonState();
   }
 
   private resolveCurrentPullState() {
@@ -1358,6 +1364,31 @@ class GitGraphView {
     this.pullBtn.disabled = !state.visible || state.disabled;
     this.pullBtn.title = label;
     this.pullBtn.setAttribute("aria-label", label);
+  }
+
+  /** The Sync button stands or falls with the same target as Pull, on its own setting. */
+  private updateSyncButtonState() {
+    const hasRemotes = this.currentRepo !== "" && this.gitRemotes.length > 0;
+    const isBare = this.gitWorktrees.some((worktree) => worktree.isCurrent && worktree.bare);
+    const state = resolveToolbarPullState({
+      enabled: this.config.showSyncBranch,
+      hasRemotes,
+      isBare,
+      branchHead: this.gitBranchHead,
+      upstreams: this.gitUpstreams,
+      remoteNames: this.getRemoteNames()
+    });
+    const label = formatToolbarPullLabel(state, {
+      pull: l10n.sync,
+      pullCurrentBranch: l10n.syncCurrentBranch,
+      pullUnavailableDetached: l10n.syncUnavailableDetached,
+      pullUnavailableNoUpstream: l10n.syncUnavailableNoUpstream,
+      pullUnavailableBare: l10n.syncUnavailableBare
+    });
+    this.syncBtn.hidden = !state.visible;
+    this.syncBtn.disabled = !state.visible || state.disabled;
+    this.syncBtn.title = label;
+    this.syncBtn.setAttribute("aria-label", label);
   }
 
   private updateStatusStripVisibility() {
@@ -1459,6 +1490,7 @@ class GitGraphView {
     this.updateFilterDropdowns();
     this.updateNoCommitsControls();
     this.updatePullButtonState();
+    this.updateSyncButtonState();
 
     this.triggerLoadBranchesCallback(true, isRepo);
   }
@@ -3062,6 +3094,7 @@ class GitGraphView {
     this.updateFilterDropdowns();
     this.updateRemotesControlVisibility();
     this.updatePullButtonState();
+    this.updateSyncButtonState();
     this.updateStatusStripVisibility();
 
     reloadHistory = reloadHistory || this.hasRepoFilterDefaultsChanged(beforeDefaults);

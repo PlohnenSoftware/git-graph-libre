@@ -38,7 +38,10 @@ function latestId(
   return sent(vscode, command).at(-1)?.requestId ?? -1;
 }
 
-export async function boot(syncOn = true): Promise<Vscode> {
+export async function boot(
+  syncOn = true,
+  upstreams: Record<string, string | null> = { main: "origin/main", feature: "origin/feature" }
+): Promise<Vscode> {
   const vscode = createVscodeMock();
   setupHtml({ ...viewState, showSyncBranch: syncOn });
   await import("@/webview/main");
@@ -60,7 +63,7 @@ export async function boot(syncOn = true): Promise<Vscode> {
     isRepo: true,
     error: null,
     worktrees: [],
-    upstreams: { main: "origin/main", feature: "origin/feature" }
+    upstreams
   });
   receive({
     command: "loadCommits",

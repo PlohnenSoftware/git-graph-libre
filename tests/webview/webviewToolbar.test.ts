@@ -97,6 +97,16 @@ describe("buildWebviewToolbar", () => {
     expect(pull?.querySelector("svg.octicon-repo-pull")).not.toBeNull();
     expect(fetch?.nextElementSibling?.id).toBe("pullBtn");
 
+    // Opt-in Sync button sits right beside Pull, hidden by default.
+    const sync = document.getElementById("syncBtn") as HTMLButtonElement | null;
+    expect(sync?.tagName).toBe("BUTTON");
+    expect(sync?.type).toBe("button");
+    expect(sync?.hidden).toBe(true);
+    expect(sync?.getAttribute("aria-label")).toBe("Sync");
+    expect(sync?.getAttribute("title")).toBe("Sync");
+    expect(sync?.querySelector("svg.octicon-arrow-switch")).not.toBeNull();
+    expect(pull?.nextElementSibling?.id).toBe("syncBtn");
+
     // "Push all tags" is the repository-level tag action beside fetch/pull.
     const pushTags = document.getElementById("pushTagsBtn") as HTMLButtonElement | null;
     expect(pushTags?.tagName).toBe("BUTTON");
@@ -106,7 +116,7 @@ describe("buildWebviewToolbar", () => {
     expect(pushTags?.getAttribute("aria-label")).toBe("Push All Tags");
     expect(pushTags?.getAttribute("title")).toBe("Push All Tags");
     expect(pushTags?.querySelector("svg.octicon-upload")).not.toBeNull();
-    expect(pull?.nextElementSibling?.id).toBe("pushTagsBtn");
+    expect(sync?.nextElementSibling?.id).toBe("pushTagsBtn");
 
     // "Show Reflog" opens the Reflog tab for the graph's repository (F1-03).
     const reflog = document.getElementById("reflogBtn") as HTMLButtonElement | null;
