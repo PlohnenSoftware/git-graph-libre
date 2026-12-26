@@ -248,3 +248,21 @@ commit details.
     panel is open
   - The slice's own open point stands: the same file click for the open
     worktree's panel — the maintainer decides
+
+## Manager review
+
+Tried on 2026-12-26 in VS Code 1.101.0 on Windows, once with the engine and once
+with `git-cli`, in a repository with three worktrees that all had changes (one
+with a space and an "ä" in its path). The results were the same:
+
+- Six fast clicks on the three rows end with the files of the last one.
+- Changed, deleted, renamed and new files open as the table says (the new one was
+  opened with Enter). A new folder opens nothing.
+- An edit saved in the diff is written in that worktree only.
+- Staging in the open worktree after all this stays there. The other two are
+  untouched.
+- A worktree that becomes clean loses its row and its panel.
+- The panel is easy to read in the light, dark and high-contrast themes, and the
+  focus frame around a file shows in light and high contrast (engine only).
+
+Not tried: macOS, Linux, and removing a worktree while its panel is open.
