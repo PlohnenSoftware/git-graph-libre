@@ -263,21 +263,23 @@ async function viewComparisonChanges(
  * right side, or the left when there is no right. A `"*"` side is the file
  * on disk, as in `viewWorktreeDiff`; a file whose disk path would leave
  * the repository cannot be opened that way, so it is left out rather than
- * taken at its word.
+ * taken at its word. Beside the file on disk, a version carries that file's
+ * path, or the editor would mark every changed file as renamed.
  */
 function buildComparisonChangeResources(
   input: ViewComparisonChangesInput
 ): Array<[vscode.Uri, vscode.Uri | undefined, vscode.Uri | undefined]> {
   const resources: Array<[vscode.Uri, vscode.Uri | undefined, vscode.Uri | undefined]> = [];
+  const besideDisk = worktreeSideOf(input.oldRef, input.newRef) !== null;
   for (const change of input.fileChanges) {
     const left =
       change.type === "A"
         ? undefined
-        : comparisonSideUri(input.repo, input.oldRef, change.oldFilePath);
+        : comparisonSideUri(input.repo, input.oldRef, change.oldFilePath, besideDisk);
     const right =
       change.type === "D"
         ? undefined
-        : comparisonSideUri(input.repo, input.newRef, change.newFilePath);
+        : comparisonSideUri(input.repo, input.newRef, change.newFilePath, besideDisk);
     if (left === null || right === null) continue;
     const label = right ?? left;
     if (label === undefined) continue;
@@ -286,10 +288,17 @@ function buildComparisonChangeResources(
   return resources;
 }
 
-function comparisonSideUri(repo: string, ref: string, filePath: string): vscode.Uri | null {
-  if (ref !== "*") return encodeDiffDocUri(repo, filePath, ref);
+function comparisonSideUri(
+  repo: string,
+  ref: string,
+  filePath: string,
+  besideDisk: boolean
+): vscode.Uri | null {
+  if (!besideDisk) return encodeDiffDocUri(repo, filePath, ref);
   const absolutePath = resolveRepoFilePath(repo, filePath);
-  return absolutePath === null ? null : vscode.Uri.file(absolutePath);
+  if (absolutePath === null) return null;
+  const diskUri = vscode.Uri.file(absolutePath);
+  return ref === "*" ? diskUri : encodeDiffDocUri(repo, filePath, ref, diskUri);
 }
 
 /** The editor title for a whole comparison: the two sides `viewDiff` titles one file by, without a file name. */

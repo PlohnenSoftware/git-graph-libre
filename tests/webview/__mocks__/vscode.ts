@@ -78,7 +78,11 @@ export const extensions = {
 };
 
 export const Uri = {
-  file: (fsPath: string) => ({ fsPath }),
+  // As VS Code does it: forward slashes, and one in front of a drive letter.
+  file: (fsPath: string) => {
+    const uriPath = fsPath.replaceAll("\\", "/");
+    return { fsPath, path: uriPath.startsWith("/") ? uriPath : `/${uriPath}` };
+  },
   from: (components: { scheme: string; path?: string; query?: string }) => {
     const query = components.query ?? "";
     const value = `${components.scheme}:${components.path ?? ""}${query === "" ? "" : `?${query}`}`;

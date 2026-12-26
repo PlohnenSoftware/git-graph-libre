@@ -27,11 +27,13 @@ import {
   warningMessageResults
 } from "@tests/webview/__mocks__/vscode";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as vscode from "vscode";
 import type { AvatarManager } from "@/avatarManager";
 import { createSimpleGit, type GitClient } from "@/backend/gitClient";
 import { setOperationLog, traceRequest } from "@/backend/utils/operationLog";
 import type { BlameOpenTarget } from "@/blameTabTypes";
 import type { Config } from "@/config";
+import { decodeDiffDocUri } from "@/diffDocProvider";
 import type { DiffTabRequest } from "@/diffTabTypes";
 import { registerMessageHandlers } from "@/extension/messageHandler";
 import type { RepoManager } from "@/extension/repoManager";
@@ -1531,7 +1533,8 @@ describe("registerMessageHandlers", () => {
       newRef: "*",
       fileChanges: [
         { oldFilePath: "src/example.ts", newFilePath: "src/example.ts", type: "M" },
-        { oldFilePath: "src/gone.ts", newFilePath: "src/gone.ts", type: "D" }
+        { oldFilePath: "src/gone.ts", newFilePath: "src/gone.ts", type: "D" },
+        { oldFilePath: "src/before.ts", newFilePath: "src/after.ts", type: "R" }
       ]
     });
 
@@ -1544,8 +1547,23 @@ describe("registerMessageHandlers", () => {
     expect(command?.[0]).toBe("vscode.changes");
     expect(command?.[1]).toBe("abcd ↔ Working Tree");
     if (command === undefined) throw new Error("Expected a vscode.changes command");
-    const [changed, deleted] = command[2] as Array<[unknown, unknown, unknown]>;
-    expect(changed[1]).toMatchObject({ path: "/src/example.ts" });
+    type Sides = [unknown, vscode.Uri | undefined, vscode.Uri | undefined];
+    const [changed, deleted, renamed] = command[2] as Sides[];
+    // The editor calls a file renamed when the paths of its sides differ, so
+    // the old version has the path of the file on disk, and only a file that
+    // really was renamed has two.
+    expect(changed[1]?.path).toBe(changed[2]?.path);
+    expect(changed[1]?.query).toContain("commit=abcdef1234567890");
+    expect(renamed[1]?.path).not.toBe(renamed[2]?.path);
+    expect(
+      [changed, deleted, renamed].map(([, left]) => decodeDiffDocUri(left as vscode.Uri))
+    ).toEqual(
+      ["src/example.ts", "src/gone.ts", "src/before.ts"].map((filePath) => ({
+        filePath,
+        commit: "abcdef1234567890",
+        repo
+      }))
+    );
     expect(changed[2]).toMatchObject({ fsPath: path.join(repo, "src/example.ts") });
     expect(changed[0]).toBe(changed[2]);
     expect(deleted[2]).toBeUndefined();
@@ -1562,9 +1580,10 @@ describe("registerMessageHandlers", () => {
     const swapped = executedCommands[executedCommands.length - 1];
     expect(swapped?.[1]).toBe("Working Tree ↔ abcd");
     if (swapped === undefined) throw new Error("Expected a vscode.changes command");
-    const [swappedEntry] = swapped[2] as Array<[unknown, unknown, unknown]>;
+    const [swappedEntry] = swapped[2] as Sides[];
     expect(swappedEntry[1]).toMatchObject({ fsPath: path.join(repo, "src/example.ts") });
-    expect(swappedEntry[2]).toMatchObject({ path: "/src/example.ts" });
+    expect(swappedEntry[2]?.path).toBe(swappedEntry[1]?.path);
+    expect(decodeDiffDocUri(swappedEntry[2] as vscode.Uri).filePath).toBe("src/example.ts");
   });
 
   it("refuses a working-tree path outside the repository and an empty comparison", async () => {

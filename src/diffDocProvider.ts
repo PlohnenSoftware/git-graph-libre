@@ -265,20 +265,34 @@ export class DiffDocProvider implements vscode.FileSystemProvider {
  * there and drop the commit and repository, and a `%` was decoded once too
  * often. The path gets a leading `/` because a file system refuses an
  * address without one; `decodeDiffDocUri` takes it off again.
+ *
+ * `diskUri` is the file's place on disk, for a version that VS Code shows
+ * beside the file itself. The address then has the same path, because the
+ * multi-file diff editor calls a file renamed when the two paths differ. The
+ * path in the repository goes into the query instead.
  */
-export function encodeDiffDocUri(repo: string, path: string, commit: string): vscode.Uri {
+export function encodeDiffDocUri(
+  repo: string,
+  path: string,
+  commit: string,
+  diskUri?: vscode.Uri
+): vscode.Uri {
+  const repoPath = getPathFromStr(path);
   const query = `commit=${encodeURIComponent(commit)}&repo=${encodeURIComponent(repo)}`;
-  return vscode.Uri.from({
-    scheme: DiffDocProvider.scheme,
-    path: `/${getPathFromStr(path)}`,
-    query
-  });
+  if (diskUri !== undefined) {
+    return vscode.Uri.from({
+      scheme: DiffDocProvider.scheme,
+      path: diskUri.path,
+      query: `${query}&path=${encodeURIComponent(repoPath)}`
+    });
+  }
+  return vscode.Uri.from({ scheme: DiffDocProvider.scheme, path: `/${repoPath}`, query });
 }
 
 export function decodeDiffDocUri(uri: vscode.Uri) {
   const queryArgs = decodeUriQueryArgs(uri.query);
-  const filePath = uri.path.startsWith("/") ? uri.path.slice(1) : uri.path;
-  return { filePath, commit: queryArgs.commit, repo: queryArgs.repo };
+  const shownPath = uri.path.startsWith("/") ? uri.path.slice(1) : uri.path;
+  return { filePath: queryArgs.path ?? shownPath, commit: queryArgs.commit, repo: queryArgs.repo };
 }
 
 function decodeUriQueryArgs(query: string) {

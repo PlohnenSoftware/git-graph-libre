@@ -166,6 +166,13 @@ describe("diff document uris", () => {
     expect(decodeDiffDocUri(reparsed as never)).toEqual({ filePath, commit: "abc123", repo });
     expect(decodeDiffDocUri(uri)).toEqual({ filePath, commit: "abc123", repo });
     expect(uri.path.startsWith("/")).toBe(true);
+
+    // Beside the file on disk, the address shows that file's path.
+    const diskUri = Uri.from({ scheme: "file", path: `${repo}/${filePath}` });
+    const beside = encodeDiffDocUri(repo, filePath, "abc123", diskUri);
+    expect(beside.path).toBe(diskUri.path);
+    const besideReparsed = Uri.parse(beside.toString());
+    expect(decodeDiffDocUri(besideReparsed as never)).toEqual({ filePath, commit: "abc123", repo });
   });
 });
 
