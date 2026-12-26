@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back. A name that doesn't exist is skipped, and if none exists, all branches
   are shown. It is part of the exported repository configuration.
 
+### Fixed
+
+- **Blame after a merge that joins renamed files into one.** When a merged
+  file's lines last changed in one commit under two different file names,
+  engine blame could credit some of those lines to the wrong commit. It now
+  follows each name on its own, as `git blame` does.
 
 ## [1.14.0] - 2026-12-26
 
