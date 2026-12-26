@@ -296,7 +296,7 @@ answer opens nothing, and that button and item are absent without the setting.
 ## Report
 
 Branch: `feat/oi2-sync-branch` (created from `main` at `493459ba`)
-Pull request: not yet opened
+Pull request: [#152](https://github.com/PlohnenSoftware/git-graph-libre/pull/152)
 Checks (what ran, how, and what came out — facts only):
 
 - `slice-check node node_modules/typescript/bin/tsc -p ./src --noEmit`, same
