@@ -210,6 +210,33 @@ describe("syncBranch rebase and merge", () => {
     expect(status(mine)).toBe("");
   });
 
+  it("writes Git's own merge subject with the short upstream name", async () => {
+    const { bare, mine } = divergedWorld();
+
+    await syncWith(mine, "main", "merge");
+
+    const subject = gitOutput(["log", "-1", "--format=%s", "main"], mine);
+    expect(subject).toContain("Merge remote-tracking branch 'origin/main'");
+    expect(subject).not.toContain("refs/remotes");
+    expect(gitOutput(["log", "-1", "--format=%s", "main"], bare)).toBe(subject);
+  });
+
+  it("still merges the upstream when a local branch shadows its short name", async () => {
+    const { bare, mine } = divergedWorld();
+    // refs/heads/origin/main wins over refs/remotes/origin/main for the
+    // short name, so the short name must not be trusted here.
+    git(["branch", "origin/main", "HEAD~1"], mine);
+    const state = await syncState(mine);
+
+    await syncAction(mine, "main", "merge", state);
+
+    const parents = gitOutput(["rev-list", "--parents", "-n", "1", "main"], mine).split(" ");
+    expect(parents).toHaveLength(3);
+    expect(parents[2]).toBe(state.upstreamHash);
+    expect(readFile(mine, "theirs")).toBe("theirs\n");
+    expect(bareRev(bare)).toBe(rev(mine, "main"));
+  });
+
   it("undoes a conflicting rebase: branch, index and files as before, nothing pushed", async () => {
     const { bare, mine } = divergedWorld(true);
     const before = rev(mine, "main");

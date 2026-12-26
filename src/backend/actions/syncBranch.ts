@@ -163,9 +163,42 @@ async function rebaseOnto(ctx: SyncContext, worktreePath: string, upstream: Sync
   }
 }
 
+/**
+ * The name to hand to `git merge`: Git writes it into the merge commit's
+ * subject, so the short name (`origin/main`) is what belongs in history.
+ * But a local branch or a tag with that name shadows the remote-tracking
+ * ref, so the short name is used only when it resolves to exactly the
+ * upstream's full name; otherwise the full name merges the right commit
+ * with an uglier subject. The message itself stays Git's, so `merge.log`,
+ * `merge.suppressDest` and the user's hooks keep working.
+ */
+async function mergeRef(ctx: SyncContext, worktreePath: string, upstream: SyncUpstream) {
+  const short = upstreamLabel(upstream.upstream);
+  if (short === upstream.upstream || short.startsWith("-")) return upstream.upstream;
+  try {
+    // No `--end-of-options`: `rev-parse` echoes it back as an output line.
+    const { stdout } = await run(ctx, "mergeRef", [
+      "-C",
+      worktreePath,
+      "rev-parse",
+      "--symbolic-full-name",
+      short
+    ]);
+    return stdout.trim() === upstream.upstream ? short : upstream.upstream;
+  } catch {
+    return upstream.upstream;
+  }
+}
+
 async function mergeFrom(ctx: SyncContext, worktreePath: string, upstream: SyncUpstream) {
   try {
-    await run(ctx, "merge", ["-C", worktreePath, "merge", "--no-edit", upstream.upstream]);
+    await run(ctx, "merge", [
+      "-C",
+      worktreePath,
+      "merge",
+      "--no-edit",
+      await mergeRef(ctx, worktreePath, upstream)
+    ]);
   } catch (error: unknown) {
     const { gitDir } = resolveGitDirs(worktreePath);
     if (!isFile(path.join(gitDir, "MERGE_HEAD"))) throw error;
