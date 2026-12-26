@@ -322,8 +322,13 @@ Checks (what ran, how, and what came out — facts only):
   in all five languages.
 - `node docs/kb/housekeeping.mjs --check`: see the last commit of this
   branch; run with this report.
-- Not run: the full test suite, coverage, SonarQube, `pnpm check`, and a
-  try by hand in VS Code (this run has no VS Code; the manager runs them).
+- Not run by the agent: the full test suite, coverage, SonarQube, and
+  `pnpm check`.
+- Manager's try by hand in VS Code 1.151.1 (engine) and 1.101.2 (git-cli)
+  against real repositories: all 17 checks passed in both, covering every
+  row of the state table; with the setting off, neither the Sync button
+  nor the menu item is there. One finding came out of it: the merge
+  commit's subject carried the full ref name, fixed in `7370a07c` below.
 
 Changed files:
 
@@ -389,12 +394,16 @@ Open questions for the maintainer:
 
 Not done (and why):
 
-- No try by hand in VS Code: this run may not start it. To try: the Sync
-  button and menu item against a real remote in each state of the table
-  (behind one click, ahead question, diverged rebase and merge, a
-  conflict that undoes itself, a rewritten remote), a branch checked out
-  in a second worktree (clean and dirty), the setting switched live, and
-  the graph refreshing after each outcome.
+- After the manager's try: `git merge` now gets the short upstream name
+  (`origin/main`) when `rev-parse --symbolic-full-name` resolves it to
+  exactly the upstream's full name, so the merge commit reads "Merge
+  remote-tracking branch 'origin/main'" as Git writes it. A local branch
+  or tag shadowing the short name keeps the full name, so ambiguity never
+  merges something else. No `-m`: `merge.log`, `merge.suppressDest` and
+  hooks keep working. Two real-repository tests cover the subject (local
+  and bare) and the shadowed name; the subject test failed before the fix.
+  Run for this correction: `syncBranch.test.ts` 22 passed, tsc for src
+  and tests, strict Biome on both files.
 - The known 26 Windows failures on this machine were not re-run; none of
   those files was touched.
 
@@ -406,3 +415,6 @@ Commits:
 - `ccab28cf` feat(sync): offer Sync in a branch menu, with its dialogs (OI2)
 - `366b3adf` feat(sync): add the Sync toolbar button (OI2)
 - `cdd2cfbd` docs(sync): describe Sync for users, and keep the state read answering (OI2)
+- `c1635948` docs(kb): report OI2 done (OI2)
+- `892f6706` docs(kb): link the OI2 pull request in the report (OI2)
+- `7370a07c` fix(sync): merge by the short upstream name, as Git writes it (OI2)
