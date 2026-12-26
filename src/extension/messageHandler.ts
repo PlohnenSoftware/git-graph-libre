@@ -63,6 +63,7 @@ import {
   pushStash,
   resetUncommittedChanges
 } from "@/backend/actions/stash";
+import { syncBranch } from "@/backend/actions/syncBranch";
 import { addTag, deleteTag, pushAllTags, pushTag } from "@/backend/actions/tag";
 import { deleteUserDetails, editUserDetails } from "@/backend/actions/userConfig";
 import {
@@ -1186,6 +1187,18 @@ export function registerMessageHandlers(
   registerAction("pushBranch", (msg) => pushBranch(gitClient.getInstance(), msg, recordGitCommand));
   registerAction("updateBranchFromUpstream", (msg) =>
     updateBranchFromUpstream(gitClient.getInstance(), msg, recordGitCommand)
+  );
+  registerAction("syncBranch", (msg) =>
+    syncBranch(gitClient.getInstance(), {
+      repo: msg.repo,
+      branchName: msg.branchName,
+      method: msg.method,
+      localHash: msg.localHash,
+      upstreamHash: msg.upstreamHash,
+      binary: config.gitPath(),
+      recordGitCommand,
+      readWorktrees
+    })
   );
   registerAction("renameBranch", (msg) =>
     renameBranch(gitClient.getInstance(), msg, recordGitCommand)

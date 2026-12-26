@@ -46,6 +46,10 @@ export type GitMultiMergeSource =
 export const GIT_MULTI_MERGE_MODES = ["chain", "lane", "octopus"] as const;
 export type GitMultiMergeMode = (typeof GIT_MULTI_MERGE_MODES)[number];
 
+/** The one thing a sync does, as picked after reading where the branch stands. */
+export const GIT_SYNC_BRANCH_METHODS = ["fastForward", "push", "rebase", "merge"] as const;
+export type GitSyncBranchMethod = (typeof GIT_SYNC_BRANCH_METHODS)[number];
+
 type ActionPayloads = {
   addRemote: { name: string; fetchUrl: string; pushUrl: string | null; fetch: boolean };
   addTag: { tagName: string; commitHash: string; pushToRemotes?: string[] } & (
@@ -277,6 +281,17 @@ type ActionPayloads = {
     worktreeBranches?: string[];
   };
   pruneWorktrees: unknown;
+  /**
+   * Does the one sync step the user picked for `branchName`'s upstream. The
+   * two hashes are the tips the `branchSyncState` read; when either has
+   * moved since, nothing happens. Never forces and never skips hooks.
+   */
+  syncBranch: {
+    branchName: string;
+    method: GitSyncBranchMethod;
+    localHash: string;
+    upstreamHash: string;
+  };
   /** `path` is the stale entry; `newPath` is the folder it moved to, or null to ask the user. */
   repairWorktree: { path: string; newPath: string | null };
 };

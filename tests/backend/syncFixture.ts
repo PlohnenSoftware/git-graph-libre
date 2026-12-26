@@ -3,7 +3,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
+import { syncBranch } from "@/backend/actions/syncBranch";
 import { branchSyncState } from "@/backend/queries/branchSyncState";
+import type { BranchSyncStateResult, GitSyncBranchMethod } from "@/backend/types";
 
 import { git, gitPath } from "./helpers";
 import { clientFor, gitOutput, tempDir } from "./mergedFixture";
@@ -77,4 +79,29 @@ export function makeSyncWorld(): SyncWorld {
 
 export function syncState(repo: string, branch = "main") {
   return branchSyncState(clientFor(repo), { repo, branch, binary: "git" });
+}
+
+/** Runs the picked sync step with the tips a state read reported. */
+export function syncAction(
+  repo: string,
+  branch: string,
+  method: GitSyncBranchMethod,
+  state: BranchSyncStateResult
+) {
+  return syncBranch(clientFor(repo), {
+    repo,
+    branchName: branch,
+    method,
+    localHash: state.localHash ?? "",
+    upstreamHash: state.upstreamHash ?? "",
+    binary: "git"
+  });
+}
+
+/** Reads the state, then runs the picked step with its tips, as the page does. */
+export async function syncWith(repo: string, branch: string, method: GitSyncBranchMethod) {
+  const state = await syncState(repo, branch);
+  if (state.error !== null) throw new Error(state.error.message);
+  await syncAction(repo, branch, method, state);
+  return state;
 }

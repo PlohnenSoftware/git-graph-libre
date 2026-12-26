@@ -229,6 +229,22 @@ async function wasRewritten(
   return ancestor.exitCode === 1;
 }
 
+/**
+ * The rewritten check on its own, for the sync action: a push of a branch
+ * whose remote was rewritten can look like a fast-forward to the server
+ * and bring removed commits back, so the action refuses it too.
+ */
+export function isUpstreamRewritten(
+  git: SimpleGit,
+  repo: string,
+  binary: string,
+  localRef: string,
+  upstream: string,
+  record?: GitCommandRecorder
+): Promise<boolean> {
+  return wasRewritten({ git, repo, binary, record }, localRef, upstream);
+}
+
 function parseCount(stdout: string, what: string): number {
   const value = Number.parseInt(stdout.trim(), 10);
   if (!Number.isSafeInteger(value) || value < 0 || String(value) !== stdout.trim()) {
