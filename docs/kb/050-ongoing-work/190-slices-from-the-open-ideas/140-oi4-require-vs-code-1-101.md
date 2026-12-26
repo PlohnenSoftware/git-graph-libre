@@ -1,21 +1,24 @@
 ---
 summary: >-
   OI4, medium, TypeScript only: raise the minimum VS Code from 1.98 to 1.101, which
-  registering our own MCP server will need, and use `workspace.decode()` in the GGL
-  Diff and Blame tabs, so that Shift-JIS or Latin-1 files show their text. Holds how
-  few people the new minimum cuts off, each place that reads text, the traps, and a
-  Blame bug with unsaved changes. Nothing is built or tried.
+  registering our own MCP server will need (part 1, done `2026-12-26`), and use
+  `workspace.decode()` in the GGL Diff and Blame tabs, so that Shift-JIS or Latin-1
+  files show their text (parts 2 and 3, not started). Holds how few people the new
+  minimum cuts off, each place that reads text, the traps, and a Blame bug with
+  unsaved changes.
 ---
 
 # OI4 — Require VS Code 1.101, and read other encodings in our tabs
 
-Status: ready (`2026-12-26`)
+Status: part 1 done — awaiting integration; parts 2 and 3 ready (`2026-12-26`)
 
 Needs: —
 
-Branch: `feat/oi4-vscode-1-101-encodings`
+Branches: `feat/oi4-vscode-1-101` for part 1, `feat/oi4-tab-encodings` for parts 2
+and 3
 
-Pull request title: `feat(diff): read other file encodings in the GGL Diff and Blame tabs`
+Pull request titles: `build: require VS Code 1.101 or newer`, and `feat(diff): read
+other file encodings in the GGL Diff and Blame tabs`
 
 Read first: PF3 (Slices from the parent fork's issues); "Tools for AI coding agents"
 (Future work), idea 1
@@ -28,7 +31,7 @@ slice.
 
 | VS Code | Node for extensions | `workspace.decode()` | `lm.registerMcpServerDefinitionProvider()` |
 | --- | --- | --- | --- |
-| 1.98 (today) | 20.18 | – | – |
+| 1.98 (before) | 20.18 | – | – |
 | 1.100 | 20.19 | ✅ | – |
 | **1.101** | **22.15** | ✅ | ✅ |
 
@@ -40,18 +43,19 @@ days before the decision. They keep the last version that supports their VS Code
 People without telemetry aren't counted, and neither is anyone below 1.98, who can't
 install the extension today either.
 
-Raise the minimum together with its first use, the encodings. Alone it would cut
-people off for nothing.
+**The new minimum comes first, on its own** (maintainer, the same day). The encodings
+follow in a second pull request.
 
 ## Touch
 
-- `package.json`: `engines.vscode` and `@types/vscode`; `pnpm-lock.yaml`
+- Part 1: `package.json` (`engines.vscode` and `@types/vscode`), `pnpm-lock.yaml`,
+  `CHANGELOG.md`, and the version that the tests pretend to run in
 - `src/extension/diffTab/engineSource.ts`: `decodeBytes()` and its callers
 - `src/backend/engine/stagedFile.ts`: `readFromEngine()`, `readFromCli()`
 - `src/backend/queries/blame.ts`, `src/backend/utils/gitRunner.ts`,
   `src/extension/blameTab/blameData.ts`, `src/extension/blameTab/blameTabPanel.ts`
 - The tests next to them, and `tests/webview/__mocks__/vscode.ts`
-- Phase 10's encoding item, `CHANGELOG.md` with the new minimum as its own entry
+- Phase 10's encoding item, `CHANGELOG.md`
 
 The Rust engine stays as it is.
 
@@ -101,7 +105,7 @@ later, when Git's output becomes a string.
 
 - **Worktrees share `node_modules` through a link.** Installing the new types in one
   changes them for all, and in the main checkout too. Use a separate clone with its own
-  install.
+  install. After part 1 is merged, the main checkout needs `pnpm install` once.
 - `workspace.decode()` is asynchronous. A newer request must still win over an older
   one, as `requestId` ensures in the Blame tab.
 - UTF-16 files contain NUL bytes, so they stay binary. That's not part of this slice.
