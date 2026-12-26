@@ -15,7 +15,8 @@ summary: >-
   the issue and the pull request, the report template, when to stop. The
   integrator procedure: choosing agent and model cheapest first, preparing and
   recycling worktrees (under `.ggl-wt/`, never `/tmp`), integrating in
-  dependency order, deleting integrated branches, wave gates, the integration
+  dependency order, landing finished pull requests one by one when the
+  maintainer asks (`2026-12-26`), deleting integrated branches, wave gates, the integration
   log, and the never-list. A release names its own branches, ID prefix,
   decisions and integration branch in its own files.
 ---
@@ -387,6 +388,43 @@ For each slice marked `done — awaiting integration`, in dependency order:
    own status line too. Flip any slice whose `Needs:` are now all integrated to
    `ready`.
 5. **Delete the slice branch** once nothing needs it (below).
+
+### Landing finished pull requests one by one
+
+**Standing procedure (maintainer, `2026-12-26`), used when the maintainer asks
+to integrate the open pull requests.** They land on `main` one after another.
+The history stays a straight line, every commit an agent made is kept, and
+GitHub marks each pull request as merged by itself.
+
+1. **Choose and review.** Take one finished pull request; start with the one
+   that other branches build on. Review its code and run the checks. If it
+   doesn't meet the standards, send it back to its agent and take another one.
+2. **Rebase** its branch onto `main`, in its own worktree: `git rebase main`.
+   Skip steps 2 and 3 when the branch already sits on top of `main`, as the
+   first one often does.
+   - Author dates stay as they were, and committer dates are the real time of
+     the rebase (maintainer, `2026-12-26`). Git does this by default, so never
+     pass `--committer-date-is-author-date` or `--reset-author-date`. Compare
+     `git log --format='%h %G? %an %aI %cI %s'` before and after. Every commit
+     must still show `G`.
+   - Run the checks again on the rebased branch. Two slices can merge without a
+     text conflict and still not fit: a test that lists the whole configuration
+     doesn't know the other slice's new setting. Such a repair is a commit of
+     its own on the branch.
+3. **Force-push that branch**, so that the pull request shows the rebased
+   commits: `git push --force-with-lease=<branch>:<old tip> origin <branch>`.
+   Wait until GitHub shows the new tip.
+4. **Fast-forward `main`** to it in the main checkout
+   (`git merge --ff-only <branch>`) and push `main` normally, never forced.
+   GitHub closes the pull request as merged and deletes its remote branch.
+   Check both.
+5. **Repeat** with the next one: review, rebase, checks, force-push the branch,
+   fast-forward `main`, push `main`.
+
+The maintainer's request covers pushing `main` and force-pushing the branches
+of exactly these pull requests. It covers no tag, no release and no other
+branch. A repository rule forbids force pushes on every branch; they work here
+only because the maintainer's account may bypass that rule.
 
 ### Deleting integrated branches
 
