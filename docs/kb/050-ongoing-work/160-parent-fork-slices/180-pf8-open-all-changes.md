@@ -3,13 +3,13 @@ summary: >-
   PF8, small to medium, after PF3: a button **Open All Changes** in the header of
   a comparison that opens every changed file in VS Code's multi-file diff editor,
   through the command `vscode.changes`. Holds the command's arguments and the
-  trap that VS Code reads every file at once. Read in VS Code 1.98's source, not
-  tried yet.
+  trap that VS Code reads every file at once. Merged with #146 and tried in
+  VS Code 1.101; one fix followed.
 ---
 
 # PF8 — Open All Changes for a comparison
 
-Status: done — awaiting integration
+Status: merged (#146), one fix after it (see "Manager review")
 
 Needs: PF3, which decides how VS Code reads old file versions
 
@@ -69,6 +69,9 @@ of them in one editor, as Source Control does. We don't use that anywhere.
   600 reads at once. That is why steps 4 and 5 exist.
 - **VS Code leaves out a file that it can't show as text**, without a word. A
   binary file is missing from the editor, but still in our list.
+- **VS Code calls a file renamed when the paths of its two addresses differ**
+  (`diffEditorItemTemplate.ts`, 1.101.0). An old version beside the file on disk
+  therefore needs the path on disk in its address (`encodeDiffDocUri()`).
 - The entries must have exactly three items. With two, the command refuses the
   whole list.
 - A file of the working tree goes through `resolveRepoFilePath()`, which refuses a
@@ -201,3 +204,23 @@ The commands are in the register.
   from English.
 - **Open questions / follow-ups:** the hand checks above, before this
   is called done in a release. Nothing else is open.
+
+## Manager review
+
+Tried on 2026-12-26 in VS Code 1.101.0 on Windows, once with the engine and once
+with `git-cli`. The results were the same:
+
+- Two commits, a commit with `HEAD`, and a commit with the working tree each open
+  one editor. Its title names both sides.
+- Added, deleted and renamed files show the right sides, also after **Swap
+  comparison**. A Latin-1 file reads correctly on both sides.
+- 200 files open at once. 201 files ask first; **Cancel** opens nothing and shows
+  no error, and the other button opens all 201.
+- A binary file is missing from the editor, as the trap above says. The title
+  still counts it.
+- **Found and fixed:** in a comparison with the working tree, every changed file
+  was marked "R", as if it had been renamed. Branch
+  `fix/pf8-changed-files-look-renamed`; tried again, and only the renamed file
+  has the "R" now.
+
+Not tried: macOS, Linux, and a VS Code newer than 1.101.

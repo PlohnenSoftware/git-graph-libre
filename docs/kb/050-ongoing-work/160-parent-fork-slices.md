@@ -1,15 +1,14 @@
 ---
 summary: >-
-  In progress (`2026-12-25`, `main` `d4a488d5`): PF1–PF7 and PF9 are merged
-  (unreleased past `v1.13.0`); PF8 is claimed (no code yet) and PF10 comes
-  last. Holds the decisions, the choices still open to change, shared files,
+  In progress (`2026-12-26`, `main` `be512645`): PF1–PF9 are merged
+  (unreleased past `v1.13.0`); PF10 comes last. Holds the decisions, the choices still open to change, shared files,
   checks, order and the log.
 ---
 
 # Slices from the parent fork's issues (`2026-12-24`)
 
-Status: in progress (`2026-12-25`, `main` `d4a488d5`). PF1–PF7 and PF9 are
-merged; PF8 is claimed (no code yet); PF10 is not started.
+Status: in progress (`2026-12-26`, `main` `be512645`). PF1–PF9 are merged;
+PF10 is not started.
 
 The background to every slice, with what was measured, is in "Parent fork
 issues (`2026-12-24`)" (Future work). Multi-agent releases (Rules) applies. A
@@ -85,7 +84,7 @@ Chosen while writing the slices, and open to change by the maintainer:
 | PF5 | `*` and `?` in the dropdown filter | #61 | Tiny | — | merged |
 | PF6 | Selected entries first in the dropdowns | #87 | Small | PF5 | merged |
 | PF7 | A test for `\r` in commit messages | #80 | Tiny | — | merged |
-| PF8 | Open All Changes for a comparison | #8 | Small to medium | PF3 | claimed (no code yet) |
+| PF8 | Open All Changes for a comparison | #8 | Small to medium | PF3 | merged |
 | PF9 | Color commit types | #86 | Small | — | merged |
 | PF10 | Format the message in commit details | #53 | Medium | PF1 to PF9 | last |
 
