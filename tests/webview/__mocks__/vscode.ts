@@ -35,7 +35,7 @@ export const l10n = {
   uri: undefined
 };
 
-export const version = "1.98.0";
+export const version = "1.101.0";
 export const ConfigurationTarget = {
   Global: 1,
   Workspace: 2,

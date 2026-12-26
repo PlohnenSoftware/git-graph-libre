@@ -69,6 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Git Graph Libre now needs VS Code 1.101 or newer.** Until now it was 1.98.
+  In an older VS Code you keep the last version that works there, and get new
+  ones again once you update VS Code. The same goes for editors built on it,
+  such as VSCodium and Cursor.
 - **Repositories in subfolders are found by default.** `maxDepthOfRepoSearch`
   now defaults to `1` instead of `0`, so a workspace folder that contains
   repositories lists them without extra configuration. A depth you have set

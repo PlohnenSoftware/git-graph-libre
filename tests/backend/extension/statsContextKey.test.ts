@@ -45,7 +45,7 @@ vi.mock("vscode", () => ({
     registerCommand: () => ({ dispose: () => {} }),
     executeCommand: (...args: unknown[]) => vscodeMocks.executeCommand(...args)
   },
-  version: "1.98.0",
+  version: "1.101.0",
   env: { language: "en", appName: "Visual Studio Code" },
   ViewColumn: { One: 1 },
   ExtensionMode: { Production: 1, Development: 2, Test: 3 }

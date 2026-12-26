@@ -23,7 +23,7 @@ const TOKEN = "ghp_SECRETTOKEN0123456789";
 
 const FULL: DiagnosticsFacts = {
   extensionVersion: "1.9.0",
-  hostVersion: "1.98.0",
+  hostVersion: "1.101.0",
   appName: "VSCodium",
   platform: "linux",
   arch: "x64",
@@ -75,7 +75,7 @@ describe("buildDiagnosticsReport", () => {
     ]) {
       expect(report).toContain(heading);
     }
-    expect(report).toContain("- VS Code version: 1.98.0 (VSCodium)");
+    expect(report).toContain("- VS Code version: 1.101.0 (VSCodium)");
     expect(report).toContain("- Extension version: 1.9.0");
     expect(report).toContain("- OS: linux x64 6.8.0");
     expect(report).toContain("- Version: git version 2.51.0");
