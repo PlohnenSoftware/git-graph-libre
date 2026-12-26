@@ -66,6 +66,14 @@
   lines and characters as VS Code's diff editor does. Open it from a file in
   the Source Control view or in commit details (**Open in GGL Diff**)
 - **Branch actions**: Create, checkout, rename, delete, and merge
+- **Sync a branch** (opt-in): Turn on `git-graph-libre.showSyncBranch`
+  (**Settings → Extension → Workflow Shortcuts → Show Sync Branch**) for a
+  **Sync** button in the graph toolbar and **Sync with origin/…** in a local
+  branch's menu. One click fetches that one branch, then fast-forwards it,
+  or asks before it pushes, rebases, or merges. It never pushes without
+  asking, never forces, and undoes a conflicting rebase or merge, so
+  everything stays as it was. A rewritten remote branch only ever gets a
+  note: pushing would bring back commits that were removed there
 - **Prune merged branches**: **Prune Merged Branches…** on a local branch lists
   the local branches merged into it and deletes the ones you tick. Default
   branches start unticked, the checked-out one is never offered, and nothing is
@@ -287,6 +295,7 @@ All settings use the `git-graph-libre` prefix.
 | `telemetry.enabled`                            | `"unset"`       | `unset` / `enabled` / `disabled` — see below     |
 | `tabIconColorTheme`                            | `"color"`       | `"color"` or `"grey"`                            |
 | `showPullButton`                               | `false`         | Show a Pull button in the graph toolbar (opt-in) |
+| `showSyncBranch`                               | `false`         | Show Sync for a branch with its upstream (opt-in) |
 | `backend`                                      | `"auto"`        | `"auto"` (Rust engine with Git CLI fallback) or `"git-cli"` |
 | `contextMenuActionsVisibility`                 | `{}`            | Hide individual context menu actions, for example `{"commitDetailsViewFile": {"showBlame": false}, "branch": {"pruneMerged": false}}` |
 

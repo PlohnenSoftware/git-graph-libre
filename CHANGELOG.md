@@ -68,6 +68,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deleted and renamed files show the right sides, also against the working
   tree and after swapping sides. Above 200 files it asks first, because
   VS Code reads every file at once.
+- **Sync a branch with its upstream in one click.** Turn on
+  `git-graph-libre.showSyncBranch` (**Settings → Extension → Workflow
+  Shortcuts → Show Sync Branch**, off by default) for a **Sync** button
+  in the graph toolbar and **Sync with origin/…** in a local branch's
+  menu. Sync fetches that one branch, then fast-forwards it, or asks
+  before it pushes, rebases, or merges. It never pushes without asking
+  and never forces. A conflicting rebase or merge is undone, so the
+  branch, the index, and your files stay as they were. A remote branch
+  that was rewritten is never pushed to, because that would bring back
+  commits that were removed there.
 
 ### Changed
 

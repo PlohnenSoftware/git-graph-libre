@@ -28,7 +28,8 @@ default experience simple, organized, obvious, predictable, and atomic.
    doing, grouped under a dedicated **Workflow Shortcuts** section in the
    Settings modal's Extension tab (alongside grouping the rest of Extension
    settings so beginners are never dropped into a flat list of 48+ toggles).
-   Examples: `showPullButton` (`#40`), optional push targets in Add Tag
+   Examples: `showPullButton` (`#40`), `showSyncBranch` (sync a branch with
+   its upstream in one click, OI2), optional push targets in Add Tag
    (`#84`), and auto-incrementing tag names in Add Tag (`#85`).
 3. **Out of scope or parked.** Silent side effects that mutate repository state
    without explicit confirmation (`#39`, `#40`'s original auto-pull-on-fetch,

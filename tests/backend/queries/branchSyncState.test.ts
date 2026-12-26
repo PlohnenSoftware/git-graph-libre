@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { git } from "../helpers";
+import { git, removeDir } from "../helpers";
 import {
   bareRev,
   commitEmpty,
@@ -313,6 +313,22 @@ describe("branchSyncState in another worktree", () => {
     expect(result.state).toBe("diverged");
     expect(result.operation).toBe("merge");
     git(["merge", "--abort"], mine);
+  });
+
+  it("still answers when the other worktree's folder is gone, and blocks like dirty", async () => {
+    const { mine, other, worktree } = worktreeWorld();
+    commitFile(other, "theirs", "theirs\n", "theirs");
+    git(["push", "-q", "origin", "topic"], other);
+    commitFile(worktree, "ours", "ours\n", "ours");
+    // The folder vanishes behind Git's back; the worktree entry stays.
+    removeDir(worktree);
+
+    const result = await syncState(mine, "topic");
+
+    expect(result.error).toBeNull();
+    expect(result.state).toBe("diverged");
+    expect(result.operation).toBeNull();
+    expect(result.worktreeClean).toBeNull();
   });
 
   it("still answers when Git speaks another language", async () => {

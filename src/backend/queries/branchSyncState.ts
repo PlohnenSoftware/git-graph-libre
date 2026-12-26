@@ -367,9 +367,15 @@ async function readWorktreeClean(ctx: ExitContext, worktreePath: string): Promis
 }
 
 function operationIn(worktreePath: string): BranchSyncStateResult["operation"] {
-  const { gitDir } = resolveGitDirs(worktreePath);
-  if (rebaseStateDirOf(gitDir) !== null) return "rebase";
-  return otherOperationOf(gitDir);
+  try {
+    const { gitDir } = resolveGitDirs(worktreePath);
+    if (rebaseStateDirOf(gitDir) !== null) return "rebase";
+    return otherOperationOf(gitDir);
+  } catch {
+    // A worktree whose folder is gone: the clean read below fails too, and
+    // an unknown state blocks a rebase or merge like a dirty one.
+    return null;
+  }
 }
 
 function emptyResult(): BranchSyncStateResult {
