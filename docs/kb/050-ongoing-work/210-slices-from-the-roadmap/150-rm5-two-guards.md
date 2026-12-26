@@ -53,7 +53,7 @@ whole tab hangs. Git and the engine never send that, but a filter or a bug can.
   - `1181f0d6 G fix(actions): refuse unknown push modes instead of forcing (RM5)`
   - `1819692c G fix(graph): skip upward parent edges so layout never hangs on unordered commits (RM5)`
   - plus the changelog, report, and pull-request metadata commits on this branch
-- **Pull request:** pending `slice-pr` submission
+- **Pull request:** [#153](https://github.com/PlohnenSoftware/git-graph-libre/pull/153), opened by the managing agent, because the quota of the first one had run out
 - **Changelog and docs:**
   - `CHANGELOG.md`: added an `[Unreleased]` → `Fixed` entry describing the unordered-commit graph layout guard and unknown push-mode refusal (lines <= 80 characters).
   - `docs/kb/050-ongoing-work/210-slices-from-the-roadmap/150-rm5-two-guards.md`: updated `Status`, `Branch`, and `Report`.
