@@ -27,7 +27,10 @@ type TrackedBranch = {
 export function pushModeArg(mode: GitPushBranchMode): string | null {
   if (mode === "normal") return null;
   if (mode === "force-with-lease") return "--force-with-lease";
-  return "--force";
+  if (mode === "force") return "--force";
+  throw new Error(
+    `Unknown push mode "${String(mode)}". Push mode must be normal, force-with-lease, or force.`
+  );
 }
 
 function parseRemoteBranch(remoteBranchRef: string, remotes: string[]): TrackedBranch {
@@ -140,6 +143,7 @@ export async function pushBranch(
   input: ActionInput<"pushBranch">,
   record?: GitCommandRecorder
 ): Promise<void> {
+  const modeArg = pushModeArg(input.mode);
   if (input.remotes.length === 0) {
     throw new Error(`No remotes were selected for pushing branch ${input.branchName}.`);
   }
@@ -150,7 +154,6 @@ export async function pushBranch(
   await mapSequential([...input.remotes.entries()], ([index, remote]) => {
     const args = ["push"];
     if (input.setUpstream && index === 0) args.push("--set-upstream");
-    const modeArg = pushModeArg(input.mode);
     if (modeArg !== null) args.push(modeArg);
     if (input.noVerify) args.push("--no-verify");
     args.push(remote, input.branchName);

@@ -13,9 +13,11 @@ import {
   fetchIntoLocalBranch,
   pullBranch,
   pushBranch,
+  pushModeArg,
   updateBranchFromUpstream
 } from "@/backend/actions/branchRemote";
 import { createSimpleGit } from "@/backend/gitClient";
+import type { GitPushBranchMode } from "@/backend/types";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 
 function gitWithRaw(raw: (args: string[]) => Promise<string>): SimpleGit {
@@ -262,6 +264,59 @@ describe("branch remote actions", () => {
 
     expect(git.raw).toHaveBeenCalledWith(["push", "--no-verify", "origin", "feature/menu"]);
   });
+
+  it("maps only the three known push modes and refuses everything else", () => {
+    expect(pushModeArg("normal")).toBeNull();
+    expect(pushModeArg("force-with-lease")).toBe("--force-with-lease");
+    expect(pushModeArg("force")).toBe("--force");
+
+    for (const invalid of ["", "fast", "force_with_lease", "--mirror", undefined, null]) {
+      expect(() => pushModeArg(invalid as unknown as GitPushBranchMode)).toThrow(
+        /Unknown push mode/
+      );
+    }
+  });
+
+  it("pushes a branch with --force when force mode is explicitly requested", async () => {
+    const git = gitWithRaw(async () => "");
+
+    await pushBranch(git, {
+      repo: "/repo",
+      branchName: "feature/menu",
+      remotes: ["origin"],
+      setUpstream: false,
+      mode: "force",
+      noVerify: false
+    });
+
+    expect(git.raw).toHaveBeenCalledWith(["push", "--force", "origin", "feature/menu"]);
+  });
+
+  it.each(["unknown", "", undefined])(
+    "refuses pushBranch with unknown push mode %s without starting Git",
+    async (invalidMode) => {
+      const records: GitCommandRecord[] = [];
+      const git = gitWithRaw(async () => "");
+
+      await expect(
+        pushBranch(
+          git,
+          {
+            repo: "/repo",
+            branchName: "feature/menu",
+            remotes: ["origin", "backup"],
+            setUpstream: true,
+            mode: invalidMode as unknown as GitPushBranchMode,
+            noVerify: false
+          },
+          (record) => records.push(record)
+        )
+      ).rejects.toThrow(/Unknown push mode/);
+
+      expect(git.raw).not.toHaveBeenCalled();
+      expect(records).toEqual([]);
+    }
+  );
 });
 
 describe("deleteRemoteBranch (real Git)", () => {

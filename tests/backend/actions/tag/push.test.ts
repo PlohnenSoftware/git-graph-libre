@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -7,6 +9,8 @@ import type { SimpleGit } from "simple-git";
 import { simpleGit } from "simple-git";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { pushTag } from "@/backend/actions/tag";
+import type { GitPushBranchMode } from "@/backend/types";
+import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 
 const createdDirs: string[] = [];
 
@@ -179,4 +183,45 @@ describe("pushTag", () => {
       "refs/tags/v4.0"
     ]);
   });
+
+  it("passes --force when force mode is explicitly requested", async () => {
+    const raw = vi.fn(async () => "");
+    const gitStub = { raw } as unknown as SimpleGit;
+
+    await pushTag(gitStub, {
+      tagName: "v4.0",
+      remotes: ["origin"],
+      mode: "force",
+      noVerify: false,
+      repo: "/repo"
+    });
+
+    expect(raw).toHaveBeenCalledWith(["push", "--force", "origin", "refs/tags/v4.0"]);
+  });
+
+  it.each(["unknown", "", undefined])(
+    "refuses pushTag with unknown push mode %s without starting Git",
+    async (invalidMode) => {
+      const records: GitCommandRecord[] = [];
+      const raw = vi.fn(async () => "");
+      const gitStub = { raw } as unknown as SimpleGit;
+
+      await expect(
+        pushTag(
+          gitStub,
+          {
+            tagName: "v4.0",
+            remotes: ["origin", "backup"],
+            mode: invalidMode as unknown as GitPushBranchMode,
+            noVerify: false,
+            repo: "/repo"
+          },
+          (record) => records.push(record)
+        )
+      ).rejects.toThrow(/Unknown push mode/);
+
+      expect(raw).not.toHaveBeenCalled();
+      expect(records).toEqual([]);
+    }
+  );
 });

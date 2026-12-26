@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -7,6 +9,7 @@ import type { SimpleGit } from "simple-git";
 import { simpleGit } from "simple-git";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { pushAllTags } from "@/backend/actions/tag";
+import type { GitPushBranchMode } from "@/backend/types";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 
 const createdDirs: string[] = [];
@@ -125,4 +128,29 @@ describe("pushAllTags", () => {
 
     expect(raw).toHaveBeenCalledWith(["push", "--force-with-lease", "origin", "--tags"]);
   });
+
+  it.each(["unknown", "", undefined])(
+    "refuses pushAllTags with unknown push mode %s without starting Git",
+    async (invalidMode) => {
+      const records: GitCommandRecord[] = [];
+      const raw = vi.fn(async () => "");
+      const gitStub = { raw } as unknown as SimpleGit;
+
+      await expect(
+        pushAllTags(
+          gitStub,
+          {
+            repo: "/repo",
+            remotes: ["origin", "backup"],
+            mode: invalidMode as unknown as GitPushBranchMode,
+            noVerify: false
+          },
+          (record) => records.push(record)
+        )
+      ).rejects.toThrow(/Unknown push mode/);
+
+      expect(raw).not.toHaveBeenCalled();
+      expect(records).toEqual([]);
+    }
+  );
 });

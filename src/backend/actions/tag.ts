@@ -76,13 +76,13 @@ export async function pushTag(
   input: PushTagInput,
   record?: GitCommandRecorder
 ): Promise<void> {
+  const modeArg = pushModeArg(input.mode);
   if (input.remotes.length === 0) {
     throw new Error(`No remotes were selected for pushing tag ${input.tagName}.`);
   }
 
   await mapSequential(input.remotes, (remote) => {
     const args = ["push"];
-    const modeArg = pushModeArg(input.mode);
     if (modeArg !== null) args.push(modeArg);
     if (input.noVerify) args.push("--no-verify");
     // Push the fully qualified refspec: a bare name is ambiguous when a branch
@@ -103,13 +103,13 @@ export async function pushAllTags(
   input: PushAllTagsInput,
   record?: GitCommandRecorder
 ): Promise<void> {
+  const modeArg = pushModeArg(input.mode);
   if (input.remotes.length === 0) {
     throw new Error("No remotes were selected for pushing all tags.");
   }
 
   await mapSequential(input.remotes, (remote) => {
     const args = ["push"];
-    const modeArg = pushModeArg(input.mode);
     if (modeArg !== null) args.push(modeArg);
     if (input.noVerify) args.push("--no-verify");
     args.push(remote, "--tags");
