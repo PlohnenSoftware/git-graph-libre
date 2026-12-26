@@ -220,7 +220,7 @@ export function runGitRaw(git: SimpleGit, options: GitCommandOptions): Promise<s
 
 export type GitInputOptions = GitCommandOptions & {
   /** Bytes written to the child process's stdin (e.g. commit hashes for `cat-file --batch`). */
-  input: string;
+  input: string | Uint8Array;
   /**
    * Resolved git binary path. The extension resolves this once via
    * `config.gitPath()` and threads it in (see `loadBranches`), so this spawn
@@ -240,13 +240,20 @@ export type GitInputOptions = GitCommandOptions & {
  * normalized through {@link runGitCommand} so the recording surface stays
  * consistent.
  */
-export function runGitWithInput(_git: SimpleGit, options: GitInputOptions): Promise<string> {
+export function runGitWithInput(
+  git: SimpleGit,
+  options: GitInputOptions & { output: "buffer" }
+): Promise<Buffer>;
+export function runGitWithInput(git: SimpleGit, options: GitInputOptions): Promise<string>;
+export function runGitWithInput(
+  _git: SimpleGit,
+  options: GitInputOptions & { output?: "buffer" }
+): Promise<string | Buffer> {
   return runGitCommand(() => {
     const result = spawnSync(options.binary, options.args, {
       cwd: options.repo ?? undefined,
       input: options.input,
-      encoding: "utf8",
-      maxBuffer: 1024 * 1024 * 64
+      maxBuffer: MAX_SPAWN_OUTPUT_BYTES
     });
     if (result.error !== undefined) throw result.error;
     if (result.status !== 0) {
@@ -254,7 +261,9 @@ export function runGitWithInput(_git: SimpleGit, options: GitInputOptions): Prom
         `git ${options.args.join(" ")} exited with ${result.status}: ${result.stderr ?? ""}`
       );
     }
-    return Promise.resolve(result.stdout);
+    return Promise.resolve(
+      options.output === "buffer" ? result.stdout : result.stdout.toString("utf8")
+    );
   }, options);
 }
 
@@ -281,7 +290,16 @@ function spawnGitWithEnv(options: GitEnvOptions): Promise<string> {
   return spawnGit({ ...options, env: { ...process.env, ...options.env } });
 }
 
-function spawnGit(options: GitSpawnOptions): Promise<string> {
+/** Like runGitRaw, but keep the bytes for output that mixes encodings. */
+export function runGitBytes(options: GitCommandOptions & { binary: string }): Promise<Buffer> {
+  return runGitCommand(() => spawnGitBytes({ ...options, env: guardedEnvironment() }), options);
+}
+
+async function spawnGit(options: GitSpawnOptions): Promise<string> {
+  return (await spawnGitBytes(options)).toString("utf8");
+}
+
+function spawnGitBytes(options: GitSpawnOptions): Promise<Buffer> {
   const { timeoutMs } = options;
   return new Promise((resolve, reject) => {
     const child = spawn(options.binary, options.args, {
@@ -327,12 +345,13 @@ function spawnGit(options: GitSpawnOptions): Promise<string> {
         reject(failure);
         return;
       }
-      const outText = Buffer.concat(stdout).toString("utf8");
-      const errText = Buffer.concat(stderr).toString("utf8");
+      const output = Buffer.concat(stdout);
       if (code === 0) {
-        resolve(outText);
+        resolve(output);
         return;
       }
+      const outText = output.toString("utf8");
+      const errText = Buffer.concat(stderr).toString("utf8");
       // Carry the exit code and stderr as properties so `normalizeGitError`
       // records them, the way a simple-git failure is recorded.
       reject(

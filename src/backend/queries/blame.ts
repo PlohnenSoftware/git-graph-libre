@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { isUtf8 } from "node:buffer";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { SimpleGit } from "simple-git";
@@ -11,7 +14,12 @@ import type {
   GitBlameState,
   GitQueryError
 } from "@/backend/types";
-import { type GitCommandRecorder, runGitRaw, runGitWithInput } from "@/backend/utils/gitRunner";
+import {
+  type GitCommandRecorder,
+  runGitBytes,
+  runGitRaw,
+  runGitWithInput
+} from "@/backend/utils/gitRunner";
 import { toGitQueryError } from "@/backend/utils/queryError";
 import { hasControlCharacter } from "@/backend/utils/string";
 
@@ -375,15 +383,13 @@ function countLines(bytes: Buffer): number {
 }
 
 /**
- * Judges content the read already holds. `byteCount` is the content's true
- * size, which for a revision blob comes from `ls-tree`: the text Git was
- * decoded to a string on the way here, so its re-encoded length can differ.
+ * Judge the original bytes so a decoding error cannot move a NUL past the sniff limit.
  * Order matters: size first (no big read was wasted getting here for a
  * revision — `ls-tree` already refused it), then binary, then lines.
  */
-function judgeContent(bytes: Buffer, byteCount: number): Precheck {
+function judgeContent(bytes: Buffer): Precheck {
   const totalLines = countLines(bytes);
-  if (byteCount > MAX_BLAME_FILE_BYTES) return { kind: "tooLarge", totalLines };
+  if (bytes.length > MAX_BLAME_FILE_BYTES) return { kind: "tooLarge", totalLines };
   if (bytes.subarray(0, BINARY_SNIFF_BYTES).includes(0)) return { kind: "binary", totalLines };
   if (totalLines > MAX_BLAME_LINES) return { kind: "tooLarge", totalLines };
   return { kind: "ok" };
@@ -421,13 +427,14 @@ async function diskPrecheck(repo: string, filePath: string): Promise<Precheck> {
     if (stats.size > MAX_BLAME_FILE_BYTES) return { kind: "tooLarge", totalLines: 0 };
     const bytes = await readBoundedBuffer(absolutePath, MAX_BLAME_FILE_BYTES);
     if (bytes === null) return { kind: "tooLarge", totalLines: 0 };
-    return judgeContent(bytes, bytes.length);
+    return judgeContent(bytes);
   } catch {
     return { kind: "ok" };
   }
 }
 
 type Reader = (args: string[], label: string) => Promise<string>;
+type ByteReader = (args: string[], label: string) => Promise<Buffer>;
 
 /**
  * The revision pre-check: one `ls-tree -l` for existence, kind and size,
@@ -435,7 +442,12 @@ type Reader = (args: string[], label: string) => Promise<string>;
  * binary and line checks. A path Git does not list as a blob answers `ok`,
  * so the blame run produces the canonical error for it.
  */
-async function revisionPrecheck(read: Reader, oid: string, filePath: string): Promise<Precheck> {
+async function revisionPrecheck(
+  read: Reader,
+  readBytes: ByteReader,
+  oid: string,
+  filePath: string
+): Promise<Precheck> {
   try {
     const listing = await read(["ls-tree", "-l", oid, "--", filePath], "blame.precheck.list");
     const firstLine = listing.split("\n", 1)[0] ?? "";
@@ -447,8 +459,7 @@ async function revisionPrecheck(read: Reader, oid: string, filePath: string): Pr
     const size = Number(sizeText);
     if (!Number.isSafeInteger(size) || size < 0) return { kind: "ok" };
     if (size > MAX_BLAME_FILE_BYTES) return { kind: "tooLarge", totalLines: 0 };
-    const text = await read(["cat-file", "blob", blobOid], "blame.precheck.blob");
-    return judgeContent(Buffer.from(text, "utf8"), size);
+    return judgeContent(await readBytes(["cat-file", "blob", blobOid], "blame.precheck.blob"));
   } catch {
     return { kind: "ok" };
   }
@@ -517,7 +528,7 @@ function blameArgs(
   filePath: string,
   resolvedRev: string | null
 ): string[] {
-  const args = ["-c", "core.quotePath=false", "blame", "--porcelain"];
+  const args = ["-c", "core.quotePath=false", "blame", "--porcelain", "--encoding=UTF-8"];
   if (request.ignoreWhitespace === true) args.push("-w");
   if (request.detectMoves === true) args.push("-M");
   if (request.detectCopies === true) args.push("-C");
@@ -608,41 +619,66 @@ async function resolveBlameTarget(
 
 async function runBlamePrecheck(
   read: Reader,
+  readBytes: ByteReader,
   repo: string,
   filePath: string,
   resolvedRev: string | null,
-  contents: string | undefined
+  contents: Buffer | undefined
 ): Promise<Precheck> {
-  if (contents !== undefined) {
-    const bytes = Buffer.from(contents, "utf8");
-    return judgeContent(bytes, bytes.length);
-  }
+  if (contents !== undefined) return judgeContent(contents);
   if (resolvedRev !== null) {
-    return revisionPrecheck(read, resolvedRev, filePath);
+    return revisionPrecheck(read, readBytes, resolvedRev, filePath);
   }
   return diskPrecheck(repo, filePath);
 }
 
-async function executeBlameCommand(
-  git: SimpleGit,
-  repo: string,
-  request: GitBlameRequest,
-  args: string[],
-  binary: string,
-  record?: GitCommandRecorder
-): Promise<string> {
-  if (request.contents === undefined) {
-    return runGitRaw(git, { label: "blame.read", kind: "query", args, repo, record });
+/** The engine passes the original request through on a CLI fallback. */
+export type BlameReadRequest = GitBlameRequest & {
+  encodedContents?: Uint8Array;
+  decode?: (bytes: Buffer) => PromiseLike<string>;
+};
+
+/** Porcelain metadata is UTF-8. Only the lines after a leading tab are file bytes. */
+function contentBytes(stdout: Buffer): Buffer {
+  const lines: Buffer[] = [];
+  let start = 0;
+  while (start < stdout.length) {
+    const lf = stdout.indexOf(0x0a, start);
+    const end = lf === -1 ? stdout.length : lf + 1;
+    if (stdout[start] === 0x09) lines.push(stdout.subarray(start + 1, end));
+    start = end;
   }
-  return runGitWithInput(git, {
-    label: "blame.read",
-    kind: "query",
-    args,
-    input: request.contents,
-    binary,
-    repo,
-    record
-  });
+  const bytes = Buffer.concat(lines);
+  return bytes.at(-1) === 0x0a ? bytes.subarray(0, -1) : bytes;
+}
+
+async function parseBlameBytes(stdout: Buffer, request: BlameReadRequest): Promise<ParsedBlame> {
+  const parsed = parseBlamePorcelain(stdout.toString("utf8"));
+  let lines: string[];
+  if (request.encodedContents !== undefined && request.contents !== undefined) {
+    // The editor already has the exact text, including characters its encoding cannot store.
+    lines = request.contents.split("\n");
+    if (lines.at(-1) === "") lines.pop();
+  } else {
+    if (!request.decode) return parsed;
+    // Judge the file alone: a stray byte in an author name must not send a UTF-8 file to the decoder.
+    const bytes = contentBytes(stdout);
+    if (isUtf8(bytes)) return parsed;
+    try {
+      const text = await request.decode(bytes);
+      if (text.includes("\uFFFD")) return parsed;
+      lines = text.split("\n");
+    } catch {
+      return parsed;
+    }
+  }
+  // Never move a line to another commit if the decoder or a Git filter changed the count.
+  if (lines.length !== parsed.totalLines) return parsed;
+  let index = 0;
+  for (const hunk of parsed.hunks) {
+    for (const line of hunk.lines) line.content = stripTrailingCr(lines[index++]);
+  }
+  return parsed;
 }
 
 /**
@@ -665,7 +701,7 @@ async function executeBlameCommand(
 export async function loadBlame(
   git: SimpleGit,
   repo: string,
-  request: GitBlameRequest,
+  request: BlameReadRequest,
   record?: GitCommandRecorder
 ): Promise<GitBlameResult> {
   const prepared = prepareBlameRequest(request);
@@ -674,26 +710,44 @@ export async function loadBlame(
 
   const read: Reader = (args, label) =>
     runGitRaw(git, { label, kind: "query", args, repo, record });
+  const readBytes: ByteReader = (args, label) =>
+    runGitBytes({ label, kind: "query", args, repo, binary: binary || "git", record });
 
   try {
     const target = await resolveBlameTarget(read, effectiveRev);
     if ("result" in target) return target.result;
     const { resolvedRev } = target;
 
-    const precheck = await runBlamePrecheck(read, repo, filePath, resolvedRev, request.contents);
+    const contents =
+      request.contents === undefined
+        ? undefined
+        : Buffer.from(request.encodedContents ?? request.contents);
+    const precheck = await runBlamePrecheck(read, readBytes, repo, filePath, resolvedRev, contents);
     if (precheck.kind !== "ok") {
       return stateResult(precheck.kind, resolvedRev, precheck.totalLines);
     }
 
     const args = blameArgs(request, filePath, resolvedRev);
-    let stdout: string;
+    let stdout: Buffer;
     try {
-      stdout = await executeBlameCommand(git, repo, request, args, binary, record);
+      stdout =
+        contents === undefined
+          ? await readBytes(args, "blame.read")
+          : await runGitWithInput(git, {
+              label: "blame.read",
+              kind: "query",
+              args,
+              repo,
+              binary,
+              record,
+              input: contents,
+              output: "buffer"
+            });
     } catch (error: unknown) {
       return await mapBlameFailure(error, read, filePath, effectiveRev, resolvedRev);
     }
 
-    const parsed = parseBlamePorcelain(stdout);
+    const parsed = await parseBlameBytes(stdout, request);
     if (parsed.totalLines === 0) {
       return stateResult("empty", resolvedRev, 0, ignoreRevsFileUsed);
     }

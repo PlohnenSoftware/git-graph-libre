@@ -1,10 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
+import { workspace } from "@tests/webview/__mocks__/vscode";
 import { simpleGit } from "simple-git";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
 import {
@@ -46,7 +49,119 @@ function source(record?: GitCommandRecorder, gitPath: () => string = () => "git"
 }
 
 afterEach(() => {
+  for (const key of ["decode", "encode", "textDocuments"]) Reflect.deleteProperty(workspace, key);
   while (dirs.length) fs.rmSync(dirs.pop() as string, { recursive: true, force: true });
+});
+
+describe("Blame file encodings", () => {
+  function shiftJisFile() {
+    const dir = repo();
+    const filePath = "日本.txt";
+    const fsPath = path.join(dir, filePath);
+    // あ, a line starting with a tab, and い, in Shift-JIS.
+    const bytes = Buffer.from("82a00a096f6c640a82a20a", "hex");
+    fs.writeFileSync(fsPath, bytes);
+    git(["add", filePath], dir);
+    git(["commit", "-m", "résumé"], dir);
+    const decode = vi.fn(async (input: Uint8Array) => new TextDecoder("shift_jis").decode(input));
+    Object.assign(workspace, { decode });
+    return { dir, filePath, fsPath, bytes, decode };
+  }
+
+  it("attributes only the edited line of an unsaved Shift-JIS buffer to the editor", async () => {
+    const { dir, filePath, fsPath } = shiftJisFile();
+    const contents = "あ\nnew\nい\n";
+    const encode = vi.fn(async () => Uint8Array.from(Buffer.from("82a00a6e65770a82a20a", "hex")));
+    Object.assign(workspace, {
+      textDocuments: [{ uri: { scheme: "file", fsPath }, isDirty: true, encoding: "shiftjis" }],
+      encode
+    });
+    const result = await source().load(dir, filePath, null, { contents });
+    expect(result.error).toBeNull();
+    const head = headOid(dir);
+    expect(result.hunks.map((h) => h.commitHash)).toEqual([head, "0".repeat(40), head]);
+    expect(result.hunks.flatMap((h) => h.lines.map((l) => l.content))).toEqual(["あ", "new", "い"]);
+    expect(encode).toHaveBeenCalledWith(contents, { encoding: "shiftjis" });
+  });
+
+  it.each(["auto", "git-cli"] as const)(
+    "decodes the whole file separately from UTF-8 metadata on %s",
+    async (backend) => {
+      const { dir, filePath, fsPath, bytes, decode } = shiftJisFile();
+      const reader = createBlameSource({
+        createGit: (root) => simpleGit(root),
+        gitPath: () => "git",
+        backend: () => backend,
+        isVerified: () => true
+      });
+      const head = headOid(dir);
+      for (const rev of [head, null]) {
+        const result = await reader.load(dir, filePath, rev);
+        expect(result.error).toBeNull();
+        expect(result.commits[head]?.summary).toBe("résumé");
+        expect(result.hunks[0]?.filename).toBe(filePath);
+        expect(result.hunks[0]?.lines.map((l) => l.content)).toEqual(["あ", "\told", "い"]);
+      }
+      expect(decode).toHaveBeenCalledTimes(2);
+      expect(decode).toHaveBeenCalledWith(
+        bytes.subarray(0, -1),
+        expect.objectContaining({ uri: expect.objectContaining({ fsPath }) })
+      );
+    }
+  );
+
+  it("leaves a UTF-8 file alone when only an author name is not UTF-8", async () => {
+    const dir = repo();
+    fs.writeFileSync(path.join(dir, "f.txt"), "é\n");
+    git(["add", "f.txt"], dir);
+    git(["commit", "-m", "add"], dir);
+    // A commit object with a Latin-1 byte in the author name and no encoding header.
+    const raw = cp.execFileSync("git", ["cat-file", "commit", "HEAD"], { cwd: dir });
+    const at = raw.indexOf("\nauthor ") + "\nauthor ".length;
+    const broken = Buffer.concat([raw.subarray(0, at), Buffer.from([0xe9]), raw.subarray(at)]);
+    const oid = cp
+      .execFileSync("git", ["hash-object", "-t", "commit", "-w", "--stdin"], {
+        cwd: dir,
+        input: broken
+      })
+      .toString()
+      .trim();
+    git(["update-ref", "HEAD", oid], dir);
+    const decode = vi.fn(async () => "wrong");
+    Object.assign(workspace, { decode });
+    const result = await source().load(dir, "f.txt", null);
+    expect(result.hunks[0]?.lines.map((l) => l.content)).toEqual(["é"]);
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it("calls a file with a NUL byte binary without asking the decoder", async () => {
+    const dir = repo();
+    fs.writeFileSync(path.join(dir, "b.bin"), Buffer.from([0x82, 0xa0, 0, 0x0a]));
+    git(["add", "b.bin"], dir);
+    git(["commit", "-m", "bin"], dir);
+    const decode = vi.fn(async () => "text");
+    Object.assign(workspace, { decode });
+    for (const rev of [headOid(dir), null]) {
+      expect((await source().load(dir, "b.bin", rev)).state).toBe("binary");
+    }
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it("keeps the original lines if decoding fails or changes the line count", async () => {
+    const { dir, filePath, decode } = shiftJisFile();
+    Reflect.deleteProperty(workspace, "decode");
+    const fallback = await source().load(dir, filePath, null);
+    expect(fallback.totalLines).toBe(3);
+    decode
+      .mockResolvedValueOnce("one")
+      .mockRejectedValueOnce(new Error("unsupported"))
+      .mockResolvedValueOnce("x\ny\n\uFFFD");
+    Object.assign(workspace, { decode });
+    for (let i = 0; i < 3; i++) {
+      expect((await source().load(dir, filePath, null)).hunks).toEqual(fallback.hunks);
+    }
+    expect(decode).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe("createBlameSource (real Git)", () => {

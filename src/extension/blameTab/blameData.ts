@@ -3,8 +3,10 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { SimpleGit } from "simple-git";
+import * as vscode from "vscode";
 
 import { readBlame } from "@/backend/engine/blame";
+import type { BlameReadRequest } from "@/backend/queries/blame";
 import { fetchCommitInfo } from "@/backend/queries/commitInfo";
 import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
 import { type BlameHotspotMode, scoreBlameHunks } from "@/blameHotspot";
@@ -30,11 +32,7 @@ const zeroRevision = /^0+$/;
 export type BlameSourceDeps = {
   /** A Git instance rooted at the repository being read. */
   createGit: (repo: string) => SimpleGit;
-  /**
-   * The resolved Git binary (`config.gitPath()`), read live per load. The
-   * blame query needs it only for an unsaved buffer, which F4-03 never
-   * sends, but the request carries it the way F4-01 names it (`binary`).
-   */
+  /** The resolved Git binary for byte-preserving CLI reads, read live per load. */
   gitPath: () => string;
   record?: GitCommandRecorder;
   /** Backend preference read live per load; defaults to `"git-cli"` when omitted. */
@@ -97,6 +95,24 @@ export function isBlameCommitHash(value: unknown): value is string {
   return typeof value === "string" && commitHashShape.test(value) && !zeroRevision.test(value);
 }
 
+/** Git compares bytes. Sending UTF-8 for a legacy file would blame unchanged lines on the editor. */
+async function encodeBuffer(
+  absolutePath: string,
+  contents: string
+): Promise<Uint8Array | undefined> {
+  if (typeof vscode.workspace.encode !== "function") return undefined;
+  const document = vscode.workspace.textDocuments?.find(
+    (doc) => doc.uri.scheme === "file" && path.relative(absolutePath, doc.uri.fsPath) === ""
+  );
+  if (!document?.encoding || document.encoding === "utf8") return undefined;
+  try {
+    return await vscode.workspace.encode(contents, { encoding: document.encoding });
+  } catch {
+    // Editors without a working encoding API still support the original UTF-8 path.
+    return undefined;
+  }
+}
+
 /**
  * The Blame tab's data source: one CLI blame read (F4-01) per call, its
  * hunks scored for heat (F4-02) before they cross to the webview. Every
@@ -139,20 +155,29 @@ export function createBlameSource(deps: BlameSourceDeps): BlameSource {
           ignoreRevsFileUsed: null
         };
       }
+      const absolutePath = path.resolve(repo, filePath);
+      const request: BlameReadRequest = {
+        filePath,
+        rev,
+        contents: options?.contents,
+        decode:
+          typeof vscode.workspace.decode === "function"
+            ? (bytes) => vscode.workspace.decode(bytes, { uri: vscode.Uri.file(absolutePath) })
+            : undefined,
+        binary: deps.gitPath(),
+        ignoreWhitespace: options?.ignoreWhitespace === true,
+        detectMoves: options?.detectMoves === true,
+        detectCopies: options?.detectCopies === true,
+        ignoreRevsFile,
+        ignoreRevs
+      };
+      if (request.contents !== undefined) {
+        request.encodedContents = await encodeBuffer(absolutePath, request.contents);
+      }
       const result = await readBlame(
         deps.createGit(repo),
         repo,
-        {
-          filePath,
-          rev,
-          ...(options?.contents !== undefined ? { contents: options.contents } : {}),
-          binary: deps.gitPath(),
-          ignoreWhitespace: options?.ignoreWhitespace === true,
-          detectMoves: options?.detectMoves === true,
-          detectCopies: options?.detectCopies === true,
-          ignoreRevsFile,
-          ignoreRevs
-        },
+        request,
         { backend: deps.backend, isVerified: deps.isVerified },
         deps.record
       );
