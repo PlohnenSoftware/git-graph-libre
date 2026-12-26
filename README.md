@@ -294,6 +294,7 @@ All settings use the `git-graph-libre` prefix.
 | `showUncommittedChanges`                       | `true`          | Show uncommitted changes node                    |
 | `telemetry.enabled`                            | `"unset"`       | `unset` / `enabled` / `disabled` — see below     |
 | `tabIconColorTheme`                            | `"color"`       | `"color"` or `"grey"`                            |
+| `showPushAllTagsButton`                        | `false`         | Show a Push All Tags button in the graph toolbar (opt-in) |
 | `showPullButton`                               | `false`         | Show a Pull button in the graph toolbar (opt-in) |
 | `showSyncBranch`                               | `false`         | Show Sync for a branch with its upstream (opt-in) |
 | `backend`                                      | `"auto"`        | `"auto"` (Rust engine with Git CLI fallback) or `"git-cli"` |

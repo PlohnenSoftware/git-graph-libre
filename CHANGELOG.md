@@ -104,6 +104,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Faster Find in the graph.** Typing in Find, stepping between matches, and
   clearing Find now only change the highlights on the rows that are already
   there, instead of redrawing the whole table and graph on every key.
+- **The Push All Tags toolbar button is hidden by default.** It is now an
+  opt-in shortcut like the Pull button. Turn on
+  `git-graph-libre.showPushAllTagsButton` in **Settings → Extension →
+  Workflow Shortcuts** to show it again. **Push Tag** in a tag's menu is
+  unchanged.
 
 ### Fixed
 
