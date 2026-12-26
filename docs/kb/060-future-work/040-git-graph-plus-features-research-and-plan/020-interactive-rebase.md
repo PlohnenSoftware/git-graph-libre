@@ -489,7 +489,8 @@ risk, the UI is not.
 
 ### F2-09. Plain-rebase conflict prediction and drag-to-rebase (dropped)
 
-**Dropped by the maintainer on `2026-12-26`:** niche, and it may cause accidents.
+**Dropped by the maintainer on `2026-12-26`:** niche, and it may cause accidents. Only the
+prediction lives on, as the proposal OI5 (Ongoing work).
 
 - **Goal:** the Git Graph+ features that are not interactive: predict conflicts in the existing "Rebase
   current branch onto..." dialog, and rebase a branch by dragging its label onto another.

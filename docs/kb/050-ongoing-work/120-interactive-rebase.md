@@ -78,8 +78,9 @@ The UI slices (F2-03 onward) may proceed.
   release. It needs Git 2.40 or later and is labeled a prediction.
 - **IQ8. Drag-to-rebase.** **Dropped for good by the maintainer on `2026-12-26`:** few
   people would use it, and it may cause accidents. This replaces "not now" from
-  `2026-11-23`. The conflict prediction in the plain rebase dialog, the other half of
-  F2-09, is dropped with it. Don't plan either again.
+  `2026-11-23`. Don't plan it again. The other half of F2-09, the conflict
+  prediction in the plain rebase dialog, is now a proposal of its own: OI5, in "Slices
+  from the open ideas".
 - **IQ9. Continue after a conflict.** **Answered by the maintainer on
   `2026-11-23`: every recommended default accepted.** Continue only when no unmerged paths
   remain, and tell the user to stage the resolved files in the SCM view. Offer

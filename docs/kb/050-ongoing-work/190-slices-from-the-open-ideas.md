@@ -32,6 +32,7 @@ graph and the engine:
 | OI2 | Sync a branch in one click | Medium | — | Normal; not started |
 | OI3 | Measure the data sent to the page | Small | — | **Lowest. After everything else**; not started |
 | OI4 | Require VS Code 1.101, and read other encodings in the Diff and Blame tabs | Medium | — | Normal, before the MCP server; the new minimum is done, the encodings not started |
+| OI5 | Say in the plain Rebase dialog whether conflicts are likely | Small | — | Proposal; waits for the maintainer's answer to its look |
 
-They don't depend on each other. OI1 changes the engine, OI2 and OI4 only
-TypeScript, OI3 nothing that is released.
+They don't depend on each other. OI1 changes the engine, OI2, OI4 and OI5
+only TypeScript, OI3 nothing that is released.
