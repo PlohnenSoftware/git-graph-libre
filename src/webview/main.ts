@@ -9862,7 +9862,10 @@ class GitGraphView {
    * drop.
    */
   private registerUncommittedFolderListeners(panel: HTMLElement) {
+    // A read-only folder is only collapsible; it is never a drag source.
+    const readOnly = this.uncommittedView !== null && this.uncommittedView.worktree !== null;
     panel.querySelectorAll(".uncommittedFolder").forEach((folder) => {
+      if (readOnly) return;
       folder.addEventListener("dragstart", (e) => {
         // A file row inside this folder is also draggable; let its own
         // handler win rather than dragging the whole subtree.
