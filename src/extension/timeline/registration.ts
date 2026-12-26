@@ -131,12 +131,10 @@ function probeRegisterTimelineProvider(deps: TimelineRegistrationDeps): ProbeRes
   return { state: "ready", workspaceApi, registerFn };
 }
 
-function disposeActive(active: ActiveRegistration | null): null {
-  if (active === null) return null;
-  active.commandDisposable.dispose();
-  active.providerDisposable.dispose();
-  active.handle.dispose();
-  return null;
+function disposeActive(active: ActiveRegistration | null): void {
+  active?.commandDisposable.dispose();
+  active?.providerDisposable.dispose();
+  active?.handle.dispose();
 }
 
 function attemptRegistration(
@@ -238,7 +236,8 @@ export function createTimelineRegistration(deps: TimelineRegistrationDeps): Time
     sync(): boolean {
       if (disposed) return false;
       if (!isAvailable()) {
-        active = disposeActive(active);
+        disposeActive(active);
+        active = null;
         return false;
       }
       if (active !== null) return true;
@@ -258,7 +257,8 @@ export function createTimelineRegistration(deps: TimelineRegistrationDeps): Time
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      active = disposeActive(active);
+      disposeActive(active);
+      active = null;
     }
   };
 }

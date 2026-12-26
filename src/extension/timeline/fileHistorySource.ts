@@ -17,7 +17,7 @@ import { toGitQueryError } from "@/backend/utils/queryError";
 
 const WINDOWS_DRIVE_LETTER = /^[a-zA-Z]:/;
 const OBJECT_NAME = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
-const NAME_STATUS_TOKEN = /^[A-Z][0-9]{0,3}$/;
+const NAME_STATUS_TOKEN = /^[A-Z]\d{0,3}$/;
 const NUL = "\0";
 const UNIT_SEPARATOR = "\u001f";
 /** Upper bound on total history depth paged for one file so runaway cursors stay bounded. */
@@ -257,6 +257,42 @@ function chooseNameStatus(names: NameStatusEntry[], trackedPath: string): NameSt
   );
 }
 
+/** Reads the path token at `index`, or fails with `problem` when the output ends before it. */
+function pathTokenAt(tokens: readonly string[], index: number, problem: string): string {
+  const token = tokens[index];
+  if (token === undefined) throw new FileHistoryFormatError(problem);
+  return normalizeHistoricalPath(token);
+}
+
+/**
+ * Reads one commit's changed names from `start` on. A rename or copy has two
+ * path tokens after its status, every other change has one. `next` is the
+ * first token that is not part of them: the next commit's header, or the end.
+ */
+function readNameStatuses(
+  tokens: readonly string[],
+  start: number
+): { names: NameStatusEntry[]; next: number } {
+  const names: NameStatusEntry[] = [];
+  let next = start;
+  while (next < tokens.length) {
+    const status = nameStatusOf(tokens[next] ?? "");
+    if (status === null) break;
+    if (status.startsWith("R") || status.startsWith("C")) {
+      const problem = "Timeline history rename is missing a file path.";
+      const oldPath = pathTokenAt(tokens, next + 1, problem);
+      names.push({ status, oldPath, newPath: pathTokenAt(tokens, next + 2, problem) });
+      next += 3;
+    } else {
+      const problem = "Timeline history entry is missing a file path.";
+      const filePath = pathTokenAt(tokens, next + 1, problem);
+      names.push({ status, oldPath: filePath, newPath: status.startsWith("D") ? null : filePath });
+      next += 2;
+    }
+  }
+  return { names, next };
+}
+
 /**
  * Parses `git log -z --follow --name-status --format=<fields>` output.
  *
@@ -286,37 +322,8 @@ export function parseTimelineHistoryRecords(
     if (headerToken.replace(/[\r\n]+/g, "") === "") continue;
     const header = parseTimelineHistoryHeader(headerToken);
 
-    const names: NameStatusEntry[] = [];
-    while (index < tokens.length) {
-      const status = nameStatusOf(tokens[index] ?? "");
-      if (status === null) break;
-      index += 1;
-      if (status.startsWith("R") || status.startsWith("C")) {
-        const oldToken = tokens[index];
-        const newToken = tokens[index + 1];
-        if (oldToken === undefined || newToken === undefined) {
-          throw new FileHistoryFormatError("Timeline history rename is missing a file path.");
-        }
-        index += 2;
-        names.push({
-          status,
-          oldPath: normalizeHistoricalPath(oldToken),
-          newPath: normalizeHistoricalPath(newToken)
-        });
-      } else {
-        const pathToken = tokens[index];
-        if (pathToken === undefined) {
-          throw new FileHistoryFormatError("Timeline history entry is missing a file path.");
-        }
-        index += 1;
-        const filePath = normalizeHistoricalPath(pathToken);
-        names.push({
-          status,
-          oldPath: filePath,
-          newPath: status.startsWith("D") ? null : filePath
-        });
-      }
-    }
+    const { names, next } = readNameStatuses(tokens, index);
+    index = next;
 
     const chosen = chooseNameStatus(names, trackedPath);
     let historicalPath: string | null;

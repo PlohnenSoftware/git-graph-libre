@@ -10143,7 +10143,7 @@ class GitGraphView {
    */
   private openWorktreePanelFile(item: HTMLElement) {
     const view = this.uncommittedView;
-    if (view === null || view.worktree === null) return;
+    if (!view?.worktree) return;
     const encodedPath = item.dataset.filepath;
     if (encodedPath === undefined) return;
     const filePath = decodeURIComponent(encodedPath);

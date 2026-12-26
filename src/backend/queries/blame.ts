@@ -652,28 +652,36 @@ function contentBytes(stdout: Buffer): Buffer {
   return bytes.at(-1) === 0x0a ? bytes.subarray(0, -1) : bytes;
 }
 
+/**
+ * The file's lines decoded with the request's own decoder, or `null` when
+ * Git's text stands: there is no decoder, the file is UTF-8, or it cannot be
+ * decoded cleanly. The file is judged alone: a stray byte in an author name
+ * must not send a UTF-8 file to the decoder.
+ */
+async function decodedLines(stdout: Buffer, request: BlameReadRequest): Promise<string[] | null> {
+  if (!request.decode) return null;
+  const bytes = contentBytes(stdout);
+  if (isUtf8(bytes)) return null;
+  try {
+    const text = await request.decode(bytes);
+    return text.includes("\uFFFD") ? null : text.split("\n");
+  } catch {
+    return null;
+  }
+}
+
 async function parseBlameBytes(stdout: Buffer, request: BlameReadRequest): Promise<ParsedBlame> {
   const parsed = parseBlamePorcelain(stdout.toString("utf8"));
-  let lines: string[];
+  let lines: string[] | null;
   if (request.encodedContents !== undefined && request.contents !== undefined) {
     // The editor already has the exact text, including characters its encoding cannot store.
     lines = request.contents.split("\n");
     if (lines.at(-1) === "") lines.pop();
   } else {
-    if (!request.decode) return parsed;
-    // Judge the file alone: a stray byte in an author name must not send a UTF-8 file to the decoder.
-    const bytes = contentBytes(stdout);
-    if (isUtf8(bytes)) return parsed;
-    try {
-      const text = await request.decode(bytes);
-      if (text.includes("\uFFFD")) return parsed;
-      lines = text.split("\n");
-    } catch {
-      return parsed;
-    }
+    lines = await decodedLines(stdout, request);
   }
   // Never move a line to another commit if the decoder or a Git filter changed the count.
-  if (lines.length !== parsed.totalLines) return parsed;
+  if (lines?.length !== parsed.totalLines) return parsed;
   let index = 0;
   for (const hunk of parsed.hunks) {
     for (const line of hunk.lines) line.content = stripTrailingCr(lines[index++]);

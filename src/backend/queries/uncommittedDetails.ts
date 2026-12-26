@@ -122,7 +122,7 @@ async function readOtherWorktreeStatus(
   const listed = await loadWorktrees(git, input.repo ?? "", input.recordGitCommand);
   if (listed.error !== null) throw new Error(listed.error.message);
   const target = await findWorktree(listed.value, path);
-  if (target === null || target.prunable !== null || target.bare) {
+  if (target?.prunable !== null || target.bare) {
     throw new Error(`Not a worktree of this repository: ${path}`);
   }
   return runGitWithTimeout({

@@ -189,9 +189,9 @@ function inlineEdits(line: string): InlineEdit[] {
         boldOpeners.pop();
         edits.push({ start: index, end: index + 2, html: "</strong>" });
       } else if (isBoldOpener(line, index)) {
-        const edit = { start: index, end: index + 2, html: "<strong>" };
-        edits.push(edit);
-        boldOpeners.push(edit);
+        const opener = { start: index, end: index + 2, html: "<strong>" };
+        edits.push(opener);
+        boldOpeners.push(opener);
       }
       continue;
     }
@@ -223,7 +223,7 @@ function isBoldCloser(line: string, index: number): boolean {
 }
 
 function isPunctuationSign(character: string): boolean {
-  const code = character.charCodeAt(0);
+  const code = character.codePointAt(0) ?? 0;
   return punctuationRanges.some(([low, high]) => code >= low && code <= high);
 }
 

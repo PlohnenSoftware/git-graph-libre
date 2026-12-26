@@ -21,7 +21,7 @@ export interface TimelineItem {
   iconPath?: TimelineIconPath;
   /** Secondary text shown beside the label. */
   description?: string;
-  tooltip?: string | vscode.MarkdownString | undefined;
+  tooltip?: string | vscode.MarkdownString;
   /** Command invoked when the user opens the item. */
   command?: vscode.Command;
   /** URI of the file content at this point in history, enabling item-to-item compare. */
