@@ -7,7 +7,7 @@ summary: >-
 
 # RM2 — Blame when lines reach a commit through two file names
 
-Status: ready to claim
+Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-26
 
 Needs: —
 
