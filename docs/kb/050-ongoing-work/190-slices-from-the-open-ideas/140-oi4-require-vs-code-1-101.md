@@ -3,14 +3,14 @@ summary: >-
   OI4, medium, TypeScript only: raise the minimum VS Code from 1.98 to 1.101, which
   registering our own MCP server will need (part 1, done `2026-12-26`), and use
   `workspace.decode()` in the GGL Diff and Blame tabs, so that Shift-JIS or Latin-1
-  files show their text (parts 2 and 3, not started). Holds how few people the new
+  files show their text (parts 2 and 3, done `2026-12-26`). Holds how few people the new
   minimum cuts off, each place that reads text, the traps, and a Blame bug with
   unsaved changes.
 ---
 
 # OI4 — Require VS Code 1.101, and read other encodings in our tabs
 
-Status: part 1 merged (#148); parts 2 and 3 claimed by GPT-6.3 Astra (codex) on 2026-12-26
+Status: done — awaiting integration
 
 Needs: —
 
@@ -129,3 +129,51 @@ later, when Git's output becomes a string.
 ## Checks
 
 The commands are in "Slices from the parent fork's issues (`2026-12-24`)".
+
+## Report
+
+Parts 2 and 3. Part 1 was merged as #148.
+
+- **Agent / date:** GPT-6.3 Astra (codex) started, Claude Sonnet 5.6 finished,
+  2026-12-26
+- **Branch and commits:** `feat/oi4-tab-encodings`
+  - `eb2c8672 G docs(kb): claim OI4 for GPT-6.3 Astra (codex)`
+  - `58dabf0d G feat(diff): decode non-UTF-8 files with the editor’s file settings (OI4)`
+  - `2026eb93 G fix(blame): read other file encodings and unsaved changes in the Blame tab (OI4)`
+  - `97295de1 G docs(diff): add the changelog entry for other encodings in the tabs (OI4)`
+- **Pull request:** not opened yet
+- **Changelog and docs:** a Fixed entry, and Phase 10's row in the roadmap.
+  `README.md` says nothing about encodings.
+- **Files changed:** `stagedFile.ts` (+29/−9), `engineSource.ts` (+13/−16),
+  `blame.ts`, `gitRunner.ts`, `blameData.ts`, their two test files,
+  `CHANGELOG.md`, the roadmap and this page
+- **Tests added or changed:** `diffTab/engineSource.test.ts` 25 → 28,
+  `blameTab/blameData.test.ts` 17 → 23
+- **Gates:** `tsc` for `src` and `tests`, strict Biome on the touched files:
+  clean. Vitest: see the next line. `package`, coverage and the whole suite:
+  not run; Sonar: integrator
+- **Tests run:** backend `engine`, `queries`, `utils`: 1198 passed, 6 skipped,
+  1 failed (`parses CRLF output` in `remoteTags.test.ts`); backend `actions`:
+  299 passed, 2 skipped. Webview: `blameData`, `engineSource`, `reflogData`,
+  `uncommittedDetailsView` pass; `blameTabPanel` and `diffTabPanel` have 3
+  failures each (tab icon, panel roots, CSP), known on this computer without
+  this change
+- **Acceptance:**
+  - Shift-JIS text in both tabs, also unsaved in Blame: met in tests with a
+    stand-in for `vscode`; not tried in VS Code
+  - A value set for one language only: not tried. The Diff and Blame tabs pass
+    the file's URI to `workspace.decode()`, and an unsaved buffer is encoded
+    with its document's `encoding`
+  - Latin-1 with the default setting, UTF-8 and binary files as before: met in
+    tests (U+FFFD, a throwing or missing decoder, a NUL byte); images not tried
+  - `auto` and `git-cli`: met in the Blame tests
+  - VS Code 1.100 and 1.101: part 1
+- **The suspected Blame bug with unsaved changes:** real. With the encoding
+  step turned off, the new test shows every line of a Shift-JIS buffer as
+  uncommitted.
+- **To try by hand:** with `files.encoding` `shiftjis`, a Shift-JIS file in the
+  GGL Diff tab (two commits, staged, working tree) and in the Blame tab, then
+  with one line edited and not saved; the same with the setting for one
+  language only; a Latin-1 file with the default setting; an image
+- **Deviations from the slice:** none
+- **Open questions / follow-ups:** none
