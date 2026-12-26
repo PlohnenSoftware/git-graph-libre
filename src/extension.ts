@@ -26,6 +26,7 @@ import { createGitTrustCommand } from "./extension/repositoryRecovery";
 import { logSessionHeader } from "./extension/sessionHeader";
 import { setStatsTabAvailableContext } from "./extension/statsTab/availability";
 import { setSeasonalTabIconHoliday } from "./extension/tabIcon";
+import { createTimelineRegistration } from "./extension/timeline";
 import { createLogger } from "./extension/utils/logger";
 import { createVscodeDeprecationWarning } from "./extension/vscodeDeprecationWarning";
 import { type WebviewBridge, webviewBridgeFactory } from "./extension/webviewBridge";
@@ -122,6 +123,12 @@ export function activate(context: vscode.ExtensionContext) {
   });
   const repoSearch = createRepoSearch(repoManager, config, logger, worktreeDiscovery);
   const repoWatcher = createRepoWatcher(repoManager, config, repoSearch);
+  const timelineRegistration = createTimelineRegistration({
+    config,
+    repoManager,
+    logger
+  });
+  timelineRegistration.sync();
   let currentPanel: WebviewPanel | undefined;
 
   function openGraphView(targetRepo?: string, restoredPanel?: vscode.WebviewPanel) {
@@ -164,6 +171,8 @@ export function activate(context: vscode.ExtensionContext) {
     const repoFileWatcher = new RepoFileWatcher(
       () => {
         if (panel.visible) bridge.post({ command: "refresh" });
+        const activeRepo = extensionState.getLastActiveRepo();
+        if (activeRepo !== null) timelineRegistration.notifyRepoChanged(activeRepo);
       },
       undefined,
       undefined,
@@ -313,6 +322,7 @@ export function activate(context: vscode.ExtensionContext) {
         // has to be told: it would otherwise keep the old engine state.
         setDiffTabAvailableContext({ backend: config.backend });
         setStatsTabAvailableContext({ backend: config.backend });
+        timelineRegistration.sync();
         void currentPanel?.refreshComponentStatus();
       } else if (e.affectsConfiguration("git-graph-libre.telemetry.enabled")) {
         // Answering the prompt writes this setting, so this is what swaps the
@@ -338,6 +348,7 @@ export function activate(context: vscode.ExtensionContext) {
           });
       }
     }),
+    timelineRegistration,
     repoWatcher
   );
 
