@@ -203,7 +203,15 @@ export type ContextMenuActionsVisibility = {
     openSourceControlView: boolean;
   };
 };
+/** What a repository starts with in the Branches dropdown; absent means the extension's setting. */
+export type BranchesOnLoad = {
+  mode: "all" | "selected";
+  /** Branch names as Git writes them (`main`, `origin/main`); used by `selected`. */
+  names: string[];
+  includeCheckedOut: boolean;
+};
 export type GitRepoState = {
+  branchesOnLoad?: BranchesOnLoad;
   columnWidths: number[] | null;
   commitOrdering?: CommitOrdering;
   displayName?: string | null;

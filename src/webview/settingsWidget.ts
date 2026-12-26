@@ -55,6 +55,12 @@ type SettingsLabels = {
   showRemoteBranches: string;
   showStashes: string;
   showTags: string;
+  branchesOnLoad: string;
+  branchesOnLoadDefault: string;
+  branchesOnLoadAll: string;
+  branchesOnLoadSelected: string;
+  branchesOnLoadNames: string;
+  branchesOnLoadHead: string;
   includeReflog: string;
   includeUnreachableCommits: string;
   onlyFollowFirstParent: string;
@@ -307,6 +313,33 @@ function renderBooleanSettingRows(model: SettingsWidgetModel) {
     .join("");
 }
 
+function renderBranchesOnLoadRows(model: SettingsWidgetModel) {
+  const labels = model.labels;
+  const setting = model.repoState.branchesOnLoad;
+  const mode = setting?.mode ?? "default";
+  const option = (value: string, label: string) =>
+    `<option value="${value}"${selectedAttr(value, mode)}>${escapeHtml(label)}</option>`;
+  const select = `<div class="settingsRow">
+        <span>${escapeHtml(labels.branchesOnLoad)}</span>
+        <select id="settingsBranchesOnLoad" class="settingsOverrideSelect" aria-label="${escapeHtml(labels.branchesOnLoad)}">
+          ${option("default", labels.branchesOnLoadDefault)}
+          ${option("all", labels.branchesOnLoadAll)}
+          ${option("selected", labels.branchesOnLoadSelected)}
+        </select>
+      </div>`;
+  if (setting?.mode !== "selected") return select;
+
+  return `${select}
+      <div class="settingsRow">
+        <span>${escapeHtml(labels.branchesOnLoadNames)}</span>
+        <input type="text" id="settingsBranchesOnLoadNames" class="settingsBranchNames" spellcheck="false" placeholder="main, origin/main" aria-label="${escapeHtml(labels.branchesOnLoadNames)}" value="${escapeHtml(setting.names.join(", "))}">
+      </div>
+      <div class="settingsRow">
+        <span></span>
+        <label class="settingsBranchHead"><input type="checkbox" id="settingsBranchesOnLoadHead"${setting.includeCheckedOut ? " checked" : ""}> ${escapeHtml(labels.branchesOnLoadHead)}</label>
+      </div>`;
+}
+
 function configValueText(
   value: { local: string | null; global: string | null },
   labels: SettingsLabels
@@ -483,6 +516,7 @@ function renderRepositoryTab(model: SettingsWidgetModel) {
         </span>
       </div>
       ${renderBooleanSettingRows(model)}
+      ${renderBranchesOnLoadRows(model)}
     </section>
     <section class="settingsSection">
       <h3>${escapeHtml(labels.userDetails)}</h3>

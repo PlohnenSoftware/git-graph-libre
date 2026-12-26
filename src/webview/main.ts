@@ -37,6 +37,7 @@ import { COMMIT_ORDERINGS, GIT_FIXUP_REFERENCES, GIT_PUSH_BRANCH_MODES } from "@
 import { abbrevCommit } from "@/backend/utils/string";
 import { normalizeContextMenuActionsVisibility } from "@/contextMenuVisibility";
 import { octicon } from "@/octicons";
+import { branchesShownOnLoad, parseBranchNames } from "./branchesOnLoad";
 import {
   alterGitFileTree,
   applyCommitDetailsFileIcons,
@@ -162,6 +163,10 @@ const searchHistoryMaxResults = 50;
 const failureScreens = createFailureScreenReporter(sendMessage);
 window.addEventListener("pagehide", () => failureScreens.dispose(), { once: true });
 const FILTER_SHOW_ALL_VALUE = "";
+const KEPT_FOCUS_INPUT_IDS = new Set([
+  "settingsExtensionSearchInput",
+  "settingsBranchesOnLoadNames"
+]);
 const HEAD_REF_VALUE = "HEAD";
 const REF_DROPDOWN_DISPLAY_CHARS = 40;
 const AUTHOR_DROPDOWN_DISPLAY_CHARS = 30;
@@ -710,6 +715,8 @@ class GitGraphView {
   private avatars: AvatarImageCollection = {};
   private currentBranch: string | null = null;
   private currentBranches: string[] | null = null;
+  /** The branch selection of each repository left in this window. */
+  private branchChoices: Record<string, string[] | null> = {};
   private currentAuthors: string[] | null = null;
   private currentTags: string[] | null = null;
   private currentRepo: string = "";
@@ -934,11 +941,11 @@ class GitGraphView {
     this.graphContainerElem = requireElement("commitGraph");
     this.repoDropdown = new Dropdown("repoSelect", true, l10n.repo, (value) => {
       if (this.switchToOutsideWorktree(value)) return;
+      this.rememberBranchChoice(this.currentRepo);
       this.currentRepo = value;
       this.maxCommits = this.config.initialLoadCommits;
       this.expandedCommit = null;
-      this.currentBranch = null;
-      this.currentBranches = null;
+      this.recallBranchChoice();
       this.currentAuthors = null;
       this.currentTags = null;
       this.gitAuthors = [];
@@ -1188,6 +1195,37 @@ class GitGraphView {
         : prevState.currentBranches;
     this.currentAuthors = prevState.currentAuthors ?? null;
     this.currentTags = prevState.currentTags ?? null;
+    this.branchChoices = prevState.branchChoices ?? {};
+  }
+
+  private rememberBranchChoice(repo: string) {
+    // null: nothing was loaded yet, so there is no choice to keep.
+    if (repo === "" || this.currentBranch === null) return;
+    this.branchChoices[repo] = this.currentBranches;
+  }
+
+  /**
+   * A repository with its own "Branches shown on load" gets back what it showed
+   * when it was left; any other repository starts afresh.
+   */
+  private recallBranchChoice() {
+    const choice =
+      this.getCurrentRepoState()?.branchesOnLoad === undefined
+        ? undefined
+        : this.branchChoices[this.currentRepo];
+    this.currentBranches = choice ?? null;
+    this.currentBranch = choice === undefined ? null : (choice?.[0] ?? FILTER_SHOW_ALL_VALUE);
+  }
+
+  /** The selection when there is none yet, or when the selected branches are gone. */
+  private startingBranches(firstLoad: boolean): string[] | null {
+    const setting = this.getCurrentRepoState()?.branchesOnLoad;
+    if (setting !== undefined) {
+      return firstLoad ? branchesShownOnLoad(setting, this.gitBranches, this.gitBranchHead) : null;
+    }
+    return this.config.showCurrentBranchByDefault && this.gitBranchHead !== null
+      ? [this.gitBranchHead]
+      : null;
   }
 
   private restoreHiddenColumns(columns: readonly string[], replaceDefaults: boolean) {
@@ -1276,6 +1314,7 @@ class GitGraphView {
     this.saveState();
 
     const repoPaths = Object.keys(repos);
+    const previousRepo = this.currentRepo;
     let changedRepo = false;
     if (lastActiveRepo !== null && repos[lastActiveRepo] !== undefined) {
       changedRepo = this.currentRepo !== lastActiveRepo;
@@ -1292,8 +1331,8 @@ class GitGraphView {
     this.renderSettingsWidget();
 
     if (changedRepo) {
-      this.currentBranch = null;
-      this.currentBranches = null;
+      this.rememberBranchChoice(previousRepo);
+      this.recallBranchChoice();
       this.currentAuthors = null;
       this.currentTags = null;
       this.gitAuthors = [];
@@ -1477,20 +1516,21 @@ class GitGraphView {
     this.gitBranchWorktrees = branchWorktreeMap(worktrees);
     this.gitDetachedWorktreeHeads = detachedWorktreeHeadMap(worktrees);
     this.worktreePopup.update(worktrees);
-    const defaultBranchAllowed = this.currentBranch === null || this.currentBranch !== "";
+    const firstLoad = this.currentBranch === null;
+    const defaultBranchAllowed = this.currentBranch !== FILTER_SHOW_ALL_VALUE;
     this.currentBranches = this.keepAvailableSelections(
       this.currentBranches,
       this.availableBranchFilterValues()
     );
-    if (
-      this.currentBranches === null &&
-      defaultBranchAllowed &&
-      this.config.showCurrentBranchByDefault &&
-      this.gitBranchHead !== null
-    ) {
-      this.currentBranches = [this.gitBranchHead];
+    if (this.currentBranches === null && defaultBranchAllowed) {
+      this.currentBranches = this.startingBranches(firstLoad);
     }
-    this.currentBranch = this.currentBranches?.[0] ?? FILTER_SHOW_ALL_VALUE;
+    // With no branch listed there is nothing to choose from, and a tab that was
+    // saved before its first load must still apply the setting when restored.
+    this.currentBranch =
+      firstLoad && this.gitBranches.length === 0
+        ? null
+        : (this.currentBranches?.[0] ?? FILTER_SHOW_ALL_VALUE);
     this.saveState();
 
     this.updateFilterDropdowns();
@@ -2609,6 +2649,7 @@ class GitGraphView {
     const repoChanged =
       repo !== "" && repo !== this.currentRepo && Object.hasOwn(this.gitRepos, repo);
     if (repoChanged) {
+      this.rememberBranchChoice(this.currentRepo);
       this.currentRepo = repo;
       this.renderRepoDropdown();
       this.syncRepoSettingsControls();
@@ -2954,6 +2995,7 @@ class GitGraphView {
       avatars: this.avatars,
       currentBranch: this.currentBranch,
       currentBranches: this.currentBranches,
+      branchChoices: this.branchChoices,
       currentAuthors: this.currentAuthors,
       currentTags: this.currentTags,
       currentRepo: this.currentRepo,
@@ -3387,6 +3429,55 @@ class GitGraphView {
     this.requestLoadBranchesAndCommits(true);
   }
 
+  /**
+   * Stored for the next time the repository is opened; the graph on screen keeps
+   * what it shows. Typed names are kept while switching between the two choices.
+   */
+  private updateBranchesOnLoad(change: Partial<GGL.BranchesOnLoad>) {
+    const repoState = this.getCurrentRepoState();
+    if (repoState === null) return;
+
+    repoState.branchesOnLoad = {
+      mode: "selected",
+      names: [],
+      includeCheckedOut: false,
+      ...repoState.branchesOnLoad,
+      ...change
+    };
+    this.saveCurrentRepoState(repoState);
+  }
+
+  private setBranchesOnLoadMode(mode: string) {
+    if (mode === "all" || mode === "selected") {
+      this.updateBranchesOnLoad({ mode });
+    } else {
+      const repoState = this.getCurrentRepoState();
+      if (repoState === null) return;
+      delete repoState.branchesOnLoad;
+      this.saveCurrentRepoState(repoState);
+    }
+    this.renderSettingsWidget();
+  }
+
+  private bindBranchesOnLoad() {
+    const mode =
+      this.settingsWidgetElem.querySelector<HTMLSelectElement>("#settingsBranchesOnLoad");
+    mode?.addEventListener("change", () => this.setBranchesOnLoadMode(mode.value));
+    const names = this.settingsWidgetElem.querySelector<HTMLInputElement>(
+      "#settingsBranchesOnLoadNames"
+    );
+    // Saved on every keystroke and without a re-render, which would take the focus.
+    names?.addEventListener("input", () => {
+      this.updateBranchesOnLoad({ names: parseBranchNames(names.value) });
+    });
+    const head = this.settingsWidgetElem.querySelector<HTMLInputElement>(
+      "#settingsBranchesOnLoadHead"
+    );
+    head?.addEventListener("change", () => {
+      this.updateBranchesOnLoad({ includeCheckedOut: head.checked });
+    });
+  }
+
   private toggleSettingsWidget() {
     if (this.settingsWidgetOpen) {
       this.closeSettingsWidget();
@@ -3462,13 +3553,15 @@ class GitGraphView {
       return;
     }
 
-    const activeSearchInput =
+    // A re-render replaces the text fields, so the one being typed in gets the
+    // focus and the caret back.
+    const activeTextInput =
       document.activeElement instanceof HTMLInputElement &&
-      document.activeElement.id === "settingsExtensionSearchInput"
+      KEPT_FOCUS_INPUT_IDS.has(document.activeElement.id)
         ? document.activeElement
         : null;
-    const searchSelectionStart = activeSearchInput?.selectionStart ?? null;
-    const searchSelectionEnd = activeSearchInput?.selectionEnd ?? null;
+    const inputSelectionStart = activeTextInput?.selectionStart ?? null;
+    const inputSelectionEnd = activeTextInput?.selectionEnd ?? null;
 
     this.settingsWidgetBackingElem.hidden = false;
     this.settingsWidgetElem.hidden = false;
@@ -3510,6 +3603,12 @@ class GitGraphView {
         showRemoteBranches: l10n.settingsShowRemoteBranches,
         showStashes: l10n.settingsShowStashes,
         showTags: l10n.settingsShowTags,
+        branchesOnLoad: l10n.settingsBranchesOnLoad,
+        branchesOnLoadDefault: l10n.settingsBranchesOnLoadDefault,
+        branchesOnLoadAll: l10n.settingsBranchesOnLoadAll,
+        branchesOnLoadSelected: l10n.settingsBranchesOnLoadSelected,
+        branchesOnLoadNames: l10n.settingsBranchesOnLoadNames,
+        branchesOnLoadHead: l10n.settingsBranchesOnLoadHead,
         includeReflog: l10n.settingsIncludeReflog,
         includeUnreachableCommits: l10n.settingsIncludeUnreachableCommits,
         onlyFollowFirstParent: l10n.settingsOnlyFollowFirstParent,
@@ -3589,14 +3688,14 @@ class GitGraphView {
       }
     });
     this.syncSettingsStatusSection();
-    const restoredSearchInput =
-      activeSearchInput !== null && this.settingsWidgetTab === "extension"
-        ? this.settingsWidgetElem.querySelector<HTMLInputElement>("#settingsExtensionSearchInput")
-        : null;
-    if (restoredSearchInput !== null) {
-      restoredSearchInput.focus({ preventScroll: true });
-      if (searchSelectionStart !== null && searchSelectionEnd !== null) {
-        restoredSearchInput.setSelectionRange(searchSelectionStart, searchSelectionEnd);
+    const restoredTextInput =
+      activeTextInput === null
+        ? null
+        : this.settingsWidgetElem.querySelector<HTMLInputElement>(`#${activeTextInput.id}`);
+    if (restoredTextInput !== null) {
+      restoredTextInput.focus({ preventScroll: true });
+      if (inputSelectionStart !== null && inputSelectionEnd !== null) {
+        restoredTextInput.setSelectionRange(inputSelectionStart, inputSelectionEnd);
       }
     } else {
       this.settingsWidgetElem.focus({ preventScroll: true });
@@ -3622,6 +3721,7 @@ class GitGraphView {
       this.closeSettingsWidget();
     });
     this.bindSettingsTabs();
+    this.bindBranchesOnLoad();
     document.getElementById("settingsEditRepoName")?.addEventListener("click", () => {
       this.showRepoNameDialog();
     });
