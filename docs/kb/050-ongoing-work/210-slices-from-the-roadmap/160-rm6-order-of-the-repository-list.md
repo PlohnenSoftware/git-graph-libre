@@ -7,7 +7,7 @@ summary: >-
 
 # RM6 — The order of the repository list
 
-Status: ready to claim
+Status: claimed by GPT-6.2 Sol (codex) on 2026-12-26
 
 Needs: —
 

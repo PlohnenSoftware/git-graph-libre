@@ -8,7 +8,7 @@ summary: >-
 
 # RM1 — SHA-256 repositories in the engine
 
-Status: ready to claim
+Status: claimed by Muse Wonder Full 1.0 (muse) on 2026-12-26
 
 Needs: —
 
