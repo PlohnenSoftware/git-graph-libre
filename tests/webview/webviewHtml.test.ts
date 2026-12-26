@@ -66,6 +66,7 @@ function makeConfig(): Config {
     showStatusBarItem: () => true,
     showStatusStrip: () => true,
     restoreTabOnStartup: () => true,
+    repositoryOrder: () => "path",
     showUncommittedChanges: () => true,
     telemetryConsent: () => "enabled" as const,
     tabIconColorTheme: () => "color",

@@ -19,6 +19,7 @@ import { type ExtensionSettingGroupId, groupExtensionSettings } from "./settings
 import type { StatusStripSnapshot } from "./statusStrip";
 import { escapeHtml } from "./utils/html";
 import { toOklch } from "./utils/oklchColor";
+import { getRepoDisplayName } from "./utils/repoName";
 
 export const REPO_BOOLEAN_OVERRIDES = ["default", "enabled", "disabled"] as const;
 export type RepoBooleanSettingKey =
@@ -268,17 +269,6 @@ export function resolveRepoBooleanOverride(
   const normalized = normalizeRepoBooleanOverride(value);
   if (normalized === "default") return defaultValue;
   return normalized === "enabled";
-}
-
-export function getRepoBasename(repo: string) {
-  const normalized = repo.replaceAll("\\", "/");
-  const parts = normalized.split("/").filter((part) => part !== "");
-  return parts.at(-1) ?? repo;
-}
-
-export function getRepoDisplayName(repo: string, repoState: GitRepoState) {
-  const displayName = repoState.displayName?.trim();
-  return displayName === undefined || displayName === "" ? getRepoBasename(repo) : displayName;
 }
 
 function selectedAttr(value: string, selected: string) {

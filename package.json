@@ -861,6 +861,21 @@
           "default": 1,
           "description": "%config.maxDepthOfRepoSearch%"
         },
+        "git-graph-libre.repository.order": {
+          "type": "string",
+          "enum": [
+            "path",
+            "name",
+            "lastUsed"
+          ],
+          "enumDescriptions": [
+            "%config.repository.order.path%",
+            "%config.repository.order.name%",
+            "%config.repository.order.lastUsed%"
+          ],
+          "default": "path",
+          "description": "%config.repository.order%"
+        },
         "git-graph-libre.showCurrentBranchByDefault": {
           "type": "boolean",
           "default": false,

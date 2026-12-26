@@ -102,7 +102,7 @@ function register(
       showWorktreeChanges: () => false
     } as unknown as Config,
     gitClient: { getInstance: () => instance, setRepo: vi.fn() } as unknown as GitClient,
-    repoManager: { getRepos: () => ({}) } as unknown as RepoManager,
+    repoManager: { getRepos: () => ({}), markRepoOpened: vi.fn() } as unknown as RepoManager,
     repoSearch: repoSearch as RepoSearch | undefined,
     extensionState: { setLastActiveRepo: vi.fn() } as unknown as ExtensionState,
     avatarManager: {} as AvatarManager,

@@ -356,6 +356,15 @@ describe("activate git.path rescan", () => {
     expect(repoSearchStub.searchWorkspaceForRepos).toHaveBeenCalledTimes(1);
   });
 
+  it("sends the list again at once when the repository order changes", () => {
+    activate(makeContext());
+    repoManagerStub.sendRepos.mockClear();
+
+    changeSettings((section) => section === "git-graph-libre.repository.order");
+
+    expect(repoManagerStub.sendRepos).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores unrelated configuration changes", () => {
     activate(makeContext());
     const calls = gitClientStub.client.setGitPath.mock.calls.length;

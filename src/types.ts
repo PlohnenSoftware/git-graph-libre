@@ -244,6 +244,9 @@ export type ExtensionSetting = {
 
 export type StashDisplay = "table" | "graph" | "both";
 
+/** The order of the repository list: by path, by the shown name, or the last opened first. */
+export type RepoOrder = "path" | "name" | "lastUsed";
+
 /** Which remotes tag badges are checked against: none, `origin` only, or every remote. */
 export type TagRemotesMode = "off" | "origin" | "all";
 

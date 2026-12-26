@@ -24,6 +24,7 @@ import type {
   EngineBackend,
   GraphStyle,
   RemotesControlMode,
+  RepoOrder,
   StashDisplay,
   TagRemotesMode,
   TelemetryConsent
@@ -254,6 +255,8 @@ export const config = {
   showStatusBarItem: (): boolean => getConfig("showStatusBarItem", true),
   showStatusStrip: (): boolean => getConfig("showStatusStrip", true),
   restoreTabOnStartup: (): boolean => getConfig("restoreTabOnStartup", true),
+  repositoryOrder: (): RepoOrder =>
+    getStringUnionConfig("repository.order", "path", ["path", "name", "lastUsed"]),
   showStashes: (): boolean => getConfig("repository.showStashes", true),
   stashDisplay: (): StashDisplay =>
     getStringUnionConfig("repository.stashDisplay", "both", ["table", "graph", "both"]),

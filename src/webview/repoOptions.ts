@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * The repository dropdown's rows (release 1.10.0, W32).
  *
@@ -13,7 +15,7 @@
 import type { GitRepoSet, OutsideWorktree, RepoLayout } from "@/types";
 
 import type { DropdownOption } from "./dropdown";
-import { getRepoBasename, getRepoDisplayName } from "./settingsWidget";
+import { getRepoBasename, getRepoDisplayName } from "./utils/repoName";
 
 export type RepoOptionLabels = {
   detached: string;

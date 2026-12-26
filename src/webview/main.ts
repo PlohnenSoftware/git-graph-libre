@@ -109,7 +109,6 @@ import {
 import { buildRepoOptions } from "./repoOptions";
 import {
   applyExtensionSettingsSearchFilter,
-  getRepoBasename,
   normalizeRepoBooleanOverride,
   type RepoBooleanSettingKey,
   renderSettingsWidget,
@@ -146,6 +145,7 @@ import { escapeHtml, unescapeHtml } from "./utils/html";
 import { svgIcons } from "./utils/icons";
 import { extractIssueLinks } from "./utils/linkify";
 import { rewritePaletteLightnessChroma, toOklch } from "./utils/oklchColor";
+import { getRepoBasename } from "./utils/repoName";
 import { incrementTagName } from "./utils/tagAutoName";
 import { sendMessage, vscode } from "./utils/vscode";
 import {

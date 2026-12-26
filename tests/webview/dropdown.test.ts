@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getWebviewLocalizedStrings } from "@/extension/webviewL10n";
 import { Dropdown, matchesDropdownFilter } from "@/webview/dropdown";
 import { buildRepoOptions } from "@/webview/repoOptions";
-import { getRepoDisplayName } from "@/webview/settingsWidget";
+import { getRepoDisplayName } from "@/webview/utils/repoName";
 
 describe("Dropdown", () => {
   beforeEach(() => {

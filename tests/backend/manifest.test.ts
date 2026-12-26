@@ -225,6 +225,19 @@ describe("extension manifest", () => {
     expect(setting.enumDescriptions).toHaveLength(2);
   });
 
+  it("contributes repository.order as path, name or lastUsed defaulting to path", () => {
+    const setting =
+      readManifest().contributes.configuration.properties["git-graph-libre.repository.order"];
+
+    expect(setting).toMatchObject({
+      type: "string",
+      enum: ["path", "name", "lastUsed"],
+      default: "path",
+      description: "%config.repository.order%"
+    });
+    expect(setting.enumDescriptions).toHaveLength(3);
+  });
+
   it("contributes the worktree folder template as text, empty by default", () => {
     const setting =
       readManifest().contributes.configuration.properties[

@@ -56,6 +56,8 @@ function setupWatch(root: string, maxDepth = 2, withWorktrees = false) {
   let stored: GitRepoSet = {};
   const extensionState = {
     getRepos: () => stored,
+    getRepoLastOpened: () => ({}),
+    saveRepoLastOpened: () => {},
     saveRepos: (r: GitRepoSet) => {
       stored = r;
     }
@@ -63,6 +65,7 @@ function setupWatch(root: string, maxDepth = 2, withWorktrees = false) {
   const config = {
     gitPath: () => "git",
     backend: () => "git-cli",
+    repositoryOrder: () => "path",
     maxDepthOfRepoSearch: () => maxDepth,
     worktreesOutsideWorkspace: () => false
   } as unknown as Config;

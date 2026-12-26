@@ -314,6 +314,8 @@ export function activate(context: vscode.ExtensionContext) {
         statusBarItem.refresh();
       } else if (e.affectsConfiguration("git-graph-libre.maxDepthOfRepoSearch")) {
         repoSearch.maxDepthChanged();
+      } else if (e.affectsConfiguration("git-graph-libre.repository.order")) {
+        repoManager.sendRepos();
       } else if (e.affectsConfiguration("git-graph-libre.repository.worktreesOutsideWorkspace")) {
         // Whether outside-workspace worktrees are listed is decided at a
         // scan, so the setting takes effect on the open graph by rescanning.

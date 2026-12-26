@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as fs from "node:fs";
 
 import * as vscode from "vscode";
@@ -14,18 +16,10 @@ import type { GitRepoSet, GitRepoState, OutsideWorktree, RepoLayout } from "@/ty
 import {
   buildRepoLayout,
   mainWorktreeOf,
+  orderRepos,
   type WorktreeDetails,
   worktreeGroupOf
 } from "./repoLayout";
-
-function sortRepos(repos: GitRepoSet) {
-  const repoPaths = Object.keys(repos).toSorted((a, b) => a.localeCompare(b));
-  const sorted: GitRepoSet = {};
-  for (const repoPath of repoPaths) {
-    sorted[repoPath] = repos[repoPath];
-  }
-  return sorted;
-}
 
 /** A folder with symlinks resolved and forward slashes, comparable with `worktreeGroupOf`. */
 function realFolder(folder: string): string {
@@ -50,6 +44,8 @@ export function createRepoManager(
   config: Config
 ) {
   const repos = extensionState.getRepos();
+  // When each repository was last shown in the graph, for the `lastUsed` order.
+  const lastOpened = extensionState.getRepoLastOpened();
   const unavailable = new Set<string>();
   type ViewCallback = (repos: GitRepoSet, numRepos: number, layout: RepoLayout) => void;
   let viewCallback: ViewCallback | null = null;
@@ -63,10 +59,27 @@ export function createRepoManager(
   let worktreeDetails: ReadonlyMap<string, WorktreeDetails> = new Map();
   let outsideWorktrees: readonly OutsideWorktree[] = [];
 
+  function sortRepos(set: GitRepoSet) {
+    return orderRepos(set, config.repositoryOrder(), lastOpened);
+  }
+
   function getRepos() {
     return sortRepos(
       Object.fromEntries(Object.entries(repos).filter(([repo]) => !unavailable.has(repo)))
     );
+  }
+
+  /**
+   * Notes that the graph shows `repo`. Nothing is sent, so the list doesn't
+   * jump: the new order shows the next time the list goes to the page.
+   */
+  function markRepoOpened(repo: string) {
+    if (!Object.hasOwn(repos, repo)) return;
+    const latest = Math.max(0, ...Object.values(lastOpened));
+    // The page asks again on every refresh; only a change needs saving.
+    if (latest > 0 && lastOpened[repo] === latest) return;
+    lastOpened[repo] = Math.max(Date.now(), latest + 1);
+    extensionState.saveRepoLastOpened(lastOpened);
   }
 
   function getLayout(): RepoLayout {
@@ -92,6 +105,10 @@ export function createRepoManager(
     delete repos[repo];
     unavailable.delete(repo);
     extensionState.saveRepos(repos);
+    if (Object.hasOwn(lastOpened, repo)) {
+      delete lastOpened[repo];
+      extensionState.saveRepoLastOpened(lastOpened);
+    }
     // Every removal path funnels through here, so the engine handle is
     // dropped in exactly one place. Best effort: removal must succeed
     // whether or not the engine cooperates.
@@ -238,6 +255,7 @@ export function createRepoManager(
     deregisterRepoRemovedCallback,
     getRepos,
     getLayout,
+    markRepoOpened,
     setWorktreeDetails,
     getKnownRepos: () => sortRepos(repos),
     setRepoUnavailable(repo: string) {

@@ -1912,6 +1912,7 @@ export function registerMessageHandlers(
     currentRepo = msg.repo;
     gitClient.setRepo(msg.repo);
     extensionState.setLastActiveRepo(msg.repo);
+    repoManager.markRepoOpened(msg.repo);
     repoFileWatcher.start(msg.repo);
   });
 

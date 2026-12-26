@@ -289,6 +289,18 @@ describe("configuration", () => {
     expect(config.stashDisplay()).toBe("both");
   });
 
+  it.each(["path", "name", "lastUsed"] as const)("reads the %s repository order", async (order) => {
+    settings.set("git-graph-libre.repository.order", order);
+    const { config } = await import("@/config");
+    expect(config.repositoryOrder()).toBe(order);
+  });
+
+  it("defaults an invalid repository order to the path order", async () => {
+    settings.set("git-graph-libre.repository.order", "newest");
+    const { config } = await import("@/config");
+    expect(config.repositoryOrder()).toBe("path");
+  });
+
   it.each(["checkbox", "dropdown"] as const)("reads the %s remotes control", async (mode) => {
     settings.set("git-graph-libre.remotesControl", mode);
     const { config } = await import("@/config");
@@ -459,6 +471,7 @@ describe("configuration", () => {
     { accessor: "showStatusBarItem", expected: true },
     { accessor: "showStatusStrip", expected: true },
     { accessor: "restoreTabOnStartup", expected: true },
+    { accessor: "repositoryOrder", expected: "path" },
     { accessor: "showStashes", expected: true },
     { accessor: "stashDisplay", expected: "both" },
     { accessor: "showTags", expected: true },

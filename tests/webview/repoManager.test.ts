@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -48,10 +50,15 @@ describe("repository manager", () => {
     };
     const extensionState = {
       getRepos: () => repos,
-      saveRepos: vi.fn()
+      saveRepos: vi.fn(),
+      getRepoLastOpened: () => ({})
     } as unknown as ExtensionState;
     const statusBar = { setNumRepos: vi.fn() } as unknown as StatusBarItem;
-    const config = { gitPath: () => "git", worktreesOutsideWorkspace: () => true } as Config;
+    const config = {
+      gitPath: () => "git",
+      repositoryOrder: () => "path",
+      worktreesOutsideWorkspace: () => true
+    } as Config;
     const manager = createRepoManager(extensionState, statusBar, config);
 
     expect(Object.keys(manager.getRepos())).toEqual([
@@ -83,12 +90,14 @@ describe("repository manager availability", () => {
   function makeManager(repos: GitRepoSet) {
     const extensionState = {
       getRepos: () => repos,
-      saveRepos: vi.fn()
+      saveRepos: vi.fn(),
+      getRepoLastOpened: () => ({})
     } as unknown as ExtensionState;
     const statusBar = { setNumRepos: vi.fn() } as unknown as StatusBarItem;
     const config = {
       gitPath: () => "git",
       backend: () => "auto",
+      repositoryOrder: () => "path",
       worktreesOutsideWorkspace: () => true
     } as unknown as Config;
     return {
@@ -216,12 +225,14 @@ describe("repository manager worktrees outside the workspace (Y9)", () => {
   function makeManager(repos: GitRepoSet, outsideSetting: boolean) {
     const extensionState = {
       getRepos: () => repos,
-      saveRepos: vi.fn()
+      saveRepos: vi.fn(),
+      getRepoLastOpened: () => ({})
     } as unknown as ExtensionState;
     const statusBar = { setNumRepos: vi.fn() } as unknown as StatusBarItem;
     const config = {
       gitPath: () => "git",
       backend: () => "auto",
+      repositoryOrder: () => "path",
       worktreesOutsideWorkspace: () => outsideSetting
     } as unknown as Config;
     mutableWorkspace.workspaceFolders = [

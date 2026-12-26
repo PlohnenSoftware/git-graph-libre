@@ -75,6 +75,7 @@ const EXACT_GROUP_BY_CONFIG_KEY: Readonly<Record<string, ExtensionSettingGroupId
   "explorer.addToGitignore": "commitsStagingDiff",
 
   maxDepthOfRepoSearch: "repositoryBranchesWorktrees",
+  "repository.order": "repositoryBranchesWorktrees",
   showCurrentBranchByDefault: "repositoryBranchesWorktrees",
   "repository.showRemoteBranches": "repositoryBranchesWorktrees",
   "repository.hideBranches": "repositoryBranchesWorktrees",

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import * as fs from "node:fs";
 
 import type { ExtensionContext, Memento } from "vscode";
@@ -9,6 +11,7 @@ const AVATAR_STORAGE_FOLDER = "/avatars";
 const AVATAR_CACHE = "avatarCache";
 const LAST_ACTIVE_REPO = "lastActiveRepo";
 const REPO_STATES = "repoStates";
+const REPO_LAST_OPENED = "repoLastOpened";
 
 export class ExtensionState {
   private readonly globalState: Memento;
@@ -40,6 +43,14 @@ export class ExtensionState {
   }
   public saveRepos(gitRepoSet: GitRepoSet) {
     this.workspaceState.update(REPO_STATES, gitRepoSet);
+  }
+
+  /* When each repository was last shown in the graph */
+  public getRepoLastOpened() {
+    return this.workspaceState.get<Record<string, number>>(REPO_LAST_OPENED, {});
+  }
+  public saveRepoLastOpened(lastOpened: Record<string, number>) {
+    this.workspaceState.update(REPO_LAST_OPENED, lastOpened);
   }
 
   /* Last Active Repo */

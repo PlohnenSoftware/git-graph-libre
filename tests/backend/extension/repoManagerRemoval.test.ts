@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("vscode", () => ({
@@ -14,12 +16,14 @@ function makeManager(initialRepos: GitRepoSet = {}) {
   const store = { repos: { ...initialRepos } as GitRepoSet };
   const extensionState = {
     getRepos: () => store.repos,
+    getRepoLastOpened: () => ({}),
+    saveRepoLastOpened: () => {},
     saveRepos: (repos: GitRepoSet) => {
       store.repos = repos;
     }
   };
   const statusBar = { setNumRepos: () => {} };
-  const config = { gitPath: () => "git", backend: () => "cli" };
+  const config = { gitPath: () => "git", backend: () => "cli", repositoryOrder: () => "path" };
   const manager = createRepoManager(extensionState as never, statusBar as never, config as never);
   return { manager, store };
 }
