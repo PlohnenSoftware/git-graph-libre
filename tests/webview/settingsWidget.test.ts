@@ -484,6 +484,7 @@ describe("extension settings grouping", () => {
 
   it("places showPullButton and pre-registered branch and tag shortcuts in Workflow Shortcuts", () => {
     expect(WORKFLOW_SHORTCUT_CONFIG_KEYS).toEqual([
+      "showPushAllTagsButton",
       "showPullButton",
       "showSyncBranch",
       "dialog.createBranch.showPushTargets",

@@ -68,6 +68,7 @@ function makeConfig(): Config {
     showUncommittedChanges: () => true,
     telemetryConsent: () => "enabled" as const,
     tabIconColorTheme: () => "color",
+    showPushAllTagsButton: () => true,
     showPullButton: () => true,
     showSyncBranch: () => true,
     // Host-only: never called from the view state, but the mock is typed as
@@ -136,6 +137,7 @@ describe("webview HTML", () => {
     expect(viewState.addTagShowPushTargets).toBe(true);
     expect(viewState.mergeNoFastForward).toBe(false);
     expect(viewState.pullBranchNoFastForward).toBe(true);
+    expect(viewState.showPushAllTagsButton).toBe(true);
     expect(viewState.showPullButton).toBe(true);
     expect(viewState.showSyncBranch).toBe(true);
     expect(viewState.showStatusStrip).toBe(true);

@@ -121,6 +121,14 @@ describe("configuration", () => {
     expect(config.showStatusStrip()).toBe(false);
   });
 
+  it("hides the toolbar Push All Tags button by default and honors an opt-in", async () => {
+    const { config } = await import("@/config");
+    expect(config.showPushAllTagsButton()).toBe(false);
+
+    settings.set("git-graph-libre.showPushAllTagsButton", true);
+    expect(config.showPushAllTagsButton()).toBe(true);
+  });
+
   it("hides the toolbar pull button by default and honors an opt-in", async () => {
     const { config } = await import("@/config");
     expect(config.showPullButton()).toBe(false);
@@ -452,6 +460,7 @@ describe("configuration", () => {
     { accessor: "commitDetailsCompactFolders", expected: false },
     { accessor: "commitDetailsFileViewMode", expected: "tree" },
     { accessor: "tabIconColorTheme", expected: "color" },
+    { accessor: "showPushAllTagsButton", expected: false },
     { accessor: "showPullButton", expected: false },
     { accessor: "showSyncBranch", expected: false },
     { accessor: "backend", expected: "auto" },

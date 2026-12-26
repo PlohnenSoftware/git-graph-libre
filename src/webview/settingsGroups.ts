@@ -32,6 +32,7 @@ export const EXTENSION_SETTING_GROUP_ORDER: readonly ExtensionSettingGroupId[] =
  * manifest settings arrive.
  */
 export const WORKFLOW_SHORTCUT_CONFIG_KEYS: readonly string[] = [
+  "showPushAllTagsButton",
   "showPullButton",
   "showSyncBranch",
   "dialog.createBranch.showPushTargets",

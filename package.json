@@ -913,6 +913,11 @@
           "default": "color",
           "description": "%config.tabIconColorTheme%"
         },
+        "git-graph-libre.showPushAllTagsButton": {
+          "type": "boolean",
+          "default": false,
+          "description": "%config.showPushAllTagsButton%"
+        },
         "git-graph-libre.showPullButton": {
           "type": "boolean",
           "default": false,

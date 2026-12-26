@@ -358,6 +358,7 @@ export type GitGraphViewState = {
   stashDisplay?: StashDisplay;
   /** The folder template for a new worktree; empty, or missing in older saved states, is the default. */
   worktreePathTemplate?: string;
+  showPushAllTagsButton?: boolean;
   showPullButton?: boolean;
   showSyncBranch?: boolean;
   showStatusStrip?: boolean;

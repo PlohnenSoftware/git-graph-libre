@@ -264,6 +264,7 @@ export const config = {
     const value = getConfigWithLegacy<string>("tabIconColorTheme", "tabIconColourTheme", "color");
     return value === "grey" ? "grey" : "color";
   },
+  showPushAllTagsButton: (): boolean => getConfig("showPushAllTagsButton", false),
   showPullButton: (): boolean => getConfig("showPullButton", false),
   showSyncBranch: (): boolean => getConfig("showSyncBranch", false),
   backend: (): EngineBackend => getStringUnionConfig("backend", "auto", ["auto", "git-cli"]),

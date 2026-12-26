@@ -142,6 +142,8 @@
   "config.tabIconColorTheme.title": "分頁圖示顏色主題",
   "config.tabIconColorTheme.color": "顯示適合大多數 Visual Studio Code 顏色主題的彩色圖示",
   "config.tabIconColorTheme.grey": "顯示適合以灰階為主的 Visual Studio Code 顏色主題的灰色圖示",
+  "config.showPushAllTagsButton": "在圖形工具列中顯示「推送所有標籤」按鈕，用於將每個本機標籤推送到所選的遠端存放庫。",
+  "config.showPushAllTagsButton.title": "顯示推送所有標籤按鈕",
   "config.showPullButton": "在圖形工具列中顯示「拉取」按鈕，用於從上游拉取目前分支。",
   "config.showPullButton.title": "顯示拉取按鈕",
   "config.showSyncBranch": "顯示分支與其上游的同步：在圖形工具列中顯示「同步」按鈕，並在本機分支的選單中顯示「與 … 同步」。同步只擷取這一個分支，然後對其快轉，或在推送、重定基底或合併之前先詢問。它從不在未詢問的情況下推送，也從不強制。",

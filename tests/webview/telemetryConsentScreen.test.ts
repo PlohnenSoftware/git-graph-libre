@@ -187,6 +187,7 @@ function makeConfig(consent: TelemetryConsent): Config {
     showUncommittedChanges: () => true,
     telemetryConsent: () => consent,
     tabIconColorTheme: () => "color",
+    showPushAllTagsButton: () => false,
     showPullButton: () => false,
     showSyncBranch: () => false,
     gitPath: () => "git",

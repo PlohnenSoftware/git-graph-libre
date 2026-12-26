@@ -142,6 +142,8 @@
   "config.tabIconColorTheme.title": "Tab Icon Color Theme",
   "config.tabIconColorTheme.color": "Show a color icon which suits most Visual Studio Code color themes",
   "config.tabIconColorTheme.grey": "Show a grey icon which suits Visual Studio Code color themes that are predominantly grayscale",
+  "config.showPushAllTagsButton": "Show a Push All Tags button in the graph toolbar to push every local tag to the remotes you pick.",
+  "config.showPushAllTagsButton.title": "Show Push All Tags Button",
   "config.showPullButton": "Show a Pull button in the graph toolbar to pull the current branch from its upstream.",
   "config.showPullButton.title": "Show Pull Button",
   "config.showSyncBranch": "Show Sync for a branch with its upstream: a Sync button in the graph toolbar and “Sync with …” in a local branch's menu. Sync fetches that one branch, then fast-forwards it, or asks before it pushes, rebases or merges. It never pushes without asking and never forces.",

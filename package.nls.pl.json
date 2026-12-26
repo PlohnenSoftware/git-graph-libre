@@ -142,6 +142,8 @@
   "config.tabIconColorTheme.title": "Motyw kolorystyczny ikony karty",
   "config.tabIconColorTheme.color": "Pokaż kolorową ikonę pasującą do większości motywów kolorów Visual Studio Code",
   "config.tabIconColorTheme.grey": "Pokaż szarą ikonę pasującą do motywów Visual Studio Code opartych głównie na skali szarości",
+  "config.showPushAllTagsButton": "Pokaż przycisk Wypchnij wszystkie tagi na pasku narzędzi grafu, aby wypchnąć każdy lokalny tag do wybranych zdalnych repozytoriów.",
+  "config.showPushAllTagsButton.title": "Pokazywanie przycisku Wypchnij wszystkie tagi",
   "config.showPullButton": "Pokaż przycisk Pociągnij na pasku narzędzi grafu, aby pociągnąć bieżącą gałąź z jej gałęzi nadrzędnej.",
   "config.showPullButton.title": "Pokazywanie przycisku Pociągnij",
   "config.showSyncBranch": "Pokaż synchronizację gałęzi z jej gałęzią nadrzędną: przycisk Synchronizuj na pasku narzędzi grafu i „Synchronizuj z …” w menu lokalnej gałęzi. Synchronizacja pobiera tylko tę jedną gałąź, a potem przewija ją szybko w przód albo pyta przed wypchnięciem, przebazowaniem lub scaleniem. Nigdy nie wypycha bez pytania i nigdy nie wymusza.",
