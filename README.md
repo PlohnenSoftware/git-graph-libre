@@ -43,8 +43,8 @@
   any commit directly in the graph. On VS Code 1.145 or newer, with the Rust
   engine active, Git Graph Libre also adds each file's commit history to VS
   Code's **Timeline** view, where clicking an entry reveals the commit in the
-  graph and selecting two entries compares them with your editor's file
-  encoding.
+  graph. To compare two entries, Ctrl/Cmd-click both, right-click, and choose
+  **Compare Selected**.
 - **Reflog tab**: **Show Reflog** lists the reflog page by page, with each
   entry's commit, date, action and message, and the actions colored by kind.
   Each entry says whether its commit is still on a branch or tag, is only in the

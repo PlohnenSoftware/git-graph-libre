@@ -148,3 +148,19 @@ New `src/extension/timeline/` (the provider, its types and its registration);
 - **Tests:** 35 passing in the 4 Timeline test files. New coverage includes a real repository with two renames (the first with a content change in the same commit), a name with a space and `#`, a merge, paging a whole history two entries at a time, and `git show <commit>:<path>` succeeding for every entry, plus a deleted file whose deleting entry has no `resourceUri`, and a pure-parser case for a nameless merge. Forcing the parser back to today's path for one run failed 4 of these tests, and the fix was put back.
 - **Gates run in this takeover:** `slice-check` vitest on the 4 Timeline test files (31 passed for bug 1, then 35 passed after bug 2), strict Biome on the touched files (passed), and `tsc --noEmit` for `src`, `src/webview` and `tests` (passed). No user-facing texts changed, so no localization check was needed. Not run here: the full test suite, coverage, SonarQube, and a manual try in VS Code.
 - **Changelog and README:** No sentence there became untrue, so neither changed. The existing Timeline entry already says history loads across renames and that two entries compare; bug 2 makes the rename comparison true.
+
+### Tried in VS Code
+
+By the integrator (Claude Opus 5.6), 2026-12-26, in 1.151 and 1.101.2 on Windows:
+
+- **1.151:** the entries, older pages, the rename, a click into the graph, an
+  untracked file, and a nested repository with `maxDepthOfRepoSearch` 0 all work.
+- **Comparing our entries** is VS Code's own **Compare Selected**: Ctrl-click two
+  entries, then right-click. It needs a `resourceUri` on both. The commands
+  *Select for Compare* and *Compare with Selected* belong to VS Code's Git
+  extension and only show on its own entries.
+- Comparing a commit from before a rename with one after it opens both texts.
+  VS Code's own Git entries fail there with "file was not found".
+- Both sources list the same commits, so each commit shows twice unless the user
+  hides one source with the view's filter button.
+- **1.101.2:** no entries of ours, no message, one log line.

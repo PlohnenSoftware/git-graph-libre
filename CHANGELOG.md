@@ -16,9 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Explorer's **Timeline** view for files inside a Git repository. Each entry
   shows the commit subject, author, and timestamp, loads older commits page by
   page across renames, and reveals the commit in Git Graph Libre when clicked.
-  Selecting two entries compares the file versions using your editor's
-  `files.encoding` setting. On older VS Code versions, such as 1.101, nothing
-  changes and no error is shown.
+  To compare two versions of the file, Ctrl/Cmd-click two entries, right-click,
+  and choose **Compare Selected**. This also works across a rename and uses
+  your editor's `files.encoding` setting. On older VS Code versions, such as
+  1.101, nothing changes and no error is shown.
 - **File and folder icons from your VS Code icon theme.** Commit details and
   commit comparisons now show changed files and folders with the icons of your
   file icon theme (`workbench.iconTheme`). Image themes such as Material Icon
