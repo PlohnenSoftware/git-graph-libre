@@ -119,8 +119,11 @@ fn blame_hashes(f: &Fixture, engine: &Repo) -> (Vec<String>, Vec<String>) {
             let mut parts = line.split_whitespace();
             let hash = parts.next()?;
             // Header lines are `<hash> <orig> <final> [<count>]`; property lines are not.
-            (hash.len() == 64 && parts.next().is_some_and(|p| p.chars().all(|c| c.is_ascii_digit())))
-                .then(|| hash.to_string())
+            (hash.len() == 64
+                && parts
+                    .next()
+                    .is_some_and(|p| p.chars().all(|c| c.is_ascii_digit())))
+            .then(|| hash.to_string())
         })
         .collect();
     (engine_lines, git_lines)
@@ -158,7 +161,11 @@ fn assert_all_reads(f: &Fixture) {
         .map(|commit| commit.hash.as_str())
         .filter(|hash| hash.len() == 64)
         .collect();
-    assert_eq!(graph_hashes.len(), 5, "every commit, once: {graph_hashes:?}");
+    assert_eq!(
+        graph_hashes.len(),
+        5,
+        "every commit, once: {graph_hashes:?}"
+    );
 
     // Commit details and a diff between two commits.
     let details = details::commit_details(&engine, &f.tip).expect("commit details failed");
@@ -174,12 +181,7 @@ fn assert_all_reads(f: &Fixture) {
         .map(|change| change.new_file_path.as_str())
         .collect();
     diff_paths.sort();
-    let git_diff = f.repo.git(&[
-        "diff",
-        "--name-only",
-        &f.first,
-        &f.tip,
-    ]);
+    let git_diff = f.repo.git(&["diff", "--name-only", &f.first, &f.tip]);
     let mut git_paths: Vec<&str> = git_diff.lines().collect();
     git_paths.sort();
     assert_eq!(diff_paths, git_paths);
@@ -273,12 +275,8 @@ fn reads_a_sha256_repository_with_a_commit_graph_like_git() {
     let f = fixture();
     // The commit-graph file and its changed-path filters carry the hash version; both readers
     // (the checked graph walk and blame's Bloom filters) must follow it, not decline or guess.
-    f.repo.git(&[
-        "commit-graph",
-        "write",
-        "--reachable",
-        "--changed-paths",
-    ]);
+    f.repo
+        .git(&["commit-graph", "write", "--reachable", "--changed-paths"]);
     assert_all_reads(&f);
 }
 
