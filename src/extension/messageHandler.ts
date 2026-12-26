@@ -134,7 +134,8 @@ import {
   createTabOpenReporter,
   TAB_FEATURE_BLAME,
   TAB_FEATURE_DIFF,
-  TAB_FEATURE_REFLOG
+  TAB_FEATURE_REFLOG,
+  TAB_FEATURE_STATISTICS
 } from "@/telemetry/tabOpen";
 import { createViewFeatureReporter } from "@/telemetry/viewFeatures";
 import type {
@@ -848,6 +849,7 @@ export function registerMessageHandlers(
   const reportReflogOpen = createTabOpenReporter(telemetry, TAB_FEATURE_REFLOG);
   const reportDiffOpen = createTabOpenReporter(telemetry, TAB_FEATURE_DIFF);
   const reportBlameOpen = createTabOpenReporter(telemetry, TAB_FEATURE_BLAME);
+  const reportStatisticsOpen = createTabOpenReporter(telemetry, TAB_FEATURE_STATISTICS);
   const recordGitCommand: GitCommandRecorder | undefined = outputChannel
     ? (record) => {
         outputChannel.appendLine(formatGitCommandRecord(record));
@@ -943,7 +945,11 @@ export function registerMessageHandlers(
           backend: config.backend,
           isVerified: (candidate) => deps.repoSearch?.isVerified(candidate) ?? false
         }),
-        { extensionPath, outputChannel: outputChannel ?? { appendLine: () => undefined } }
+        {
+          extensionPath,
+          outputChannel: outputChannel ?? { appendLine: () => undefined },
+          telemetry
+        }
       );
     });
   const diffTabAvailable =
@@ -2043,6 +2049,8 @@ export function registerMessageHandlers(
       fileChanges: msg.fileChanges,
       shortHashLength: config.shortHashLength()
     });
+    // A canceled size question opened nothing, and nothing failed.
+    if (!result.canceled) telemetry?.logFeature("viewComparisonChanges", result.success);
     bridge.post({
       command: "viewComparisonChanges",
       success: result.success,
@@ -2113,9 +2121,11 @@ export function registerMessageHandlers(
   bridge.onMessage("showStatistics", (msg) => {
     if (!statsTabAvailable()) {
       outputChannel?.appendLine("[statsTab] unavailable; refusing showStatistics");
+      reportStatisticsOpen(false);
       return;
     }
     if (Object.hasOwn(repoManager.getRepos(), msg.repo)) openStatistics(msg.repo);
+    else reportStatisticsOpen(false);
   });
 
   bridge.onMessage("viewFileAtRevision", async (msg) => {

@@ -61,6 +61,21 @@ Client rules that must survive any refactor:
   when an answer had changes. The statuses themselves never reach the
   reporter — the caller reduces them to one boolean, and only the fixed id
   is sent.
+- **Outside the chokepoints, on purpose.** An editor tab reports its open
+  through `createTabOpenReporter()` in `src/telemetry/tabOpen.ts` (`tab.reflog`,
+  `tab.diff`, `tab.blame`, and `tab.statistics` since 1.14.0). Three single
+  signals sit at their handler: `copyWorktreePath`, `viewComparisonChanges`
+  (**Open All Changes**; a canceled question reports nothing), and
+  `git-graph-libre.timeline.openCommit` (a click on our Timeline entry).
+- **Checked for 1.14.0 (`2026-12-26`):** every feature added since 1.12 either
+  reports itself (an action, a command, a tab, a `view.` signal, or
+  `setting.<name>` when somebody turns it on), or is on this list of things we
+  don't count: what works without being chosen (icons of the icon theme, file
+  encodings, selected entries first), what stays inside the page (Locate HEAD,
+  links to parent commits, wildcards in filters), and the options inside a
+  counted action (**Keep**, the multi-merge's **Sort by**, leftover worktrees
+  when pruning). Until 1.14.0, opening the Statistics tab with its toolbar
+  button was not counted, so older data says nothing about its use.
 - **Client modules** in `src/telemetry/`: `index.ts`
   (`createTelemetryReporter()`), `endpoint.ts` (the compiled-in ingest URL),
   `sender.ts` (TelemetrySender → fetch transport), `eventQueue.ts` (pure

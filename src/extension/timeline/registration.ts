@@ -9,6 +9,7 @@ import { isStatsTabAvailable } from "@/extension/statsTab/availability";
 import type { Logger } from "@/extension/utils/logger";
 import { showCommitInGraph } from "@/extension/webviewPanel";
 import * as l10n from "@/l10n";
+import type { TelemetryReporter } from "@/telemetry";
 
 import {
   type ResolvedTimelineFile,
@@ -33,6 +34,8 @@ export type TimelineRegistrationDeps = {
   config: Pick<Config, "backend" | "gitPath" | "dateType" | "shortHashLength">;
   repoManager: Pick<RepoManager, "getRepos">;
   logger: Pick<Logger, "log">;
+  /** Reports each opened entry with the command's fixed id, like every command. */
+  telemetry?: Pick<TelemetryReporter, "logFeature">;
   /** Engine availability gate (F3-03); defaults to `isStatsTabAvailable`. */
   isAvailable?: () => boolean;
   /** Workspace surface probed for `registerTimelineProvider`; defaults to `vscode.workspace`. */
@@ -85,11 +88,19 @@ async function defaultOpenCommitInGraph(repo: string, commitHash: string): Promi
 async function handleOpenTimelineCommit(
   repo: unknown,
   commitHash: unknown,
-  openCommit: (repo: string, commitHash: string) => void | Promise<void>
+  openCommit: (repo: string, commitHash: string) => void | Promise<void>,
+  telemetry: TimelineRegistrationDeps["telemetry"]
 ): Promise<void> {
   if (typeof repo !== "string" || repo === "") return;
   if (typeof commitHash !== "string" || !OBJECT_NAME.test(commitHash)) return;
-  await openCommit(repo, commitHash);
+  // Only the fixed id and the outcome are sent, never the repository or commit.
+  try {
+    await openCommit(repo, commitHash);
+    telemetry?.logFeature(TIMELINE_OPEN_COMMIT_COMMAND, true);
+  } catch (error: unknown) {
+    telemetry?.logFeature(TIMELINE_OPEN_COMMIT_COMMAND, false);
+    throw error;
+  }
 }
 
 type ActiveRegistration = {
@@ -181,7 +192,8 @@ function attemptRegistration(
   try {
     const commandDisposable = commandApi.registerCommand(
       TIMELINE_OPEN_COMMIT_COMMAND,
-      (repo: unknown, commitHash: unknown) => handleOpenTimelineCommit(repo, commitHash, openCommit)
+      (repo: unknown, commitHash: unknown) =>
+        handleOpenTimelineCommit(repo, commitHash, openCommit, deps.telemetry)
     );
     return {
       active: { handle, providerDisposable, commandDisposable },

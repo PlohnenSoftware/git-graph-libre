@@ -231,7 +231,7 @@ revisiting `F4-09`).
   schemes, deep commit reveal (`e80550c9`), and stacked Components popup log
   links (`abeaed7a`). Still open on the Git Graph+ line: F3-08 (Timeline,
   merged `2026-12-26`),
-  `tab.statistics` telemetry, graph-layout loop guard for unordered commits,
+  `tab.statistics` telemetry (added `2026-12-26`), graph-layout loop guard for unordered commits,
   and F2-09 (deferred, IQ8; dropped `2026-12-26`).
 
 The maintainer declined the upstream gitoxide pull requests: they need

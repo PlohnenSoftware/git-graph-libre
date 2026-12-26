@@ -121,6 +121,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `git-graph-libre.showPushAllTagsButton` in **Settings → Extension →
   Workflow Shortcuts** to show it again. **Push Tag** in a tag's menu is
   unchanged.
+- **Telemetry counts three more things, if you allowed it.** Opening the
+  Statistics tab, **Open All Changes** in a comparison, and a click on our
+  entry in the Timeline view are now counted, each as a fixed name and whether
+  it worked. No file, commit, or repository is sent. Nothing is sent at all
+  unless you agreed to telemetry.
 - **Dependencies.** The Rust engine (`2.0.3`) moves to gitoxide `3dbdcc6e`.
 
 ### Fixed

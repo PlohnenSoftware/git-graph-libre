@@ -29,11 +29,10 @@
  * - Feature ids match the ingest's pattern (see `viewFeatures.ts`); a test
  *   asserts it, because one malformed id loses a whole batch.
  *
- * How a new tab joins (the Blame tab, F4-03 onward, and the Statistics tab,
- * F3-02): add its fixed id here (`tab.<name>`), declare it in
+ * How a new tab joins: add its fixed id here (`tab.<name>`), declare it in
  * `telemetry.json` and the README's Telemetry section in the same change,
  * accept `telemetry?: Pick<TelemetryReporter, "logFeature">` in the panel's
- * deps like the two existing panels do, build the reporter once with
+ * deps like the existing panels do, build the reporter once with
  * `createTabOpenReporter(deps.telemetry, TAB_FEATURE_<NAME>)`, call it once
  * when the open's first load settles, and pass the extension's reporter at
  * every assembly site that opens the tab. Consent needs no handling here:
@@ -48,12 +47,15 @@ export const TAB_FEATURE_REFLOG = "tab.reflog";
 export const TAB_FEATURE_DIFF = "tab.diff";
 /** The Blame tab was opened; `ok` is its first load's outcome (T1b). */
 export const TAB_FEATURE_BLAME = "tab.blame";
+/** The Statistics tab was opened; `ok` is its first load's outcome. */
+export const TAB_FEATURE_STATISTICS = "tab.statistics";
 
 /** Every tab-open feature id, for the pattern and declaration tests. */
 export const TAB_FEATURE_IDS: readonly string[] = [
   TAB_FEATURE_REFLOG,
   TAB_FEATURE_DIFF,
-  TAB_FEATURE_BLAME
+  TAB_FEATURE_BLAME,
+  TAB_FEATURE_STATISTICS
 ];
 
 /** Reports one tab open's outcome: `true` opened, `false` failed to open. */

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { openStatsTab, type StatsWatcher } from "@/extension/statsTab/statsTabPanel";
 import type { StatsHostMessage, StatsLoadResult, StatsSource } from "@/statsTabTypes";
+import { TAB_FEATURE_STATISTICS } from "@/telemetry/tabOpen";
 
 import { resetVscodeMock, setConfigurationValue } from "./__mocks__/vscode";
 import { okResult } from "./statsTab/fixtures";
@@ -229,6 +230,51 @@ describe("openStatsTab", () => {
     await flush();
     const data = panel.posted.at(-1) as Extract<StatsHostMessage, { command: "statsData" }>;
     expect(data.result).toEqual({ state: "unavailable", reason: "failed" });
+  });
+
+  describe("tab-open telemetry", () => {
+    function openMeasured(repo: string, source: StatsSource = fakeSource()) {
+      const sent: Array<{ feature: string; ok: boolean }> = [];
+      const watcher = fakeWatcher();
+      const deps = {
+        extensionPath: EXTENSION,
+        outputChannel: log,
+        createWatcher: watcher.create,
+        locale: "en",
+        telemetry: { logFeature: (feature: string, ok: boolean) => sent.push({ feature, ok }) }
+      };
+      openStatsTab(repo, source, deps);
+      return { sent, watcher, again: (next: string) => openStatsTab(next, source, deps) };
+    }
+
+    it("reports each open once, from the cache too, and no refresh", async () => {
+      const { sent, watcher, again } = openMeasured("/repos/secret-client");
+      await flush();
+      expect(sent).toEqual([{ feature: TAB_FEATURE_STATISTICS, ok: true }]);
+
+      watcher.fire();
+      await flush();
+      onlyPanel().send({ command: "refresh" });
+      await flush();
+      expect(sent).toHaveLength(1);
+
+      again("/repos/secret-client");
+      await flush();
+      expect(sent).toEqual([
+        { feature: TAB_FEATURE_STATISTICS, ok: true },
+        { feature: TAB_FEATURE_STATISTICS, ok: true }
+      ]);
+      expect(JSON.stringify(sent)).not.toContain("secret-client");
+    });
+
+    it("reports a failed open when the first load has no statistics", async () => {
+      const { sent } = openMeasured(
+        "/repos/one",
+        fakeSource({ state: "unavailable", reason: "failed" })
+      );
+      await flush();
+      expect(sent).toEqual([{ feature: TAB_FEATURE_STATISTICS, ok: false }]);
+    });
   });
 
   it("retargets the one panel to another repository and stops watching on dispose", async () => {

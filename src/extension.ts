@@ -126,7 +126,8 @@ export function activate(context: vscode.ExtensionContext) {
   const timelineRegistration = createTimelineRegistration({
     config,
     repoManager,
-    logger
+    logger,
+    telemetry
   });
   timelineRegistration.sync();
   let currentPanel: WebviewPanel | undefined;

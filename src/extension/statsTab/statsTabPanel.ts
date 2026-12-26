@@ -14,6 +14,8 @@ import type {
   StatsSource,
   StatsWebviewMessage
 } from "@/statsTabTypes";
+import type { TelemetryReporter } from "@/telemetry";
+import { createTabOpenReporter, TAB_FEATURE_STATISTICS } from "@/telemetry/tabOpen";
 
 import { buildStatsTabHtml } from "./statsTabHtml";
 
@@ -23,6 +25,8 @@ export type StatsWatcher = Pick<RepoFileWatcher, "start" | "stop">;
 export type StatsTabDeps = {
   extensionPath: string;
   outputChannel: Pick<vscode.OutputChannel, "appendLine">;
+  /** Reports each open's outcome, once; see `src/telemetry/tabOpen.ts`. */
+  telemetry?: Pick<TelemetryReporter, "logFeature">;
   /** Creates the repository watcher; defaults to the graph's `RepoFileWatcher`. */
   createWatcher?: (onRefresh: () => void) => StatsWatcher;
   /** Display language for the webview's numbers; defaults to the editor's. */
@@ -69,8 +73,10 @@ function createStatsTab(deps: StatsTabDeps) {
   );
   panel.iconPath = tabIconPaths(deps.extensionPath, config.tabIconColorTheme());
   panel.webview.html = buildStatsTabHtml(panel.webview, deps.extensionPath);
+  const reportOpen = createTabOpenReporter(deps.telemetry, TAB_FEATURE_STATISTICS);
 
   let ready = false;
+  let openPending = false;
   let disposed = false;
   let last: StatsDataMessage | undefined;
   let pending: StatsLoadingMessage | undefined;
@@ -109,6 +115,12 @@ function createStatsTab(deps: StatsTabDeps) {
     // this one: its reply is dropped here, and the webview drops by
     // request id anything that still slips through.
     if (disposed || requestId !== latestRequest) return;
+    // The open's first settled load is the open's outcome; refreshes
+    // afterwards are use, not opening, and report nothing.
+    if (openPending) {
+      openPending = false;
+      reportOpen(result.state === "ok");
+    }
     pending = undefined;
     if (result.state === "ok") cache.set(activeRepo, result);
     last = {
@@ -153,8 +165,14 @@ function createStatsTab(deps: StatsTabDeps) {
     panel.reveal(vscode.ViewColumn.Active);
     watcher.start(repo);
     const cached = cache.get(repo);
-    if (cached !== undefined) serveCached(cached);
-    else void load();
+    openPending = cached === undefined;
+    if (cached === undefined) {
+      void load();
+      return;
+    }
+    // Only successful results are cached, so this open has its content.
+    reportOpen(true);
+    serveCached(cached);
   };
 
   const received = panel.webview.onDidReceiveMessage((message: StatsWebviewMessage) => {

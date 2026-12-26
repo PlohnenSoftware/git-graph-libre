@@ -1620,7 +1620,7 @@ describe("registerMessageHandlers", () => {
 
   it("reports a failed vscode.changes command", async () => {
     resetVscodeMock();
-    const { handlers, posts } = registerHandlersForTest();
+    const { handlers, posts, telemetryEvents } = registerHandlersForTest();
     const handler = handlers.get("viewComparisonChanges");
     const execute = vi
       .spyOn(commands, "executeCommand")
@@ -1642,11 +1642,12 @@ describe("registerMessageHandlers", () => {
       success: false,
       canceled: false
     });
+    expect(telemetryEvents).toEqual([{ feature: "viewComparisonChanges", ok: false }]);
   });
 
   it("asks before opening more than 200 comparison changes", async () => {
     resetVscodeMock();
-    const { handlers, posts } = registerHandlersForTest();
+    const { handlers, posts, telemetryEvents } = registerHandlersForTest();
     const handler = handlers.get("viewComparisonChanges");
     const many = (count: number) =>
       Array.from({ length: count }, (_, index) => ({
@@ -1711,6 +1712,11 @@ describe("registerMessageHandlers", () => {
     const confirmed = executedCommands.filter((args) => args[0] === "vscode.changes");
     expect(confirmed).toHaveLength(2);
     expect(confirmed[1]?.[2]).toHaveLength(201);
+    // The dismissed question opened nothing, so only the two opens count.
+    expect(telemetryEvents).toEqual([
+      { feature: "viewComparisonChanges", ok: true },
+      { feature: "viewComparisonChanges", ok: true }
+    ]);
   });
 
   it("builds the GGL Diff tab request with viewDiff's sides and titles", async () => {
@@ -2413,6 +2419,7 @@ describe("registerMessageHandlers", () => {
     await unavailable.handlers.get("showStatistics")?.({ command: "showStatistics", repo });
     expect(unavailable.openedStatsTabs).toEqual([]);
     expect(unavailable.outputLines).toContain("[statsTab] unavailable; refusing showStatistics");
+    expect(unavailable.telemetryEvents).toEqual([{ feature: "tab.statistics", ok: false }]);
 
     const unknown = registerHandlersForTest();
     await unknown.handlers.get("showStatistics")?.({
@@ -2420,5 +2427,6 @@ describe("registerMessageHandlers", () => {
       repo: "/elsewhere"
     });
     expect(unknown.openedStatsTabs).toEqual([]);
+    expect(unknown.telemetryEvents).toEqual([{ feature: "tab.statistics", ok: false }]);
   });
 });

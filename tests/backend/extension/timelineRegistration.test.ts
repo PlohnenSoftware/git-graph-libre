@@ -487,6 +487,42 @@ describe("createTimelineRegistration", () => {
     reg.dispose();
   });
 
+  it("reports an opened entry by the command's fixed id and outcome only", async () => {
+    const commands = new Map<string, (...args: unknown[]) => unknown>();
+    const sent: Array<{ feature: string; ok: boolean }> = [];
+    const openCommitInGraph = vi.fn(async () => {});
+    const reg = createTimelineRegistration({
+      config: makeConfig(),
+      repoManager: { getRepos: () => ({}) },
+      logger: { log: () => {} },
+      telemetry: { logFeature: (feature, ok) => sent.push({ feature, ok }) },
+      isAvailable: () => true,
+      workspaceApi: { registerTimelineProvider: () => ({ dispose: () => {} }) },
+      commandApi: {
+        registerCommand: (id, handler) => {
+          commands.set(id, handler);
+          return { dispose: () => commands.delete(id) };
+        }
+      },
+      openCommitInGraph
+    });
+    expect(reg.sync()).toBe(true);
+    const handler = commands.get(TIMELINE_OPEN_COMMIT_COMMAND);
+    const hash = "c".repeat(40);
+
+    await handler?.("/workspace/repo", "not-a-hash");
+    expect(sent).toEqual([]);
+
+    await handler?.("/workspace/repo", hash);
+    openCommitInGraph.mockRejectedValueOnce(new Error("boom"));
+    await expect(handler?.("/workspace/repo", hash)).rejects.toThrow("boom");
+    expect(sent).toEqual([
+      { feature: TIMELINE_OPEN_COMMIT_COMMAND, ok: true },
+      { feature: TIMELINE_OPEN_COMMIT_COMMAND, ok: false }
+    ]);
+    reg.dispose();
+  });
+
   it("rolls back provider registration if registering the item command throws", () => {
     const providerDispose = vi.fn();
     const emitterDispose = vi.fn();

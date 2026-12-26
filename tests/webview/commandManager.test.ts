@@ -1233,6 +1233,10 @@ describe("command manager", () => {
         const none = makeHarness();
         await none.run("git-graph-libre.showStatistics");
         expect(none.openStatsTab).not.toHaveBeenCalled();
+        expect(none.telemetryEvents).toEqual([
+          { feature: "tab.statistics", ok: false },
+          { feature: "git-graph-libre.showStatistics", ok: true }
+        ]);
         expect(none.windowApi.showInformationMessage).toHaveBeenCalledWith(
           expect.stringContaining("no Git repositories")
         );
@@ -1245,6 +1249,7 @@ describe("command manager", () => {
         expect(harness.windowApi.showQuickPick).not.toHaveBeenCalled();
         expect(harness.windowApi.showInformationMessage).not.toHaveBeenCalled();
         expect(harness.outputLines).toContain("[statsTab] unavailable; refusing showStatistics");
+        expect(harness.telemetryEvents).toContainEqual({ feature: "tab.statistics", ok: false });
       });
     });
 

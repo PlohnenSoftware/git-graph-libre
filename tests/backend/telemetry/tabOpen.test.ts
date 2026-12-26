@@ -8,7 +8,8 @@ import {
   TAB_FEATURE_BLAME,
   TAB_FEATURE_DIFF,
   TAB_FEATURE_IDS,
-  TAB_FEATURE_REFLOG
+  TAB_FEATURE_REFLOG,
+  TAB_FEATURE_STATISTICS
 } from "@/telemetry/tabOpen";
 import { INGEST_FEATURE_NAME_PATTERN } from "@/telemetry/viewFeatures";
 
@@ -27,7 +28,12 @@ describe("tab-open reporting", () => {
   // The ingest rejects the whole batch when one id fails its pattern, losing
   // up to 25 unrelated events silently (see viewFeatures.ts).
   it("uses only feature ids the ingest accepts", () => {
-    expect(TAB_FEATURE_IDS).toEqual([TAB_FEATURE_REFLOG, TAB_FEATURE_DIFF, TAB_FEATURE_BLAME]);
+    expect(TAB_FEATURE_IDS).toEqual([
+      TAB_FEATURE_REFLOG,
+      TAB_FEATURE_DIFF,
+      TAB_FEATURE_BLAME,
+      TAB_FEATURE_STATISTICS
+    ]);
     expect(TAB_FEATURE_BLAME).toBe("tab.blame");
     for (const feature of TAB_FEATURE_IDS) {
       expect(feature).toMatch(INGEST_FEATURE_NAME_PATTERN);
@@ -54,7 +60,12 @@ describe("tab-open reporting", () => {
   // feature id sent but not declared there is an undisclosed collection.
   it("declares every new feature id in telemetry.json", () => {
     const declared = fs.readFileSync(path.resolve(__dirname, "../../../telemetry.json"), "utf8");
-    for (const feature of [...TAB_FEATURE_IDS, "copyWorktreePath"]) {
+    for (const feature of [
+      ...TAB_FEATURE_IDS,
+      "copyWorktreePath",
+      "viewComparisonChanges",
+      "git-graph-libre.timeline.openCommit"
+    ]) {
       expect(declared).toContain(`'${feature}'`);
     }
   });

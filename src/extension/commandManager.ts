@@ -22,7 +22,8 @@ import {
   createTabOpenReporter,
   TAB_FEATURE_BLAME,
   TAB_FEATURE_DIFF,
-  TAB_FEATURE_REFLOG
+  TAB_FEATURE_REFLOG,
+  TAB_FEATURE_STATISTICS
 } from "@/telemetry/tabOpen";
 
 import {
@@ -425,6 +426,7 @@ export function createCommandManager(deps: CommandManagerDeps) {
   const reportReflogOpen = createTabOpenReporter(deps.telemetry, TAB_FEATURE_REFLOG);
   const reportDiffOpen = createTabOpenReporter(deps.telemetry, TAB_FEATURE_DIFF);
   const reportBlameOpen = createTabOpenReporter(deps.telemetry, TAB_FEATURE_BLAME);
+  const reportStatisticsOpen = createTabOpenReporter(deps.telemetry, TAB_FEATURE_STATISTICS);
 
   // Every palette command funnels through here, so this wrapper instruments
   // all of them at once. Only the command id and the outcome are sent — never
@@ -817,7 +819,8 @@ export function createCommandManager(deps: CommandManagerDeps) {
           deps.extensionPath ??
           vscode.extensions?.getExtension("PlohnenSoftware.git-graph-libre")?.extensionPath ??
           process.cwd(),
-        outputChannel: deps.outputChannel
+        outputChannel: deps.outputChannel,
+        telemetry: deps.telemetry
       }
     );
   }
@@ -879,12 +882,14 @@ export function createCommandManager(deps: CommandManagerDeps) {
   async function showStatistics(requested?: unknown) {
     if (!statsTabAvailable()) {
       deps.outputChannel.appendLine("[statsTab] unavailable; refusing showStatistics");
+      reportStatisticsOpen(false);
       return;
     }
     const repo = await pickRepoForTab(
       requested,
       "command.showStatistics.noRepo",
-      "command.showStatistics.placeholder"
+      "command.showStatistics.placeholder",
+      () => reportStatisticsOpen(false)
     );
     if (repo !== undefined) openStatistics(repo);
   }
