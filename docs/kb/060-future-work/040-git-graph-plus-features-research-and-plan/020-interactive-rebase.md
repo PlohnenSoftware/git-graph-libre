@@ -487,7 +487,9 @@ risk, the UI is not.
 - **l10n:** ~6. **Needs:** F2-04, F2-05. **Size:** ~350. **Risks:** the prediction is a model, not Git's
   exact merge (rename detection, whitespace settings) - label it a prediction; cost on large ranges.
 
-### F2-09. Plain-rebase conflict prediction and drag-to-rebase (optional, later)
+### F2-09. Plain-rebase conflict prediction and drag-to-rebase (dropped)
+
+**Dropped by the maintainer on `2026-12-26`:** niche, and it may cause accidents.
 
 - **Goal:** the Git Graph+ features that are not interactive: predict conflicts in the existing "Rebase
   current branch onto..." dialog, and rebase a branch by dragging its label onto another.
@@ -525,7 +527,7 @@ risk, the UI is not.
 | F2-06 | Autosquash and fixup creation | 04, 05 | ~500 | follow-up |
 | F2-07 | Dirty tree, published, worktree protections | 04 | ~300 | core or follow-up |
 | F2-08 | Conflict prediction for the planned todo | 04, 05 | ~350 | follow-up |
-| F2-09 | Plain-rebase prediction, drag-to-rebase | 07, 08 | ~450 | later |
+| F2-09 | Plain-rebase prediction, drag-to-rebase | 07, 08 | ~450 | dropped |
 | F2-10 | Route drop/squash through the todo | 05 | ~250 | later |
 
 ## 5. Decisions for the maintainer

@@ -220,7 +220,7 @@ revisiting `F4-09`).
   schemes, deep commit reveal (`e80550c9`), and stacked Components popup log
   links (`abeaed7a`). Still open on the Git Graph+ line: F3-08 (Timeline),
   `tab.statistics` telemetry, graph-layout loop guard for unordered commits,
-  and F2-09 (deferred, IQ8).
+  and F2-09 (deferred, IQ8; dropped `2026-12-26`).
 
 The maintainer declined the upstream gitoxide pull requests: they need
 upstream discussions. Still open:
@@ -240,7 +240,7 @@ seventeen conflicts keeping both sides (`486600af`, not pushed) and
 fast-forwarded `gg-plus/next` to it. Open on that line: F3-08 (Timeline),
 the Statistics tab's open telemetry (`tab.statistics`), a guard for the graph
 layout's endless loop on unordered commits (found by F3-07), and F2-09
-(deferred, IQ8). The line break between the Components popup's two log
+(deferred, IQ8; dropped `2026-12-26`). The line break between the Components popup's two log
 links, which ran together (Phase 10, added `2026-11-23`), is done (below).
 
 **Done (`2026-11-23`): release 1.11.0 "Looking Back", tagged `v1.11.0`.** "Release 1.11.0 — Looking Back" (History) holds

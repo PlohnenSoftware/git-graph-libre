@@ -76,8 +76,10 @@ The UI slices (F2-03 onward) may proceed.
 - **IQ7. Conflict prediction.** **Answered by the maintainer on `2026-11-23`:
   every recommended default accepted.** Ship the editor first; F2-08 is a follow-up
   release. It needs Git 2.40 or later and is labeled a prediction.
-- **IQ8. Drag-to-rebase.** **Answered by the maintainer on `2026-11-23`: every
-  recommended default accepted.** Not now. Re-evaluate after the core ships.
+- **IQ8. Drag-to-rebase.** **Dropped for good by the maintainer on `2026-12-26`:** few
+  people would use it, and it may cause accidents. This replaces "not now" from
+  `2026-11-23`. The conflict prediction in the plain rebase dialog, the other half of
+  F2-09, is dropped with it. Don't plan either again.
 - **IQ9. Continue after a conflict.** **Answered by the maintainer on
   `2026-11-23`: every recommended default accepted.** Continue only when no unmerged paths
   remain, and tell the user to stage the resolved files in the SCM view. Offer
@@ -124,7 +126,7 @@ the graph layout, outside this work; no slice reads it.
 | F2-06 | Autosquash and fixup creation | F2-04, F2-05 | Gemini 4 Neon | integrated `94db854d` |
 | F2-07 | Dirty tree, published history and worktree protections | F2-04 | Gemini 4 Neon | integrated `7257f2cf` (merge) |
 | F2-08 | Conflict prediction for the planned todo | F2-04, F2-05 | Gemini 4 Neon | integrated `9e04c8e5` |
-| F2-09 | Plain-rebase prediction and drag-to-rebase | F2-07, F2-08 | Muse Code | deferred (IQ8: not now, after the core ships) |
+| F2-09 | Plain-rebase prediction and drag-to-rebase | — | — | **dropped `2026-12-26`** (IQ8); its page is removed |
 | F2-10 | Route drop and squash through the todo | F2-05 | Muse Code → Gemini 4 Neon | integrated `32217651` (merge) |
 
 F2-01 is split for the agent choice: F2-01a is pure, with no Git and no UI, so
