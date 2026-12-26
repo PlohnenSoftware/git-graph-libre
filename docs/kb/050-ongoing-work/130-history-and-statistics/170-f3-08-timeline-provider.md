@@ -89,8 +89,9 @@ New `src/extension/timeline/` (the provider, its types and its registration);
   - `d174eae3 G feat(timeline): register gated Timeline provider at activation (F3-08)`
   - `21bbe5e5 G refactor(timeline): flatten helper functions to reduce cognitive complexity (F3-08)`
   - `6984afa5 G docs(timeline): document VS Code Timeline provider in CHANGELOG and README (F3-08)`
-  - plus the signed report/housekeeping commit and the PR-number update commit.
-- **Pull request:** pending (updated once `slice-pr` opens it)
+  - `95ee7192 G docs(kb): record F3-08 report and mark done awaiting integration (F3-08)`
+  - plus this signed PR-number update commit.
+- **Pull request:** #151, ready for review
 - **Changelog and docs:** Added user-facing entry under `[Unreleased]` → `Added` in `CHANGELOG.md` ("File history in VS Code's Timeline view."), extended the **File history** bullet in `README.md`, and updated this slice's Status and Report.
 - **Files changed:** 12 files (`+2650 / -2` lines before this report commit):
   - `src/extension/timeline/types.ts` (`+83`, new)
