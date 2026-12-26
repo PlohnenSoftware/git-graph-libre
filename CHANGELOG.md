@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Choose the branches that the graph starts with.** In a repository's
+  settings, **Branches shown on load** can follow the extension setting (the
+  default), show all branches, or show the branches you name, such as
+  `main, origin/main`, with the checked-out branch if you like. It applies when
+  you first open the repository in the graph. What you pick in the Branches
+  dropdown afterwards stays, also when you switch to another repository and
+  back. A name that doesn't exist is skipped, and if none exists, all branches
+  are shown. It is part of the exported repository configuration.
+
 ## [1.14.0] - 2026-12-26
 
 Sync a branch in one click, follow a file in VS Code's Timeline, and see what
