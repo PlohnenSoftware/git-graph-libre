@@ -165,6 +165,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a single language, decodes them. Shift-JIS, Latin-1 and similar
   files show their characters instead of replacement marks, and a
   comparison with the working tree marks only the lines that changed.
+- **The GGL Diff and Blame tabs read other encodings too.** Shift-JIS,
+  Latin-1 and similar files show their text instead of counting as
+  binary or showing replacement marks, as your `files.encoding` setting
+  says. In the Blame tab, unsaved changes to such a file now mark only
+  the edited lines as uncommitted.
 - **Diffs open for paths with special characters.** A file whose path
   contains `#`, `?` or `%`, and a repository in a folder whose name
   contains `&`, now show their diff and old versions instead of an
