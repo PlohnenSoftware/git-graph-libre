@@ -9,7 +9,7 @@ summary: >-
 
 # PF10 — Format the message in commit details
 
-Status: claimed by GPT-6.2 Sol (codex) on 2026-12-26
+Status: done — awaiting integration
 
 Needs: PF1 to PF9
 
@@ -117,4 +117,99 @@ The commands are in the register.
 
 ## Report
 
-Not started.
+- **Agent / date:** GPT-6.2 Sol (codex), 2026-12-26 02:40.
+- **Branch and commits:** `feat/pf10-format-commit-messages`.
+  - `67f66097` — manager's claim.
+  - `0003adc8 G feat(details): add a safe commit message formatter (PF10)`.
+  - `e140d586 G feat(details): add the Format Commit Messages setting (PF10)`.
+  - The signed report follows these commits. The sandbox shows `E` without
+    the key. The commit helper verified the two implementation commits as `G`.
+- **Pull request:** Pending `slice-pr`.
+- **Changelog and docs:** Added a user entry under Unreleased → Added and a
+  configuration table row in `README.md`. Updated the Phase 10 page and
+  roadmap and regenerated the knowledge base index.
+- **Files changed:** `commitMessage.ts` +189/−0, `linkify.ts` +20/−12,
+  `commitDetailsView.ts` +22/−14, `commit-details.css` +19/−0, `main.ts`
+  +5/−0, and `config.ts`, `types.ts`, `webviewHtml.ts`, `global.d.ts`,
+  and `settingsGroups.ts` +1/−0 each. `package.json` +5/−0, five package
+  localization files +2/−0 each, `CHANGELOG.md` +2/−0, and `README.md`
+  +1/−0. The 56 test files and fixtures total +308/−0. The remaining
+  files are the knowledge base pages and index listed above.
+- **Tests added or changed:** `commitMessage` 0 → 16 for parsing, literal
+  code, escaping, and long inputs. `commitDetailsView` 43 → 45 for byte-for-byte
+  HTML when off and both directions of the live toggle. `config` and
+  `manifest` added one setting test each. `webviewHtml` and `settingsWidget`
+  gained assertions for the boot value and group. Updated all 50 full
+  webview configuration fixtures and the two host mocks.
+- **Gates:** All commands ran through `slice-check`.
+  - Backend Vitest, two groups of affected suites: 17 files, 376 passed,
+    2 skipped.
+  - Webview Vitest, five groups of directly affected suites: 76 files,
+    1,088 passed, 2 skipped, and 15 known Windows failures listed below.
+    `pruneMerged.test.ts` adds 20 passes from the shared boot fixture,
+    for 77 files and 1,108 passes. A final details and prune rerun passed
+    all 65 tests. The formatter and linkifier run passed all 24. With
+    plain linkification in place of the formatter, six regression tests
+    failed as expected before the implementation.
+  - TypeScript `--noEmit`: all three projects passed.
+  - Strict Biome with `--error-on-warnings`: 71 files passed. The CLI
+    reported its existing schema version mismatch as informational.
+  - `check-l10n.js`: 100% in every language for package and bundle files.
+  - `housekeeping.mjs`: rebuilt the index and checked it.
+  - Headless visual check unavailable. Starting Python returned
+    `uv trampoline failed to spawn Python child process` and
+    `permission denied (os error 5)`. The four extension-host suites
+    that import the changed types or configuration require VS Code and
+    are outside this run. Sonar: integrator. Full suite and coverage:
+    integrator.
+- **Acceptance:**
+  - Off: exact equality to the body from `linkifyText()` is pinned in the
+    details renderer test.
+  - On: tests cover six heading levels, nested ordered and unordered lists,
+    indented continuations, bold, code, and explicit links. Patterns,
+    single-marker italics, and unmatched delimiters stay literal.
+  - Line breaks: five consecutive trailers remain five lines. An
+    unformatted message produces the same HTML as `linkifyText()`.
+  - Links and safety: list items still link plain URLs and issue references.
+    HTML, image syntax, unsafe URLs, and quote-containing attributes are
+    tested, along with lines of 100,000 or more marker characters.
+  - Settings: a webview test toggles the setting both ways while details
+    remain open, with no second details request.
+  - Localization: the setting title and description are complete.
+- **Deviations from the slice:** PF8 already created
+  `commitDetailsView.test.ts`. PF10 extends it. The shared linkifier now
+  counts each kind of closing punctuation once per URL so it also
+  handles long lines within the formatter's time budget. Tags, attributes,
+  and trimming rules are preserved.
+- **Open questions / follow-ups:** No maintainer decisions are pending.
+  In VS Code, toggle the setting both ways from Git Graph Libre Settings
+  with details open. Check compact headings, list indentation, and
+  horizontal scrolling for long fenced code in a narrow pane. Click
+  an explicit link, a bare URL, and a configured issue link. Check that
+  trailers stay separate and the disabled view shows literal markup.
+
+### Known Windows failures
+
+The failing test files and the command manager, message handler, and Git
+test helper match the assigned base and local `main`.
+
+`commandManager.test.ts` (9):
+
+- keeps the last repository if the Source Control root cannot be resolved
+- shows a warning when the active editor is not in a git repository
+- rejects a selected folder that is not a git repository
+- opens a linked and the main worktree through the folder API
+- adds a worktree to the workspace, and says when it is already there
+- reveals a worktree in the OS file manager
+- switches the graph to an unknown worktree by adding and focusing it
+- switches the graph to a known worktree without adding it again
+- resolves a nested linked worktree to the linked worktree root, never the main worktree (F4-08)
+
+`worktreeHandlers.test.ts` (6):
+
+- a refused creation reports where the branch is checked out, and creates nothing
+- removing a worktree closes its engine handle and drops a known repository
+- moving a worktree closes its old handle, and the repository list follows the new path
+- moving an unknown worktree only closes its old handle
+- pruning closes the handles of the entries it removed
+- answers the changes query with the files a forced removal would delete
