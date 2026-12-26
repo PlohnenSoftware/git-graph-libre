@@ -67,6 +67,14 @@ describe("configuration", () => {
     expect(config.showWorktreeChanges()).toBe(true);
   });
 
+  it("keeps commit message formatting off until it is turned on", async () => {
+    const { config } = await import("@/config");
+    expect(config.commitDetailsFormatMessage()).toBe(false);
+
+    settings.set("git-graph-libre.commitDetails.formatMessage", true);
+    expect(config.commitDetailsFormatMessage()).toBe(true);
+  });
+
   it("keeps commit type coloring off until it is turned on", async () => {
     const { config } = await import("@/config");
     expect(config.colorCommitTypes()).toBe(false);

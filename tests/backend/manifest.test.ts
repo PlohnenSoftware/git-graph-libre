@@ -163,6 +163,7 @@ describe("extension manifest", () => {
   //    like every other editor tab unless the user opts out.
   it.each([
     ["git-graph-libre.columns.signature", false],
+    ["git-graph-libre.commitDetails.formatMessage", false],
     ["git-graph-libre.explorer.addToGitignore", true],
     ["git-graph-libre.repository.muteMergeCommits", false],
     ["git-graph-libre.repository.boldCheckedOutCommit", false],

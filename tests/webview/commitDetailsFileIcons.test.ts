@@ -22,6 +22,7 @@ const PARENT_HASH = "bbbbbbbb22222222";
 const baseViewState: GGL.GitGraphViewState = {
   autoCenterCommitDetailsView: false,
   commitDetailsCompactFolders: false,
+  commitDetailsFormatMessage: false,
   commitDetailsFileViewMode: "tree",
   uncommittedFileViewMode: "tree",
   contextMenuActionsVisibility: DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,

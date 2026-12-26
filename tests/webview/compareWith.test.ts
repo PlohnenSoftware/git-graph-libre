@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GitCommitNode, GitRepoInfo } from "@/backend/types";
@@ -14,6 +16,7 @@ const TAG_HASH = "ccc3333";
 const viewState: GGL.GitGraphViewState = {
   autoCenterCommitDetailsView: true,
   commitDetailsCompactFolders: false,
+  commitDetailsFormatMessage: false,
   commitDetailsFileViewMode: "tree",
   uncommittedFileViewMode: "tree",
   contextMenuActionsVisibility: DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,

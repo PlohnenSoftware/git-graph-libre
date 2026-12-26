@@ -319,6 +319,7 @@ export type ComponentStatus = {
 export type GitGraphViewState = {
   autoCenterCommitDetailsView: boolean;
   commitDetailsCompactFolders: boolean;
+  commitDetailsFormatMessage: boolean;
   commitDetailsFileViewMode: CommitDetailsFileViewMode;
   uncommittedFileViewMode: CommitDetailsFileViewMode;
   contextMenuActionsVisibility: ContextMenuActionsVisibility;

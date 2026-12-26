@@ -68,6 +68,7 @@ const EXACT_GROUP_BY_CONFIG_KEY: Readonly<Record<string, ExtensionSettingGroupId
   autoCenterCommitDetailsView: "commitsStagingDiff",
   "commitDetails.fileViewMode": "commitsStagingDiff",
   "commitDetails.compactFolders": "commitsStagingDiff",
+  "commitDetails.formatMessage": "commitsStagingDiff",
   "uncommittedChanges.fileViewMode": "commitsStagingDiff",
   "columns.signature": "commitsStagingDiff",
   contextMenuActionsVisibility: "commitsStagingDiff",

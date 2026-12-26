@@ -498,6 +498,7 @@ describe("extension settings grouping", () => {
       "workflowShortcuts"
     );
     expect(classifyExtensionSetting("showStatusStrip")).toBe("graphAppearance");
+    expect(classifyExtensionSetting("commitDetails.formatMessage")).toBe("commitsStagingDiff");
     expect(classifyExtensionSetting("repository.colorCommitTypes")).toBe("graphAppearance");
   });
 

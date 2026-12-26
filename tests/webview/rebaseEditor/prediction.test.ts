@@ -345,6 +345,7 @@ describe("rebaseEditor conflict prediction", () => {
     const viewState: GGL.GitGraphViewState = {
       autoCenterCommitDetailsView: true,
       commitDetailsCompactFolders: false,
+      commitDetailsFormatMessage: false,
       commitDetailsFileViewMode: "tree",
       uncommittedFileViewMode: "tree",
       contextMenuActionsVisibility: DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,

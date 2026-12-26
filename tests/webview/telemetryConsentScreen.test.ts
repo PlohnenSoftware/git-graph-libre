@@ -141,6 +141,7 @@ function makeConfig(consent: TelemetryConsent): Config {
   return {
     autoCenterCommitDetailsView: () => true,
     commitDetailsCompactFolders: () => false,
+    commitDetailsFormatMessage: () => false,
     commitDetailsFileViewMode: () => "tree",
     uncommittedFileViewMode: () => "tree",
     contextMenuActionsVisibility: () => ({}) as never,

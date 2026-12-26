@@ -257,6 +257,7 @@ All settings use the `git-graph-libre` prefix.
 | ---------------------------------------------- | --------------- | ------------------------------------------------ |
 | `autoCenterCommitDetailsView`                  | `true`          | Center commit details when opened                |
 | `blame.heatScheme`                             | `"default"`     | Default color scheme for Blame hotspot coloring  |
+| `commitDetails.formatMessage`                  | `false`         | Format lists, headings, code, bold, and links in commit details. Change it in Settings → Extension → Commits, Staging & Diff. |
 | `dateFormat`                                   | `"Date & Time"` | `"Date & Time"`, `"Date Only"`, or `"Relative"`  |
 | `dateType`                                     | `"Author Date"` | `"Author Date"` or `"Commit Date"`               |
 | `dialog.addTag.autoIncrementName`              | `false`         | Pre-fill the Add Tag name by incrementing the nearest ancestor tag's trailing number (opt-in) |

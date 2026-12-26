@@ -190,6 +190,7 @@ export const config = {
   blameHeatScheme: (): BlameHeatScheme =>
     getStringUnionConfig("blame.heatScheme", DEFAULT_HEAT_SCHEME, BLAME_HEAT_SCHEME_IDS),
   commitDetailsCompactFolders: (): boolean => getConfig("commitDetails.compactFolders", false),
+  commitDetailsFormatMessage: (): boolean => getConfig("commitDetails.formatMessage", false),
   commitDetailsFileViewMode: (): CommitDetailsFileViewMode =>
     getStringUnionConfig("commitDetails.fileViewMode", "tree", commitDetailsFileViewModes),
   uncommittedFileViewMode: (): CommitDetailsFileViewMode =>

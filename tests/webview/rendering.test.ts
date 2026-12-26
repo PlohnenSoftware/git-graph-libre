@@ -46,6 +46,7 @@ const defaultViewState: GGL.GitGraphViewState = {
   graphColors: ["oklch(65% 0.16 250)"],
   customBranchGlobPatterns: [{ name: "Features", glob: "--glob=heads/feature/*" }],
   commitDetailsCompactFolders: false,
+  commitDetailsFormatMessage: false,
   commitDetailsFileViewMode: "tree",
   uncommittedFileViewMode: "tree",
   contextMenuActionsVisibility: DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,

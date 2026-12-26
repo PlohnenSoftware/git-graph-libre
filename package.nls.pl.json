@@ -24,6 +24,8 @@
   "config.blame.heatScheme": "Domyślny schemat kolorów dla kolorowania gorących miejsc w widoku blame. Możesz go tymczasowo zmienić w nagłówku karty blame.",
   "config.blame.heatScheme.title": "Schemat kolorów blame",
   "config.blame.heatScheme.default": "Domyślny",
+  "config.commitDetails.formatMessage": "Formatuje listy, nagłówki, kod, pogrubiony tekst i linki w szczegółach commita. Domyślnie wyłączone.",
+  "config.commitDetails.formatMessage.title": "Formatuj opisy commitów",
   "config.commitDetails.fileViewMode": "Określa sposób wyświetlania zmienionych plików w szczegółach commita.",
   "config.commitDetails.fileViewMode.title": "Tryb widoku plików",
   "config.commitDetails.fileViewMode.tree": "Pokaż zmienione pliki pogrupowane według folderów",

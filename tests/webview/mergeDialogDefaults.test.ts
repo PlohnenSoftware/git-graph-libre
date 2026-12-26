@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { GitCommitNode, GitRepoInfo } from "@/backend/types";
@@ -16,6 +18,7 @@ function makeViewState({ mergeNoFastForward, pullBranchNoFastForward }: Defaults
   return {
     autoCenterCommitDetailsView: false,
     commitDetailsCompactFolders: false,
+    commitDetailsFormatMessage: false,
     commitDetailsFileViewMode: "tree",
     uncommittedFileViewMode: "tree",
     contextMenuActionsVisibility: DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,

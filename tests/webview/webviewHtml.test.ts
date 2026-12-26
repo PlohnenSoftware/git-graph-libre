@@ -15,6 +15,7 @@ function makeConfig(): Config {
     autoCenterCommitDetailsView: () => true,
     blameHeatScheme: () => "default",
     commitDetailsCompactFolders: () => true,
+    commitDetailsFormatMessage: () => true,
     commitDetailsFileViewMode: () => "list" as const,
     uncommittedFileViewMode: () => "list" as const,
     contextMenuActionsVisibility: () => ({
@@ -110,6 +111,7 @@ describe("webview HTML", () => {
     expect(result.html).toContain("--git-graph-row-height:30px;");
     expect(result.html).toContain("--ngg-reveal-highlight:oklch(90% 0.25 150 / 0.42);");
     expect(viewState.commitDetailsCompactFolders).toBe(true);
+    expect(viewState.commitDetailsFormatMessage).toBe(true);
     expect(viewState.commitDetailsFileViewMode).toBe("list");
     expect(viewState.showSignatureColumn).toBe(false);
     expect(viewState.stashDisplay).toBe("graph");

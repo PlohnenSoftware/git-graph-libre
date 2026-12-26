@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GitRepoInfo, GitWorktree } from "@/backend/types";
 import { DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY } from "@/contextMenuVisibility";
@@ -30,6 +32,7 @@ function makeViewState(): GGL.GitGraphViewState {
   return {
     autoCenterCommitDetailsView: false,
     commitDetailsCompactFolders: false,
+    commitDetailsFormatMessage: false,
     commitDetailsFileViewMode: "tree",
     uncommittedFileViewMode: "tree",
     contextMenuActionsVisibility: DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,

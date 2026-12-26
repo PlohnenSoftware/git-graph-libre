@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -231,6 +233,7 @@ const REPO = "/workspace/rebaserepo";
 const defaultViewState: GGL.GitGraphViewState = {
   autoCenterCommitDetailsView: true,
   commitDetailsCompactFolders: false,
+  commitDetailsFormatMessage: false,
   commitDetailsFileViewMode: "tree",
   uncommittedFileViewMode: "tree",
   contextMenuActionsVisibility: DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,

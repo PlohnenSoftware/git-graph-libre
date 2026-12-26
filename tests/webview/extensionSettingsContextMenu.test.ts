@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { GitCommitNode, GitRepoInfo } from "@/backend/types";
@@ -11,6 +13,7 @@ const REPO = "/workspace/extension-settings-context-menu";
 const defaultViewState: GGL.GitGraphViewState = {
   autoCenterCommitDetailsView: false,
   commitDetailsCompactFolders: false,
+  commitDetailsFormatMessage: false,
   commitDetailsFileViewMode: "tree",
   uncommittedFileViewMode: "tree",
   // What `buildWebviewHtml()` really emits: `config.contextMenuActionsVisibility()`

@@ -14,6 +14,7 @@ declare global {
   interface Config {
     autoCenterCommitDetailsView: boolean;
     commitDetailsCompactFolders: boolean;
+    commitDetailsFormatMessage: boolean;
     commitDetailsFileViewMode: GGL.CommitDetailsFileViewMode;
     uncommittedFileViewMode: GGL.CommitDetailsFileViewMode;
     contextMenuActionsVisibility: GGL.ContextMenuActionsVisibility;

@@ -23,6 +23,7 @@ const viewState: GGL.GitGraphViewState = {
   graphColors: ["oklch(65% 0.16 250)"],
   customBranchGlobPatterns: [],
   commitDetailsCompactFolders: false,
+  commitDetailsFormatMessage: false,
   commitDetailsFileViewMode: "tree",
   uncommittedFileViewMode: "tree",
   contextMenuActionsVisibility: DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,

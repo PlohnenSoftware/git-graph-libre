@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { GitCommitNode, GitRepoInfo } from "@/backend/types";
@@ -32,6 +34,7 @@ function viewState(
     graphColors: ["oklch(65% 0.16 250)"],
     customBranchGlobPatterns: [],
     commitDetailsCompactFolders: false,
+    commitDetailsFormatMessage: false,
     commitDetailsFileViewMode: "tree",
     uncommittedFileViewMode: "tree",
     contextMenuActionsVisibility: DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,

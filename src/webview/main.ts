@@ -3167,6 +3167,9 @@ class GitGraphView {
         this.config.commitDetailsCompactFolders = value;
         viewState.commitDetailsCompactFolders = value;
         return true;
+      case "commitDetails.formatMessage":
+        this.config.commitDetailsFormatMessage = value;
+        return true;
       case "fetchAvatars":
         this.config.fetchAvatars = value;
         return true;
@@ -10237,6 +10240,7 @@ class GitGraphView {
       l10n,
       sections: expandedCommit,
       issueLinking: this.getCurrentRepoState()?.issueLinking ?? null,
+      formatMessage: this.config.commitDetailsFormatMessage,
       comparison: this.comparisonDisplayLabels(expandedCommit.comparison),
       isStash: expandedRow.classList.contains("stashGraphRow")
     });
@@ -11013,6 +11017,7 @@ const gitGraph = new GitGraphView(
   {
     autoCenterCommitDetailsView: viewState.autoCenterCommitDetailsView,
     commitDetailsCompactFolders: viewState.commitDetailsCompactFolders,
+    commitDetailsFormatMessage: viewState.commitDetailsFormatMessage,
     commitDetailsFileViewMode: viewState.commitDetailsFileViewMode,
     uncommittedFileViewMode: viewState.uncommittedFileViewMode,
     contextMenuActionsVisibility: viewState.contextMenuActionsVisibility,

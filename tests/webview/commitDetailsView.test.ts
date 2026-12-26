@@ -13,10 +13,12 @@ import {
   clampCommitDetailsHeight,
   generateGitFileTree,
   renderCommitDetailsRowHtml,
+  renderCommitDetailsSummary,
   renderGitFileListHtml,
   renderGitFileTreeHtml
 } from "@/webview/commitDetailsView";
 import { SHORT_REVEAL_HIGHLIGHT_MS } from "@/webview/utils/dom";
+import { linkifyText } from "@/webview/utils/linkify";
 
 import { createVscodeMock, receive, setupHtml } from "./setup";
 
@@ -107,6 +109,16 @@ function summaryLabels(details: GitCommitDetails): string[] {
 }
 
 describe("commit details view rendering", () => {
+  it("uses the exact linkified body HTML when formatting is off", () => {
+    const body = "# Header\n- **Item** #42\nSee https://example.test/a_(b).";
+    const issueLinking = { pattern: "#(\\d+)", urlTemplate: "https://issues.example.test/$1" };
+    const html = renderCommitDetailsSummary({ ...commitDetails, body }, {}, l10n, true, {
+      issueLinking
+    });
+
+    expect(html).toContain(`</span></span><br><br>${linkifyText(body, issueLinking)}</div></div>`);
+  });
+
   it("renders escaped summary, body, avatar, file list, and resize control", () => {
     const fileTree = generateGitFileTree(commitDetails.fileChanges);
     const host = document.createElement("tr");
@@ -556,6 +568,7 @@ const PLAIN_HASH = "dddddddd44444444";
 const graphViewState: GGL.GitGraphViewState = {
   autoCenterCommitDetailsView: true,
   commitDetailsCompactFolders: false,
+  commitDetailsFormatMessage: false,
   commitDetailsFileViewMode: "tree",
   uncommittedFileViewMode: "tree",
   contextMenuActionsVisibility: DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,
@@ -996,6 +1009,61 @@ describe("comparison header in the graph view", () => {
     receive({ command: "openExternalDirDiff", configured: true, success: false });
     expect(document.querySelector("#dialog")?.textContent).toContain(
       "Unable to Open External Diff Tool"
+    );
+  });
+});
+
+describe("commit message formatting in the graph view", () => {
+  afterEach(() => {
+    cleanupTrackedListeners();
+    vi.restoreAllMocks();
+  });
+
+  it("toggles formatting on the open details through Settings without reloading them", async () => {
+    vi.resetModules();
+    const vscode = await bootGraph();
+    const body = "# Header\n- **Item**";
+    graphRow(HEAD_HASH).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    receive({
+      command: "commitDetails",
+      commitDetails: { ...commitDetails, hash: HEAD_HASH, body },
+      error: null
+    });
+
+    const summary = "#commitDetailsSummaryBody";
+    expect(document.querySelector(summary)?.textContent).toContain("# Header");
+    const plainHtml = document.querySelector(summary)?.innerHTML;
+    const requests = vscode.sentMessages.filter((message) => message.command === "commitDetails");
+
+    const configKey = "commitDetails.formatMessage";
+    const key = `git-graph-libre.${configKey}`;
+    const updateSetting = (value: boolean) =>
+      receive({
+        command: "updateExtensionSetting",
+        key,
+        status: null,
+        settings: [
+          {
+            key,
+            configKey,
+            title: "Format Commit Messages",
+            description: "",
+            type: "boolean",
+            value,
+            defaultValue: false,
+            scope: "global"
+          }
+        ]
+      });
+
+    updateSetting(true);
+    expect(document.querySelector(`${summary} h1`)?.textContent).toBe("Header");
+    expect(document.querySelector(`${summary} li strong`)?.textContent).toBe("Item");
+
+    updateSetting(false);
+    expect(document.querySelector(summary)?.innerHTML).toBe(plainHtml);
+    expect(vscode.sentMessages.filter((message) => message.command === "commitDetails")).toEqual(
+      requests
     );
   });
 });

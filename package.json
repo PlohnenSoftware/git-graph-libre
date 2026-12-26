@@ -494,6 +494,11 @@
           "default": false,
           "description": "%config.commitDetails.compactFolders%"
         },
+        "git-graph-libre.commitDetails.formatMessage": {
+          "type": "boolean",
+          "default": false,
+          "description": "%config.commitDetails.formatMessage%"
+        },
         "git-graph-libre.dateFormat": {
           "type": "string",
           "enum": [

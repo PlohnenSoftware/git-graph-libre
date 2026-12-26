@@ -24,6 +24,8 @@
   "config.blame.heatScheme": "Default color scheme for Blame hotspot coloring. You can temporarily override it from the Blame tab's header.",
   "config.blame.heatScheme.title": "Blame Color Scheme",
   "config.blame.heatScheme.default": "Default",
+  "config.commitDetails.formatMessage": "Format lists, headings, code, bold text, and links in commit details. Off by default.",
+  "config.commitDetails.formatMessage.title": "Format Commit Messages",
   "config.commitDetails.fileViewMode": "Specifies how changed files are displayed in commit details.",
   "config.commitDetails.fileViewMode.title": "File View Mode",
   "config.commitDetails.fileViewMode.tree": "Show changed files grouped by folder",

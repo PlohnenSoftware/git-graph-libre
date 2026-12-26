@@ -58,6 +58,7 @@ export function buildWebviewHtml(opts: {
   const viewState: GitGraphViewState = {
     autoCenterCommitDetailsView: config.autoCenterCommitDetailsView(),
     commitDetailsCompactFolders: config.commitDetailsCompactFolders(),
+    commitDetailsFormatMessage: config.commitDetailsFormatMessage(),
     commitDetailsFileViewMode: config.commitDetailsFileViewMode(),
     uncommittedFileViewMode: config.uncommittedFileViewMode(),
     contextMenuActionsVisibility: config.contextMenuActionsVisibility(),

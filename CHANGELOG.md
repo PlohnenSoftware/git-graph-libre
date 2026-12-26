@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Turn on **Format Commit Messages** in Git Graph Libre settings to show
+  lists, headings, code, bold text, and links in commit details.
 - **File and folder icons from your VS Code icon theme.** Commit details and
   commit comparisons now show changed files and folders with the icons of your
   file icon theme (`workbench.iconTheme`). Image themes such as Material Icon

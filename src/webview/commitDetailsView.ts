@@ -10,6 +10,7 @@ import type {
   IssueLinkingConfig
 } from "@/types";
 
+import { formatCommitMessage } from "./utils/commitMessage";
 import { escapeHtml } from "./utils/html";
 import { svgIcons } from "./utils/icons";
 import { linkifyText } from "./utils/linkify";
@@ -55,6 +56,7 @@ type RenderCommitDetailsOptions = {
   l10n: LocalizedStrings;
   sections: CommitDetailsSectionState;
   issueLinking?: IssueLinkingConfig | null;
+  formatMessage?: boolean;
   comparison?: CommitComparisonDisplay | null;
   /** The details belong to a stash row, whose later parents are not graph rows. */
   isStash?: boolean;
@@ -106,6 +108,7 @@ export function renderCommitDetailsRowHtml({
   l10n,
   sections,
   issueLinking,
+  formatMessage,
   comparison,
   contentColumnCount,
   isStash
@@ -114,15 +117,12 @@ export function renderCommitDetailsRowHtml({
   const resolvedComparison = comparison ?? null;
   return [
     `<td></td><td colspan="${contentColumnCount}">`,
-    renderCommitDetailsSummary(
-      commitDetails,
-      avatars,
-      l10n,
-      sections.summaryOpen,
-      issueLinking ?? null,
-      resolvedComparison,
-      isStash ?? false
-    ),
+    renderCommitDetailsSummary(commitDetails, avatars, l10n, sections.summaryOpen, {
+      issueLinking,
+      comparison: resolvedComparison,
+      isStash,
+      formatMessage
+    }),
     renderCommitDetailsFiles(
       fileTree,
       commitDetails.fileChanges,
@@ -144,13 +144,21 @@ export function renderCommitDetailsSummary(
   avatars: AvatarImageCollection,
   l10n: LocalizedStrings,
   open = true,
-  issueLinking: IssueLinkingConfig | null = null,
-  comparison: CommitComparisonDisplay | null = null,
-  isStash = false
+  {
+    issueLinking = null,
+    comparison = null,
+    isStash,
+    formatMessage
+  }: Pick<
+    RenderCommitDetailsOptions,
+    "issueLinking" | "comparison" | "isStash" | "formatMessage"
+  > = {}
 ): string {
   const avatar = avatars[commitDetails.email];
   const topClass = `commitDetailsSummaryTop${typeof avatar === "string" ? " withAvatar" : ""}`;
-  const body = linkifyText(commitDetails.body, issueLinking);
+  const body = formatMessage
+    ? formatCommitMessage(commitDetails.body, issueLinking)
+    : linkifyText(commitDetails.body, issueLinking);
   const bodyClass = `commitDetailsPaneBody${open ? "" : " hidden"}`;
   const authorIdentity = renderCommitIdentity(commitDetails.author, commitDetails.email);
   const committerIdentity = renderCommitIdentity(
@@ -187,7 +195,7 @@ export function renderCommitDetailsSummary(
     '<span class="commitDetailsSummaryTopRow">',
     '<span class="commitDetailsSummaryKeyValues">',
     `<b>${l10n.detailCommit}</b>${escapeHtml(commitDetails.hash)}<br>`,
-    `<b>${l10n.detailParents}</b>${renderParentLinks(commitDetails.parents, l10n, isStash)}<br>`,
+    `<b>${l10n.detailParents}</b>${renderParentLinks(commitDetails.parents, l10n, isStash ?? false)}<br>`,
     identityAndDateRows,
     "</span>",
     typeof avatar === "string"
