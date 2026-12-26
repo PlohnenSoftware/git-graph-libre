@@ -12,7 +12,7 @@ const gitLogOutputFieldSeparator = "\0";
 const gitLogFieldCount = 6;
 const defaultMaxResults = 50;
 const maxResultsLimit = 200;
-const hashLikeRegex = /^[0-9a-f]{4,40}$/i;
+const hashLikeRegex = /^[0-9a-f]{4,64}$/i;
 
 type SearchCommitsInput = {
   query: string;

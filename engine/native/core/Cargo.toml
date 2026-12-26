@@ -10,7 +10,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-ggl-blame = { path = "../blame", features = ["sha1"] }
+ggl-blame = { path = "../blame", features = ["sha1", "sha256"] }
 gix = { workspace = true, features = [
     "revision",
     "blob-diff",
@@ -21,6 +21,7 @@ gix = { workspace = true, features = [
     "mailmap",
     "pack-cache-lru-dynamic",
     "sha1",
+    "sha256",
 ] }
 bstr = "1"
 encoding_rs = "=0.8.44"

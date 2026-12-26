@@ -268,12 +268,10 @@ impl<'index> Folders<'index> {
 
     fn is_tracked(&self, folder: &BStr) -> bool {
         let in_any_case = || {
-            let folders = self
-                .any_case
-                .get_or_init(|| {
-                    self.index
-                        .prepare_icase_backing(gix::index::accelerate::Mode::Eager)
-                });
+            let folders = self.any_case.get_or_init(|| {
+                self.index
+                    .prepare_icase_backing(gix::index::accelerate::Mode::Eager)
+            });
             self.index.path_is_directory_icase(folder, true, folders)
         };
         self.index.path_is_directory(folder) || (self.ignore_case && in_any_case())
