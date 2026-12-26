@@ -82,6 +82,98 @@ async function handleOpenTimelineCommit(
   await openCommit(repo, commitHash);
 }
 
+type ActiveRegistration = {
+  handle: GitTimelineProviderHandle;
+  providerDisposable: vscode.Disposable;
+  commandDisposable: vscode.Disposable;
+};
+
+type ProbeResult =
+  | {
+      state: "ready";
+      workspaceApi: TimelineWorkspaceApi;
+      registerFn: NonNullable<TimelineWorkspaceApi["registerTimelineProvider"]>;
+    }
+  | { state: "missing" }
+  | { state: "unsupported" };
+
+function probeRegisterTimelineProvider(deps: TimelineRegistrationDeps): ProbeResult {
+  const workspaceApi = deps.workspaceApi ?? (vscode.workspace as unknown as TimelineWorkspaceApi);
+  let registerFn: TimelineWorkspaceApi["registerTimelineProvider"];
+  try {
+    registerFn = workspaceApi.registerTimelineProvider;
+  } catch (error: unknown) {
+    deps.logger.log(`[timeline] registerTimelineProvider unavailable: ${errorText(error)}`);
+    return { state: "unsupported" };
+  }
+  if (typeof registerFn !== "function") return { state: "missing" };
+  return { state: "ready", workspaceApi, registerFn };
+}
+
+function disposeActive(active: ActiveRegistration | null): null {
+  if (active === null) return null;
+  active.commandDisposable.dispose();
+  active.providerDisposable.dispose();
+  active.handle.dispose();
+  return null;
+}
+
+function attemptRegistration(
+  deps: TimelineRegistrationDeps,
+  readHistory: TimelineHistoryReader,
+  translate: (key: string) => string,
+  openCommit: (repo: string, commitHash: string) => void | Promise<void>
+): { active: ActiveRegistration | null; hostUnsupported: boolean } {
+  const probe = probeRegisterTimelineProvider(deps);
+  if (probe.state !== "ready") {
+    return { active: null, hostUnsupported: probe.state === "unsupported" };
+  }
+
+  const handle = createGitTimelineProvider({
+    getKnownRepos: () => deps.repoManager.getRepos(),
+    gitPath: deps.config.gitPath,
+    dateType: deps.config.dateType,
+    shortHashLength: deps.config.shortHashLength,
+    readHistory,
+    translate,
+    log: deps.logger.log,
+    timelineItemCtor: deps.timelineItemCtor,
+    createEmitter: deps.createEmitter
+  });
+
+  let providerDisposable: vscode.Disposable;
+  try {
+    providerDisposable = probe.registerFn.call(
+      probe.workspaceApi,
+      TIMELINE_PROVIDER_ID,
+      translate("outputChannel.text"),
+      "file",
+      handle.provider
+    );
+  } catch (error: unknown) {
+    handle.dispose();
+    deps.logger.log(`[timeline] registerTimelineProvider failed: ${errorText(error)}`);
+    return { active: null, hostUnsupported: true };
+  }
+
+  const commandApi = deps.commandApi ?? vscode.commands;
+  try {
+    const commandDisposable = commandApi.registerCommand(
+      TIMELINE_OPEN_COMMIT_COMMAND,
+      (repo: unknown, commitHash: unknown) => handleOpenTimelineCommit(repo, commitHash, openCommit)
+    );
+    return {
+      active: { handle, providerDisposable, commandDisposable },
+      hostUnsupported: false
+    };
+  } catch (error: unknown) {
+    providerDisposable.dispose();
+    handle.dispose();
+    deps.logger.log(`[timeline] failed to register item command: ${errorText(error)}`);
+    return { active: null, hostUnsupported: false };
+  }
+}
+
 /**
  * Manages registration of Git Graph Libre's VS Code Timeline provider.
  *
@@ -105,102 +197,35 @@ export function createTimelineRegistration(deps: TimelineRegistrationDeps): Time
         record: (record) => deps.logger.log(formatGitCommandRecord(record))
       }));
 
-  let activeHandle: GitTimelineProviderHandle | null = null;
-  let providerDisposable: vscode.Disposable | null = null;
-  let commandDisposable: vscode.Disposable | null = null;
+  let active: ActiveRegistration | null = null;
   let hostUnsupported = false;
   let disposed = false;
-
-  function teardown(): void {
-    commandDisposable?.dispose();
-    commandDisposable = null;
-    providerDisposable?.dispose();
-    providerDisposable = null;
-    activeHandle?.dispose();
-    activeHandle = null;
-  }
-
-  function registerNow(): boolean {
-    const workspaceApi = deps.workspaceApi ?? (vscode.workspace as unknown as TimelineWorkspaceApi);
-    let registerFn: TimelineWorkspaceApi["registerTimelineProvider"];
-    try {
-      registerFn = workspaceApi.registerTimelineProvider;
-    } catch (error: unknown) {
-      hostUnsupported = true;
-      deps.logger.log(`[timeline] registerTimelineProvider unavailable: ${errorText(error)}`);
-      return false;
-    }
-    if (typeof registerFn !== "function") return false;
-
-    const handle = createGitTimelineProvider({
-      getKnownRepos: () => deps.repoManager.getRepos(),
-      gitPath: deps.config.gitPath,
-      dateType: deps.config.dateType,
-      shortHashLength: deps.config.shortHashLength,
-      readHistory,
-      translate,
-      log: deps.logger.log,
-      timelineItemCtor: deps.timelineItemCtor,
-      createEmitter: deps.createEmitter
-    });
-
-    let registeredProvider: vscode.Disposable;
-    try {
-      registeredProvider = registerFn.call(
-        workspaceApi,
-        TIMELINE_PROVIDER_ID,
-        translate("outputChannel.text"),
-        "file",
-        handle.provider
-      );
-    } catch (error: unknown) {
-      handle.dispose();
-      hostUnsupported = true;
-      deps.logger.log(`[timeline] registerTimelineProvider failed: ${errorText(error)}`);
-      return false;
-    }
-
-    const commandApi = deps.commandApi ?? vscode.commands;
-    try {
-      commandDisposable = commandApi.registerCommand(
-        TIMELINE_OPEN_COMMIT_COMMAND,
-        (repo: unknown, commitHash: unknown) =>
-          handleOpenTimelineCommit(repo, commitHash, openCommit)
-      );
-    } catch (error: unknown) {
-      registeredProvider.dispose();
-      handle.dispose();
-      deps.logger.log(`[timeline] failed to register item command: ${errorText(error)}`);
-      return false;
-    }
-
-    activeHandle = handle;
-    providerDisposable = registeredProvider;
-    return true;
-  }
 
   return {
     sync(): boolean {
       if (disposed) return false;
       if (!isAvailable()) {
-        teardown();
+        active = disposeActive(active);
         return false;
       }
-      if (activeHandle !== null) return true;
+      if (active !== null) return true;
       if (hostUnsupported) return false;
-      return registerNow();
+      const result = attemptRegistration(deps, readHistory, translate, openCommit);
+      active = result.active;
+      hostUnsupported = result.hostUnsupported;
+      return active !== null;
     },
     notifyRepoChanged(repo: string): void {
       if (disposed) return;
-      activeHandle?.notifyRepoChanged(repo);
+      active?.handle.notifyRepoChanged(repo);
     },
     isRegistered(): boolean {
-      return !disposed && activeHandle !== null;
+      return !disposed && active !== null;
     },
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      teardown();
+      active = disposeActive(active);
     }
   };
 }

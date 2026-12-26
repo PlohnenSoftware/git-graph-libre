@@ -281,6 +281,124 @@ function defaultCreateEmitter(): TimelineChangeEmitter {
   return new vscode.EventEmitter<vscode.Uri | vscode.Uri[] | undefined>();
 }
 
+type TrackedUriEntry = { repoKey: string; uri: vscode.Uri };
+
+type ProviderState = {
+  readonly deps: GitTimelineProviderDeps;
+  readonly checkDirectory: (filePath: string) => Promise<boolean>;
+  readonly resolveRoot: (directory: string, gitPath: string) => Promise<string | null>;
+  readonly translate: (key: string) => string;
+  readonly trackedUris: Map<string, TrackedUriEntry>;
+  disposed: boolean;
+};
+
+function trackShownUri(
+  trackedUris: Map<string, TrackedUriEntry>,
+  repo: string,
+  uri: vscode.Uri
+): void {
+  const uriKey = uri.toString();
+  const repoKey = normalizeComparablePath(repo);
+  trackedUris.delete(uriKey);
+  trackedUris.set(uriKey, { repoKey, uri });
+  while (trackedUris.size > MAX_TRACKED_URIS) {
+    const oldest = trackedUris.keys().next().value;
+    if (oldest === undefined) break;
+    trackedUris.delete(oldest);
+  }
+}
+
+function collectRepoUris(trackedUris: Map<string, TrackedUriEntry>, repo: string): vscode.Uri[] {
+  const targetKey = normalizeComparablePath(repo);
+  const matching: vscode.Uri[] = [];
+  for (const entry of trackedUris.values()) {
+    if (entry.repoKey === targetKey) matching.push(entry.uri);
+  }
+  return matching;
+}
+
+async function resolveTimelineTarget(
+  state: ProviderState,
+  uri: vscode.Uri,
+  token: vscode.CancellationToken
+): Promise<{ repo: string; filePath: string } | null> {
+  if (uri.scheme !== "file" || typeof uri.fsPath !== "string" || uri.fsPath === "") {
+    return null;
+  }
+  const dirCheck = await raceWithCancellation(state.checkDirectory(uri.fsPath), token);
+  if (dirCheck.canceled || dirCheck.value) return null;
+
+  const filePath = uri.fsPath.replaceAll("\\", "/");
+  let repo = findKnownRepoForFile(state.deps.getKnownRepos(), filePath);
+  if (repo === null) {
+    const resolved = await raceWithCancellation(
+      state.resolveRoot(path.dirname(uri.fsPath), state.deps.gitPath()),
+      token
+    );
+    if (resolved.canceled || resolved.value === null) return null;
+    repo = resolved.value;
+  }
+
+  const relativePath = toRepoRelativePath(repo, filePath);
+  return relativePath === null ? null : { repo, filePath: relativePath };
+}
+
+async function loadTimelinePage(
+  state: ProviderState,
+  uri: vscode.Uri,
+  options: TimelineOptions,
+  token: vscode.CancellationToken
+): Promise<Timeline | undefined> {
+  if (state.disposed || token.isCancellationRequested) return undefined;
+
+  const target = await resolveTimelineTarget(state, uri, token);
+  if (state.disposed || token.isCancellationRequested || target === null) return undefined;
+
+  trackShownUri(state.trackedUris, target.repo, uri);
+
+  const skip = parseTimelineCursor(options.cursor);
+  const limit = resolveTimelinePageLimit(options.limit);
+  if (skip === null || limit === 0) return { items: [] };
+
+  const historyCall = await raceWithCancellation(
+    state.deps.readHistory({
+      repo: target.repo,
+      filePath: target.filePath,
+      skip,
+      limit,
+      dateType: state.deps.dateType()
+    }),
+    token
+  );
+  if (state.disposed || historyCall.canceled) return undefined;
+
+  const result = historyCall.value;
+  if (result.error !== null) {
+    state.deps.log?.(
+      `[timeline] unable to load file history for ${target.filePath}: ${result.error.message}`
+    );
+    return undefined;
+  }
+  if (result.commits.length === 0) return { items: [] };
+
+  const shortHashLength = state.deps.shortHashLength();
+  const mappedPath = result.filePath ?? target.filePath;
+  const items = result.commits.map((commit) =>
+    mapCommitToTimelineItem({
+      commit,
+      repo: target.repo,
+      filePath: mappedPath,
+      diskUri: uri,
+      shortHashLength,
+      translate: state.translate,
+      timelineItemCtor: state.deps.timelineItemCtor,
+      createIcon: state.deps.createIcon
+    })
+  );
+
+  return result.hasMore ? { items, cursor: String(skip + result.commits.length) } : { items };
+}
+
 /**
  * Creates the Git Graph Libre `TimelineProvider` backed by F3-07's per-file
  * history, with cursor pagination, cancellation handling, and repo-scoped
@@ -290,127 +408,32 @@ export function createGitTimelineProvider(
   deps: GitTimelineProviderDeps
 ): GitTimelineProviderHandle {
   const emitter = (deps.createEmitter ?? defaultCreateEmitter)();
-  const checkDirectory = deps.isDirectoryPath ?? isDirectory;
-  const resolveRoot = deps.resolveRepoRoot ?? resolveFileRepoRoot;
-  const translate = deps.translate ?? l10n.t;
-  const trackedUris = new Map<string, { repoKey: string; uri: vscode.Uri }>();
-  let disposed = false;
-
-  function trackShownUri(repo: string, uri: vscode.Uri): void {
-    const uriKey = uri.toString();
-    const repoKey = normalizeComparablePath(repo);
-    trackedUris.delete(uriKey);
-    trackedUris.set(uriKey, { repoKey, uri });
-    while (trackedUris.size > MAX_TRACKED_URIS) {
-      const oldest = trackedUris.keys().next().value;
-      if (oldest === undefined) break;
-      trackedUris.delete(oldest);
-    }
-  }
-
-  async function resolveTarget(
-    uri: vscode.Uri,
-    token: vscode.CancellationToken
-  ): Promise<{ repo: string; filePath: string } | null> {
-    if (uri.scheme !== "file" || typeof uri.fsPath !== "string" || uri.fsPath === "") {
-      return null;
-    }
-    const dirCheck = await raceWithCancellation(checkDirectory(uri.fsPath), token);
-    if (dirCheck.canceled || dirCheck.value) return null;
-
-    const filePath = uri.fsPath.replaceAll("\\", "/");
-    let repo = findKnownRepoForFile(deps.getKnownRepos(), filePath);
-    if (repo === null) {
-      const resolved = await raceWithCancellation(
-        resolveRoot(path.dirname(uri.fsPath), deps.gitPath()),
-        token
-      );
-      if (resolved.canceled || resolved.value === null) return null;
-      repo = resolved.value;
-    }
-
-    const relativePath = toRepoRelativePath(repo, filePath);
-    return relativePath === null ? null : { repo, filePath: relativePath };
-  }
+  const state: ProviderState = {
+    deps,
+    checkDirectory: deps.isDirectoryPath ?? isDirectory,
+    resolveRoot: deps.resolveRepoRoot ?? resolveFileRepoRoot,
+    translate: deps.translate ?? l10n.t,
+    trackedUris: new Map(),
+    disposed: false
+  };
 
   const provider: TimelineProvider = {
     onDidChangeTimeline: emitter.event,
-    async provideTimeline(
-      uri: vscode.Uri,
-      options: TimelineOptions,
-      token: vscode.CancellationToken
-    ): Promise<Timeline | undefined> {
-      if (disposed || token.isCancellationRequested) return undefined;
-
-      const target = await resolveTarget(uri, token);
-      if (disposed || token.isCancellationRequested || target === null) return undefined;
-
-      trackShownUri(target.repo, uri);
-
-      const skip = parseTimelineCursor(options.cursor);
-      const limit = resolveTimelinePageLimit(options.limit);
-      if (skip === null || limit === 0) return { items: [] };
-
-      const historyCall = await raceWithCancellation(
-        deps.readHistory({
-          repo: target.repo,
-          filePath: target.filePath,
-          skip,
-          limit,
-          dateType: deps.dateType()
-        }),
-        token
-      );
-      if (disposed || historyCall.canceled) return undefined;
-
-      const result = historyCall.value;
-      if (result.error !== null) {
-        deps.log?.(
-          `[timeline] unable to load file history for ${target.filePath}: ${result.error.message}`
-        );
-        return undefined;
-      }
-
-      if (result.commits.length === 0) return { items: [] };
-
-      const shortHashLength = deps.shortHashLength();
-      const mappedPath = result.filePath ?? target.filePath;
-      const items = result.commits.map((commit) =>
-        mapCommitToTimelineItem({
-          commit,
-          repo: target.repo,
-          filePath: mappedPath,
-          diskUri: uri,
-          shortHashLength,
-          translate,
-          timelineItemCtor: deps.timelineItemCtor,
-          createIcon: deps.createIcon
-        })
-      );
-
-      if (result.hasMore) {
-        return { items, cursor: String(skip + result.commits.length) };
-      }
-      return { items };
-    }
+    provideTimeline: (uri, options, token) => loadTimelinePage(state, uri, options, token)
   };
 
   return {
     provider,
     notifyRepoChanged(repo: string): void {
-      if (disposed) return;
-      const targetKey = normalizeComparablePath(repo);
-      const matching: vscode.Uri[] = [];
-      for (const entry of trackedUris.values()) {
-        if (entry.repoKey === targetKey) matching.push(entry.uri);
-      }
+      if (state.disposed) return;
+      const matching = collectRepoUris(state.trackedUris, repo);
       if (matching.length === 0) return;
       emitter.fire(matching.length === 1 ? matching[0] : matching);
     },
     dispose(): void {
-      if (disposed) return;
-      disposed = true;
-      trackedUris.clear();
+      if (state.disposed) return;
+      state.disposed = true;
+      state.trackedUris.clear();
       emitter.dispose();
     }
   };

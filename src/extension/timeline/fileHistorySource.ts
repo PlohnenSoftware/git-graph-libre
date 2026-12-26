@@ -159,6 +159,65 @@ function defaultCreateGit(repo: string, binary: string): SimpleGit {
   });
 }
 
+async function readDeepHistoryPage(
+  git: SimpleGit,
+  repo: string,
+  filePath: string,
+  skip: number,
+  end: number,
+  dateType: DateType,
+  record?: GitCommandRecorder
+): Promise<GitFileHistoryResult> {
+  try {
+    const args = [
+      "log",
+      "-z",
+      "--no-show-signature",
+      "--date-order",
+      "--all",
+      ...(DEFAULT_FILE_HISTORY_FOLLOW ? ["--follow"] : []),
+      `--max-count=${end + 1}`,
+      `--format=${logFormat(dateType)}`,
+      "--end-of-options",
+      "--",
+      filePath
+    ];
+    const stdout = await runGitRaw(git, {
+      label: "timeline.fileHistory.log",
+      kind: "query",
+      args,
+      repo,
+      record
+    });
+    const parsed = parseFileHistoryRecords(stdout);
+    const hasMore = parsed.length > end && end < MAX_TIMELINE_DEPTH;
+    const commits: GitFileHistoryEntry[] = parsed.slice(skip, end).map((entry) => ({
+      ...entry,
+      loadCount: null
+    }));
+    return { commits, hasMore, filePath, error: null };
+  } catch (error: unknown) {
+    if (error instanceof FileHistoryFormatError) {
+      return failure(queryError(error.message), filePath);
+    }
+    return failure(toGitQueryError(error, "Unable to read file history"), filePath);
+  }
+}
+
+function validateHistoryRequest(
+  request: TimelineHistoryRequest
+): { filePath: string; limit: number } | GitFileHistoryResult {
+  const normalized = normalizeFileHistoryPath(request.filePath);
+  if ("problem" in normalized) return failure(queryError(normalized.problem));
+  if (!Number.isInteger(request.skip) || request.skip < 0) {
+    return failure(queryError("The skip offset must be a whole number of 0 or more."));
+  }
+  if (!Number.isInteger(request.limit) || request.limit < 1) {
+    return failure(queryError("The limit must be a whole number of 1 or more."));
+  }
+  return { filePath: normalized.path, limit: Math.min(request.limit, MAX_FILE_HISTORY_LIMIT) };
+}
+
 /**
  * Reads one page of per-file history for the Timeline provider.
  *
@@ -173,17 +232,10 @@ export async function readTimelineFileHistory(
   request: TimelineHistoryRequest,
   deps: TimelineFileHistorySourceDeps
 ): Promise<GitFileHistoryResult> {
-  const normalized = normalizeFileHistoryPath(request.filePath);
-  if ("problem" in normalized) return failure(queryError(normalized.problem));
-  const filePath = normalized.path;
+  const validated = validateHistoryRequest(request);
+  if ("error" in validated) return validated;
+  const { filePath, limit } = validated;
 
-  if (!Number.isInteger(request.skip) || request.skip < 0) {
-    return failure(queryError("The skip offset must be a whole number of 0 or more."));
-  }
-  if (!Number.isInteger(request.limit) || request.limit < 1) {
-    return failure(queryError("The limit must be a whole number of 1 or more."));
-  }
-  const limit = Math.min(request.limit, MAX_FILE_HISTORY_LIMIT);
   if (request.skip >= MAX_TIMELINE_DEPTH) {
     return { commits: [], hasMore: false, filePath, error: null };
   }
@@ -196,60 +248,35 @@ export async function readTimelineFileHistory(
     return failure(toGitQueryError(error, "Unable to read file history"), filePath);
   }
 
-  if (end <= MAX_FILE_HISTORY_LIMIT) {
-    const loaded = await loadFileHistory(
+  if (end > MAX_FILE_HISTORY_LIMIT) {
+    return readDeepHistoryPage(
       git,
       request.repo,
-      {
-        filePath,
-        limit: end,
-        follow: DEFAULT_FILE_HISTORY_FOLLOW,
-        dateType: request.dateType,
-        includeLoadCount: false
-      },
+      filePath,
+      request.skip,
+      end,
+      request.dateType,
       deps.record
     );
-    if (loaded.error !== null) return loaded;
-    return {
-      commits: loaded.commits.slice(request.skip, end),
-      hasMore: loaded.commits.length > end || (loaded.hasMore && end < MAX_TIMELINE_DEPTH),
-      filePath: loaded.filePath,
-      error: null
-    };
   }
 
-  try {
-    const args = [
-      "log",
-      "-z",
-      "--no-show-signature",
-      "--date-order",
-      "--all",
-      ...(DEFAULT_FILE_HISTORY_FOLLOW ? ["--follow"] : []),
-      `--max-count=${end + 1}`,
-      `--format=${logFormat(request.dateType)}`,
-      "--end-of-options",
-      "--",
-      filePath
-    ];
-    const stdout = await runGitRaw(git, {
-      label: "timeline.fileHistory.log",
-      kind: "query",
-      args,
-      repo: request.repo,
-      record: deps.record
-    });
-    const parsed = parseFileHistoryRecords(stdout);
-    const hasMore = parsed.length > end && end < MAX_TIMELINE_DEPTH;
-    const commits: GitFileHistoryEntry[] = parsed.slice(request.skip, end).map((entry) => ({
-      ...entry,
-      loadCount: null
-    }));
-    return { commits, hasMore, filePath, error: null };
-  } catch (error: unknown) {
-    if (error instanceof FileHistoryFormatError) {
-      return failure(queryError(error.message), filePath);
-    }
-    return failure(toGitQueryError(error, "Unable to read file history"), filePath);
-  }
+  const loaded = await loadFileHistory(
+    git,
+    request.repo,
+    {
+      filePath,
+      limit: end,
+      follow: DEFAULT_FILE_HISTORY_FOLLOW,
+      dateType: request.dateType,
+      includeLoadCount: false
+    },
+    deps.record
+  );
+  if (loaded.error !== null) return loaded;
+  return {
+    commits: loaded.commits.slice(request.skip, end),
+    hasMore: loaded.hasMore && end < MAX_TIMELINE_DEPTH,
+    filePath: loaded.filePath,
+    error: null
+  };
 }
