@@ -10,7 +10,7 @@ summary: >-
 
 # OI4 — Require VS Code 1.101, and read other encodings in our tabs
 
-Status: part 1 done — awaiting integration; parts 2 and 3 ready (`2026-12-26`)
+Status: part 1 merged (#148); parts 2 and 3 claimed by GPT-6.3 Astra (codex) on 2026-12-26
 
 Needs: —
 
