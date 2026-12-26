@@ -152,8 +152,8 @@ commit details.
   `7224ce49 G fix(worktrees): keep read-only folders from starting a drag (WT3)`;
   `8f73103d G docs(worktrees): document the files behind a row (WT3)`;
   the report commit that holds this text; the pull-request commit follows
-- **Pull request:** opened with `slice-pr` after this report; see the follow-up
-  commit
+- **Pull request:** #147, opened with `slice-pr`. The branch kept its name,
+  `feat/wt3-worktree-change-files`, because it already held the slice ID
 - **Changelog and docs:** the `[Unreleased]` → Added entry WT2 wrote for the
   rows now also says that clicking a row lists its files and clicking a file
   shows its diff or opens it; `README.md`'s Worktrees bullet says the same.
