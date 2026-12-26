@@ -24,6 +24,7 @@ import {
   type LinesDiff
 } from "@/backend/engine/diffTexts";
 import {
+  decodeBytes,
   isEngineTooLargeError,
   isMaxBufferError,
   MAX_FILE_READ_BYTES,
@@ -65,8 +66,6 @@ export type EngineDiffTabSourceDeps = {
 /** The context key D46's menus show on: true only while the tab can be fed. */
 export const DIFF_TAB_AVAILABLE_CONTEXT = "git-graph-libre.diffTabAvailable";
 
-/** How far into a blob git looks before deciding it is binary (`blob.rs`). */
-const BINARY_SNIFF_LEN = 8000;
 const BYTES_PER_MEBIBYTE = 1024 * 1024;
 const READ_CHUNK_BYTES = BYTES_PER_MEBIBYTE;
 
@@ -207,6 +206,7 @@ async function readIndexSide(
 ): Promise<SideText> {
   const staged = await readStagedFile(repo, filePath, {
     gitPath: (deps.gitPath ?? (() => "git"))(),
+    decode: fileDecoder(path.resolve(repo, filePath)),
     backend: deps.backend,
     addonProvider: deps.addonProvider,
     isVerified: deps.isVerified
@@ -219,8 +219,7 @@ async function readIndexSide(
 
 /**
  * A file at a revision: the engine's `loadCommitFile`, with `git show`
- * behind it as in `DiffDocProvider` — except that binary is a valid answer
- * here (as in `readStagedFile`), not a fallback cue.
+ * behind it for files the engine cannot decode.
  */
 async function readRevisionSide(
   repo: string,
@@ -229,7 +228,8 @@ async function readRevisionSide(
   deps: EngineDiffTabSourceDeps
 ): Promise<SideText> {
   const fromEngine = await readRevisionFromEngine(repo, ref, filePath, deps);
-  if (fromEngine !== null) return fromEngine;
+  const decode = fileDecoder(path.resolve(repo, filePath));
+  if (fromEngine !== null && !("binary" in fromEngine && decode)) return fromEngine;
   const object = `${ref}:${filePath}`;
   let bytes: Buffer;
   try {
@@ -243,6 +243,7 @@ async function readRevisionSide(
     );
   } catch (error) {
     if (isMaxBufferError(error)) return { tooLarge: true };
+    if (fromEngine !== null) return fromEngine;
     // A failed show may be a gitlink: show the diff-display line the engine
     // returns for it (not what `git show` prints), else the path is missing.
     const gitlink = await readRevisionGitlink(
@@ -255,7 +256,7 @@ async function readRevisionSide(
   }
   // A gitlink whose commit exists here makes `git show` succeed with that commit;
   // only commit-header-like output pays for the gitlink check.
-  if (startsLikeCommitHeader(bytes)) {
+  if (fromEngine === null && startsLikeCommitHeader(bytes)) {
     const gitlink = await readRevisionGitlink(
       repo,
       ref,
@@ -264,7 +265,7 @@ async function readRevisionSide(
     );
     if (gitlink !== null) return { text: gitlink };
   }
-  return decodeBytes(bytes);
+  return decodeBytes(bytes, decode);
 }
 
 async function readRevisionFromEngine(
@@ -323,7 +324,7 @@ async function readWorkingTreeSide(repo: string, filePath: string): Promise<Side
     const message = error instanceof Error ? error.message : String(error);
     return { error: message, reason: "readFailed" };
   }
-  return decodeBytes(bytes);
+  return decodeBytes(bytes, fileDecoder(absolutePath));
 }
 
 /**
@@ -362,14 +363,10 @@ function resolveRepoFilePath(repo: string, filePath: string): string | null {
   return absolutePath;
 }
 
-/** Bytes to text the engine's way: an early NUL, or invalid UTF-8, is binary. */
-function decodeBytes(bytes: Buffer): SideText {
-  if (bytes.subarray(0, BINARY_SNIFF_LEN).includes(0)) return { binary: true };
-  try {
-    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
-  } catch {
-    return { binary: true };
-  }
+/** Use the on-disk URI even for a historical side so scoped settings apply. */
+function fileDecoder(absolutePath: string) {
+  if (typeof vscode.workspace.decode !== "function") return undefined;
+  return (bytes: Buffer) => vscode.workspace.decode(bytes, { uri: vscode.Uri.file(absolutePath) });
 }
 
 /* ---------- Settings and size ---------- */

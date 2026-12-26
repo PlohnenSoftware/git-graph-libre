@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -6,7 +8,8 @@ import { git, makeRepo } from "@tests/backend/helpers";
 import {
   executedCommands,
   resetVscodeMock,
-  setConfigurationValue
+  setConfigurationValue,
+  workspace
 } from "@tests/webview/__mocks__/vscode";
 import { _DefaultLinesDiffComputer } from "@vscode/diff";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -106,6 +109,7 @@ function diffTabLines(lines: string[]): string[] {
 }
 
 afterEach(() => {
+  Reflect.deleteProperty(workspace, "decode");
   resetVscodeMock();
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -282,6 +286,70 @@ describe("createEngineDiffTabSource sides", () => {
       message: expect.stringContaining("path outside the repository")
     });
     expect(fake.diffTextsFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("GGL Diff file encodings", () => {
+  it("uses the file URI to decode Shift-JIS revisions, index and working tree", async () => {
+    const dir = newRepo();
+    const name = "日本.txt";
+    const file = path.join(dir, name);
+    const write = (value: number) => fs.writeFileSync(file, Buffer.from([0x82, value]));
+    write(0xa0);
+    git(["add", name], dir);
+    git(["commit", "-m", "first"], dir);
+    write(0xa2);
+    git(["commit", "-am", "second"], dir);
+    write(0xa4);
+    git(["add", name], dir);
+    write(0xa6);
+
+    const decode = vi.fn(async (bytes: Uint8Array, options: { uri: { fsPath: string } }) => {
+      expect(options.uri.fsPath).toBe(file);
+      return new TextDecoder("shift_jis").decode(bytes);
+    });
+    Object.assign(workspace, { decode });
+    const binary = async () => JSON.stringify({ contents: null, binary: true });
+    const fake = fakeAddon({ loadCommitFile: binary, loadIndexFile: binary });
+    const source = createEngineDiffTabSource(engineDeps(loadEngineAddon() ?? fake.addon));
+    const revision = (ref: string): DiffTabSide => ({ kind: "revision", ref, path: name });
+    expect(await source.load(request(dir, revision("HEAD~1"), revision("HEAD")))).toMatchObject({
+      kind: "diff",
+      originalLines: ["あ"],
+      modifiedLines: ["い"]
+    });
+    expect(
+      await source.load(
+        request(dir, { kind: "index", path: name }, { kind: "workingTree", path: name })
+      )
+    ).toMatchObject({ kind: "diff", originalLines: ["う"], modifiedLines: ["え"] });
+    expect(decode).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps a binary result for missing, throwing or lossy decoders", async () => {
+    const dir = newRepo();
+    fs.writeFileSync(path.join(dir, "f"), Buffer.from([0xe9]));
+    const req = request(dir, { kind: "empty" }, { kind: "workingTree", path: "f" });
+    const source = createEngineDiffTabSource(engineDeps(fakeAddon().addon));
+    expect(await source.load(req)).toEqual({ kind: "binary" });
+    const decode = vi.fn().mockRejectedValueOnce(new Error("binary")).mockResolvedValue("a\uFFFD");
+    Object.assign(workspace, { decode });
+    expect(await source.load(req)).toEqual({ kind: "binary" });
+    expect(await source.load(req)).toEqual({ kind: "binary" });
+    expect(decode).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps early NUL bytes binary and valid UTF-8 intact without asking VS Code", async () => {
+    const dir = newRepo();
+    const decode = vi.fn();
+    Object.assign(workspace, { decode });
+    const source = createEngineDiffTabSource(engineDeps(fakeAddon().addon));
+    const req = request(dir, { kind: "empty" }, { kind: "workingTree", path: "f" });
+    fs.writeFileSync(path.join(dir, "f"), Buffer.from([0xff, 0, 0x41]));
+    expect(await source.load(req)).toEqual({ kind: "binary" });
+    fs.writeFileSync(path.join(dir, "f"), "日本語");
+    expect(await source.load(req)).toMatchObject({ kind: "diff", modifiedLines: ["日本語"] });
+    expect(decode).not.toHaveBeenCalled();
   });
 });
 

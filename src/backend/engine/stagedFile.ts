@@ -8,10 +8,10 @@
  * GGL Diff tab need not spawn `git show :<path>` for every open. The addon
  * export is optional: a binary built before it loads without `loadIndexFile`
  * and lands on exactly the CLI behavior, which is why the engine version is
- * not bumped. The gating and the route log follow `DiffDocProvider`'s file
- * read, except that binary is a valid answer here, not a fallback cue.
+ * not bumped. A binary marker can also mean text in another encoding.
  */
 
+import { isUtf8 } from "node:buffer";
 import { execFile } from "node:child_process";
 import { runGitCommand } from "@/backend/utils/gitRunner";
 import { logBackendRoute } from "@/backend/utils/operationLog";
@@ -49,6 +49,8 @@ export function isMaxBufferError(error: unknown): boolean {
 export type StagedFileDeps = {
   /** The resolved git binary, for the CLI read (`config.gitPath()`). */
   gitPath: string;
+  /** The editor can decode non-UTF-8 text using the file's settings. */
+  decode?: (bytes: Buffer) => PromiseLike<string>;
   /** Read live on every call, so flipping the backend needs no reload. */
   backend?: () => EngineBackend;
   addonProvider?: () => StagedFileAddon | null;
@@ -65,7 +67,9 @@ export async function readStagedFile(
   filePath: string,
   deps: StagedFileDeps
 ): Promise<StagedFile> {
-  return (await readFromEngine(repo, filePath, deps)) ?? readFromCli(repo, filePath, deps.gitPath);
+  const file = await readFromEngine(repo, filePath, deps);
+  if (file !== null && !("binary" in file && deps.decode)) return file;
+  return readFromCli(repo, filePath, deps, file !== null);
 }
 
 /**
@@ -116,11 +120,15 @@ async function readFromEngine(
  * The staged copy through `git show :<path>`. A failed show is either a
  * gitlink (a submodule entry, whose commit usually is not in this object
  * database) or a path the index does not hold; only that failure path pays
- * for a second Git call, `git ls-files --stage`, to tell them apart. A NUL
- * byte early in the output, or output that is not valid UTF-8, is binary —
- * the engine's own contract, so the two agree.
+ * for a second Git call, `git ls-files --stage`, to tell them apart. If the
+ * engine already found a binary blob, keep that answer on a failed retry.
  */
-async function readFromCli(repo: string, filePath: string, gitPath: string): Promise<StagedFile> {
+async function readFromCli(
+  repo: string,
+  filePath: string,
+  { gitPath, decode }: StagedFileDeps,
+  binaryBlob: boolean
+): Promise<StagedFile> {
   const object = `:${filePath}`;
   let bytes: Buffer;
   try {
@@ -131,18 +139,30 @@ async function readFromCli(repo: string, filePath: string, gitPath: string): Pro
     });
   } catch (error) {
     if (isMaxBufferError(error)) return { tooLarge: true };
+    if (binaryBlob) return { binary: true };
     const gitlink = await readIndexGitlink(repo, filePath, gitPath);
     return gitlink === null ? { missing: true } : { text: gitlink };
   }
   // `git show` of a gitlink whose commit IS in this repository prints that commit.
   // Only output that looks like a commit header pays for the gitlink check.
-  if (startsLikeCommitHeader(bytes)) {
+  if (!binaryBlob && startsLikeCommitHeader(bytes)) {
     const gitlink = await readIndexGitlink(repo, filePath, gitPath);
     if (gitlink !== null) return { text: gitlink };
   }
+  return decodeBytes(bytes, decode);
+}
+
+/** Match the engine first. Only the editor knows the fallback encoding for this file. */
+export async function decodeBytes(
+  bytes: Buffer,
+  decode?: StagedFileDeps["decode"]
+): Promise<{ text: string } | { binary: true }> {
   if (bytes.subarray(0, BINARY_SNIFF_LEN).includes(0)) return { binary: true };
+  if (isUtf8(bytes)) return { text: new TextDecoder().decode(bytes) };
+  if (!decode) return { binary: true };
   try {
-    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+    const text = await decode(bytes);
+    return text.includes("\uFFFD") ? { binary: true } : { text };
   } catch {
     return { binary: true };
   }
