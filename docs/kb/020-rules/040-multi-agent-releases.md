@@ -399,6 +399,8 @@ GitHub marks each pull request as merged by itself.
 1. **Choose and review.** Take one finished pull request; start with the one
    that other branches build on. Review its code and run the checks. If it
    doesn't meet the standards, send it back to its agent and take another one.
+   Wait until its agent has ended. On `2026-12-26`, an agent pushed one more
+   commit after the merge, and that created the deleted remote branch again.
 2. **Rebase** its branch onto `main`, in its own worktree: `git rebase main`.
    Skip steps 2 and 3 when the branch already sits on top of `main`, as the
    first one often does.
