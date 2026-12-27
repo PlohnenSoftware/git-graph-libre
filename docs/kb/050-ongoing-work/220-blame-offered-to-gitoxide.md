@@ -35,10 +35,13 @@ thanked them, and the discussion is closed.
 
 ## What follows
 
-- `ggl-blame` stays our own fork, `AGPL-3.0-or-later AND (MIT OR Apache-2.0)`. The maintainer had
-  offered it under MIT only if gitoxide welcomed a pull request, so nothing is relicensed and the
-  open question about Apache-2.0 is moot. AGPL code still may not go out into an MIT project
-  (Mission).
+- `ggl-blame` stays our own fork, `AGPL-3.0-or-later AND (MIT OR Apache-2.0)`: our changes are
+  AGPL, and what came from `gix-blame` keeps its own license. The maintainer had offered our
+  changes under MIT only if gitoxide welcomed a pull request, so nothing is relicensed and the open
+  question about Apache-2.0 is moot. AGPL code still may not go out into an MIT project (Mission).
+- **The MIT offer has lapsed (maintainer, `2026-12-27`).** Only the maintainer can make a new one.
+  No agent offers, relicenses or contributes any part of our changes elsewhere, tests included,
+  not even if gitoxide asks later: pass such a request on to the maintainer.
 - Don't open pull requests or new discussions there about our blame unless the maintainer asks.
   That is again the state of `2026-11-29`, when the maintainer decided against upstream pull
   requests (F4-09, and Engine gaps).
