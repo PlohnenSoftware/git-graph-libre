@@ -3,15 +3,15 @@ summary: >-
   `ggl-blame` was offered to gitoxide on `2026-12-27` in discussion #3434, and
   gitoxide's maintainer declined the same day, so it stays our own AGPL fork.
   Holds the offer, the answer, what it means for the license, and the blame
-  work that goes on for our own sake (in progress): symlinks, files that are
-  binary for diffs, a rename search that follows one file, text conversion,
-  and a wrapper in `ggl-core` for what only we refuse.
+  work done for our own sake in engine `2.0.4`: a rename search that follows one
+  file, binary files, symlinks, two wrong answers, a wrapper in `ggl-core` for
+  what only we refuse, how Git behaves, and a test on random histories.
 ---
 
 # Blame offered to gitoxide, and declined (`2026-12-27`)
 
-Status: the offer is closed. The work below is in progress, asked for by the maintainer on
-`2026-12-27` and done directly on `main`.
+Status: the offer is closed. The work below was asked for by the maintainer on `2026-12-27` and is
+done directly on `main` (engine `2.0.4`, unreleased).
 
 ## The offer
 
@@ -50,13 +50,71 @@ thanked them, and the discussion is closed.
 
 ## The work
 
-It started as preparation for a pull request, but each part also improves our own blame: fewer
-files go to the Git CLI, and two kinds of wrong or slow answers go away.
+It started as preparation for a pull request, but each part also improves our own blame. After the
+answer, each of the three Claude subagents was asked whether to go on or stop; all three went on.
 
-| Part | What | State |
-| --- | --- | --- |
-| Symlinks | The module blames symlinks; refusing them moves to `ggl-core` | in progress |
-| #3413, case 2 | Files with `-diff`, `binary` or NUL bytes can be blamed | in progress |
-| #3413, case 5 | The rename search follows the blamed file only | in progress |
-| Text conversion | `ggl-core` never noticed `diff.<driver>.textconv`, so it can answer differently from `git blame` | in progress |
-| Random histories | A test that compares blame with Git on generated histories | in progress |
+| Part | What changed |
+| --- | --- |
+| Renames (#3413, case 5) | `ggl-blame` looks for the source of the blamed file only (`file/rename.rs`). It used to match every added file of the commit with every deleted one, which was slow and could give our source to another file |
+| Binary files (#3413, case 2) | Files with `-diff`, `binary`, NUL bytes in an older version, or above `core.bigFileThreshold` are compared line by line |
+| Symlinks and submodules | `ggl-blame` blames a symlink's target. A path that was of another kind in the parent is new, without a rename search |
+| The wrapper | `ggl-core`'s `blame/refusals.rs` holds what only we refuse: symlinks as the requested file, `textconv`, `diff.indentHeuristic=false` |
+| Random histories | `tests/blame_random_histories.rs` compares blame with Git on generated repositories |
+
+Two of these were wrong answers nobody had noticed: `ggl-core` never saw a `textconv` driver, although
+its documentation said it declined, and it ignored `diff.indentHeuristic=false`, as `gix-blame` does.
+
+## How Git behaves
+
+Found by running Git 2.56.1, never by reading its source (GPL-2.0-only).
+
+- Every added file is followed to its own best source, even if two of them share it. A deleted file
+  with the same name wins from 75 % on, unless several deleted files have that name; empty ones count.
+- `diff.renameLimit` and `diff.renames=false` don't matter to blame.
+- In a merge, a parent that has the identical content under another name takes all lines, before any
+  other parent is compared.
+- A file that replaces a directory can be followed into it. One that replaces a symlink or a
+  submodule is new, even if an identical file was deleted elsewhere.
+- A renamed symlink is followed only if its target is unchanged.
+- `textconv` is applied to older names by their own attributes. A path without a `diff` attribute uses
+  the driver called `default`, if there is one.
+
+## Known limits
+
+- `textconv` on an older name is seen only if a line passed through that name, or if it is a line's
+  `previous`. A rename in a later parent of a merge that hands over no line is missed.
+- Any `attr.tree` or `GIT_ATTR_SOURCE` declines when a `textconv` driver is configured.
+- No hunk can have more than one suspect any more, so `multi_hunks` in `function.rs` looks like dead
+  code. It is still there.
+
+## Random histories
+
+Each theme (lines and merges, renames, kinds of entries, binary files) builds its repositories with
+one `git fast-import` each. Commit, original line, file name, `boundary` and `previous` must match.
+
+```bash
+cargo test --manifest-path engine/Cargo.toml -p ggl-core -p ggl-blame --test blame_random_histories -- --nocapture
+```
+
+`GGL_BLAME_FUZZ_SEEDS` sets how many repositories each theme builds, `GGL_BLAME_FUZZ_FIRST_SEED` where
+to start, and `GGL_BLAME_FUZZ_KEEP=1` keeps those with a failure. Before the changes, 22 of 364
+answers about renames differed, and 125 other questions were refused. Afterwards, 240 other repositories
+(seeds 5000 to 5059) gave 4,349 equal answers and no difference.
+
+## Measurements
+
+Release builds of engine `2.0.3` and `2.0.4` on the maintainer's Windows laptop, interleaved medians in
+milliseconds. The answers are the same everywhere except for `a.lock`, which `2.0.3` declined.
+
+| File | `2.0.3` | `2.0.4` | Runs |
+| --- | --- | --- | --- |
+| #3413, case 5: `new.txt`, renamed among 900 deleted and 900 added files | 767.4 | 6.0 | 7 |
+| #3413, case 2: `a.lock` with `-diff` | declined | 21.4 | 7 |
+| git.git `Makefile` | 837.9 | 771.7 | 25 |
+| git.git `diff.c` | 938.0 | 934.8 | 7 |
+| git.git `refs/files-backend.c` | 331.4 | 310.4 | 7 |
+| gitoxide `Cargo.toml` | 151.1 | 138.0 | 25 |
+| `package.json` here | 62.8 | 62.3 | 25 |
+
+`git blame` takes about 80 to 90 ms for each of the first two. Git for Windows always configures a
+`textconv` driver, so every blame there now reads the attributes; that cost doesn't show.
