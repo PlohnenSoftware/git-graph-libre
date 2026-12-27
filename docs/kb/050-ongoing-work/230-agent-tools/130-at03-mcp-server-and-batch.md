@@ -55,7 +55,7 @@ README shows `mcp add` for one terminal agent, tried by hand.
   with `server/discover`, and the `initialize` handshake (`2025-11-25`,
   `2025-06-18`)
 - **Files changed:** `src/agent/mcp.ts` +349, `commands/batch.ts` +186 (new);
-  `cli.ts` +55 −3, `commands/index.ts` +6 −1;
+  `cli.ts` +52 −6, `commands/index.ts` +6 −1;
   `tests/backend/agent/{mcp,batch}.test.ts` +458 (new), `cli.test.ts` +2 −1;
   `README.md`, `CHANGELOG.md`, two knowledge-base files
 - **Tests added or changed:** `mcp.test.ts` and `batch.test.ts`, new;
