@@ -12,6 +12,21 @@ always_read: true
 
 # Near-Term Work Order
 
+**After 1.14.0 (`2026-12-27`, `main`, unreleased).** Extension `1.14.1`, engine `2.0.4`:
+
+- **Blame.** Renames, binary files, and files that were a symlink or a submodule now
+  match `git blame`; see "Blame offered to gitoxide, and declined".
+- **Cargo.** gitoxide moved from `3dbdcc6e` to `03a94632`, plus `proc-macro2`,
+  `sirocco` and `syn`. No code had to change.
+- **Node.** Indirect packages, and the pinned pnpm from 12.3.4 to 12.31.0 for
+  GHSA-jg5c-8mvg-5wph (critical, pnpm 12 before 12.10.0). `@types/vscode` stays at 1.101,
+  the oldest VS Code we support.
+- **Left open.** `pnpm audit` still lists 13 advisories (2 high, 11 moderate), all in
+  development tools: `domutils` and `css-what` through `@vscode/l10n-dev`, `glob` and
+  `minimatch` through `@vscode/test-cli`, `@vscode/l10n-dev` and `ovsx`. The fixes are new
+  major versions that those tools don't accept yet. Nothing of it is in the packaged
+  extension.
+
 **Release 1.14.0 (`2026-12-26`), tagged `v1.14.0`.** Everything merged since
 `v1.13.1`, the first release that needs VS Code 1.101. Before the tag:
 
