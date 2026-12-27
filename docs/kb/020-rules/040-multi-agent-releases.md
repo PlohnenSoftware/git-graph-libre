@@ -46,7 +46,7 @@ instructed on `2026-10-19`. Made standing by decision Y15 (b) of release 1.10.0,
 `2026-11-05`.
 
 **Integration targets (maintainer, `2026-12-27`).** The target branch for all
-agentic work is `agents`. When a subagent's worktree targets `main`, follow
+work on GGL4Agents is `agents`. Other work keeps its own designated target. When a subagent's worktree targets `main`, follow
 the pull request integration procedure below. When its target is another branch,
 rebase its branch onto that target. The pull request landing procedure for `main`
 does not apply, and the rebase alone does not merge or fast-forward the target.
