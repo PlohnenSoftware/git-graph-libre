@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Conflict prediction on Git 2.40 to 2.44.** The interactive rebase editor
+  needs Git 2.45 for its prediction. On these older versions it now says so,
+  where it used to try and fail.
+
 ### Changed
 
 - **Reflogs with commits that are gone.** A reflog that names a commit Git has
@@ -17,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Conflicts before a rebase.** The **Rebase** dialog now says whether the
+  rebase is likely to conflict, at which commit and in which files (Git 2.45 or
+  newer). It is a prediction and only informs: the Rebase button always works.
 - **Repository order.** `git-graph-libre.repository.order` sets the order of the
   repository list: by full path (`path`, the default and the order until now), by
   the name the list shows (`name`), or with the repository you opened last first

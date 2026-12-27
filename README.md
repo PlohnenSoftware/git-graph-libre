@@ -22,11 +22,13 @@
   and `-C` options or the `.git-blame-ignore-revs` file, find within the tab,
   and open a commit's details in a popover. The tab follows the working tree
   and HEAD.
+- **Rebase prediction**: The Rebase dialog says before the start whether the
+  rebase is likely to conflict, at which commit and in which files (Git 2.45+)
 - **Interactive rebase**: Check **Launch interactive rebase** in the Rebase
   dialog to open the built-in visual **Interactive Rebase** editor: reorder
   commits by drag-and-drop or keyboard, assign `pick`, `reword`, `edit`,
   `squash`, `fixup` and `drop`, edit commit and squash messages inline, toggle
-  autosquash (`rebase.autoSquash`), preview predicted conflicts (Git 2.40+),
+  autosquash (`rebase.autoSquash`), preview predicted conflicts (Git 2.45+),
   and protect against dirty trees (`--autostash`), published history, merges
   and worktree conflicts. An in-progress rebase banner above the graph offers
   **Continue**, **Skip** and **Abort** and lists conflicted files. Use **Create
