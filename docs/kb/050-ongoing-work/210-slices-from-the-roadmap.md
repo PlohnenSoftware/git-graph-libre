@@ -41,7 +41,7 @@ roadmap doesn't say. The maintainer can still change it in the pull request.
 | Code review state (Phase 10) | Needs a plan first |
 | VS Code's own Source Control view | An idea without a decision |
 | Reftable in the engine | gitoxide can't read it yet |
-| The 25 tools for AI coding agents | The maintainer wants no slices for now |
+| The 25 tools for AI coding agents | Planned on `2026-12-27`: "Agent tools (GGL4Agents)" |
 
 ## Rules
 

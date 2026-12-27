@@ -1,0 +1,124 @@
+---
+summary: >-
+  GGL4Agents slice plan (`2026-12-27`), asked for by the maintainer: AT00 to
+  AT21 build the 25 ideas of "Tools for AI coding agents", and the other
+  unfinished slices (RM3, RM4, RM8, OI3, OI5) are placed in the same order.
+  Holds the slice table, dependencies, shared files, PR order, gates and the
+  integration log. Nothing is built yet.
+---
+
+# Agent tools (GGL4Agents)
+
+Status: planned (`2026-12-27`). Nothing is built. The maintainer asked for
+multi-agent implementation, which replaces "no slices for now" in the memorandum
+"Tools for AI coding agents (`2026-12-25`)" (Future work). That page stays the
+reference for what each idea can and can't do.
+
+Follow Multi-agent releases (Rules). This page lists only what differs:
+
+- Slice IDs `AT00` to `AT21`, decisions `AD1` to `AD7` (first subsection).
+- Branches `agent/AT<nn>`, integration branch `main`, landing one pull request
+  at a time ("Landing finished pull requests one by one").
+- Every AT slice also reads "Interface and safety contract" (second subsection).
+- No release number yet. The integrator picks it at the release. No engine
+  source changes in any AT slice.
+- On the maintainer's Windows PC the worktrees go where the integrator's
+  dispatch says; the `/home/zam/...` path of the standing rule is another
+  machine's.
+
+## Slices
+
+| Slice | Ideas | What the user gets | Needs | Size |
+| --- | --- | --- | --- | --- |
+| AT00 | (bug) | Rebase prediction asks for Git 2.45, not 2.40 | — | Tiny |
+| AT01 | 2, 3, 6, 17 | `ggl brief` and `ggl trust`: the first, smallest core | — | Medium |
+| AT02 | 1 | Backend no longer pulls `vscode` in through `utils/path.ts` | — | Tiny |
+| AT03 | 1, 5 | Local MCP server and `batch` | AT01 | Medium |
+| AT04 | 1, 2 | VS Code setup: setting, `ggl` in terminals, MCP registration | AT03 | Medium |
+| AT05 | 4 | Size-limited `diff` and `show` | AT01, AT02 | Medium |
+| AT06 | 7 | Ready-made instructions for agents | AT04 | Small |
+| AT07 | 8 | `conflicts`: would merge, cherry-pick or rebase conflict | AT00, AT01, AT02 | Medium |
+| AT08 | 10 | `overlap` across worktrees and branches | AT05 | Medium |
+| AT09 | 13, 14 | `ancestry` and `contribution` | AT07 | Medium |
+| AT10 | 9, 11 | `check` with a safety policy file | AT09 | Medium |
+| AT11 | 12 | `conflict-packet` for a running operation | AT01, AT02 | Small |
+| AT12 | 16 | `changes` since the last call | AT05 | Medium |
+| AT13 | 15 | `handoff` package | AT07, AT09 | Small |
+| AT14 | 18, 19 | `search` history and `why` a line is here | AT01, AT02 | Medium |
+| AT15 | 20 | `lost` work finder | AT01, AT02 | Medium |
+| AT16 | 24 | Worktree board tab | AT08 | Large |
+| AT17 | 21 | Protected local channel to the window | AT04 | Medium |
+| AT18 | 21, 22 | Agent proposes a rebase, the person confirms, stale plans refused | AT17 | Medium |
+| AT19 | 21, 22 | Agent proposes a commit with exact hunks | AT18 | Large |
+| AT20 | 23 | Checkpoints with one-click restore | AT18 | Large |
+| AT21 | 25 | Shared warm engine (optional) | AT17, maintainer go-ahead | Small |
+
+All 25 ideas are covered. The first useful product is AT01 alone.
+
+## Other unfinished slices
+
+| Slice | State | Order here |
+| --- | --- | --- |
+| RM3, RM4 | Ready. Engine only | Wave 0, beside AT01; one engine slice lands at a time |
+| RM8 | Ready. Engine, manifest, five languages | After RM3 and RM4, and before AT04 (both add a setting) |
+| OI5 | Proposal; needs the maintainer's answer to its look | Not dispatched. AT00 takes its wrong-minimum fix |
+| OI3 | Ready, lowest priority, needs a server | Last, when nothing else is open |
+| #120 | `sznorbert07` will build it | Not ours; expect conflicts in webview files |
+| #42 | On hold | Not planned |
+
+Left out because nothing is planned in slices or a decision is missing: docked
+commit details (Phase 2), emoji, inline body and code review (Phase 10), VS
+Code's Source Control view, reftable, F3-06 (needs TQ1 read as a date
+scrubber), Phase 17's D5 and D48 display half, the maintainer-led D30 posts.
+The failing Windows tests are a known gap, not a slice.
+
+Checked against `main` `f2321bdb`: RM1, RM2, RM5, RM6, RM7 are on `main`. The
+F2 and F3 pages still say "done — awaiting integration" although their commands
+are in the product.
+
+## Waves and pull request order
+
+Slices in one wave may be built in parallel. They land in the order written.
+
+| Wave | Land in this order |
+| --- | --- |
+| 0 | AT00, AT01, AT02, RM3, RM4 |
+| 1 | AT03, RM8, AT04 |
+| 2 | AT05, AT07, AT11, AT14, AT15 |
+| 3 | AT06, AT08, AT09, AT12 |
+| 4 | AT10, AT13, AT16 |
+| 5 | AT17, AT18, AT19, AT20 |
+| Later | AT21, OI3 |
+
+## Shared files
+
+| File | Slices | Rule |
+| --- | --- | --- |
+| `src/agent/commands/index.ts` | every command slice | One import and one entry each; rebase in landing order |
+| `package.json`, `package.nls*.json`, `l10n/*.json` | AT04, AT06, AT16, AT18, AT19, AT20, RM8 | Never two in parallel |
+| `src/types.ts`, `src/extension/messageHandler.ts` | AT18, AT19, AT20 | Serial by the table above |
+| `README.md`, `CHANGELOG.md` | all | Keep both entries on rebase |
+
+AT00 also edits the five `l10n` bundles. It lands first.
+
+## Gates
+
+Slice checks, run by the slice agent:
+
+```bash
+npx biome check --config-path biome.strict.jsonc --error-on-warnings <touched files>
+pnpm run typecheck
+pnpm exec vitest run --project backend tests/backend/agent   # plus the tests the slice names
+pnpm run l10n:check   # when a string changed
+pnpm run kb:check     # when docs/kb changed
+node esbuild.js       # when a bundle entry changed
+```
+
+Integration runs the full gate and wave gate of Multi-agent releases, up to
+SonarQube `OK`. Before AT04 is released, try the launcher from PowerShell, cmd
+and Git Bash on Windows and from a shell on Linux (the `mbp` laptop), with VS
+Code closed. A packaged VSIX must contain `out/ggl.js`.
+
+## Integration log
+
+(empty)

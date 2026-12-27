@@ -4,15 +4,16 @@ summary: >-
   coding agents: can each one ship inside the extension as it is now, and can
   agents in a terminal use it? 9 are a go and 16 a go with a condition; only a
   warm engine that outlives VS Code is a no-go. 19 work from any terminal. Holds
-  the rules for every agent interface and two problems in today's code. Ideas
-  only, no slices yet.
+  the rules for every agent interface and two problems in today's code.
+  Planned on `2026-12-27` as slices AT00 to AT21 ("Agent tools", Ongoing work).
 ---
 
 # Tools for AI coding agents (`2026-12-25`)
 
-Status: ideas only. The maintainer wants a memorandum and no slices for now.
-Nothing is built, and nothing should be built from this page before there are
-slices.
+Status: planned (`2026-12-27`). The maintainer asked for multi-agent
+implementation, so the slices are in "Agent tools (GGL4Agents)" (Ongoing work).
+Build from the slice pages, not from this one. Nothing is built yet. Of the two
+problems below, the push mode is fixed (RM5); the Git minimum is slice AT00.
 
 The extension is made for a person who looks at a graph. These 25 ideas would make
 it useful to coding agents too: agents inside the editor, agents in a terminal,
