@@ -31,7 +31,9 @@ The extension is already split into clean layers:
   commands, `repo.ts` and `trust.ts` bind a request to one trusted repository,
   `git.ts` hardens every Git read over `runGitWithTimeout`, and `envelope.ts`
   redacts and limits the answer. Its rules are "Interface and safety contract"
-  (Ongoing work).
+  (Ongoing work). The backend reaches `vscode` only through the lazy `@/l10n`
+  imports (`tests/backend/agent/noVscode.test.ts`); `buildExtensionUri()` is
+  in `src/extension/utils/extensionUri.ts`.
 - Message contracts: `src/types.ts` and `src/backend/types/*` define typed request
   and response payloads.
 - Webview bridge: `src/extension/webviewBridge.ts` maps messages between the
