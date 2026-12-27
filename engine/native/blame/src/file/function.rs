@@ -3,8 +3,8 @@
 // Modified for Git Graph Libre (`AGPL-3.0-or-later`): persistent `LineArena` diffing,
 // changed-path Bloom filter skip (`file_with_bloom`), per-commit hunk bucketing,
 // intermediate directory tree caching, `previous`/`boundary` tracking, bounded
-// `resource_cache` cleanup, and the recent-blob cache that skips `resource_cache` for paths it
-// already vetted (`BlobReader`).
+// `resource_cache` cleanup, the recent-blob cache that skips `resource_cache` for paths it
+// already vetted (`BlobReader`), and the rename search for the blamed file only (`rename.rs`).
 
 use std::collections::hash_map::Entry as MapEntry;
 use std::collections::{HashMap, HashSet};
@@ -12,7 +12,7 @@ use std::num::NonZeroU32;
 use std::ops::ControlFlow;
 
 use gix_diff::blob::TokenSource;
-use gix_error::{bail, message, ErrorExt, OptionExt, Result, ResultExt};
+use gix_error::{bail, message, OptionExt, Result, ResultExt};
 use gix_hash::ObjectId;
 use gix_object::bstr::{BStr, BString, ByteSlice};
 use gix_object::tree::EntryKind;
@@ -22,6 +22,7 @@ use smallvec::SmallVec;
 
 use super::arena::LineArena;
 use super::lru::OidLru;
+use super::rename::{find_rename_source, RenameSource};
 use super::{process_changes_linear, UnblamedHunk};
 use crate::bloom::{BloomIndex, BloomPathKeys};
 use crate::types::{BlamePathEntry, Start};
@@ -241,8 +242,6 @@ pub fn file_with_bloom(
         bloom,
         stats,
         buf,
-        buf2: Vec::new(),
-        buf3: Vec::new(),
         arena,
         blob_reader,
         cached_path,
@@ -253,7 +252,6 @@ pub fn file_with_bloom(
         multi_hunks: Vec::new(),
         queue: PriorityQueue::new(),
         in_queue: HashSet::new(),
-        diff_state: gix_diff::tree::State::default(),
         previous_entry,
         blame_path,
         diffs_since_clear: 0,
@@ -333,8 +331,6 @@ struct BlameWalk<'a, 'g, 'c, O> {
     bloom: Option<&'a BloomIndex>,
     stats: Statistics,
     buf: Vec<u8>,
-    buf2: Vec<u8>,
-    buf3: Vec<u8>,
     arena: LineArena,
     blob_reader: BlobReader,
     /// The path the cached directory entries and Bloom keys belong to.
@@ -350,7 +346,6 @@ struct BlameWalk<'a, 'g, 'c, O> {
     /// Commits still to visit, newest commit time first.
     queue: PriorityQueue<i64, ObjectId>,
     in_queue: HashSet<ObjectId>,
-    diff_state: gix_diff::tree::State,
     /// `(commit_id, path, blob_oid)` carried across adjacent linear steps.
     previous_entry: Option<(ObjectId, BString, ObjectId)>,
     blame_path: Option<Vec<BlamePathEntry>>,
@@ -701,25 +696,13 @@ where
         let more_than_one_parent = parent_info.len() > 1;
         let mut first_previous_origin: Option<(ObjectId, BString)> = None;
 
-        for (index, parent) in parent_info.into_iter().enumerate() {
+        for (index, parent, change) in self.changes_from_parents(suspect, parent_info)? {
             self.enqueue(parent.id, parent.commit_time);
-            let Some(change) = self.change_from_parent(suspect, &parent)? else {
-                share_blame(
-                    &mut suspect_hunks,
-                    suspect.id,
-                    parent.id,
-                    more_than_one_parent,
-                );
-                continue;
-            };
             match change {
                 TreeDiffChange::Addition { id } => {
                     if !more_than_one_parent {
                         return Ok(self.blame_addition(suspect, suspect_hunks, id, index));
                     }
-                }
-                TreeDiffChange::Deletion => {
-                    unreachable!("file_path was verified present in suspect^{{tree}}")
                 }
                 TreeDiffChange::Modification { previous_id, id } => {
                     first_previous_origin.get_or_insert_with(|| (parent.id, suspect.path.clone()));
@@ -757,47 +740,66 @@ where
         Ok(ControlFlow::Continue(()))
     }
 
+    /// How the suspect's file relates to every parent, along with the index of each.
+    ///
+    /// A parent that has the very same blob under another name explains all lines. As in Git, it
+    /// takes them before any other parent is diffed, so it is then the only one returned.
+    fn changes_from_parents(
+        &mut self,
+        suspect: &Suspect<'_>,
+        parent_info: SmallVec<[ParentInfo; 2]>,
+    ) -> Result<SmallVec<[(usize, ParentInfo, TreeDiffChange); 2]>> {
+        let mut changes = SmallVec::new();
+        for (index, parent) in parent_info.into_iter().enumerate() {
+            let change = self.change_from_parent(suspect, &parent)?;
+            if matches!(&change, TreeDiffChange::Rewrite { source_id, id, .. } if source_id == id) {
+                changes.clear();
+                changes.push((index, parent, change));
+                break;
+            }
+            changes.push((index, parent, change));
+        }
+        Ok(changes)
+    }
+
     /// How the suspect's file relates to the file in `parent`: modified when the parent has
     /// it at the same path, otherwise renamed (when rewrite tracking finds a source) or added.
     fn change_from_parent(
         &mut self,
         suspect: &Suspect<'_>,
         parent: &ParentInfo,
-    ) -> Result<Option<TreeDiffChange>> {
+    ) -> Result<TreeDiffChange> {
         if let Some(previous_id) = parent.entry {
-            return Ok(Some(TreeDiffChange::Modification {
+            return Ok(TreeDiffChange::Modification {
                 previous_id,
                 id: suspect.entry_id,
-            }));
+            });
         }
         let Some(rewrites) = self.options.rewrites else {
-            return Ok(Some(TreeDiffChange::Addition {
+            return Ok(TreeDiffChange::Addition {
                 id: suspect.entry_id,
-            }));
+            });
         };
-        let parent_tree_iter = self
-            .odb
-            .find_tree_iter(&parent.tree_id, &mut self.buf2)
-            .or_raise(|| message("Could not find existing iterator over a tree"))?;
-        self.stats.trees_decoded += 1;
-        let tree_iter = self
-            .odb
-            .find_tree_iter(&suspect.root_tree_id, &mut self.buf3)
-            .or_raise(|| message("Could not find existing iterator over a tree"))?;
-        self.stats.trees_decoded += 1;
-        Ok(tree_diff_with_rewrites_at_file_path(
+        let source = find_rename_source(
             &self.odb,
+            &parent.tree_id,
+            &suspect.root_tree_id,
             suspect.path.as_ref(),
-            &mut self.stats,
-            &mut self.diff_state,
-            self.resource_cache,
-            parent_tree_iter,
-            tree_iter,
             rewrites,
-        )?
-        .or(Some(TreeDiffChange::Addition {
-            id: suspect.entry_id,
-        })))
+            self.resource_cache,
+        )?;
+        self.stats.trees_decoded += 2;
+        self.stats.trees_diffed_with_rewrites += 1;
+        Ok(match source {
+            Some(RenameSource { path, blob_id }) => TreeDiffChange::Rewrite {
+                source_location: path,
+                source_id: blob_id,
+                id: suspect.entry_id,
+            },
+            None => TreeDiffChange::Addition {
+                id: suspect.entry_id,
+            },
+        })
     }
 
     /// Attribute all hunks to `suspect`, which added the file relative to its only parent.
@@ -979,25 +981,6 @@ where
     }
 }
 
-/// Hand every hunk of `suspect` to `parent_id` unchanged: shared with it when the commit
-/// has several parents, passed outright when it has just this one.
-fn share_blame(
-    suspect_hunks: &mut [UnblamedHunk],
-    suspect: ObjectId,
-    parent_id: ObjectId,
-    more_than_one_parent: bool,
-) {
-    if more_than_one_parent {
-        for hunk in suspect_hunks {
-            hunk.clone_blame(suspect, parent_id);
-        }
-    } else {
-        for hunk in suspect_hunks {
-            hunk.pass_blame(suspect, parent_id);
-        }
-    }
-}
-
 /// Have the hunks passed to `parent_id` follow the file to its old name `source_location`.
 /// Returns whether any hunk was passed.
 fn rename_hunks_of(
@@ -1124,7 +1107,6 @@ enum TreeDiffChange {
     Addition {
         id: ObjectId,
     },
-    Deletion,
     Modification {
         previous_id: ObjectId,
         id: ObjectId,
@@ -1134,64 +1116,6 @@ enum TreeDiffChange {
         source_id: ObjectId,
         id: ObjectId,
     },
-}
-
-#[allow(clippy::too_many_arguments)]
-fn tree_diff_with_rewrites_at_file_path(
-    odb: impl gix_object::Find + gix_object::FindHeader,
-    file_path: &BStr,
-    stats: &mut Statistics,
-    state: &mut gix_diff::tree::State,
-    resource_cache: &mut gix_diff::blob::Platform,
-    parent_tree_iter: gix_object::TreeRefIter<'_>,
-    tree_iter: gix_object::TreeRefIter<'_>,
-    rewrites: gix_diff::Rewrites,
-) -> Result<Option<TreeDiffChange>> {
-    use gix_diff::tree_with_rewrites::ChangeRef;
-
-    let mut change: Option<TreeDiffChange> = None;
-    let options = gix_diff::tree_with_rewrites::Options {
-        location: Some(gix_diff::tree::recorder::Location::Path),
-        rewrites: Some(rewrites),
-    };
-    let result = gix_diff::tree_with_rewrites(
-        parent_tree_iter,
-        tree_iter,
-        || Ok(resource_cache),
-        state,
-        &odb,
-        |change_ref| {
-            if change_ref.location() == file_path {
-                change = Some(match change_ref {
-                    ChangeRef::Addition { id, .. } => TreeDiffChange::Addition { id },
-                    ChangeRef::Deletion { .. } => TreeDiffChange::Deletion,
-                    ChangeRef::Modification {
-                        previous_id, id, ..
-                    } => TreeDiffChange::Modification { previous_id, id },
-                    ChangeRef::Rewrite {
-                        source_location,
-                        source_id,
-                        id,
-                        ..
-                    } => TreeDiffChange::Rewrite {
-                        source_location: source_location.to_owned(),
-                        source_id,
-                        id,
-                    },
-                });
-                Ok(std::ops::ControlFlow::Break(()))
-            } else {
-                Ok(std::ops::ControlFlow::Continue(()))
-            }
-        },
-        options,
-    );
-    stats.trees_diffed_with_rewrites += 1;
-
-    match result {
-        Ok(_) | Err(gix_diff::tree::Error::Cancelled) => Ok(change),
-        Err(error) => Err(error.raise()),
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
