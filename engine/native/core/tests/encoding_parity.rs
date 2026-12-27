@@ -184,6 +184,7 @@ fn search_options(query: &str) -> SearchOptions {
         show_remote_branches: true,
         hide_remotes: Vec::new(),
         use_author_date: false,
+        use_mailmap: false,
     }
 }
 

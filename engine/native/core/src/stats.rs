@@ -151,6 +151,17 @@ impl Mailmap {
         ))
     }
 
+    /// The mailmap one request shows names through, or `None` when the view did not ask for
+    /// it. Declines a repository that does not print UTF-8, whose names cannot be matched
+    /// against the mailmap's bytes the way Git matches them.
+    pub(crate) fn for_request(git: &gix::Repository, enabled: bool) -> Result<Option<Mailmap>> {
+        if !enabled {
+            return Ok(None);
+        }
+        text::ensure_utf8_output(git)?;
+        Mailmap::load(git).map(Some)
+    }
+
     /// The canonical identity for one decoded author: the name-and-email entry when one
     /// matches, else the email-only entry, else the author unchanged. Email and name
     /// comparisons ignore ASCII case, as Git's do; fields the entry does not provide keep

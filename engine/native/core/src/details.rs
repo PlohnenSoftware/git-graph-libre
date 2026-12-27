@@ -8,6 +8,7 @@ use std::ops::Deref;
 use crate::diff;
 use crate::error::{Error, Result, ResultExt};
 use crate::repository::Repo;
+use crate::stats::Mailmap;
 use crate::text::{self, CommitText};
 use crate::types::{
     GitCommitDetails, GitCommitStash, GitCommitSummary, GitFileStatus, GitSignature,
@@ -58,6 +59,22 @@ pub fn commit_details_base(repo: &Repo, hash: &str) -> Result<GitCommitDetails> 
         body: text.message(&commit)?.into_owned(),
         file_changes: Vec::new(),
     })
+}
+
+/// Show the author and committer as the repository's mailmap says, as `%aN %aE %cN %cE` do.
+pub fn apply_mailmap(repo: &Repo, details: &mut GitCommitDetails) -> Result<()> {
+    let Some(mailmap) = Mailmap::for_request(&repo.borrow(), true)? else {
+        return Ok(());
+    };
+    (details.author, details.author_email) = mailmap.apply(
+        std::mem::take(&mut details.author),
+        std::mem::take(&mut details.author_email),
+    )?;
+    (details.committer, details.committer_email) = mailmap.apply(
+        std::mem::take(&mut details.committer),
+        std::mem::take(&mut details.committer_email),
+    )?;
+    Ok(())
 }
 
 /// The details of a stash entry.

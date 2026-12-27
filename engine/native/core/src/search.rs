@@ -26,6 +26,7 @@ use crate::error::{Result, ResultExt};
 use crate::log;
 use crate::refs::read_refs;
 use crate::repository::{Repo, Shallow};
+use crate::stats::Mailmap;
 use crate::text::{self, CommitText};
 use crate::types::{GitSearchResult, RefReadOptions, SearchOptions};
 
@@ -78,6 +79,20 @@ fn search_tips(repo: &Repo, options: &SearchOptions) -> Result<Vec<gix::ObjectId
     log::resolve_tips(repo, &revisions)
 }
 
+/// The commit author's name and email as the view shows them.
+fn author_identity(
+    text: CommitText,
+    author: &gix::actor::SignatureRef<'_>,
+    mailmap: Option<&Mailmap>,
+) -> Result<(String, String)> {
+    let name = text.decode(author.name)?.into_owned();
+    let email = text.decode(author.email)?.into_owned();
+    match mailmap {
+        Some(mailmap) => mailmap.apply(name, email),
+        None => Ok((name, email)),
+    }
+}
+
 /// Does this commit's author line, as Git prints it, contain the query?
 ///
 /// ### Deviation
@@ -89,14 +104,11 @@ fn search_tips(repo: &Repo, options: &SearchOptions) -> Result<Vec<gix::ObjectId
 fn author_contains(
     text: CommitText,
     author: &gix::actor::SignatureRef<'_>,
+    mailmap: Option<&Mailmap>,
     needle_lower: &str,
 ) -> Result<bool> {
-    let haystack = format!(
-        "{} <{}>",
-        text.decode(author.name)?,
-        text.decode(author.email)?
-    )
-    .to_lowercase();
+    let (name, email) = author_identity(text, author, mailmap)?;
+    let haystack = format!("{name} <{email}>").to_lowercase();
     Ok(haystack.contains(needle_lower))
 }
 
@@ -106,6 +118,7 @@ fn to_result(
     shallow: &Shallow,
     load_count: u32,
     use_author_date: bool,
+    mailmap: Option<&Mailmap>,
 ) -> Result<GitSearchResult> {
     let author = commit
         .author()
@@ -121,6 +134,7 @@ fn to_result(
             .map(|time| time.seconds)
             .unwrap_or(0)
     };
+    let (name, email) = author_identity(text, &author, mailmap)?;
     Ok(GitSearchResult {
         hash: commit.id().detach().to_string(),
         parents: shallow
@@ -128,8 +142,8 @@ fn to_result(
             .iter()
             .map(ToString::to_string)
             .collect(),
-        author: text.decode(author.name)?.into_owned(),
-        email: text.decode(author.email)?.into_owned(),
+        author: name,
+        email,
         date,
         // The subject alone, which is what `%s` prints and what the dialogue lists. The match above
         // ran against the whole message, exactly as `--grep` does.
@@ -147,7 +161,8 @@ struct Scan<'a> {
     options: &'a SearchOptions,
     shallow: &'a Shallow,
     needle: &'a str,
-    author_patterns: Option<log::AuthorPatterns>,
+    author_patterns: Option<log::AuthorPatterns<'a>>,
+    mailmap: Option<&'a Mailmap>,
     limit: usize,
     message_hits: Vec<GitSearchResult>,
     author_hits: Vec<GitSearchResult>,
@@ -161,14 +176,19 @@ impl<'a> Scan<'a> {
         shallow: &'a Shallow,
         needle: &'a str,
         limit: usize,
+        mailmap: Option<&'a Mailmap>,
     ) -> Self {
         // Prepare the `--author` filter patterns once per walk instead of per commit visited.
-        let author_patterns = options.authors.as_deref().map(log::AuthorPatterns::new);
+        let author_patterns = options
+            .authors
+            .as_deref()
+            .map(|authors| log::AuthorPatterns::new(authors, mailmap));
         Self {
             options,
             shallow,
             needle,
             author_patterns,
+            mailmap,
             limit,
             message_hits: Vec::new(),
             author_hits: Vec::new(),
@@ -206,7 +226,7 @@ impl<'a> Scan<'a> {
             let author = commit
                 .author()
                 .git_ctx("Could not decode the commit author")?;
-            if author_contains(text, &author, self.needle)? {
+            if author_contains(text, &author, self.mailmap, self.needle)? {
                 let result = self.render(commit, load_count)?;
                 self.author_hits.push(result);
             }
@@ -220,6 +240,7 @@ impl<'a> Scan<'a> {
             self.shallow,
             load_count,
             self.options.use_author_date,
+            self.mailmap,
         )
     }
 }
@@ -297,7 +318,8 @@ pub fn search_commits(repo: &Repo, options: &SearchOptions) -> Result<Vec<GitSea
         .all()
         .git_ctx("Could not walk the commit graph")?;
 
-    let mut scan = Scan::new(options, &shallow, &needle, limit);
+    let mailmap = Mailmap::for_request(&git, options.use_mailmap)?;
+    let mut scan = Scan::new(options, &shallow, &needle, limit, mailmap.as_ref());
     for info in walk {
         // A missing object truncates the search rather than failing it, as it truncates the
         // graph walk.

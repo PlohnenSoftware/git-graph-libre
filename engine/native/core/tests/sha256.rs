@@ -199,6 +199,7 @@ fn assert_all_reads(f: &Fixture) {
                 show_remote_branches: true,
                 hide_remotes: Vec::new(),
                 use_author_date: false,
+                use_mailmap: false,
             },
         )
         .expect("the search failed")

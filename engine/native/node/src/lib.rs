@@ -134,10 +134,18 @@ pub async fn load_refs(path: String, options_json: String) -> Result<String> {
 /// One commit in full, with the files it changed — their statuses only, without line counts,
 /// which arrive separately through [`load_line_counts`] so a many-file commit renders at once.
 #[napi]
-pub async fn load_commit_details(path: String, hash: String) -> Result<String> {
+pub async fn load_commit_details(
+    path: String,
+    hash: String,
+    use_mailmap: Option<bool>,
+) -> Result<String> {
     run(move || {
         let repo = RepoManager::global().get(&path)?;
-        encode(&details::commit_details(&repo, &hash)?)
+        let mut commit = details::commit_details(&repo, &hash)?;
+        if use_mailmap == Some(true) {
+            details::apply_mailmap(&repo, &mut commit)?;
+        }
+        encode(&commit)
     })
     .await
 }
@@ -447,10 +455,10 @@ pub async fn repo_root(path: String) -> Result<String> {
 }
 /// The distinct commit authors of the current branch's history, as a JSON array.
 #[napi]
-pub async fn authors(path: String) -> Result<String> {
+pub async fn authors(path: String, use_mailmap: Option<bool>) -> Result<String> {
     run(move || {
         let repo = RepoManager::global().get(&path)?;
-        encode(&log::authors(&repo)?)
+        encode(&log::authors_with(&repo, use_mailmap == Some(true))?)
     })
     .await
 }

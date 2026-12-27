@@ -150,6 +150,9 @@ pub struct SearchOptions {
     pub hide_remotes: Vec<String>,
     /// Report the author date rather than the committer date, for `dateType: "Author Date"`.
     pub use_author_date: bool,
+    /// Show, and match, names and emails as the repository's mailmap says.
+    #[serde(default)]
+    pub use_mailmap: bool,
 }
 
 /// One search hit, in the shape the Find dialogue lists.
@@ -450,9 +453,9 @@ pub struct LogOptions {
     pub show_untracked_files: bool,
     /// Include commits that are only referenced by a tag.
     pub show_commits_only_referenced_by_tags: bool,
-    /// Apply `.mailmap` to author names and emails. The engine does not read mailmaps: when this
-    /// is set and the work tree carries a `.mailmap`, the load is declined (`Unsupported`) so the
-    /// CLI backend serves the mapped names.
+    /// Show author names and emails as the repository's mailmap says, and match the author
+    /// filter against them. A mailmap entry the engine cannot show as Git does declines the
+    /// load (`Unsupported`), so the CLI backend serves it.
     pub use_mailmap: bool,
     /// Splice a row for each stash above the commit it was taken from, and walk from the
     /// stash bases on a show-all load. Defaults to true, which is `git log`'s own behavior

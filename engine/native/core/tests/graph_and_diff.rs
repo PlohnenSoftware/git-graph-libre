@@ -153,35 +153,31 @@ fn allows_branch_filtered_graphs_with_reflog_option() {
 }
 
 #[test]
-fn declines_mailmapped_graphs_only_when_a_mailmap_exists() {
+fn shows_mailmapped_names_only_when_asked() {
     require_git!();
     let mut repo = TestRepo::new();
     repo.commit_file("a.txt", "first", "first");
 
     let engine = open(&repo);
-
-    // The option alone changes nothing: without a `.mailmap` there is nothing to apply, so the
-    // page is served exactly as it is without it.
-    let mut options = view_options(100);
-    options.use_mailmap = true;
-    let data = graph::load_commits(&engine, &options).unwrap();
-    assert_eq!(
-        data.commits.len(),
-        graph::load_commits(&engine, &view_options(100))
+    let authors = |options: &LogOptions| -> Vec<String> {
+        graph::load_commits(&engine, options)
             .unwrap()
             .commits
-            .len()
-    );
+            .into_iter()
+            .map(|commit| commit.author)
+            .collect()
+    };
+    let mut mapped = view_options(100);
+    mapped.use_mailmap = true;
 
-    repo.write(
-        ".mailmap",
-        "Proper Name <proper@example.com> <first@example.com>\n",
-    );
-    let error = graph::load_commits(&engine, &options).unwrap_err();
-    assert_eq!(error.kind, ggl_core::ErrorKind::Unsupported);
+    // Without a mailmap the option changes nothing.
+    assert_eq!(authors(&mapped), authors(&view_options(100)));
 
-    // Without the option the engine serves the graph, as it always has.
-    graph::load_commits(&engine, &view_options(100)).unwrap();
+    repo.write(".mailmap", "Proper Name <test@example.com>\n");
+
+    // The mailmap's own row is uncommitted, and keeps its placeholder author.
+    assert_eq!(authors(&mapped), ["*", "Proper Name"]);
+    assert_eq!(authors(&view_options(100)), ["*", "Test User"]);
 }
 
 #[test]

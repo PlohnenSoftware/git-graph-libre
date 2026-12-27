@@ -30,6 +30,7 @@ pub(crate) use authors::AuthorPatterns;
 use crate::commit_graph::Refusal;
 use crate::error::{Error, ErrorKind, Result, ResultExt};
 use crate::repository::{Repo, Shallow};
+use crate::stats::Mailmap;
 use crate::text::{self, CommitText};
 use crate::types::{CommitOrdering, CommitRecord, GitAuthor};
 
@@ -67,6 +68,17 @@ fn normalize_filter_path(path: &str) -> String {
 
 /// Walk from `tips` and return the page of commits the view should render.
 pub fn walk(repo: &Repo, tips: &[ObjectId], options: &WalkOptions) -> Result<Vec<CommitRecord>> {
+    walk_mapped(repo, tips, options, None)
+}
+
+/// [`walk`], with the author filter matching the identities `mailmap` shows. The records keep
+/// the commits' own identities; the caller maps the page it shows.
+pub(crate) fn walk_mapped(
+    repo: &Repo,
+    tips: &[ObjectId],
+    options: &WalkOptions,
+    mailmap: Option<&Mailmap>,
+) -> Result<Vec<CommitRecord>> {
     if options.limit == 0 || tips.is_empty() {
         return Ok(Vec::new());
     }
@@ -103,7 +115,10 @@ pub fn walk(repo: &Repo, tips: &[ObjectId], options: &WalkOptions) -> Result<Vec
     // between it and its nearest shown ancestor, which requires their parents too.
     let mut visited_parents: Vec<(String, Vec<String>)> = Vec::new();
     // The author patterns are prepared once for the whole walk, not per commit judged.
-    let patterns = options.authors.as_deref().map(AuthorPatterns::new);
+    let patterns = options
+        .authors
+        .as_deref()
+        .map(|authors| AuthorPatterns::new(authors, mailmap));
 
     let records = if uses_ranked_walk(options.ordering, searching) {
         let page = walk_with_file(
@@ -927,6 +942,12 @@ pub fn count_commits_before(
 /// is parsed into: aggregated per (name, email), ordered by commit count (most first), then
 /// de-duplicated by name (the first, most-prolific spelling wins) and sorted by name.
 pub fn authors(repo: &Repo) -> Result<Vec<GitAuthor>> {
+    authors_with(repo, false)
+}
+
+/// [`authors`], under the names the repository's mailmap shows when `use_mailmap` is set, as
+/// `git log --format=%aN --all` lists them.
+pub fn authors_with(repo: &Repo, use_mailmap: bool) -> Result<Vec<GitAuthor>> {
     // Every ref, not just HEAD: the view fills its author filter from this and the CLI fills it
     // from `git log --format=%an --all`, so anything short of `--all`'s coverage silently drops
     // authors. See `every_tip`.
@@ -959,6 +980,14 @@ pub fn authors(repo: &Repo) -> Result<Vec<GitAuthor>> {
                 text.decode(author.email)?.into_owned(),
             ))
             .or_insert(0) += 1;
+    }
+
+    if let Some(mailmap) = Mailmap::for_request(&git, use_mailmap)? {
+        let mut mapped = HashMap::new();
+        for ((name, email), count) in counts {
+            *mapped.entry(mailmap.apply(name, email)?).or_insert(0) += count;
+        }
+        counts = mapped;
     }
 
     let mut ordered: Vec<((String, String), usize)> = counts.into_iter().collect();

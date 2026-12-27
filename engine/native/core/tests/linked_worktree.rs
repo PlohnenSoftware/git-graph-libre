@@ -279,6 +279,7 @@ fn stashes_search_and_configuration_match_git_on_a_linked_worktree() {
             show_remote_branches: true,
             hide_remotes: Vec::new(),
             use_author_date: false,
+            use_mailmap: false,
         },
     )
     .unwrap();
