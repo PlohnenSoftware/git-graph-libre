@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Reflogs with commits that are gone.** A reflog that names a commit Git has
+  already cleaned up is now read by the built-in Rust engine, which leaves that
+  entry out and keeps the numbers of the others. Before, one such commit sent
+  every page of that reflog to the Git CLI. A partial clone still goes to Git,
+  which can fetch such a commit.
+
 ### Added
 
 - **Repository order.** `git-graph-libre.repository.order` sets the order of the
