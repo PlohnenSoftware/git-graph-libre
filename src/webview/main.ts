@@ -96,9 +96,11 @@ import {
 import { renderRebaseBanner } from "./rebaseBanner";
 import {
   createRebaseEditorState,
+  createRebasePredictionLine,
   findOtherWorktreeForBranch,
   openRebaseEditorDialog,
-  type RebaseEditorController
+  type RebaseEditorController,
+  type RebasePredictionLine
 } from "./rebaseEditor";
 import { groupCommitRefs, parseRemoteBranchName } from "./refLabels";
 import {
@@ -855,6 +857,12 @@ class GitGraphView {
     sourceElem: HTMLElement | null;
   } | null = null;
   /** The interactive rebase editor's latest conflict prediction request awaiting its reply. */
+  /** The plain Rebase dialog's prediction, awaiting its reply while that dialog is open (OI5). */
+  private pendingRebaseDialogPrediction: {
+    requestId: number;
+    repo: string;
+    line: RebasePredictionLine;
+  } | null = null;
   private pendingRebasePrediction: {
     requestId: number;
     seq: number;
@@ -5536,6 +5544,51 @@ class GitGraphView {
       },
       sourceElem
     );
+    this.addRebaseDialogPrediction(target);
+  }
+  /**
+   * Puts the conflict prediction line into the open Rebase dialog and asks
+   * the host for it. The line only informs: the dialog's action never waits.
+   */
+  private addRebaseDialogPrediction(target: string) {
+    const content = dialog.querySelector(".dialogContent");
+    const interactive = document.getElementById("dialogInput0") as HTMLInputElement | null;
+    if (content === null || interactive === null || this.currentRepo === "") return;
+    const slot = document.createElement("div");
+    slot.className = "rebaseDialogPrediction";
+    content.appendChild(slot);
+    const line = createRebasePredictionLine(slot, this.config.shortHashLength);
+    line.show({ kind: "checking" });
+    // The editor that opens shows its own line. Hidden rather than removed,
+    // so that no button moves under the mouse.
+    interactive.addEventListener("change", () => {
+      line.closePopover();
+      slot.style.visibility = interactive.checked ? "hidden" : "";
+    });
+    const requestId = this.createRequestId();
+    this.pendingRebaseDialogPrediction = { requestId, repo: this.currentRepo, line };
+    dialogDismissCallback = () => {
+      line.destroy();
+      if (this.pendingRebaseDialogPrediction?.requestId === requestId) {
+        this.pendingRebaseDialogPrediction = null;
+      }
+    };
+    sendMessage({
+      command: "rebaseDialogPrediction",
+      requestId,
+      repo: this.currentRepo,
+      target
+    });
+  }
+  public loadRebaseDialogPrediction(
+    msg: Extract<GGL.ResponseMessage, { command: "rebaseDialogPrediction" }>
+  ) {
+    const pending = this.pendingRebaseDialogPrediction;
+    if (pending?.requestId !== msg.requestId || pending.repo !== msg.repo) {
+      return;
+    }
+    this.pendingRebaseDialogPrediction = null;
+    pending.line.show({ kind: "result", result: msg });
   }
   private requestInteractiveRebaseRange(
     base: string | null,
@@ -11356,6 +11409,7 @@ const responseHandlers: ResponseHandlerMap = {
   operationState: (msg) => gitGraph.loadOperationState(msg),
   rebaseRange: (msg) => gitGraph.loadRebaseRange(msg),
   rebasePrediction: (msg) => gitGraph.loadRebasePrediction(msg),
+  rebaseDialogPrediction: (msg) => gitGraph.loadRebaseDialogPrediction(msg),
   fixupDialogInfo: (msg) => gitGraph.loadFixupDialogInfo(msg),
   continueRebase: (msg) => gitGraph.finishRebaseControl(msg.status, l10n.unableToContinueRebase),
   continueMultiMerge: (msg) =>

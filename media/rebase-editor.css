@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
 /* Interactive rebase editor dialog (F2-04): VS Code theme tokens with OKLCH fallbacks. */
 
 #dialog.active.rebaseEditorDialog {
@@ -530,6 +532,14 @@
 
 .rebaseEditorPredictionSlot:empty {
   display: none;
+}
+
+/* The plain Rebase dialog's line (OI5). It arrives after the dialog opens, so
+   it keeps room for two lines and never widens the panel: no button moves. */
+#dialog .rebaseDialogPrediction {
+  contain: inline-size;
+  min-height: 46px;
+  margin-top: 10px;
 }
 
 .rebasePredictionStatus {

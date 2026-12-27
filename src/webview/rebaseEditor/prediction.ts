@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
- * Debounced conflict prediction status line and file-list popover for the
- * interactive rebase editor (F2-08).
+ * Conflict prediction status line and file-list popover, shared by the
+ * interactive rebase editor, which debounces its requests (F2-08), and the
+ * plain Rebase dialog (OI5).
  *
  * Kept in its own module beside `protections.ts` and `groups.ts` so prediction
  * timers, stale-response tracking and the body-mounted popover stay isolated
@@ -34,7 +37,7 @@ export type RebasePredictionController = {
   readonly destroy: () => void;
 };
 
-type PredictionDisplay =
+export type RebasePredictionDisplay =
   | { readonly kind: "idle" }
   | { readonly kind: "checking" }
   | { readonly kind: "result"; readonly result: GitRebasePredictionResult };
@@ -72,7 +75,7 @@ function conflictLineText(
 }
 
 function describePrediction(
-  display: PredictionDisplay,
+  display: RebasePredictionDisplay,
   shortHashLength: number
 ): StatusPresentation | null {
   if (display.kind === "idle") return null;
@@ -173,30 +176,24 @@ export type CreateRebasePredictionOptions = {
   readonly debounceMs?: number;
 };
 
-/**
- * Creates the debounced prediction controller for one open rebase editor.
- * When `onPredict` is omitted the slot stays empty and no timers are created.
- */
-export function createRebasePredictionController(
-  options: CreateRebasePredictionOptions
-): RebasePredictionController {
-  const debounceMs = options.debounceMs ?? REBASE_PREDICTION_DEBOUNCE_MS;
-  let destroyed = false;
-  let latestSeq = 0;
-  let lastSignature: string | null = null;
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+export type RebasePredictionLine = {
+  /** Draws `display` into the slot, closing any open file list. */
+  readonly show: (display: RebasePredictionDisplay) => void;
+  readonly closePopover: () => void;
+  /** Removes the file list and the document listeners; the slot is the caller's. */
+  readonly destroy: () => void;
+};
+
+/** The status line in `slot`, with the file list that a conflict opens. */
+export function createRebasePredictionLine(
+  slot: HTMLElement,
+  shortHashLength: number
+): RebasePredictionLine {
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
-  let display: PredictionDisplay = { kind: "idle" };
   let popoverPinned = false;
   let pointerOverPopover = false;
   let currentTrigger: HTMLButtonElement | null = null;
   let currentFiles: readonly string[] = [];
-
-  const cancelDebounce = () => {
-    if (debounceTimer === null) return;
-    clearTimeout(debounceTimer);
-    debounceTimer = null;
-  };
 
   const cancelClose = () => {
     if (closeTimer === null) return;
@@ -296,13 +293,13 @@ export function createRebasePredictionController(
     });
   };
 
-  const renderSlot = () => {
+  const show = (display: RebasePredictionDisplay) => {
     closePopover();
     currentTrigger = null;
     currentFiles = [];
-    const presentation = describePrediction(display, options.shortHashLength);
+    const presentation = describePrediction(display, shortHashLength);
     if (presentation === null) {
-      options.slot.replaceChildren();
+      slot.replaceChildren();
       return;
     }
 
@@ -336,7 +333,40 @@ export function createRebasePredictionController(
       bar.appendChild(text);
     }
 
-    options.slot.replaceChildren(bar);
+    slot.replaceChildren(bar);
+  };
+
+  const destroy = () => {
+    closePopover();
+    getPopover()?.remove();
+    document.removeEventListener("mousedown", onDocumentMouseDown);
+    document.removeEventListener("keydown", onDocumentKeyDown, true);
+  };
+
+  document.addEventListener("mousedown", onDocumentMouseDown);
+  document.addEventListener("keydown", onDocumentKeyDown, true);
+
+  return { show, closePopover, destroy };
+}
+
+/**
+ * Creates the debounced prediction controller for one open rebase editor.
+ * When `onPredict` is omitted the slot stays empty and no timers are created.
+ */
+export function createRebasePredictionController(
+  options: CreateRebasePredictionOptions
+): RebasePredictionController {
+  const debounceMs = options.debounceMs ?? REBASE_PREDICTION_DEBOUNCE_MS;
+  const line = createRebasePredictionLine(options.slot, options.shortHashLength);
+  let destroyed = false;
+  let latestSeq = 0;
+  let lastSignature: string | null = null;
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const cancelDebounce = () => {
+    if (debounceTimer === null) return;
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
   };
 
   const notifyState = (state: RebaseEditorState) => {
@@ -345,8 +375,7 @@ export function createRebasePredictionController(
       cancelDebounce();
       lastSignature = null;
       latestSeq += 1;
-      display = { kind: "idle" };
-      renderSlot();
+      line.show({ kind: "idle" });
       return;
     }
     const signature = predictionTodoSignature(state);
@@ -362,8 +391,7 @@ export function createRebasePredictionController(
       hash: row.hash
     }));
 
-    display = { kind: "checking" };
-    renderSlot();
+    line.show({ kind: "checking" });
 
     const onPredict = options.onPredict;
     debounceTimer = setTimeout(() => {
@@ -375,21 +403,14 @@ export function createRebasePredictionController(
 
   const applyResult = (seq: number, result: GitRebasePredictionResult) => {
     if (destroyed || seq !== latestSeq) return;
-    display = { kind: "result", result };
-    renderSlot();
+    line.show({ kind: "result", result });
   };
 
   const destroy = () => {
     destroyed = true;
     cancelDebounce();
-    closePopover();
-    getPopover()?.remove();
-    document.removeEventListener("mousedown", onDocumentMouseDown);
-    document.removeEventListener("keydown", onDocumentKeyDown, true);
+    line.destroy();
   };
-
-  document.addEventListener("mousedown", onDocumentMouseDown);
-  document.addEventListener("keydown", onDocumentKeyDown, true);
 
   return {
     notifyState,

@@ -98,6 +98,7 @@ import { loadNearestTag } from "@/backend/queries/nearestTag";
 import { loadOperationState } from "@/backend/queries/operationState";
 import { predictRebaseConflicts } from "@/backend/queries/rebasePrediction";
 import { loadRebaseRange } from "@/backend/queries/rebaseRange";
+import { predictPlainRebaseConflicts } from "@/backend/queries/rebaseReplay";
 import { remoteTags } from "@/backend/queries/remoteTags";
 import { resolveRef } from "@/backend/queries/resolveRef";
 import { tagDetails } from "@/backend/queries/tagDetails";
@@ -1847,6 +1848,20 @@ export function registerMessageHandlers(
         repo: msg.repo,
         base: msg.base,
         entries: msg.entries,
+        binary: config.gitPath(),
+        recordGitCommand
+      }))
+    });
+  });
+
+  bridge.onMessage("rebaseDialogPrediction", async (msg) => {
+    bridge.post({
+      command: "rebaseDialogPrediction",
+      requestId: msg.requestId,
+      repo: msg.repo,
+      ...(await predictPlainRebaseConflicts(gitClient.getInstance(), {
+        repo: msg.repo,
+        target: msg.target,
         binary: config.gitPath(),
         recordGitCommand
       }))

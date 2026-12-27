@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   GitCommitNode,
+  GitRebasePredictionResult,
   GitRebaseRangeCommit,
   GitRebaseRangeResult,
   GitRepoInfo
@@ -753,5 +754,108 @@ describe("rebaseEditor webview integration", () => {
     });
 
     expect(document.getElementById("rebaseBannerSlot")?.textContent).toContain("conflict.txt");
+  });
+});
+
+describe("Rebase dialog conflict prediction", () => {
+  const openCommitRebaseDialog = (hash: string) => {
+    document
+      .querySelector<HTMLElement>(`tr.commit[data-hash="${hash}"]`)
+      ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    clickMenuItem("Rebase current branch here…");
+  };
+  const slot = () => document.querySelector<HTMLElement>("#dialog .rebaseDialogPrediction");
+  const slotText = () => slot()?.textContent ?? "";
+  const answer = (
+    request: { requestId: number; repo: string },
+    overrides: Partial<GitRebasePredictionResult> = {}
+  ) => {
+    receive({
+      command: "rebaseDialogPrediction",
+      requestId: request.requestId,
+      repo: request.repo,
+      status: "clean",
+      conflictHash: null,
+      conflictFiles: [],
+      probedCount: 1,
+      totalSteps: 1,
+      probeLimit: 20,
+      error: null,
+      ...overrides
+    });
+  };
+
+  it("opens at once, fills the line in later and lists the conflicted files", async () => {
+    const vscodeMock = await bootWebview();
+    openCommitRebaseDialog(HASH_A);
+    const request = latestRequest(vscodeMock.sentMessages, "rebaseDialogPrediction");
+    expect(request).toMatchObject({ repo: REPO, target: HASH_A });
+    expect(slotText()).toBe("Prediction: checking for conflicts…");
+
+    answer(request, {
+      status: "conflict",
+      conflictHash: HASH_B,
+      conflictFiles: ["a.txt", "b.txt"]
+    });
+    expect(slotText()).toBe(`Prediction: conflict at ${HASH_B.slice(0, 8)}: 2 files`);
+    slot()?.querySelector("button")?.click();
+    const popover = document.getElementById("rebasePredictionPopover");
+    expect(popover?.hidden).toBe(false);
+    expect(popover?.textContent).toContain("a.txt");
+    expect(popover?.textContent).toContain("b.txt");
+
+    document.getElementById("dialogDismiss")?.click();
+    expect(document.getElementById("rebasePredictionPopover")).toBeNull();
+  });
+
+  it.each<[Partial<GitRebasePredictionResult>, string]>([
+    [{ status: "clean" }, "Prediction: no conflicts predicted"],
+    [
+      { status: "capped", probedCount: 20, totalSteps: 34 },
+      "Prediction: no conflicts predicted in the first 20 of 34 commits (capped)"
+    ],
+    [{ status: "unavailable" }, "Conflict prediction unavailable (requires Git 2.45 or newer)"],
+    [{ status: "error" }, "Conflict prediction unavailable"]
+  ])("says %j", async (overrides, text) => {
+    const vscodeMock = await bootWebview();
+    openCommitRebaseDialog(HASH_A);
+
+    answer(latestRequest(vscodeMock.sentMessages, "rebaseDialogPrediction"), overrides);
+
+    expect(slotText()).toBe(text);
+  });
+
+  it("hides the line, keeping its place, while the interactive box is ticked", async () => {
+    await bootWebview();
+    openCommitRebaseDialog(HASH_A);
+    const interactive = document.getElementById("dialogInput0") as HTMLInputElement;
+
+    interactive.click();
+    expect(slot()?.style.visibility).toBe("hidden");
+    interactive.click();
+    expect(slot()?.style.visibility).toBe("");
+  });
+
+  it("lets the rebase start while the check is still running", async () => {
+    const vscodeMock = await bootWebview();
+    openCommitRebaseDialog(HASH_A);
+
+    document.getElementById("dialogAction")?.click();
+
+    expect(latestRequest(vscodeMock.sentMessages, "rebaseCurrentBranch")).toMatchObject({
+      target: HASH_A
+    });
+  });
+
+  it("drops the answer of a dialog that was closed for another target", async () => {
+    const vscodeMock = await bootWebview();
+    openCommitRebaseDialog(HASH_A);
+    const first = latestRequest(vscodeMock.sentMessages, "rebaseDialogPrediction");
+    document.getElementById("dialogDismiss")?.click();
+    openCommitRebaseDialog(HASH_B);
+
+    answer(first, { status: "error" });
+
+    expect(slotText()).toBe("Prediction: checking for conflicts…");
   });
 });

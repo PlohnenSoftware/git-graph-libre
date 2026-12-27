@@ -355,6 +355,13 @@ type QueryPayloads = {
     /** `repo` comes back so an answer for a repository no longer shown is dropped. */
     response: { requestId: number; repo: string } & GitRebasePredictionResult;
   };
+  /** The same prediction for the plain Rebase dialog: the host lists what `target` would replay (OI5). */
+  rebaseDialogPrediction: {
+    request: { requestId: number; repo: string; target: string };
+    result: GitRebasePredictionResult;
+    /** `repo` comes back so an answer for a repository no longer shown is dropped. */
+    response: { requestId: number; repo: string } & GitRebasePredictionResult;
+  };
   operationState: {
     request: { requestId: number; repo: string };
     result: GitOperationStateResult;
@@ -826,8 +833,8 @@ export type GitRebasePredictionEntry = {
  *   steps left unprobed.
  * - `"conflict"`: first conflicting step (`conflictHash`) and conflicted paths
  *   (`conflictFiles`).
- * - `"unavailable"`: Git is older than 2.40 (lacks `--write-tree` with
- *   `--merge-base`).
+ * - `"unavailable"`: Git is older than 2.45 (`merge-tree --merge-base` does
+ *   not accept trees).
  * - `"error"`: invalid input or an unexpected Git failure (`error` is set).
  */
 export type GitRebasePredictionStatus = "clean" | "capped" | "conflict" | "unavailable" | "error";
