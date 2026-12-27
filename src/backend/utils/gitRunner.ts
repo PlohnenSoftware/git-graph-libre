@@ -428,6 +428,8 @@ export type GitTimeoutOptions = GitCommandOptions & {
   binary: string;
   /** How long the process may run, in milliseconds. */
   timeoutMs: number;
+  /** Layered over the guarded environment; an `undefined` value removes a variable. */
+  extraEnv?: Readonly<NodeJS.ProcessEnv>;
 };
 
 /**
@@ -455,6 +457,6 @@ export function guardedEnvironment(): NodeJS.ProcessEnv {
  * works, and a lock left behind blocks the user's next commit.
  */
 export function runGitWithTimeout(options: GitTimeoutOptions): Promise<string> {
-  const env = { ...guardedEnvironment(), GIT_OPTIONAL_LOCKS: "0" };
+  const env = { ...guardedEnvironment(), GIT_OPTIONAL_LOCKS: "0", ...options.extraEnv };
   return runGitCommand(() => spawnGit({ ...options, env }), options);
 }
