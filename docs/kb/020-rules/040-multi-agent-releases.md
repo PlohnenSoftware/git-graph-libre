@@ -45,13 +45,22 @@ Origin: the 1.9.0 release's protocol and procedure, which the maintainer
 instructed on `2026-10-19`. Made standing by decision Y15 (b) of release 1.10.0,
 `2026-11-05`.
 
-**Slices are handed off by pull request (maintainer, `2026-12-22`).** The slice
+**Integration targets (maintainer, `2026-12-27`).** The target branch for all
+agentic work is `agents`. When a subagent's worktree targets `main`, follow
+the pull request integration procedure below. When its target is another branch,
+rebase its branch onto that target. The pull request landing procedure for `main`
+does not apply, and the rebase alone does not merge or fast-forward the target.
+Keep the worktree and branch available for the next step. This rule takes
+precedence over older release-specific instructions that name a different target.
+
+**Slices targeting `main` are handed off by pull request (maintainer,
+`2026-12-22`; scoped `2026-12-27`).** The slice
 files are written and committed first. Then each slice goes to one agent, in a
 worktree and on a branch of its own, both created from that commit. The agent
 hands its work off as a pull request, and its commits name the pull request and
 the issue. The reason is the release notes: `publish.yml` lets GitHub generate
 them from the pull requests merged since the last tag, so work that lands
-without one is missing from them. This holds for every agent, whatever its tool
+without one is missing from them. For work targeting `main`, this holds for every agent, whatever its tool
 or model. Until then slice agents never pushed, and the files of older releases
 still say so.
 
@@ -349,6 +358,9 @@ manifest or translation files conflict textually, so the release names them and
 they run one after another, never in parallel.
 
 ### Integrating a slice
+
+Apply this procedure when the target is `main`. For any other target, apply the
+integration-target rule above and rebase the slice branch onto that target.
 
 **Land each pull request so that GitHub marks it merged**, because the release
 notes list only those: its commits must reach its base unchanged. The
