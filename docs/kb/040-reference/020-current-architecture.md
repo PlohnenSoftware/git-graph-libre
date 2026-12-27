@@ -26,6 +26,12 @@ The extension is already split into clean layers:
   still recorded through `runGitCommand`.
 - Backend actions: `src/backend/actions/*` contains small functions for branch,
   tag, merge, and commit operations.
+- Agent command: `src/agent/` is built to `out/ggl.js`, runs without VS Code
+  and never imports `vscode`. `cli.ts` parses, `commands/index.ts` lists the
+  commands, `repo.ts` and `trust.ts` bind a request to one trusted repository,
+  `git.ts` hardens every Git read over `runGitWithTimeout`, and `envelope.ts`
+  redacts and limits the answer. Its rules are "Interface and safety contract"
+  (Ongoing work).
 - Message contracts: `src/types.ts` and `src/backend/types/*` define typed request
   and response payloads.
 - Webview bridge: `src/extension/webviewBridge.ts` maps messages between the
