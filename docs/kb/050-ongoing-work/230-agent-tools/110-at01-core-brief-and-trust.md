@@ -6,7 +6,7 @@ summary: >-
 
 # AT01 — The core, `brief` and `trust`
 
-Status: ready
+Status: claimed by Claude Sonnet 5.6 on 2026-12-27 23:17
 
 Needs: —
 
