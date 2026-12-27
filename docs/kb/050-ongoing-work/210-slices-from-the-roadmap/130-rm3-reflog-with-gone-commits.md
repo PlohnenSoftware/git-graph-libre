@@ -7,7 +7,7 @@ summary: >-
 
 # RM3 — A reflog with commits that are gone
 
-Status: claimed by Claude Sonnet 5.6 on 2026-12-27 21:22
+Status: done — awaiting integration
 
 Needs: —
 
@@ -48,4 +48,63 @@ Leave `2.0.3` as it is. It isn't released yet, so it may still change.
 
 ## Report
 
-Not started. The implementer fills in the report template from the slice protocol.
+- **Agent / date:** Claude Sonnet 5.6, 2026-12-27 23:37
+- **Branch and commits:** `feat/rm3-reflog-recovery`, base `f2321bdb`:
+  - `834a97dc G docs(kb): claim the reflog slice (RM3)`
+  - `237a5bd5 G perf(engine): skip reflog entries whose commit is gone (RM3)`
+  - `674d46e0 G test(engine): expect the engine to serve a reflog with a lost commit (RM3)`
+  - `29712fc3 G docs: note the reflog change in the changelog and engine gaps (RM3)`
+  - this report, committed after them
+- **Pull request:** #166, ready for review once this report is pushed.
+- **Changelog and docs:** an entry under `[Unreleased]`, the module comment in `reflog.rs`,
+  the gaps table in "Engine gaps", and this report.
+- **Files changed** (`git diff --stat`, without this file): `CHANGELOG.md` +8/−0, `300-engine-gaps-recent-features-and-architecture.md` +2/−1, `reflog.rs` +81/−25, `reflog.rs` +147/−13, `reflogParity.test.ts` +14/−10.
+- **Tests added or changed:** Rust `tests/reflog.rs`, 14 before, 20 after: a missing commit
+  (oldest, middle, newest; `HEAD` and a branch; with and without a commit-graph), a ref whose
+  own commit is missing, a partial clone, a damaged object, replace refs, and entries past the
+  page. TypeScript: the missing-commit case now expects the engine to serve.
+- **Gates:**
+  - `cargo test -p ggl-core --test reflog`: 20 passed.
+  - `engine:check`, `engine:lint`, `engine:fmt`: pass.
+  - `cargo test --workspace`: stopped at `ggl-diff`'s `weight_tables_match_v8`, the failure in
+    "Windows test-suite findings". `ggl-diff` and `ggl-node` run with `--no-fail-fast`: only
+    that test fails.
+  - `engine:build:release` and `engine:smoke`: pass, `2.0.4`.
+  - Vitest, `reflogParity.test.ts` and `queries/reflog.test.ts`: 117 passed.
+  - `pnpm run package`: pass. Strict Biome on the touched test file: clean.
+  - `housekeeping.mjs --check`: pass.
+  - Not run: the whole TypeScript suite, coverage. Sonar: integrator.
+- **What Git 2.56.1 does** (`git log -g`, temporary repositories):
+  - A missing commit is skipped and the numbers stay, also when a commit-graph lists it.
+  - Tree, blob and tag entries are skipped too. The engine still declines on them, as before.
+  - A missing ref tip or a corrupt object makes Git fail. The engine declines.
+  - In a partial clone Git fetches a missing commit from the promisor and shows it.
+  - With replace refs Git prints the original hash but takes type and existence from the
+    replacement, and fails if the replacement is missing.
+- **Acceptance:**
+  - Git checked with real repositories first: met for the list above. It was written before
+    the check could run (an earlier session lacked permissions), then checked.
+  - Missing commit skipped: met.
+  - Header only: met (`try_find_header`).
+  - Stop at the page end: met, one shown entry past it for `has_more`. No total count is
+    needed. A non-commit entry older than that no longer declines; Git skips it, so the rows
+    are the same.
+  - Replace refs: the check **stays**. With it removed, the engine served a page where Git
+    fails (replacement missing), and a handle opened before `git replace` gave other rows.
+- **Measurement** (20,000 entries, first page of 200, release builds, Windows 11, median of
+  11 runs; "git" is the query's two `git log -g` passes):
+
+  | | Engine before | Engine after | Git |
+  | --- | --- | --- | --- |
+  | All commits present | 34.3 ms | 13.4 ms | 131.4 ms |
+  | One commit gone | 34.3 ms to decline, then Git | 13.7 ms | 130.2 ms |
+
+- **Deviations from the slice:**
+  - Branch `feat/rm3-reflog-recovery`, as dispatched, not `perf/engine-reflog`.
+  - The engine stays `2.0.4`: the base already had it, unreleased, not the `2.0.3` named above.
+  - Added a step aside for partial clones, which the slice does not mention.
+  - A commit with a readable header and a damaged body is now shown, although Git fails on
+    it. This follows from checking the header only.
+  - `pnpm install --frozen-lockfile` was not run; the prepared dependencies were used.
+- **Open questions / follow-ups:** the base holds 9 commits of `main` that were not on GitHub,
+  so #166 lists them until `main` is pushed.
