@@ -11,7 +11,7 @@ use std::ops::ControlFlow;
 
 use gix_diff::rewrites::Tracker;
 use gix_diff::tree::visit::{Action, Change};
-use gix_diff::tree::{Error, Recorder, State, Visit};
+use gix_diff::tree::{Recorder, State, Visit};
 use gix_diff::Rewrites;
 use gix_error::{message, ErrorExt, Result, ResultExt};
 use gix_hash::{oid, ObjectId};
@@ -25,7 +25,10 @@ pub(super) struct RenameSource {
 }
 
 /// Find the file in `parent_tree` that became the new file at `path` in `tree`, if there is one
-/// that `rewrites` accepts. Copies are not looked for.
+/// that `rewrites` accepts. Copies are not looked for, whatever `rewrites` says.
+///
+/// Nothing is found if `parent_tree` has a symlink or a submodule at `path`: to Git that is a
+/// change of type, not a new file.
 pub(super) fn find_rename_source(
     odb: &(impl gix_object::Find + gix_object::FindHeader),
     parent_tree: &oid,
@@ -53,11 +56,8 @@ pub(super) fn find_rename_source(
         }),
         recorder: Recorder::default(),
     };
-    match gix_diff::tree(parent_tree, tree, State::default(), odb, &mut candidates) {
-        Ok(()) => {}
-        Err(Error::Cancelled) => return Ok(None),
-        Err(err) => return Err(err.raise()),
-    }
+    gix_diff::tree(parent_tree, tree, State::default(), odb, &mut candidates)
+        .map_err(ErrorExt::raise)?;
 
     let mut source = None;
     candidates.tracker.emit(
@@ -109,11 +109,6 @@ impl Visit for Candidates<'_> {
         let is_candidate = match change {
             Change::Deletion { .. } => true,
             Change::Addition { .. } => path == self.destination,
-            // The path was a symlink or a submodule before. Git calls that a type change, not a
-            // new file, and looks for no source.
-            Change::Modification { .. } if path == self.destination => {
-                return ControlFlow::Break(());
-            }
             Change::Modification { .. } => false,
         };
         if is_candidate {

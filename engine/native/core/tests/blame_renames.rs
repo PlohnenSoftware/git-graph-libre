@@ -464,7 +464,7 @@ fn symlinks_and_submodules_are_no_sources() {
 }
 
 /// To Git, a path that was a symlink or a submodule has a changed type. It is not new, so there
-/// is no search for a source, even if there is a good one. Declining is right as well.
+/// is no search for a source, even if there is a good one.
 #[test]
 fn a_file_that_takes_the_place_of_a_symlink_or_submodule_is_not_followed() {
     require_git!();
@@ -472,7 +472,7 @@ fn a_file_that_takes_the_place_of_a_symlink_or_submodule_is_not_followed() {
         let before = [("f", was), ("old", File(original()))];
         renamed(name, before, [("f", is)], "f", None)
     };
-    assert_matches_git(&[
+    assert_answers_like_git(&[
         case("symlink, exact source", Link("t"), File(original())),
         case("symlink, edited source", Link("t"), similar(36, 'n')),
         case("symlink, same content", Link("text"), File("text".into())),
