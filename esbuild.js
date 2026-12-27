@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 const path = require("node:path");
 
 const esbuild = require("esbuild");
@@ -47,6 +48,22 @@ async function main() {
     plugins: [aliasPlugin, esbuildProblemMatcherPlugin]
   });
 
+  // The `ggl` command for coding agents. It runs without VS Code, so `vscode` is
+  // deliberately not external: an import that reaches it fails the build.
+  const agent = await esbuild.context({
+    entryPoints: ["src/agent/cli.ts"],
+    bundle: true,
+    format: "cjs",
+    minify: production,
+    sourcemap: !production,
+    sourcesContent: false,
+    platform: "node",
+    target: "node20.18",
+    outfile: "out/ggl.js",
+    logLevel: "silent",
+    plugins: [aliasPlugin, esbuildProblemMatcherPlugin]
+  });
+
   const webview = await esbuild.context({
     entryPoints: {
       "web.min": "src/webview/main.ts",
@@ -68,10 +85,12 @@ async function main() {
   });
 
   if (watch) {
-    await Promise.all([extension.watch(), webview.watch()]);
+    await Promise.all([extension.watch(), agent.watch(), webview.watch()]);
   } else {
     await extension.rebuild();
     await extension.dispose();
+    await agent.rebuild();
+    await agent.dispose();
     await webview.rebuild();
     await webview.dispose();
   }

@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import * as readline from "node:readline";
+
+import { checkInput, commands, findCommand } from "./commands";
+import type { Command, CommandContext } from "./commands/types";
+import {
+  AgentError,
+  answerEnvelope,
+  type Envelope,
+  EXIT_CODES,
+  errorEnvelope,
+  printable,
+  toJson
+} from "./envelope";
+import { resolveGitBinary } from "./git";
+
+export type CliStreams = {
+  cwd: string;
+  out: (text: string) => void;
+  err: (text: string) => void;
+  isTerminal: boolean;
+  ask: (question: string) => Promise<string>;
+};
+
+type Parsed = { json: boolean; git: string | undefined; input: Record<string, string | boolean> };
+
+/** `--name value`, `--name=value`, boolean `--name`, and the command's one bare argument. */
+function parseArguments(command: Command, args: readonly string[]): Parsed {
+  const parsed: Parsed = { json: false, git: undefined, input: {} };
+  const set = (name: string, value: string | boolean) => {
+    if (Object.hasOwn(parsed.input, name)) {
+      throw new AgentError("bad_input", `Given twice: ${name}`);
+    }
+    parsed.input[name] = value;
+  };
+  for (let i = 0; i < args.length; i++) {
+    const argument = args[i];
+    if (!argument.startsWith("--")) {
+      if (command.positional === undefined) {
+        throw new AgentError("bad_input", `Unexpected argument: ${argument}`);
+      }
+      set(command.positional, argument);
+      continue;
+    }
+    const equals = argument.indexOf("=");
+    const name = argument.slice(2, equals === -1 ? undefined : equals);
+    const attached = equals === -1 ? undefined : argument.slice(equals + 1);
+    if (name === "json" && attached === undefined) {
+      parsed.json = true;
+      continue;
+    }
+    const field = Object.hasOwn(command.input, name) ? command.input[name] : undefined;
+    if (name !== "git" && field === undefined) {
+      throw new AgentError("bad_input", `Unknown option: --${name}`);
+    }
+    if (field?.type === "boolean") {
+      if (attached !== undefined) throw new AgentError("bad_input", `--${name} takes no value.`);
+      set(name, true);
+      continue;
+    }
+    const value = attached ?? args[++i];
+    if (value === undefined || (attached === undefined && value.startsWith("--"))) {
+      throw new AgentError("bad_input", `--${name} needs a value.`);
+    }
+    if (name === "git") parsed.git = value;
+    else set(name, value);
+  }
+  return parsed;
+}
+
+function usage(): string {
+  return [
+    "Usage: ggl <command> [options]",
+    "",
+    ...commands.flatMap((command) => [
+      `  ${command.name}${command.positional ? ` [${command.positional}]` : ""}  ${command.summary}`,
+      ...Object.entries(command.input)
+        .filter(([name]) => name !== command.positional)
+        .map(([name, field]) => `      --${name}  ${field.description}`)
+    ]),
+    "",
+    "  --json       print the answer as JSON",
+    "  --git <path> the Git program to use (default: GGL_GIT, else git on the path)"
+  ].join("\n");
+}
+
+function textOutput(command: Command, envelope: Envelope): string {
+  const { repo } = envelope;
+  return [
+    ...(repo === null ? [] : [`repository: ${printable(repo.root)}`]),
+    ...command.text(envelope.data),
+    ...(envelope.limits.length === 0 ? [] : ["limits:"]),
+    ...envelope.limits.map((limit) => `  - ${printable(limit)}`)
+  ].join("\n");
+}
+
+/** Runs one command line and answers the exit code. */
+export async function runCli(argv: readonly string[], streams: CliStreams): Promise<number> {
+  const [name, ...rest] = argv;
+  if (name === undefined || name === "help" || argv.includes("--help")) {
+    streams.out(usage());
+    return name === undefined ? EXIT_CODES.bad_input : 0;
+  }
+  // Known before parsing, so that a bad command line is answered as JSON too.
+  let json = rest.includes("--json");
+  try {
+    const command = findCommand(name);
+    const parsed = parseArguments(command, rest);
+    json = parsed.json;
+    const context: CommandContext = {
+      cwd: streams.cwd,
+      gitBinary: resolveGitBinary(parsed.git),
+      isTerminal: streams.isTerminal,
+      ask: streams.ask
+    };
+    const answer = await command.run(context, checkInput(command, parsed.input));
+    const envelope = answerEnvelope(command.name, answer);
+    streams.out(json ? toJson(envelope) : textOutput(command, envelope));
+    return 0;
+  } catch (error: unknown) {
+    const envelope = errorEnvelope(name, error);
+    if (json) streams.out(toJson(envelope));
+    else streams.err(`ggl: ${printable(envelope.error?.message ?? "failed")}`);
+    return EXIT_CODES[envelope.error?.code ?? "failed"];
+  }
+}
+
+/** One line typed by the person, or nothing when the input ends first. */
+function askOnTerminal(question: string): Promise<string> {
+  const terminal = readline.createInterface({ input: process.stdin, output: process.stderr });
+  return new Promise((resolve) => {
+    terminal.once("close", () => resolve(""));
+    terminal.question(question, (answer) => {
+      resolve(answer);
+      terminal.close();
+    });
+  });
+}
+
+// True in the built bundle only; tests import `runCli` instead.
+if (typeof module !== "undefined" && require.main === module) {
+  void runCli(process.argv.slice(2), {
+    cwd: process.cwd(),
+    out: (text) => process.stdout.write(`${text}\n`),
+    err: (text) => process.stderr.write(`${text}\n`),
+    isTerminal: process.stdin.isTTY === true,
+    ask: askOnTerminal
+  }).then((code) => {
+    // Not `process.exit`: that can cut off output still being written to a pipe.
+    process.exitCode = code;
+  });
+}

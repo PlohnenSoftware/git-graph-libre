@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { AgentError } from "../envelope";
+import { briefCommand } from "./brief";
+import { trustCommand } from "./trust";
+import type { Command, CommandInput } from "./types";
+
+/** The command line and the MCP tool list are both built from this list. */
+export const commands: readonly Command[] = [briefCommand, trustCommand];
+
+export function findCommand(name: string): Command {
+  const command = commands.find((candidate) => candidate.name === name);
+  if (command === undefined) throw new AgentError("bad_input", `Unknown command: ${name}`);
+  return command;
+}
+
+/** Refuses unknown fields and values of the wrong type, at runtime. */
+export function checkInput(command: Command, raw: unknown): CommandInput {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new AgentError("bad_input", "The input must be an object.");
+  }
+  for (const [name, value] of Object.entries(raw)) {
+    const field = Object.hasOwn(command.input, name) ? command.input[name] : undefined;
+    if (field === undefined) throw new AgentError("bad_input", `Unknown field: ${name}`);
+    const typed = typeof value === field.type;
+    if (!typed || (typeof value === "string" && (value === "" || value.includes("\0")))) {
+      throw new AgentError("bad_input", `Not a valid value for ${name}.`);
+    }
+  }
+  const input = raw as CommandInput;
+  command.validate(input);
+  return input;
+}
