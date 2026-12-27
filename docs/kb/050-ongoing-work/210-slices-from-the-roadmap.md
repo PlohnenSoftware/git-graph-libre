@@ -8,8 +8,9 @@ summary: >-
 
 # Slices from the roadmap (`2026-12-26`)
 
-Status: in progress (`2026-12-26`). RM5 is merged; the other seven are ready and not
-started. The maintainer asked for them on `2026-12-26`: after the slices from the
+Status: in progress (`2026-12-27`). RM1, RM2, RM5, RM6 and RM7 are on `main`; RM3,
+RM4 and RM8 are ready and not started. Their order beside the agent tools is in
+"Agent tools (GGL4Agents)". The maintainer asked for them on `2026-12-26`: after the slices from the
 open ideas, go on with things from the roadmap.
 
 ## Slices
@@ -40,7 +41,7 @@ roadmap doesn't say. The maintainer can still change it in the pull request.
 | Code review state (Phase 10) | Needs a plan first |
 | VS Code's own Source Control view | An idea without a decision |
 | Reftable in the engine | gitoxide can't read it yet |
-| The 25 tools for AI coding agents | The maintainer wants no slices for now |
+| The 25 tools for AI coding agents | Planned on `2026-12-27`: "Agent tools (GGL4Agents)" |
 
 ## Rules
 

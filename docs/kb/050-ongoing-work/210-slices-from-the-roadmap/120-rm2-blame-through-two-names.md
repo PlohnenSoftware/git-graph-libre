@@ -7,7 +7,7 @@ summary: >-
 
 # RM2 — Blame when lines reach a commit through two file names
 
-Status: done — awaiting integration
+Status: integrated (on `main` as of `2026-12-27`, unreleased)
 
 Needs: —
 

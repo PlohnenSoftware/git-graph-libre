@@ -46,7 +46,8 @@ Read first: Engine gaps (`030-implementation-roadmap/010-phase-16-rust-engine-ba
 
 ## The engine's version
 
-Leave `2.0.3` as it is. It isn't released yet, so it may still change.
+Leave `2.0.4` as it is. It isn't released yet, so it may still change. (`2.0.3`
+shipped in `v1.14.0`.)
 
 ## Report
 

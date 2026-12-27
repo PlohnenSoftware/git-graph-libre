@@ -7,7 +7,7 @@ summary: >-
 
 # RM6 — The order of the repository list
 
-Status: done — awaiting integration
+Status: integrated (on `main` as of `2026-12-27`, unreleased)
 
 Needs: —
 

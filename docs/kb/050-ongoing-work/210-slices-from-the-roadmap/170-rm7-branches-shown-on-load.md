@@ -7,7 +7,7 @@ summary: >-
 
 # RM7 — Choose the branches that the graph starts with
 
-Status: done — awaiting integration
+Status: integrated (on `main` as of `2026-12-27`, unreleased)
 
 Needs: —
 

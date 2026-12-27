@@ -12,6 +12,11 @@ always_read: true
 
 # Near-Term Work Order
 
+**Agent tools planned (`2026-12-27`).** The maintainer asked for multi-agent
+implementation of the agent tools and the other unfinished slices. The plan,
+order and decisions are in "Agent tools (GGL4Agents)": wave 0 is AT00, AT01,
+AT02, RM3 and RM4. Nothing is built yet.
+
 **After 1.14.0 (`2026-12-27`, `main`, unreleased).** Extension `1.14.1`, engine `2.0.4`:
 
 - **Blame.** Renames, binary files, and files that were a symlink or a submodule now

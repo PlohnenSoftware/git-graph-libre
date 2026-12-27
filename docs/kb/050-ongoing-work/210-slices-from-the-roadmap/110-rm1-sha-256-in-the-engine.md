@@ -8,7 +8,7 @@ summary: >-
 
 # RM1 — SHA-256 repositories in the engine
 
-Status: done — awaiting integration
+Status: integrated (on `main` as of `2026-12-27`, unreleased)
 
 Needs: —
 

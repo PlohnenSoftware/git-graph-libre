@@ -44,7 +44,8 @@ A reflog of 20,000 entries: the first page before and after, with the engine and
 
 ## The engine's version
 
-Leave `2.0.3` as it is. It isn't released yet, so it may still change.
+Leave `2.0.4` as it is. It isn't released yet, so it may still change. (`2.0.3`
+shipped in `v1.14.0`.)
 
 ## Report
 
