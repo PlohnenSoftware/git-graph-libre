@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { AgentError } from "../envelope";
+import { createBatchCommand } from "./batch";
 import { briefCommand } from "./brief";
 import { trustCommand } from "./trust";
 import type { Command, CommandInput } from "./types";
 
 /** The command line and the MCP tool list are both built from this list. */
-export const commands: readonly Command[] = [briefCommand, trustCommand];
+export const commands: readonly Command[] = [
+  briefCommand,
+  createBatchCommand({ find: findCommand, check: checkInput }),
+  trustCommand
+];
 
 export function findCommand(name: string): Command {
   const command = commands.find((candidate) => candidate.name === name);

@@ -47,7 +47,8 @@ describe("the command line", () => {
 
   it("never offers trust to an MCP client", () => {
     expect(commands.filter((command) => command.mcp).map((command) => command.name)).toEqual([
-      "brief"
+      "brief",
+      "batch"
     ]);
   });
 

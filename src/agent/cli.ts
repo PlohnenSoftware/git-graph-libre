@@ -14,6 +14,7 @@ import {
   toJson
 } from "./envelope";
 import { resolveGitBinary } from "./git";
+import { serveMcp } from "./mcp";
 
 export type CliStreams = {
   cwd: string;
@@ -79,6 +80,7 @@ function usage(): string {
         .filter(([name]) => name !== command.positional)
         .map(([name, field]) => `      --${name}  ${field.description}`)
     ]),
+    "  mcp  Serve the same questions to an agent as an MCP server on stdin and stdout",
     "",
     "  --json       print the answer as JSON",
     "  --git <path> the Git program to use (default: GGL_GIT, else git on the path)"
@@ -126,6 +128,34 @@ export async function runCli(argv: readonly string[], streams: CliStreams): Prom
   }
 }
 
+export type McpStreams = {
+  cwd: string;
+  input: NodeJS.ReadableStream;
+  out: (text: string) => void;
+  err: (text: string) => void;
+};
+
+/** `ggl mcp [--git <path>]`: a server, not a question, so not in the registry. */
+export async function runMcp(args: readonly string[], streams: McpStreams): Promise<number> {
+  try {
+    const [first, second] = args;
+    let git: string | undefined;
+    if (args.length === 2 && first === "--git") git = second;
+    else if (args.length === 1 && first.startsWith("--git=")) git = first.slice("--git=".length);
+    else if (args.length > 0) throw new AgentError("bad_input", "mcp takes only --git <path>.");
+    await serveMcp(streams.input, {
+      cwd: streams.cwd,
+      gitBinary: resolveGitBinary(git),
+      write: streams.out
+    });
+    return 0;
+  } catch (error: unknown) {
+    const { error: reason } = errorEnvelope("mcp", error);
+    streams.err(`ggl: ${printable(reason?.message ?? "failed")}`);
+    return EXIT_CODES[reason?.code ?? "failed"];
+  }
+}
+
 /** One line typed by the person, or nothing when the input ends first. */
 function askOnTerminal(question: string): Promise<string> {
   const terminal = readline.createInterface({ input: process.stdin, output: process.stderr });
@@ -140,13 +170,29 @@ function askOnTerminal(question: string): Promise<string> {
 
 // True in the built bundle only; tests import `runCli` instead.
 if (typeof module !== "undefined" && require.main === module) {
-  void runCli(process.argv.slice(2), {
+  const argv = process.argv.slice(2);
+  const streams = {
     cwd: process.cwd(),
-    out: (text) => process.stdout.write(`${text}\n`),
-    err: (text) => process.stderr.write(`${text}\n`),
-    isTerminal: process.stdin.isTTY === true,
-    ask: askOnTerminal
-  }).then((code) => {
+    out: (text: string) => {
+      process.stdout.write(`${text}\n`);
+    },
+    err: (text: string) => {
+      process.stderr.write(`${text}\n`);
+    }
+  };
+  let answered: Promise<number>;
+  if (argv[0] === "mcp" && !argv.includes("--help")) {
+    // The client is gone when it no longer reads; there is nothing left to do.
+    process.stdout.on("error", () => process.exit(0));
+    answered = runMcp(argv.slice(1), { ...streams, input: process.stdin });
+  } else {
+    answered = runCli(argv, {
+      ...streams,
+      isTerminal: process.stdin.isTTY === true,
+      ask: askOnTerminal
+    });
+  }
+  void answered.then((code) => {
     // Not `process.exit`: that can cut off output still being written to a pipe.
     process.exitCode = code;
   });
