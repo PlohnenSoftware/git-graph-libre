@@ -199,6 +199,7 @@ const FIXED_COLUMN_COUNT = 2;
 const COLUMN_VISIBILITY_STATE_VERSION = 1;
 const SIGNATURE_COLUMN_DEFAULT_WIDTH = 64;
 const SIGNATURE_COLUMN_SETTING_KEY = "git-graph-libre.columns.signature";
+const USE_MAILMAP_SETTING_KEY = "git-graph-libre.repository.useMailmap";
 const COMMIT_SIGNATURE_PRESENTATIONS: Record<
   NonNullable<GitCommitNode["signature"]>["status"],
   { glyph: string; tone: string; label: string }
@@ -3145,6 +3146,11 @@ class GitGraphView {
     }
 
     if (this.syncSignatureColumnVisibility(changedKeys)) reloadHistory = true;
+    // The mailmap renames authors, so the names the author filter holds are gone.
+    if (changedKeys.includes(USE_MAILMAP_SETTING_KEY)) {
+      this.currentAuthors = null;
+      reloadHistory = true;
+    }
 
     this.syncGraphColorStyles();
     this.syncRepoSettingsControls();

@@ -243,3 +243,20 @@ describe("context menus survive a settings-hub update", () => {
     expect(items.some((item) => item.includes("Create Branch"))).toBe(true);
   });
 });
+
+describe("turning the mailmap on", () => {
+  it("drops the author filter, whose names change, and reads the graph again", async () => {
+    const vscodeMock = await bootWebview();
+    const loads = () => vscodeMock.sentMessages.filter((msg) => msg.command === "loadRepoInfo");
+    const before = loads().length;
+
+    receive({
+      command: "updateExtensionSetting",
+      key: "git-graph-libre.repository.useMailmap",
+      status: null,
+      settings: [extensionSetting("repository.useMailmap", "boolean", true, false)]
+    });
+
+    expect(loads().length).toBeGreaterThan(before);
+  });
+});

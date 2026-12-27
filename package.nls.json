@@ -81,6 +81,8 @@
   "config.repository.muteCommitsNotAncestorsOfHead.title": "Mute Commits Not on HEAD",
   "config.repository.muteMergeCommits": "Mute the commit message of merge commits as a reading aid. Branch and tag labels always keep full contrast. Disabled by default.",
   "config.repository.muteMergeCommits.title": "Mute Merge Commits",
+  "config.repository.useMailmap": "Show people's names and email addresses as the repository's .mailmap says, in the graph, the commit details, the author filter and Find. The Blame and Reflog tabs are not changed. Disabled by default.",
+  "config.repository.useMailmap.title": "Use Mailmap",
   "config.repository.boldCheckedOutCommit": "Render the checked-out commit's message in bold. Branch and tag labels always keep regular weight. Disabled by default.",
   "config.repository.boldCheckedOutCommit.title": "Bold Checked-out Commit",
   "config.repository.colorCommitTypes": "Color the type word (feat, fix, docs, test, refactor, perf) at the start of a commit message in the graph. Disabled by default.",

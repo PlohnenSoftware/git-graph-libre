@@ -81,6 +81,8 @@
   "config.repository.muteCommitsNotAncestorsOfHead.title": "Wyciszanie commitów spoza HEAD",
   "config.repository.muteMergeCommits": "Wyciszaj wiadomości commitów scalających jako pomoc w czytaniu historii. Etykiety gałęzi i tagów zawsze zachowują pełny kontrast. Domyślnie wyłączone.",
   "config.repository.muteMergeCommits.title": "Wyciszanie commitów scalających",
+  "config.repository.useMailmap": "Pokazuj imiona i adresy e-mail osób tak, jak podaje je plik .mailmap repozytorium: na wykresie, w szczegółach commita, w filtrze autorów i w wyszukiwaniu. Karty Blame i Reflog pozostają bez zmian. Domyślnie wyłączone.",
+  "config.repository.useMailmap.title": "Używaj mailmap",
   "config.repository.boldCheckedOutCommit": "Wyświetlaj wiadomość aktualnie wybranego commita pogrubioną czcionką. Etykiety gałęzi i tagów zawsze zachowują normalną grubość. Domyślnie wyłączone.",
   "config.repository.boldCheckedOutCommit.title": "Pogrubienie wybranego commita",
   "config.repository.colorCommitTypes": "Koloruj słowo typu (feat, fix, docs, test, refactor, perf) na początku wiadomości commita w grafie. Domyślnie wyłączone.",

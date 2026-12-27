@@ -59,6 +59,14 @@ describe("configuration", () => {
     expect(config.boldCheckedOutCommit()).toBe(true);
   });
 
+  it("keeps the mailmap off until it is turned on", async () => {
+    const { config } = await import("@/config");
+    expect(config.useMailmap()).toBe(false);
+
+    settings.set("git-graph-libre.repository.useMailmap", true);
+    expect(config.useMailmap()).toBe(true);
+  });
+
   it("keeps worktree change rows off until they are turned on", async () => {
     const { config } = await import("@/config");
     expect(config.showWorktreeChanges()).toBe(false);
@@ -452,6 +460,7 @@ describe("configuration", () => {
     { accessor: "muteCommitsNotAncestorsOfHead", expected: false },
     { accessor: "muteMergeCommits", expected: false },
     { accessor: "boldCheckedOutCommit", expected: false },
+    { accessor: "useMailmap", expected: false },
     { accessor: "showWorktreeChanges", expected: false },
     { accessor: "colorCommitTypes", expected: false },
     { accessor: "fetchTagsByDefault", expected: true },

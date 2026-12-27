@@ -288,6 +288,7 @@ All settings use the `git-graph-libre` prefix.
 | `initialLoadCommits`                           | `250`           | Commits to load on open                          |
 | `loadMoreCommits`                              | `750`           | Commits to load on demand                        |
 | `maxDepthOfRepoSearch`                         | `1`             | Folder depth for repo search (skips `node_modules`) |
+| `repository.useMailmap`                        | `false`         | Show names as the repository's `.mailmap` says   |
 | `repository.boldCheckedOutCommit`              | `false`         | Bold the checked-out commit's message            |
 | `repository.colorCommitTypes`                  | `false`         | Color leading commit type words (`feat`, `fix`, `docs`, `test`, `refactor`, `perf`) in the graph (opt-in) |
 | `repository.fetchTagsByDefault`                | `true`          | Pre-check "Fetch all tags" in the Fetch dialog   |

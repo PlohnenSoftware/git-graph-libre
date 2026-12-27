@@ -708,6 +708,11 @@
           "default": false,
           "description": "%config.repository.muteMergeCommits%"
         },
+        "git-graph-libre.repository.useMailmap": {
+          "type": "boolean",
+          "default": false,
+          "description": "%config.repository.useMailmap%"
+        },
         "git-graph-libre.repository.boldCheckedOutCommit": {
           "type": "boolean",
           "default": false,

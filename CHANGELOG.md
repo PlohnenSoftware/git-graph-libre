@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Conflicts before a rebase.** The **Rebase** dialog now says whether the
   rebase is likely to conflict, at which commit and in which files (Git 2.45 or
   newer). It is a prediction and only informs: the Rebase button always works.
+- **Names from the mailmap.** Turn on `git-graph-libre.repository.useMailmap`
+  to show people's names and email addresses as the repository's `.mailmap`
+  says, in the graph, the commit details and comparisons, the author filter and
+  Find. Pictures follow the shown address. It reads the same sources as Git
+  (`.mailmap`, `mailmap.blob`, `mailmap.file`, and the committed `.mailmap` of
+  a bare repository). Off by default. The Blame and Reflog tabs are not changed.
+  Find it in **Settings → Extension**.
 - **Repository order.** `git-graph-libre.repository.order` sets the order of the
   repository list: by full path (`path`, the default and the order until now), by
   the name the list shows (`name`), or with the repository you opened last first

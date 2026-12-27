@@ -336,10 +336,13 @@ Since the `2026-09-23` audit (`170-the-engine-surface...md`), the addon grew to
   `KOI8-U`, `Mac Roman`) decline wholesale to the CLI; per-byte declining only
   the bytes where `encoding_rs` disagrees with `iconv` would bring most real
   commits back onto the engine.
-- **Graph mailmap handling (`graph.rs`):** `load_commits` only checks
-  `repo.root().join(".mailmap").exists()` (ignoring `mailmap.file`,
-  `mailmap.blob`, and bare `HEAD:.mailmap`, unlike `stats.rs` F3-05), and
-  `buildLoadCommitsOptions` pins `useMailmap: false`.
+- **Graph mailmap handling:** closed by RM8. The graph, details, author list
+  and Find share the `Mailmap` of `stats.rs` when `repository.useMailmap` is
+  on, and decline to the CLI only for an identity it cannot show as Git does.
+  Left: with the setting off, the engine's author filter matches raw names,
+  while `git log --author` also applies the mailmap (`log.mailmap` is on by
+  default), so the two backends can differ there, and on the CLI an author
+  that a mailmap renames matches nothing (the dropdown lists `%an`).
 
 ### 3.7 Diff parity, pack delta-base cache, `gix` pin, and binary license inventory
 - **Missing pack delta-base LRU cache features (`engine/native/core/Cargo.toml`, observed `2026-11-28`):**
