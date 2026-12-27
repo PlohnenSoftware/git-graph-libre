@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as vscode from "vscode";
+
 import { config } from "@/config";
 import type {
   DiffTabLabels,
