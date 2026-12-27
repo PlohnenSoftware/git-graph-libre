@@ -6,7 +6,7 @@ summary: >-
 
 # AT03 — MCP server and `batch`
 
-Status: waiting on AT01
+Status: claimed by Claude Sonnet 5.6 on 2026-12-28 00:04
 
 Needs: AT01
 
