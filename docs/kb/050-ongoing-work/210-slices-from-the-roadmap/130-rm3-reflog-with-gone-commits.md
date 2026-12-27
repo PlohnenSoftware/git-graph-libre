@@ -58,7 +58,7 @@ Leave `2.0.3` as it is. It isn't released yet, so it may still change.
 - **Pull request:** #166, ready for review once this report is pushed.
 - **Changelog and docs:** an entry under `[Unreleased]`, the module comment in `reflog.rs`,
   the gaps table in "Engine gaps", and this report.
-- **Files changed** (`git diff --stat`, without this file): `CHANGELOG.md` +8/−0, `300-engine-gaps-recent-features-and-architecture.md` +2/−1, `reflog.rs` +81/−25, `reflog.rs` +147/−13, `reflogParity.test.ts` +14/−10.
+- **Files changed** (`git diff --stat`, without this file): `CHANGELOG.md` +8/−0, `300-engine-gaps-recent-features-and-architecture.md` +2/−1, `src/reflog.rs` +81/−25, `tests/reflog.rs` +147/−13, `reflogParity.test.ts` +14/−10.
 - **Tests added or changed:** Rust `tests/reflog.rs`, 14 before, 20 after: a missing commit
   (oldest, middle, newest; `HEAD` and a branch; with and without a commit-graph), a ref whose
   own commit is missing, a partial clone, a damaged object, replace refs, and entries past the
