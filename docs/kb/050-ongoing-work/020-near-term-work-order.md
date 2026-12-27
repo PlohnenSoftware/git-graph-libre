@@ -248,7 +248,9 @@ revisiting `F4-09`).
   and F2-09 (deferred, IQ8; dropped `2026-12-26`).
 
 The maintainer declined the upstream gitoxide pull requests: they need
-upstream discussions. Still open:
+upstream discussions. One was opened after all on `2026-12-27`, and gitoxide's
+maintainer answered "No" ("Blame offered to gitoxide, and declined", Ongoing
+work). Still open:
 
 - ~~The gitoxide MIT notice for `ggl-blame` is only in `engine/NOTICE.md`,
   which the VSIX does not ship.~~ Done `2026-11-29`: `LICENSE.mit`
