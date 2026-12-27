@@ -1,15 +1,15 @@
 ---
 summary: >-
-  OI5, small, a proposal: the plain Rebase dialog says before the start whether the
-  rebase will conflict, at which commit and in which files, with the calculation that
-  the interactive rebase editor already has. Holds the look, the one trap (commits
-  that Git skips) and the wrong minimum Git version that it fixes on the way. Tried
-  with Git in a test repository; nothing is built.
+  OI5, small: the plain Rebase dialog says before the start whether the rebase
+  will conflict, at which commit and in which files, with the calculation that the
+  interactive rebase editor already has. Built `2026-12-28` with the proposed
+  look (PR #168), which also raises the minimum Git version to 2.45. Holds the
+  look, the trap (commits that Git skips) and the report.
 ---
 
 # OI5 — Say before a rebase whether it will conflict
 
-Status: claimed by Claude Sonnet 5.6 on 2026-12-28
+Status: done — awaiting integration
 
 The maintainer allowed this half of the dropped F2-09 to come back on its own and
 asked what it would look like. On `2026-12-28` they asked for it to be built, with
@@ -94,3 +94,52 @@ its file. The real `git rebase` skipped the same commit and stopped at the same 
 - Every row of the table, in both color themes.
 - Rebasing works while the check is still running, and when it fails.
 - Closing the dialog leaves no answer behind that shows up in the next one.
+
+## Report
+
+- **Agent / date:** Claude Sonnet 5.6, 2026-12-28 00:12
+- **Branch and commits:** `feat/oi5-rebase-dialog-prediction`, on `16fc058f`
+  - `d07be285 G docs(kb): claim the Rebase dialog conflict prediction (OI5)`
+  - `03b73ff0 G fix(rebase): require Git 2.45 for conflict prediction (OI5)`
+  - `fc7b6df0 G feat(rebase): say in the Rebase dialog whether conflicts are likely (OI5)`
+  - `03a92015 G docs(rebase): describe the Rebase dialog prediction (OI5)`
+  - plus this report's commit
+- **Pull request:** #168, ready for review
+- **Changelog and docs:** an Added and a Fixed entry under `[Unreleased]`;
+  `README.md` (feature list and the minimum Git version); this section.
+- **Files changed** (before this report): 18 files, +520 / -60.
+  `src/backend/queries/rebaseReplay.ts` is new.
+- **The look:** the proposed one, adopted as written on the maintainer's request.
+  The line keeps room for two lines, because the capped text wraps in the dialog's
+  440px width, and it adds nothing to the dialog's width. The error case, which the
+  table does not list, shows the editor's existing "Conflict prediction
+  unavailable".
+- **Tests:** `tests/backend/queries/rebaseReplay.test.ts` (4, real Git, among them
+  the repository of "What was tried" compared with a real `git rebase`), 8 in
+  `tests/webview/rebaseEditor/view.test.ts`, and new version rows in
+  `rebasePrediction.test.ts`.
+- **Gates:** strict Biome on the 14 touched source and JSON files, clean;
+  `pnpm run package`, passed; `pnpm run l10n:check`, complete; focused Vitest,
+  91 passed. `pnpm run test --maxWorkers=2`: 2,353 passed, 28 failed, 195 skipped.
+  26 of the failures are the same on the base `16fc058f` (same test names, six
+  files rerun there). The other two, in `gitPathRescan.test.ts`, failed only in the
+  full run and passed 3 of 3 times alone. Not run: coverage, engine arm (no
+  `engine/**` change). Sonar: integrator.
+- **Acceptance:**
+  - Same repository, same answer, with real Git: met (`rebaseReplay.test.ts`).
+  - Every row of the table in both themes: met by headless Edge renders of the
+    real dialog DOM and stylesheets, with approximated Dark and Light Modern
+    colors. Not tried inside VS Code.
+  - Rebasing works while the check runs and when it fails: met for the running
+    check by a test; a failed check leaves the dialog's action untouched.
+  - A closed dialog's answer does not show in the next one: met by a test.
+- **Deviations from the slice:**
+  - `git rev-list` also gets `--topo-order`, which Git's own rebase uses, so that
+    clock skew can't reorder the replay.
+  - Also touched: `media/rebase-editor.css`, and `README.md`.
+- **Open questions / follow-ups:**
+  - The overview table and Near-Term Work Order still call OI5 a proposal; they are
+    the integrator's.
+  - With `rebase.rebaseMerges` set, Git keeps merges, and the prediction still
+    replays them as a straight line.
+  - As in the editor, Escape with the file list open also closes the dialog.
