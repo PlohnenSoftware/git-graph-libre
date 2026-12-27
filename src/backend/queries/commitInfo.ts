@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type { SimpleGit } from "simple-git";
 
 import type { GitCommitDetails } from "@/backend/types";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
+import { authorFormatFields } from "@/backend/utils/logFilters";
 
 const eolRegex = /\r\n|\r|\n/g;
 const gitFieldSeparatorFormat = "%x00";
@@ -23,11 +26,22 @@ export async function fetchCommitInfo(
   git: SimpleGit,
   commitHash: string,
   repo: string | null,
-  record?: GitCommandRecorder
+  record?: GitCommandRecorder,
+  useMailmap?: boolean
 ): Promise<GitCommitDetails> {
-  const format = ["%H", "%P", "%an", "%ae", "%at", "%cn", "%ce", "%ct", "%B"].join(
-    gitFieldSeparatorFormat
-  );
+  const [authorName, authorEmail] = authorFormatFields(useMailmap);
+  const [committerName, committerEmail] = useMailmap === true ? ["%cN", "%cE"] : ["%cn", "%ce"];
+  const format = [
+    "%H",
+    "%P",
+    authorName,
+    authorEmail,
+    "%at",
+    committerName,
+    committerEmail,
+    "%ct",
+    "%B"
+  ].join(gitFieldSeparatorFormat);
   const stdout = await runGitRaw(git, {
     label: "commitDetails.info",
     args: ["show", "--quiet", commitHash, `--format=${format}`],

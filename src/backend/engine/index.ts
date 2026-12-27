@@ -91,6 +91,11 @@ export type RepoReaderDeps = {
    * authority on ownership, and its answer drives the trust screen.
    */
   unverified?: boolean;
+  /**
+   * Show names and emails as the repository's mailmap says (`repository.useMailmap`),
+   * in every read that carries one.
+   */
+  useMailmap?: boolean;
 };
 
 export type RepoReader = {
@@ -110,6 +115,7 @@ export type RepoReader = {
 
 export type RepoInfoArgs = {
   repoPath: string;
+  useMailmap?: boolean;
   showStashes: boolean;
   git: SimpleGit;
   recordGitCommand?: GitCommandRecorder;
@@ -124,6 +130,7 @@ export type LoadCommitsArgs = EngineLoadCommitsInput & {
 
 export type CommitDetailsArgs = {
   repoPath: string;
+  useMailmap?: boolean;
   git: SimpleGit;
   commitHash: string;
   dateType: DateType;
@@ -138,6 +145,7 @@ export type SearchArgs = EngineSearchInput & {
 
 export type CommitComparisonArgs = {
   repoPath: string;
+  useMailmap?: boolean;
   git: SimpleGit;
   commitHash: string;
   baseRef: string;
@@ -355,16 +363,21 @@ export function createRepoReader(deps: RepoReaderDeps): RepoReader {
   let commitsRoute: "forced" | "unverified" | null = null;
   if (forced) commitsRoute = "forced";
   else if (deps.unverified === true) commitsRoute = "unverified";
+  const useMailmap = deps.useMailmap === true;
   return {
     getRemoteUrl: (repoPath: string) => readRemoteUrl(preference, deps.gitPath, provider, repoPath),
     loadRepoInfo: (args: RepoInfoArgs) =>
-      readRepoInfo(forced ? "git-cli" : preference, deps.gitPath, provider, args),
+      readRepoInfo(forced ? "git-cli" : preference, deps.gitPath, provider, {
+        ...args,
+        useMailmap
+      }),
     loadCommits: (args: LoadCommitsArgs) =>
-      readCommits(preference, deps.gitPath, provider, args, commitsRoute),
-    loadCommitDetails: (args: CommitDetailsArgs) => readCommitDetails(preference, provider, args),
+      readCommits(preference, deps.gitPath, provider, { ...args, useMailmap }, commitsRoute),
+    loadCommitDetails: (args: CommitDetailsArgs) =>
+      readCommitDetails(preference, provider, { ...args, useMailmap }),
     loadCommitComparison: (args: CommitComparisonArgs) =>
-      readCommitComparison(preference, provider, args),
-    searchCommits: (args: SearchArgs) => readSearch(preference, provider, args)
+      readCommitComparison(preference, provider, { ...args, useMailmap }),
+    searchCommits: (args: SearchArgs) => readSearch(preference, provider, { ...args, useMailmap })
   };
 }
 
@@ -400,6 +413,7 @@ async function readRepoInfo(
     loadRepoInfo(args.git, {
       repo: args.repoPath,
       showStashes: args.showStashes,
+      useMailmap: args.useMailmap,
       gitPath,
       recordGitCommand: args.recordGitCommand
     });
@@ -425,7 +439,13 @@ async function readRepoInfo(
     // CLI behavior rather than guessing which half to trust.
     if (info.error !== null) return rerouteToCli("loadRepoInfo", "partialError", cliRead);
     const composed = await composeEngineRepoInfo(
-      { git: args.git, repo: args.repoPath, recordGitCommand: args.recordGitCommand, addon },
+      {
+        git: args.git,
+        repo: args.repoPath,
+        useMailmap: args.useMailmap,
+        recordGitCommand: args.recordGitCommand,
+        addon
+      },
       info
     );
     if (!composed.ok) {
@@ -460,6 +480,7 @@ async function readCommits(
       branchName: args.branchName,
       branches: args.branches,
       authors: args.authors,
+      useMailmap: args.useMailmap,
       tags: args.tags,
       maxCommits: args.maxCommits,
       showRemoteBranches: args.showRemoteBranches,
@@ -608,6 +629,16 @@ function toGitCommitDetails(
   };
 }
 
+/** The mailmap is passed only when it is on, so an off call is the one it always was. */
+function readEngineDetails(
+  addon: EngineAddon,
+  args: { repoPath: string; commitHash: string; useMailmap?: boolean }
+): Promise<string> {
+  return args.useMailmap === true
+    ? addon.loadCommitDetails(args.repoPath, args.commitHash, true)
+    : addon.loadCommitDetails(args.repoPath, args.commitHash);
+}
+
 function malformedCommitDetails(message: string): QueryResult<"commitDetails"> {
   return {
     commitDetails: null,
@@ -671,6 +702,7 @@ async function readCommitDetails(
     commitDetails(args.git, {
       commitHash: args.commitHash,
       dateType: args.dateType,
+      useMailmap: args.useMailmap,
       repo: args.repoPath,
       recordGitCommand: args.recordGitCommand
     });
@@ -690,7 +722,7 @@ async function readCommitDetails(
     // discarded on the rare stash path.
     const [stashesText, detailsText] = await Promise.all([
       addon.loadStashes(args.repoPath),
-      addon.loadCommitDetails(args.repoPath, args.commitHash)
+      readEngineDetails(addon, args)
     ]);
     const details = parseEngineCommitDetails(detailsText);
     if (details === null) {
@@ -738,6 +770,7 @@ async function readCommitComparison(
       baseRef: args.baseRef,
       compareRef: args.compareRef,
       dateType: args.dateType,
+      useMailmap: args.useMailmap,
       repo: args.repoPath,
       recordGitCommand: args.recordGitCommand
     });
@@ -763,7 +796,7 @@ async function readCommitComparison(
   if (addon === null) return cliRead();
   try {
     const [detailsText, changesText] = await Promise.all([
-      addon.loadCommitDetails(args.repoPath, args.commitHash),
+      readEngineDetails(addon, args),
       addon.compareCommits(args.repoPath, args.baseRef, args.compareRef)
     ]);
     const details = parseEngineCommitDetails(detailsText);
@@ -824,6 +857,7 @@ async function readSearch(
       authors: args.authors,
       tags: args.tags,
       dateType: args.dateType,
+      useMailmap: args.useMailmap,
       repo: args.repoPath,
       recordGitCommand: args.recordGitCommand
     });

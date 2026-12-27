@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type { SimpleGit } from "simple-git";
 
 import type { DateType, GitFileChange, QueryResult } from "@/backend/types";
@@ -12,6 +14,7 @@ import { loadStashes } from "./stashes";
 type CommitDetailsInput = {
   commitHash: string;
   dateType: DateType;
+  useMailmap?: boolean;
   repo?: string | null;
   recordGitCommand?: GitCommandRecorder;
 };
@@ -107,7 +110,7 @@ export async function commitDetails(
   try {
     const repo = input.repo ?? null;
     const record = input.recordGitCommand;
-    const details = await fetchCommitInfo(git, input.commitHash, repo, record);
+    const details = await fetchCommitInfo(git, input.commitHash, repo, record, input.useMailmap);
 
     details.fileChanges = await fetchFileChanges(git, input, details, repo, record);
 

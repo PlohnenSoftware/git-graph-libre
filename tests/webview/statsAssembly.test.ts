@@ -94,6 +94,7 @@ function openViaMessageHandler(
     config: {
       backend: () => backendSetting.value,
       gitPath: () => "git",
+      useMailmap: () => false,
       dateType: () => "Author Date",
       showUncommittedChanges: () => false
     } as unknown as Config,
@@ -151,6 +152,7 @@ async function openViaCommandManager(isStatsTabAvailable?: () => boolean): Promi
     outputChannel: { appendLine: () => {}, show: vi.fn() },
     config: {
       gitPath: () => "git",
+      useMailmap: () => false,
       backend: () => backendSetting.value
     } as unknown as Config,
     extensionState: {

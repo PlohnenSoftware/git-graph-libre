@@ -42,6 +42,7 @@ function makeConfig(): Config {
     maxDepthOfRepoSearch: () => 0,
     muteCommitsNotAncestorsOfHead: () => true,
     muteMergeCommits: () => false,
+    useMailmap: () => false,
     boldCheckedOutCommit: () => true,
     showWorktreeChanges: () => true,
     colorCommitTypes: () => true,

@@ -63,6 +63,7 @@ function setup(gitBinary = "git") {
   registerMessageHandlers(bridge, {
     config: {
       gitPath: () => gitBinary,
+      useMailmap: () => false,
       backend: () => "git-cli",
       showWorktreeChanges: () => false
     } as unknown as Config,

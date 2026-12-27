@@ -969,6 +969,7 @@ export function registerMessageHandlers(
       preference: config.backend(),
       gitPath: config.gitPath(),
       forceCli,
+      useMailmap: config.useMailmap(),
       unverified: !(deps.repoSearch?.isVerified(repo) ?? false)
     });
   }

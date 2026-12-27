@@ -96,6 +96,7 @@ function register(
     config: {
       backend: () => backendSetting.value,
       gitPath: () => "git",
+      useMailmap: () => false,
       dateType: () => "Author Date",
       hideBranches: () => [],
       showUncommittedChanges: () => false,

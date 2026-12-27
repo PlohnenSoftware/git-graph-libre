@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * `loadRepoInfo` through the engine (Phase 16, slice 16.4).
  *
@@ -147,6 +149,7 @@ export type FillOutcome<T> = { ok: true; value: T } | { ok: false; cause: string
 export type EngineRepoInfoFills = {
   git: SimpleGit;
   repo: string;
+  useMailmap?: boolean;
   recordGitCommand?: GitCommandRecorder;
   /** The loaded addon: with it the config fill reads from the engine first. */
   addon?: Pick<EngineAddon, "configList" | "loadConfig" | "authors" | "loadRefs"> | null;
@@ -306,7 +309,7 @@ function mapEngineRemotes(parsed: unknown): GitRemote[] | null {
  *
  * The engine returns `{ name, email }` per author over every ref; the view
  * wants the unique names in the same order `uniqueSortedLines` produces from
- * `git log --format=%an --all`, so the same sort is applied rather than a
+ * `git log --format=%an --all` (`%aN` with the mailmap on), so the same sort is applied rather than a
  * second ordering rule.
  */
 function mapEngineAuthors(parsed: unknown): string[] | null {
@@ -336,10 +339,12 @@ async function engineRemotes(
 /** The engine's author names, or null when it cannot answer (an unborn branch). */
 async function engineAuthors(
   addon: Pick<EngineAddon, "authors">,
-  repo: string
+  repo: string,
+  useMailmap: boolean
 ): Promise<string[] | null> {
   try {
-    return mapEngineAuthors(JSON.parse(await addon.authors(repo)));
+    const payload = useMailmap ? await addon.authors(repo, true) : await addon.authors(repo);
+    return mapEngineAuthors(JSON.parse(payload));
   } catch {
     return null;
   }
@@ -355,7 +360,11 @@ export async function composeEngineRepoInfo(
   fills: EngineRepoInfoFills,
   info: EngineRepoInfo
 ): Promise<FillOutcome<QueryResult<"loadRepoInfo">>> {
-  const context = { repo: fills.repo, record: fills.recordGitCommand };
+  const context = {
+    repo: fills.repo,
+    useMailmap: fills.useMailmap,
+    record: fills.recordGitCommand
+  };
   const addon = fills.addon ?? null;
   // With an addon present none of these spawn `git`: the engine answers the
   // head commit, the remotes and the authors in process. Three `git` spawns on
@@ -384,7 +393,7 @@ export async function composeEngineRepoInfo(
     loadFillConfig(fills),
     addon === null
       ? loadAuthors(fills.git, context)
-      : engineAuthors(addon, fills.repo).then((authors) =>
+      : engineAuthors(addon, fills.repo, fills.useMailmap === true).then((authors) =>
           authors === null ? loadAuthors(fills.git, context) : { value: authors, error: null }
         )
   ]);

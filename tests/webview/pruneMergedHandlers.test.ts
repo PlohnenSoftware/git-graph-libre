@@ -36,7 +36,11 @@ function setup() {
     }
   } as unknown as WebviewBridge;
   registerMessageHandlers(bridge, {
-    config: { gitPath: () => "git", backend: () => "git-cli" } as unknown as Config,
+    config: {
+      gitPath: () => "git",
+      useMailmap: () => false,
+      backend: () => "git-cli"
+    } as unknown as Config,
     gitClient: { getInstance: () => clientFor(repo) } as unknown as GitClient,
     repoManager: {
       getRepos: () => Object.fromEntries([repo, ...known].map((path) => [path, {}])),

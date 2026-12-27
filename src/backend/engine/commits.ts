@@ -45,6 +45,7 @@ export type EngineLoadCommitsInput = {
   branchName: string;
   branches?: string[] | null;
   authors?: string[] | null;
+  useMailmap?: boolean;
   tags?: string[] | null;
   maxCommits: number;
   showRemoteBranches: boolean;
@@ -371,9 +372,11 @@ export function mapEngineCommitData(data: EngineCommitData, showStashes: boolean
  * - `showTags` covers tags shown *or* selected as filters (the CLI scans
  *   `refs/tags` for both), while `showCommitsOnlyReferencedByTags` follows
  *   the shown flag alone, reproducing the CLI's `--tags` walk tips;
- * - `filterPaths`, `deferRemoteRefs`, `deferUncommittedChanges`, `useMailmap`
- *   are all false/empty: this fork's `loadCommits` route sends none of them
- *   and the CLI honors none of them;
+ * - `filterPaths`, `deferRemoteRefs`, `deferUncommittedChanges` are all
+ *   false/empty: this fork's `loadCommits` route sends none of them and the
+ *   CLI honors none of them;
+ * - `useMailmap` follows the `repository.useMailmap` setting, as the CLI's
+ *   `%aN`, `%aE` and `--use-mailmap` do;
  * - `useAuthorDate` follows `dateType`: the CLI formats `%at` for
  *   `Author Date` and `%ct` otherwise;
  * - `showStashes` follows the route's opt-in: with it off the engine reads
@@ -403,7 +406,7 @@ export function buildLoadCommitsOptions(input: EngineLoadCommitsInput): string {
     showUncommittedChanges: input.showUncommittedChanges,
     showUntrackedFiles: true,
     showCommitsOnlyReferencedByTags: input.showTags !== false,
-    useMailmap: false,
+    useMailmap: input.useMailmap === true,
     showStashes: input.showStashes === true,
     useAuthorDate: input.dateType === "Author Date"
   });

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type { SimpleGit } from "simple-git";
 
 import type {
@@ -23,7 +25,12 @@ import {
   hiddenBranchMatcher,
   remoteBranchExcludeArgs
 } from "@/backend/utils/hiddenBranches";
-import { authorArgs, selectedLogRefs } from "@/backend/utils/logFilters";
+import {
+  authorArgs,
+  authorFormatFields,
+  mailmapArgs,
+  selectedLogRefs
+} from "@/backend/utils/logFilters";
 import { toGitQueryError } from "@/backend/utils/queryError";
 import { isHiddenRemoteRef, remoteExcludeArgs } from "@/backend/utils/remoteRefs";
 
@@ -51,6 +58,8 @@ type LoadCommitsInput = {
   branchName: string;
   branches?: string[] | null;
   authors?: string[] | null;
+  /** Show, and filter by, names and emails as the repository's mailmap says. */
+  useMailmap?: boolean;
   tags?: string[] | null;
   maxCommits: number;
   showRemoteBranches: boolean;
@@ -92,6 +101,7 @@ type GitLogOptions = {
   label: string;
   refs: string[] | null;
   authors: string[] | null;
+  useMailmap: boolean;
   maxCommits: number;
   showRemoteBranches: boolean;
   hiddenRemotes?: string[];
@@ -280,9 +290,9 @@ async function getRefs(
  * of them: verifying runs GPG per signed commit, so it is read separately by
  * `commitSignatures` and the page renders without waiting for it.
  */
-function buildLogFormat(dateType: DateType): string {
+function buildLogFormat(dateType: DateType, useMailmap: boolean): string {
   const dateField = dateType === "Author Date" ? "%at" : "%ct";
-  const formatFields = ["%H", "%P", "%an", "%ae", dateField, "%s"];
+  const formatFields = ["%H", "%P", ...authorFormatFields(useMailmap), dateField, "%s"];
   return formatFields.join(gitLogFormatFieldSeparator);
 }
 
@@ -290,6 +300,7 @@ function buildLogArgs(
   {
     refs,
     authors,
+    useMailmap,
     maxCommits,
     showRemoteBranches,
     hiddenRemotes,
@@ -307,11 +318,11 @@ function buildLogArgs(
     "log",
     "-z",
     `--max-count=${maxCommits}`,
-    `--format=${buildLogFormat(dateType)}`,
+    `--format=${buildLogFormat(dateType, useMailmap)}`,
     `--${commitOrdering}-order`
   ];
   if (onlyFollowFirstParent) args.push("--first-parent");
-  args.push(...authorArgs(authors));
+  args.push(...mailmapArgs(useMailmap), ...authorArgs(authors));
   if (refs !== null) {
     args.push(...refs);
     return args;
@@ -552,6 +563,7 @@ export async function loadCommits(
   ]);
   const sharedLogOptions = {
     authors: input.authors ?? null,
+    useMailmap: input.useMailmap === true,
     showRemoteBranches,
     hiddenRemotes,
     hiddenBranches,

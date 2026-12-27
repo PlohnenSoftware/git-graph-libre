@@ -150,7 +150,11 @@ function makeHarness(
     ...(logOptions.facts === undefined
       ? {}
       : { collectDiagnosticsFacts: async () => logOptions.facts as DiagnosticsFacts }),
-    config: { gitPath: () => "git", backend: () => "git-cli" } as unknown as Config,
+    config: {
+      gitPath: () => "git",
+      useMailmap: () => false,
+      backend: () => "git-cli"
+    } as unknown as Config,
     extensionState,
     repoManager,
     avatarManager: { clearCache },

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { SimpleGit } from "simple-git";
 
 import type { DateType, QueryResult } from "@/backend/types";
@@ -12,6 +14,7 @@ type CommitComparisonInput = {
   baseRef: string;
   compareRef: string;
   dateType: DateType;
+  useMailmap?: boolean;
   repo?: string | null;
   recordGitCommand?: GitCommandRecorder;
 };
@@ -60,7 +63,7 @@ export async function commitComparison(
     const repo = input.repo ?? null;
     const record = input.recordGitCommand;
     const [details, nameStatusLines, numStatLines] = await Promise.all([
-      fetchCommitInfo(git, input.commitHash, repo, record),
+      fetchCommitInfo(git, input.commitHash, repo, record, input.useMailmap),
       fetchComparisonDiff(git, "--name-status", input, repo, record),
       fetchComparisonDiff(git, "--numstat", input, repo, record)
     ]);

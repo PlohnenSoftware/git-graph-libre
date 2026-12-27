@@ -77,6 +77,8 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * own through a merge, searches a rename source for the blamed file only,
  * answers files that were a symlink, a submodule, or binary for diffs in their
  * history, and declines textconv drivers and `diff.indentHeuristic=false`.
+ * It shows names as the mailmap says in the graph, the details, the author
+ * list and Find when asked; before, a `.mailmap` declined the graph load.
  */
 export const EXPECTED_ENGINE_VERSION = "2.0.4";
 
@@ -118,7 +120,7 @@ export type EngineAddon = {
    * `load_commit_details` encoded as JSON: the commit's fields with its file
    * statuses, counts left null for `load_line_counts` to settle.
    */
-  loadCommitDetails(repoPath: string, hash: string): Promise<string>;
+  loadCommitDetails(repoPath: string, hash: string, useMailmap?: boolean): Promise<string>;
   /**
    * `load_line_counts` encoded as JSON: the `+N/-M` map for the given paths.
    * `from` is null to diff against the first parent (the empty tree for a
@@ -255,7 +257,7 @@ export type EngineAddon = {
    * `authors` encoded as JSON: `{ name, email }` for every author reachable
    * from any ref, which is the coverage `git log --format=%an --all` has.
    */
-  authors(repoPath: string): Promise<string>;
+  authors(repoPath: string, useMailmap?: boolean): Promise<string>;
   /**
    * `load_config` encoded as JSON: the repository configuration the view
    * shows, including each remote's fetch and push URL.

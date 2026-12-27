@@ -230,6 +230,7 @@ export const config = {
   muteCommitsNotAncestorsOfHead: (): boolean =>
     getConfig("repository.muteCommitsNotAncestorsOfHead", false),
   muteMergeCommits: (): boolean => getConfig("repository.muteMergeCommits", false),
+  useMailmap: (): boolean => getConfig("repository.useMailmap", false),
   boldCheckedOutCommit: (): boolean => getConfig("repository.boldCheckedOutCommit", false),
   showWorktreeChanges: (): boolean => getConfig("repository.showWorktreeChanges", false),
   colorCommitTypes: (): boolean => getConfig("repository.colorCommitTypes", false),

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * The Find dialogue's search, through the engine.
  *
@@ -34,6 +36,7 @@ export type EngineSearchInput = {
   showTags?: boolean;
   branches?: string[] | null;
   authors?: string[] | null;
+  useMailmap?: boolean;
   tags?: string[] | null;
   dateType: DateType;
 };
@@ -71,7 +74,8 @@ export function buildSearchOptions(input: EngineSearchInput, maxResults: number)
     showTags: input.showTags !== false,
     showRemoteBranches: input.showRemoteBranches,
     hideRemotes: normalizeHiddenRemotes(input.hiddenRemotes),
-    useAuthorDate: input.dateType === "Author Date"
+    useAuthorDate: input.dateType === "Author Date",
+    useMailmap: input.useMailmap === true
   });
 }
 

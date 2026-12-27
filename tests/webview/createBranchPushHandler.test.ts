@@ -98,6 +98,7 @@ function createHandlerHarness(repo: string) {
       showUncommittedChanges: () => false,
       shortHashLength: () => 8,
       gitPath: () => "git",
+      useMailmap: () => false,
       showTagRemotes: () => "off",
       backend: () => "git-cli"
     } as unknown as Config,

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 export function uniqueNonEmpty(values: readonly string[] | null | undefined): string[] | null {
   if (values === null || values === undefined) return null;
 
@@ -40,4 +42,18 @@ export function selectedLogRefs(opts: {
 
 export function authorArgs(authors: readonly string[] | null | undefined): string[] {
   return (uniqueNonEmpty(authors) ?? []).map((author) => `--author=${author}`);
+}
+
+/**
+ * With the mailmap on, `--author` matches the names and addresses that are shown.
+ * `%aN` maps without this flag, but `--author` only with it or with `log.mailmap`.
+ * Off adds nothing, so the command stays as it was.
+ */
+export function mailmapArgs(useMailmap: boolean | undefined): string[] {
+  return useMailmap === true ? ["--use-mailmap"] : [];
+}
+
+/** The `git log` placeholders for an author's name and email, mapped or as committed. */
+export function authorFormatFields(useMailmap: boolean | undefined): [string, string] {
+  return useMailmap === true ? ["%aN", "%aE"] : ["%an", "%ae"];
 }

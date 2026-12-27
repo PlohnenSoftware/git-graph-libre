@@ -113,6 +113,7 @@ function openViaMessageHandler(): ReflogSource {
     config: {
       backend: () => backendSetting.value,
       gitPath: () => "git",
+      useMailmap: () => false,
       dateType: () => "Author Date",
       showUncommittedChanges: () => false
     } as unknown as Config,
@@ -170,6 +171,7 @@ async function openViaCommandManager(withVerified: boolean): Promise<ReflogSourc
     outputChannel: { appendLine: () => {}, show: vi.fn() },
     config: {
       gitPath: () => "git",
+      useMailmap: () => false,
       backend: () => backendSetting.value
     } as unknown as Config,
     extensionState: {

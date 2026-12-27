@@ -23,6 +23,8 @@ const gitFieldSeparatorOutput = "\0";
 type LoadRepoInfoInput = {
   repo?: string | null;
   showStashes?: boolean;
+  /** List the authors under the names the repository's mailmap gives them. */
+  useMailmap?: boolean;
   /** Resolved Git binary path, threaded from `config.gitPath()` (mirrors `loadCommits`). */
   gitPath?: string;
   recordGitCommand?: GitCommandRecorder;
@@ -30,6 +32,7 @@ type LoadRepoInfoInput = {
 
 type GitQueryContext = {
   repo: string | null;
+  useMailmap?: boolean;
   gitPath?: string;
   record?: GitCommandRecorder;
 };
@@ -219,7 +222,7 @@ export async function loadAuthors(
   try {
     const stdout = await runGitRaw(git, {
       label: "loadRepoInfo.authors",
-      args: ["log", "--format=%an", "--all"],
+      args: ["log", context.useMailmap === true ? "--format=%aN" : "--format=%an", "--all"],
       repo: context.repo,
       record: context.record
     });
@@ -300,6 +303,7 @@ export async function loadRepoInfo(
 ): Promise<QueryResult<"loadRepoInfo">> {
   const context: GitQueryContext = {
     repo: input.repo ?? null,
+    useMailmap: input.useMailmap,
     gitPath: input.gitPath,
     record: input.recordGitCommand
   };

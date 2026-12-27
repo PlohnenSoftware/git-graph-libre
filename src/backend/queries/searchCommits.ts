@@ -1,8 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { SimpleGit } from "simple-git";
 
 import type { DateType, GitCommitSearchResult, GitLogEntry, QueryResult } from "@/backend/types";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
-import { authorArgs, selectedLogRefs } from "@/backend/utils/logFilters";
+import {
+  authorArgs,
+  authorFormatFields,
+  mailmapArgs,
+  selectedLogRefs
+} from "@/backend/utils/logFilters";
 import { toGitQueryError } from "@/backend/utils/queryError";
 import { remoteExcludeArgs } from "@/backend/utils/remoteRefs";
 
@@ -22,6 +29,7 @@ type SearchCommitsInput = {
   showTags?: boolean;
   branches?: string[] | null;
   authors?: string[] | null;
+  useMailmap?: boolean;
   tags?: string[] | null;
   dateType: DateType;
   repo?: string | null;
@@ -57,9 +65,11 @@ function refArgs(
   return args;
 }
 
-function logFormat(dateType: DateType): string {
+function logFormat({ dateType, useMailmap }: SearchCommitsInput): string {
   const dateField = dateType === "Author Date" ? "%at" : "%ct";
-  return ["%H", "%P", "%an", "%ae", dateField, "%s"].join(gitLogFormatFieldSeparator);
+  return ["%H", "%P", ...authorFormatFields(useMailmap), dateField, "%s"].join(
+    gitLogFormatFieldSeparator
+  );
 }
 
 function parseLogEntries(stdout: string): GitLogEntry[] {
@@ -94,8 +104,9 @@ async function runSearchLog(
       "log",
       "-z",
       `--max-count=${normalizeMaxResults(input.maxResults)}`,
-      `--format=${logFormat(input.dateType)}`,
+      `--format=${logFormat(input)}`,
       "--date-order",
+      ...mailmapArgs(input.useMailmap),
       ...authorArgs(input.authors),
       ...searchArgs,
       ...refArgs(
@@ -127,7 +138,7 @@ async function hashSearch(
         "log",
         "-z",
         "--max-count=1",
-        `--format=${logFormat(input.dateType)}`,
+        `--format=${logFormat(input)}`,
         `${query}^{commit}`,
         "--"
       ],
@@ -147,6 +158,7 @@ async function loadPositions(
   showTags: boolean,
   selectedRefs: string[] | null,
   authors: string[] | null | undefined,
+  useMailmap: boolean | undefined,
   context: GitQueryContext
 ): Promise<Map<string, number>> {
   const stdout = await runGitRaw(git, {
@@ -155,6 +167,7 @@ async function loadPositions(
       "log",
       "--format=%H",
       "--date-order",
+      ...mailmapArgs(useMailmap),
       ...authorArgs(authors),
       ...refArgs(showRemoteBranches, hiddenRemotes, showTags, selectedRefs),
       "--"
@@ -229,6 +242,7 @@ export async function searchCommits(
         input.showTags !== false,
         selectedRefs,
         input.authors,
+        input.useMailmap,
         context
       )
     ]);

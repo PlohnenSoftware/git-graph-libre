@@ -147,6 +147,7 @@ describe("registerMessageHandlers", () => {
         showUncommittedChanges: () => false,
         shortHashLength: () => 4,
         gitPath: () => "git",
+        useMailmap: () => false,
         showTagRemotes: () => options.showTagRemotes ?? "all",
         // Pinned to the CLI: the engine routing lives in the reader and
         // parity suites, not in these route-shape tests.
