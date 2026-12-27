@@ -1096,7 +1096,7 @@
   "rebase.predictionCapped": "Voorspelling: geen conflicten voorspeld in de eerste {0} van {1} commits (begrensd)",
   "rebase.predictionConflictOne": "Voorspelling: conflict bij {0}: 1 bestand",
   "rebase.predictionConflictMany": "Voorspelling: conflict bij {0}: {1} bestanden",
-  "rebase.predictionUnavailable": "Conflictvoorspelling niet beschikbaar (vereist Git 2.40 of nieuwer)",
+  "rebase.predictionUnavailable": "Conflictvoorspelling niet beschikbaar (vereist Git 2.45 of nieuwer)",
   "rebase.predictionFailed": "Conflictvoorspelling niet beschikbaar",
   "rebase.predictionFilesTitle": "Voorspelde conflicterende bestanden",
   "rebase.autosquashToggle": "Autosquash voor fixup!-, squash!- en amend!-commits",

@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Conflict prediction for a planned interactive-rebase todo (F2-08).
  *
  * Simulates the planned todo in order using `git merge-tree --write-tree
- * --merge-base=<parent> <accumulated> <commit>` (Git 2.40+), chaining each
+ * --merge-base=<parent> <accumulated> <commit>` (Git 2.45+), chaining each
  * clean result's tree OID into the next step and stopping at the first
  * conflict (exit status 1). Non-dropped entries (`pick`, `reword`, `edit`,
  * `squash`, `fixup`) each replay their commit's diff against its own first
@@ -16,7 +18,8 @@
  * - The cost grows with the range, so probes are capped at `probeLimit`
  *   (default {@link DEFAULT_PREDICTION_PROBE_LIMIT}) and capped runs are
  *   reported explicitly.
- * - Requires Git 2.40 or newer (`merge-tree --write-tree --merge-base`).
+ * - Requires Git 2.45 or newer: the steps hand `merge-tree` trees, which
+ *   `--merge-base` accepts only since then.
  */
 
 import { spawn } from "node:child_process";
@@ -36,7 +39,7 @@ import { toGitQueryError } from "@/backend/utils/queryError";
 export const DEFAULT_PREDICTION_PROBE_LIMIT = 20;
 
 const MIN_MERGE_TREE_MAJOR = 2;
-const MIN_MERGE_TREE_MINOR = 40;
+const MIN_MERGE_TREE_MINOR = 45;
 const EMPTY_TREE_SHA1 = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 const EMPTY_TREE_SHA256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321";
 const FULL_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
@@ -57,7 +60,7 @@ export type GitMajorMinorVersion = {
 };
 
 /**
- * Capability check seam for Git 2.40+ (`merge-tree --write-tree --merge-base`).
+ * Capability check seam for Git 2.45+ (`merge-tree --merge-base` with trees).
  * Tests inject `() => Promise.resolve(false)` to verify the unsupported path
  * without swapping the host Git binary.
  */
@@ -72,7 +75,7 @@ export type RebasePredictionInput = {
   readonly binary: string;
   /** Maximum number of non-dropped steps to simulate before reporting `"capped"`. */
   readonly probeLimit?: number;
-  /** Injectable capability check (defaults to `git --version` >= 2.40). */
+  /** Injectable capability check (defaults to `git --version` >= 2.45). */
   readonly checkMergeTreeSupport?: MergeTreeSupportCheck;
   readonly recordGitCommand?: GitCommandRecorder;
 };
@@ -155,7 +158,7 @@ export function parseGitVersion(stdout: string): GitMajorMinorVersion | null {
   return { major, minor };
 }
 
-/** Whether `version` is Git 2.40 or newer (`merge-tree --write-tree --merge-base`). */
+/** Whether `version` is Git 2.45 or newer (`merge-tree --merge-base` with trees). */
 export function supportsMergeTreeMergeBase(version: GitMajorMinorVersion | null): boolean {
   if (version === null) return false;
   if (version.major > MIN_MERGE_TREE_MAJOR) return true;

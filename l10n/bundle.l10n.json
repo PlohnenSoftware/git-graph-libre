@@ -1096,7 +1096,7 @@
   "rebase.predictionCapped": "Prediction: no conflicts predicted in the first {0} of {1} commits (capped)",
   "rebase.predictionConflictOne": "Prediction: conflict at {0}: 1 file",
   "rebase.predictionConflictMany": "Prediction: conflict at {0}: {1} files",
-  "rebase.predictionUnavailable": "Conflict prediction unavailable (requires Git 2.40 or newer)",
+  "rebase.predictionUnavailable": "Conflict prediction unavailable (requires Git 2.45 or newer)",
   "rebase.predictionFailed": "Conflict prediction unavailable",
   "rebase.predictionFilesTitle": "Predicted conflicting files",
   "rebase.autosquashToggle": "Autosquash fixup!, squash!, and amend! commits",

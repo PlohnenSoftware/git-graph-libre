@@ -1096,7 +1096,7 @@
   "rebase.predictionCapped": "預測：前 {0}/{1} 個提交預計無衝突（已達上限）",
   "rebase.predictionConflictOne": "預測：{0} 處發生衝突：1 個檔案",
   "rebase.predictionConflictMany": "預測：{0} 處發生衝突：{1} 個檔案",
-  "rebase.predictionUnavailable": "衝突預測無法使用（需要 Git 2.40 或更新版本）",
+  "rebase.predictionUnavailable": "衝突預測無法使用（需要 Git 2.45 或更新版本）",
   "rebase.predictionFailed": "衝突預測無法使用",
   "rebase.predictionFilesTitle": "預計發生衝突的檔案",
   "rebase.autosquashToggle": "自動壓縮（autosquash）fixup!、squash! 與 amend! 提交",

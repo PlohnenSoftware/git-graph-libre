@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -86,7 +88,9 @@ afterAll(() => {
 
 describe("parseGitVersion and supportsMergeTreeMergeBase", () => {
   it.each([
-    ["git version 2.40.0\n", { major: 2, minor: 40 }, true],
+    ["git version 2.45.0\n", { major: 2, minor: 45 }, true],
+    ["git version 2.44.2\n", { major: 2, minor: 44 }, false],
+    ["git version 2.40.0\n", { major: 2, minor: 40 }, false],
     ["git version 2.56.1\n", { major: 2, minor: 56 }, true],
     ["git version 2.47.1.windows.1\n", { major: 2, minor: 47 }, true],
     ["git version 2.39.3 (Apple Git-146)\n", { major: 2, minor: 39 }, false],
@@ -376,7 +380,7 @@ describe("predictRebaseConflicts (real Git)", () => {
     expect(records.filter((r) => r.label === "rebasePrediction.mergeTree")).toHaveLength(3);
   });
 
-  it("returns unavailable when the injected capability check reports Git older than 2.40", async () => {
+  it("returns unavailable when the injected capability check reports Git older than 2.45", async () => {
     const repo = initRepo();
     writeFile(repo, "a.txt", "a0\n");
     const base = commitAll(repo, "base");
