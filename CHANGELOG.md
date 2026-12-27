@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Blame past large renames is faster.** For a file that was renamed in a commit
   with hundreds of other added and deleted files, the engine now looks for the
   old name of that file only.
+- **Dependencies.** The Rust engine (`2.0.4`) moves to gitoxide `03a94632`, which
+  brings a newer library for decompressing Git objects. Contributors now build
+  with pnpm 12.31.0, which fixes a security problem in pnpm itself.
 
 ### Fixed
 
