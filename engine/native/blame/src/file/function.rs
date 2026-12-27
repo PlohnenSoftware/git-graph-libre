@@ -3,8 +3,8 @@
 // Modified for Git Graph Libre (`AGPL-3.0-or-later`): persistent `LineArena` diffing,
 // changed-path Bloom filter skip (`file_with_bloom`), per-commit hunk bucketing,
 // intermediate directory tree caching, `previous`/`boundary` tracking, bounded
-// `resource_cache` cleanup, and the recent-blob cache that skips `resource_cache` for paths it
-// already vetted (`BlobReader`).
+// `resource_cache` cleanup, the recent-blob cache that skips `resource_cache` for paths it
+// already vetted (`BlobReader`), and the rename search for the blamed file only (`rename.rs`).
 
 use std::collections::hash_map::Entry as MapEntry;
 use std::collections::{HashMap, HashSet};
@@ -12,7 +12,7 @@ use std::num::NonZeroU32;
 use std::ops::ControlFlow;
 
 use gix_diff::blob::TokenSource;
-use gix_error::{bail, message, ErrorExt, OptionExt, Result, ResultExt};
+use gix_error::{bail, message, OptionExt, Result, ResultExt};
 use gix_hash::ObjectId;
 use gix_object::bstr::{BStr, BString, ByteSlice};
 use gix_object::tree::EntryKind;
@@ -22,6 +22,7 @@ use smallvec::SmallVec;
 
 use super::arena::LineArena;
 use super::lru::OidLru;
+use super::rename::{find_rename_source, RenameSource};
 use super::{process_changes_linear, UnblamedHunk};
 use crate::bloom::{BloomIndex, BloomPathKeys};
 use crate::types::{BlamePathEntry, Start};
@@ -31,88 +32,30 @@ use crate::{BlameEntry, Options, Outcome, Statistics};
 const RESOURCE_CACHE_CLEAR_INTERVAL: usize = 256;
 /// How many bytes of blob data [`BlobReader`] keeps for parents that are diffed again later.
 const MAX_CACHED_BLOB_BYTES: usize = 16 * 1024 * 1024;
-/// How far into a blob Git and `gix-diff` look for a NUL byte to call it binary.
-const BINARY_SNIFF_BYTES: usize = 8000;
 
 /// Reads blobs for line diffs, keeping recent ones so a parent's blob read for one diff is not
 /// read again when that parent becomes the suspect.
 ///
-/// The first diff of each `(path, previous path)` pair goes through `gix-diff`'s resource cache,
-/// which applies the paths' attributes (diff driver, `binary`, `-diff`, text conversion) and
-/// declines what blame cannot diff as plain text. Later diffs of a pair that passed read the
-/// blobs straight from the object database, which hands the diff the very bytes the resource
-/// cache would have, because:
-///
-/// - The resource cache converts nothing in [`Mode::ToGit`] without worktree roots: an object's
-///   diffable form is its stored bytes, or binary. Any other set-up never takes the shortcut.
-/// - What the resource cache decides from attributes depends on the path alone, never on the
-///   commit: it reads `.gitattributes` once, from the index (or `HEAD`) at the time of the
-///   request, not from the commits being walked, so a `.gitattributes` that changes across
-///   history changes nothing here (nor for `git blame`, which also reads the current ones).
-/// - What it decides from content (a NUL byte in the first 8000 bytes, or a size above
-///   `core.bigFileThreshold`, either of which makes a blob binary unless the diff driver says
-///   otherwise) is checked again for every blob. A blob that trips either check sends that diff
-///   back through the resource cache, which settles it exactly as before.
+/// Like `git blame`, a diff compares the lines of whatever the two blobs hold, so the `binary`
+/// and `-diff` attributes, NUL bytes and `core.bigFileThreshold` change nothing. In
+/// [`Mode::ToGit`] without worktree roots, `gix-diff`'s resource cache converts nothing either,
+/// which leaves it nothing to do: blobs come straight from the object database. Any other set-up
+/// goes through the resource cache for every diff.
 ///
 /// [`Mode::ToGit`]: gix_diff::blob::pipeline::Mode::ToGit
 struct BlobReader {
     blobs: OidLru<Vec<u8>>,
-    /// `(path, previous path)` pairs whose first diff the resource cache allowed. Blame follows
-    /// one path at a time and a new pair only comes with a rename, so this stays short.
-    validated: Vec<(BString, BString)>,
-    /// Whether the resource cache diffs objects as stored, the condition for any shortcut.
+    /// Whether the resource cache would diff objects as stored, so it can be left out.
     reads_raw_objects: bool,
-    /// The size above which the resource cache treats a blob as binary, or zero for no limit.
-    large_file_threshold: u64,
 }
 
 impl BlobReader {
     fn new(resource_cache: &gix_diff::blob::Platform) -> Self {
         Self {
             blobs: OidLru::new(MAX_CACHED_BLOB_BYTES),
-            validated: Vec::new(),
             reads_raw_objects: resource_cache.filter_mode == gix_diff::blob::pipeline::Mode::ToGit
                 && resource_cache.filter.roots.is_unset(),
-            large_file_threshold: resource_cache.filter.options.large_file_threshold_bytes,
         }
-    }
-
-    fn is_validated(&self, path: &BStr, previous_path: &BStr) -> bool {
-        self.validated
-            .iter()
-            .any(|(p, pp)| p == path && pp == previous_path)
-    }
-
-    /// Remember that the resource cache diffed `previous_path` against `path` as plain text.
-    fn mark_validated(&mut self, path: &BStr, previous_path: &BStr) {
-        if self.reads_raw_objects && !self.is_validated(path, previous_path) {
-            self.validated
-                .push((path.to_owned(), previous_path.to_owned()));
-        }
-    }
-
-    /// The bytes of `blobs.previous_id` and `blobs.id`, when both are plain text by content.
-    /// Otherwise both go back into the cache and the caller asks the resource cache instead.
-    fn read_plain_pair(
-        &mut self,
-        odb: &impl gix_object::Find,
-        blobs: &BlobPair,
-    ) -> Result<Option<(Vec<u8>, Vec<u8>)>> {
-        let before = self.take_or_read(odb, blobs.previous_id)?;
-        let after = self.take_or_read(odb, blobs.id)?;
-        if self.is_plain_text(&before) && self.is_plain_text(&after) {
-            return Ok(Some((before, after)));
-        }
-        self.put(blobs.id, after);
-        self.put(blobs.previous_id, before);
-        Ok(None)
-    }
-
-    /// Whether the resource cache would read `data` as text unless a diff driver says otherwise.
-    fn is_plain_text(&self, data: &[u8]) -> bool {
-        let within_threshold =
-            self.large_file_threshold == 0 || data.len() as u64 <= self.large_file_threshold;
-        within_threshold && !data[..data.len().min(BINARY_SNIFF_BYTES)].contains(&0)
     }
 
     fn take_or_read(&mut self, odb: &impl gix_object::Find, id: ObjectId) -> Result<Vec<u8>> {
@@ -169,8 +112,15 @@ struct ParentInfo {
     id: ObjectId,
     commit_time: i64,
     tree_id: ObjectId,
+    /// The parent's blob at the path, if it has one of the suspect's kind there.
     entry: Option<ObjectId>,
+    /// The parent has an entry of another kind at the path (a symlink where the suspect has a
+    /// file, say). As for Git, the path is then new in the suspect, not renamed from elsewhere.
+    other_kind: bool,
 }
+
+/// The object a tree has at a path, and what it is.
+type TreeEntry = (ObjectId, EntryKind);
 
 /// Produce a list of consecutive [`BlameEntry`] instances indicating which commits introduced
 /// each range of the file at `start:<file_path>`.
@@ -229,8 +179,8 @@ pub fn file_with_bloom(
         return Ok(finish_outcome(out, blamed_file_blob, stats, None));
     }
 
-    // (commit_id, path, blob_oid) carried across adjacent linear steps.
-    let previous_entry = initial_entry.map(|(cid, blob_id)| (cid, file_path.to_owned(), blob_id));
+    // (commit_id, path, entry) carried across adjacent linear steps.
+    let previous_entry = initial_entry.map(|(cid, entry)| (cid, file_path.to_owned(), entry));
     let blame_path = options.debug_track_path.then(Vec::new);
     let mut walk = BlameWalk {
         odb,
@@ -241,8 +191,6 @@ pub fn file_with_bloom(
         bloom,
         stats,
         buf,
-        buf2: Vec::new(),
-        buf3: Vec::new(),
         arena,
         blob_reader,
         cached_path,
@@ -253,7 +201,6 @@ pub fn file_with_bloom(
         multi_hunks: Vec::new(),
         queue: PriorityQueue::new(),
         in_queue: HashSet::new(),
-        diff_state: gix_diff::tree::State::default(),
         previous_entry,
         blame_path,
         diffs_since_clear: 0,
@@ -305,12 +252,16 @@ struct Suspect<'p> {
     root_tree_id: ObjectId,
     /// The blob at `path` in this commit.
     entry_id: ObjectId,
+    /// Whether that blob is a file or a symlink's target.
+    kind: EntryKind,
 }
 
 /// The blob in the suspect (`id`) and the one in a parent (`previous_id`) it is diffed against.
 struct BlobPair {
     id: ObjectId,
     previous_id: ObjectId,
+    /// What both are: history is only followed between entries of the same kind.
+    kind: EntryKind,
 }
 
 /// What [`BlameWalk::scan_parents()`] learned about the parents of a suspect.
@@ -333,8 +284,6 @@ struct BlameWalk<'a, 'g, 'c, O> {
     bloom: Option<&'a BloomIndex>,
     stats: Statistics,
     buf: Vec<u8>,
-    buf2: Vec<u8>,
-    buf3: Vec<u8>,
     arena: LineArena,
     blob_reader: BlobReader,
     /// The path the cached directory entries and Bloom keys belong to.
@@ -350,9 +299,8 @@ struct BlameWalk<'a, 'g, 'c, O> {
     /// Commits still to visit, newest commit time first.
     queue: PriorityQueue<i64, ObjectId>,
     in_queue: HashSet<ObjectId>,
-    diff_state: gix_diff::tree::State,
-    /// `(commit_id, path, blob_oid)` carried across adjacent linear steps.
-    previous_entry: Option<(ObjectId, BString, ObjectId)>,
+    /// `(commit_id, path, entry)` carried across adjacent linear steps.
+    previous_entry: Option<(ObjectId, BString, TreeEntry)>,
     blame_path: Option<Vec<BlamePathEntry>>,
     diffs_since_clear: usize,
 }
@@ -472,10 +420,10 @@ where
 
         let components: SmallVec<[&[u8]; 8]> = current_file_path.split(|&b| b == b'/').collect();
         let entry = match cached_entry {
-            Some(oid) => Some(oid),
-            None => self.find_blob_entry(meta.root_tree_id, &components)?,
+            Some(entry) => Some(entry),
+            None => self.find_entry(meta.root_tree_id, &components)?,
         };
-        let Some(entry_id) = entry else {
+        let Some((entry_id, kind)) = entry else {
             for hunk in suspect_hunks {
                 store_hunk(hunk, &mut self.by_commit, &mut self.multi_hunks);
             }
@@ -487,6 +435,7 @@ where
             path: &current_file_path,
             root_tree_id: meta.root_tree_id,
             entry_id,
+            kind,
         };
         match self.scan_parents(&suspect, &meta.parents, &components)? {
             ParentScan::Identical { id, commit_time } => {
@@ -528,13 +477,13 @@ where
             .is_some_and(|since| commit_time < since.seconds)
     }
 
-    /// The blob remembered from the previous step, if it belongs to `suspect` at `path`.
+    /// The entry remembered from the previous step, if it belongs to `suspect` at `path`.
     /// The memory is used up either way.
-    fn take_previous_entry(&mut self, suspect: ObjectId, path: &BString) -> Option<ObjectId> {
+    fn take_previous_entry(&mut self, suspect: ObjectId, path: &BString) -> Option<TreeEntry> {
         self.previous_entry
             .take()
             .filter(|(id, p, _)| *id == suspect && p == path)
-            .map(|(_, _, oid)| oid)
+            .map(|(_, _, entry)| entry)
     }
 
     /// Whether the changed-path Bloom filter proves the followed path unchanged between
@@ -546,13 +495,13 @@ where
         }
     }
 
-    /// The blob at the path split into `components` in `root_tree`, if there is one.
-    fn find_blob_entry(
+    /// The entry at the path split into `components` in `root_tree`, if it is not a directory.
+    fn find_entry(
         &mut self,
         root_tree: ObjectId,
         components: &[&[u8]],
-    ) -> Result<Option<ObjectId>> {
-        find_blob_entry_cached(
+    ) -> Result<Option<TreeEntry>> {
+        find_entry_cached(
             &self.odb,
             root_tree,
             components,
@@ -600,7 +549,7 @@ where
         }
         let blob_id = self
             .take_previous_entry(suspect, current_file_path)
-            .unwrap_or_else(|| suspect.kind().null());
+            .map_or_else(|| suspect.kind().null(), |(id, _)| id);
         if let Some(bp) = &mut self.blame_path {
             bp.push(BlamePathEntry {
                 source_file_path: current_file_path.clone(),
@@ -621,13 +570,13 @@ where
         first_parent: ObjectId,
         suspect_hunks: Vec<UnblamedHunk>,
         pulled_multi: bool,
-        cached_entry: Option<ObjectId>,
+        cached_entry: Option<TreeEntry>,
         current_file_path: BString,
     ) -> Result<()> {
         let pmeta = commit_info(self.graph, &first_parent)?;
         self.stats.bloom_skips += 1;
-        if let Some(oid) = cached_entry {
-            self.previous_entry = Some((first_parent, current_file_path, oid));
+        if let Some(entry) = cached_entry {
+            self.previous_entry = Some((first_parent, current_file_path, entry));
         }
         pass_hunks_to_parent(
             suspect,
@@ -652,10 +601,12 @@ where
         let mut parent_info: SmallVec<[ParentInfo; 2]> = SmallVec::new();
         for (pid, &parent_id) in parents.iter().enumerate() {
             let pmeta = commit_info(self.graph, &parent_id)?;
-            let parent_entry = self.parent_blob_entry(suspect, &pmeta, components)?;
+            let found = self.parent_entry(suspect, &pmeta, components)?;
+            let same_kind = found.filter(|&(_, kind)| is_same_kind(kind, suspect.kind));
+            let parent_entry = same_kind.map(|(id, _)| id);
             let identical = parent_entry == Some(suspect.entry_id);
-            if let Some(pe_id) = parent_entry.filter(|_| pid == 0 || identical) {
-                self.previous_entry = Some((parent_id, suspect.path.clone(), pe_id));
+            if let Some(entry) = same_kind.filter(|_| pid == 0 || identical) {
+                self.previous_entry = Some((parent_id, suspect.path.clone(), entry));
             }
             if identical {
                 if pid == 0 && self.bloom.is_some() {
@@ -671,23 +622,24 @@ where
                 commit_time: pmeta.commit_time,
                 tree_id: pmeta.root_tree_id,
                 entry: parent_entry,
+                other_kind: found.is_some() && parent_entry.is_none(),
             });
         }
         Ok(ParentScan::Changed(parent_info))
     }
 
-    /// The blob at the suspect's path in a parent, reusing the suspect's own entry when both
+    /// The entry at the suspect's path in a parent, reusing the suspect's own entry when both
     /// commits share their root tree.
-    fn parent_blob_entry(
+    fn parent_entry(
         &mut self,
         suspect: &Suspect<'_>,
         pmeta: &CommitInfo,
         components: &[&[u8]],
-    ) -> Result<Option<ObjectId>> {
+    ) -> Result<Option<TreeEntry>> {
         if pmeta.root_tree_id == suspect.root_tree_id {
-            return Ok(Some(suspect.entry_id));
+            return Ok(Some((suspect.entry_id, suspect.kind)));
         }
-        self.find_blob_entry(pmeta.root_tree_id, components)
+        self.find_entry(pmeta.root_tree_id, components)
     }
 
     /// `suspect` changed (or added, or renamed) its file relative to every parent: diff
@@ -701,25 +653,13 @@ where
         let more_than_one_parent = parent_info.len() > 1;
         let mut first_previous_origin: Option<(ObjectId, BString)> = None;
 
-        for (index, parent) in parent_info.into_iter().enumerate() {
+        for (index, parent, change) in self.changes_from_parents(suspect, parent_info)? {
             self.enqueue(parent.id, parent.commit_time);
-            let Some(change) = self.change_from_parent(suspect, &parent)? else {
-                share_blame(
-                    &mut suspect_hunks,
-                    suspect.id,
-                    parent.id,
-                    more_than_one_parent,
-                );
-                continue;
-            };
             match change {
                 TreeDiffChange::Addition { id } => {
                     if !more_than_one_parent {
                         return Ok(self.blame_addition(suspect, suspect_hunks, id, index));
                     }
-                }
-                TreeDiffChange::Deletion => {
-                    unreachable!("file_path was verified present in suspect^{{tree}}")
                 }
                 TreeDiffChange::Modification { previous_id, id } => {
                     first_previous_origin.get_or_insert_with(|| (parent.id, suspect.path.clone()));
@@ -728,7 +668,11 @@ where
                         suspect_hunks,
                         parent.id,
                         index,
-                        &BlobPair { id, previous_id },
+                        &BlobPair {
+                            id,
+                            previous_id,
+                            kind: suspect.kind,
+                        },
                     )?;
                 }
                 TreeDiffChange::Rewrite {
@@ -747,6 +691,7 @@ where
                         &BlobPair {
                             id,
                             previous_id: source_id,
+                            kind: suspect.kind,
                         },
                     )?;
                 }
@@ -757,47 +702,67 @@ where
         Ok(ControlFlow::Continue(()))
     }
 
+    /// How the suspect's file relates to every parent, along with the index of each.
+    ///
+    /// A parent that has the very same blob under another name explains all lines. As in Git, it
+    /// takes them before any other parent is diffed, so it is then the only one returned.
+    fn changes_from_parents(
+        &mut self,
+        suspect: &Suspect<'_>,
+        parent_info: SmallVec<[ParentInfo; 2]>,
+    ) -> Result<SmallVec<[(usize, ParentInfo, TreeDiffChange); 2]>> {
+        let mut changes = SmallVec::new();
+        for (index, parent) in parent_info.into_iter().enumerate() {
+            let change = self.change_from_parent(suspect, &parent)?;
+            if matches!(&change, TreeDiffChange::Rewrite { source_id, id, .. } if source_id == id) {
+                changes.clear();
+                changes.push((index, parent, change));
+                break;
+            }
+            changes.push((index, parent, change));
+        }
+        Ok(changes)
+    }
+
     /// How the suspect's file relates to the file in `parent`: modified when the parent has
-    /// it at the same path, otherwise renamed (when rewrite tracking finds a source) or added.
+    /// it at the same path, added when the parent has something else there, otherwise renamed
+    /// (when rewrite tracking finds a source) or added.
     fn change_from_parent(
         &mut self,
         suspect: &Suspect<'_>,
         parent: &ParentInfo,
-    ) -> Result<Option<TreeDiffChange>> {
+    ) -> Result<TreeDiffChange> {
         if let Some(previous_id) = parent.entry {
-            return Ok(Some(TreeDiffChange::Modification {
+            return Ok(TreeDiffChange::Modification {
                 previous_id,
                 id: suspect.entry_id,
-            }));
+            });
         }
-        let Some(rewrites) = self.options.rewrites else {
-            return Ok(Some(TreeDiffChange::Addition {
+        let Some(rewrites) = self.options.rewrites.filter(|_| !parent.other_kind) else {
+            return Ok(TreeDiffChange::Addition {
                 id: suspect.entry_id,
-            }));
+            });
         };
-        let parent_tree_iter = self
-            .odb
-            .find_tree_iter(&parent.tree_id, &mut self.buf2)
-            .or_raise(|| message("Could not find existing iterator over a tree"))?;
-        self.stats.trees_decoded += 1;
-        let tree_iter = self
-            .odb
-            .find_tree_iter(&suspect.root_tree_id, &mut self.buf3)
-            .or_raise(|| message("Could not find existing iterator over a tree"))?;
-        self.stats.trees_decoded += 1;
-        Ok(tree_diff_with_rewrites_at_file_path(
+        let source = find_rename_source(
             &self.odb,
+            &parent.tree_id,
+            &suspect.root_tree_id,
             suspect.path.as_ref(),
-            &mut self.stats,
-            &mut self.diff_state,
-            self.resource_cache,
-            parent_tree_iter,
-            tree_iter,
             rewrites,
-        )?
-        .or(Some(TreeDiffChange::Addition {
-            id: suspect.entry_id,
-        })))
+            self.resource_cache,
+        )?;
+        self.stats.trees_decoded += 2;
+        self.stats.trees_diffed_with_rewrites += 1;
+        Ok(match source {
+            Some(RenameSource { path, blob_id }) => TreeDiffChange::Rewrite {
+                source_location: path,
+                source_id: blob_id,
+                id: suspect.entry_id,
+            },
+            None => TreeDiffChange::Addition {
+                id: suspect.entry_id,
+            },
+        })
     }
 
     /// Attribute all hunks to `suspect`, which added the file relative to its only parent.
@@ -913,41 +878,40 @@ where
     }
 
     /// The line changes from `blobs.previous_id` (at `previous_path`) to `blobs.id` (at `path`),
-    /// read through [`BlobReader`] once the resource cache has vetted that pair of paths.
+    /// read through [`BlobReader`] when the resource cache has nothing to add.
     fn blob_changes(
         &mut self,
         blobs: &BlobPair,
         path: &BStr,
         previous_path: &BStr,
     ) -> Result<Vec<super::Change>> {
-        if self.blob_reader.is_validated(path, previous_path) {
-            if let Some((before, after)) = self.blob_reader.read_plain_pair(&self.odb, blobs)? {
-                let changes = self.arena.diff_blobs(
-                    Some(blobs.id),
-                    Some(blobs.previous_id),
-                    &before,
-                    &after,
-                    self.options.diff_algorithm,
-                    &mut self.stats,
-                );
-                // The parent's blob goes in last, as the parent is usually diffed next.
-                self.blob_reader.put(blobs.id, after);
-                self.blob_reader.put(blobs.previous_id, before);
-                return Ok(changes);
-            }
+        if !self.blob_reader.reads_raw_objects {
+            return blob_changes(
+                &self.odb,
+                self.resource_cache,
+                &mut self.arena,
+                blobs,
+                path,
+                previous_path,
+                self.options.diff_algorithm,
+                &mut self.stats,
+            );
         }
-        let changes = blob_changes(
-            &self.odb,
-            self.resource_cache,
-            &mut self.arena,
-            blobs.id,
-            blobs.previous_id,
-            path,
-            previous_path,
+        let before = self
+            .blob_reader
+            .take_or_read(&self.odb, blobs.previous_id)?;
+        let after = self.blob_reader.take_or_read(&self.odb, blobs.id)?;
+        let changes = self.arena.diff_blobs(
+            Some(blobs.id),
+            Some(blobs.previous_id),
+            &before,
+            &after,
             self.options.diff_algorithm,
             &mut self.stats,
-        )?;
-        self.blob_reader.mark_validated(path, previous_path);
+        );
+        // The parent's blob goes in last, as the parent is usually diffed next.
+        self.blob_reader.put(blobs.id, after);
+        self.blob_reader.put(blobs.previous_id, before);
         Ok(changes)
     }
 
@@ -975,25 +939,6 @@ where
             if !hunk.suspects.is_empty() {
                 store_hunk(hunk, &mut self.by_commit, &mut self.multi_hunks);
             }
-        }
-    }
-}
-
-/// Hand every hunk of `suspect` to `parent_id` unchanged: shared with it when the commit
-/// has several parents, passed outright when it has just this one.
-fn share_blame(
-    suspect_hunks: &mut [UnblamedHunk],
-    suspect: ObjectId,
-    parent_id: ObjectId,
-    more_than_one_parent: bool,
-) {
-    if more_than_one_parent {
-        for hunk in suspect_hunks {
-            hunk.clone_blame(suspect, parent_id);
-        }
-    } else {
-        for hunk in suspect_hunks {
-            hunk.pass_blame(suspect, parent_id);
         }
     }
 }
@@ -1124,7 +1069,6 @@ enum TreeDiffChange {
     Addition {
         id: ObjectId,
     },
-    Deletion,
     Modification {
         previous_id: ObjectId,
         id: ObjectId,
@@ -1137,70 +1081,11 @@ enum TreeDiffChange {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn tree_diff_with_rewrites_at_file_path(
-    odb: impl gix_object::Find + gix_object::FindHeader,
-    file_path: &BStr,
-    stats: &mut Statistics,
-    state: &mut gix_diff::tree::State,
-    resource_cache: &mut gix_diff::blob::Platform,
-    parent_tree_iter: gix_object::TreeRefIter<'_>,
-    tree_iter: gix_object::TreeRefIter<'_>,
-    rewrites: gix_diff::Rewrites,
-) -> Result<Option<TreeDiffChange>> {
-    use gix_diff::tree_with_rewrites::ChangeRef;
-
-    let mut change: Option<TreeDiffChange> = None;
-    let options = gix_diff::tree_with_rewrites::Options {
-        location: Some(gix_diff::tree::recorder::Location::Path),
-        rewrites: Some(rewrites),
-    };
-    let result = gix_diff::tree_with_rewrites(
-        parent_tree_iter,
-        tree_iter,
-        || Ok(resource_cache),
-        state,
-        &odb,
-        |change_ref| {
-            if change_ref.location() == file_path {
-                change = Some(match change_ref {
-                    ChangeRef::Addition { id, .. } => TreeDiffChange::Addition { id },
-                    ChangeRef::Deletion { .. } => TreeDiffChange::Deletion,
-                    ChangeRef::Modification {
-                        previous_id, id, ..
-                    } => TreeDiffChange::Modification { previous_id, id },
-                    ChangeRef::Rewrite {
-                        source_location,
-                        source_id,
-                        id,
-                        ..
-                    } => TreeDiffChange::Rewrite {
-                        source_location: source_location.to_owned(),
-                        source_id,
-                        id,
-                    },
-                });
-                Ok(std::ops::ControlFlow::Break(()))
-            } else {
-                Ok(std::ops::ControlFlow::Continue(()))
-            }
-        },
-        options,
-    );
-    stats.trees_diffed_with_rewrites += 1;
-
-    match result {
-        Ok(_) | Err(gix_diff::tree::Error::Cancelled) => Ok(change),
-        Err(error) => Err(error.raise()),
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
 fn blob_changes(
     odb: impl gix_object::Find + gix_object::FindHeader,
     resource_cache: &mut gix_diff::blob::Platform,
     arena: &mut LineArena,
-    oid: ObjectId,
-    previous_oid: ObjectId,
+    blobs: &BlobPair,
     file_path: &BStr,
     previous_file_path: &BStr,
     diff_algorithm: gix_diff::blob::Algorithm,
@@ -1208,16 +1093,17 @@ fn blob_changes(
 ) -> Result<Vec<super::Change>> {
     use gix_diff::blob::platform::prepare_diff::{Operation, TextChange};
 
+    let (oid, previous_oid) = (blobs.id, blobs.previous_id);
     resource_cache.set_resource(
         Some(previous_oid),
-        EntryKind::Blob,
+        blobs.kind,
         previous_file_path,
         gix_diff::blob::ResourceKind::OldOrSource,
         &odb,
     )?;
     resource_cache.set_resource(
         Some(oid),
-        EntryKind::Blob,
+        blobs.kind,
         file_path,
         gix_diff::blob::ResourceKind::NewOrDestination,
         &odb,
@@ -1233,9 +1119,20 @@ fn blob_changes(
             change: TextChange::Modification(pair),
             ..
         } => pair,
+        // Binary only matters for showing a patch; blame compares the lines all the same.
+        Operation::SourceOrDestinationIsBinary if !outcome.old_or_new_is_derived => {
+            return Ok(arena.diff_blobs(
+                Some(oid),
+                Some(previous_oid),
+                &read_blob(&odb, previous_oid)?,
+                &read_blob(&odb, oid)?,
+                diff_algorithm,
+                stats,
+            ));
+        }
         Operation::SourceOrDestinationIsBinary => {
             bail!(message!(
-                "Cannot blame \"{file_path}\" against \"{previous_file_path}\": a diff resource is binary"
+                "Cannot blame \"{file_path}\" against \"{previous_file_path}\": text conversion is active"
             )
             .validation());
         }
@@ -1269,14 +1166,14 @@ fn blob_changes(
 /// Cached mapping from `(tree_oid, component_depth)` to `(entry_oid, entry_kind)`.
 type DirCache = HashMap<(ObjectId, usize), Option<(ObjectId, EntryKind)>>;
 
-fn find_blob_entry_cached(
+fn find_entry_cached(
     odb: &impl gix_object::Find,
     root_tree: ObjectId,
     components: &[&[u8]],
     dir_cache: &mut DirCache,
     buf: &mut Vec<u8>,
     stats: &mut Statistics,
-) -> Result<Option<ObjectId>> {
+) -> Result<Option<TreeEntry>> {
     let mut cur_tree = root_tree;
     let last_depth = components.len().saturating_sub(1);
     for (depth, &comp) in components.iter().enumerate() {
@@ -1293,7 +1190,7 @@ fn find_blob_entry_cached(
             return Ok(None);
         };
         if depth == last_depth {
-            return blob_at_leaf(oid, kind);
+            return Ok((kind != EntryKind::Tree).then_some((oid, kind)));
         }
         if kind != EntryKind::Tree {
             return Ok(None);
@@ -1324,16 +1221,19 @@ fn find_tree_entry(
     Ok(None)
 }
 
-/// The blob at the end of the path: a file is blamed, a directory is not found, and a
-/// symlink or submodule cannot be blamed.
-fn blob_at_leaf(oid: ObjectId, kind: EntryKind) -> Result<Option<ObjectId>> {
-    match kind {
-        EntryKind::Blob | EntryKind::BlobExecutable => Ok(Some(oid)),
-        EntryKind::Link | EntryKind::Commit => {
-            bail!(message!("Cannot blame non-blob entry kind {kind:?} at path").validation());
-        }
-        EntryKind::Tree => Ok(None),
+/// Whether history can be followed from an entry of kind `a` to one of kind `b`: between files,
+/// executable or not, and between symlinks.
+fn is_same_kind(a: EntryKind, b: EntryKind) -> bool {
+    (a == EntryKind::Link) == (b == EntryKind::Link)
+        && (a == EntryKind::Commit) == (b == EntryKind::Commit)
+}
+
+/// The start commit's entry can be blamed unless it is a submodule, which has no lines.
+fn blamable(entry: TreeEntry) -> Result<TreeEntry> {
+    if entry.1 == EntryKind::Commit {
+        bail!(message!("Cannot blame non-blob entry kind {:?} at path", entry.1).validation());
     }
+    Ok(entry)
 }
 
 fn commit_info(
@@ -1370,7 +1270,7 @@ struct InitialState {
     hunks_to_blame: Vec<UnblamedHunk>,
     out: Vec<BlameEntry>,
     first_suspect: Option<ObjectId>,
-    initial_entry: Option<(ObjectId, ObjectId)>,
+    initial_entry: Option<(ObjectId, TreeEntry)>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1389,7 +1289,7 @@ fn initial_state(
     match start {
         Start::Commit(suspect) => {
             let meta = commit_info(graph, &suspect)?;
-            let blamed_file_entry_id = find_blob_entry_cached(
+            let entry = find_entry_cached(
                 odb,
                 meta.root_tree_id,
                 &components,
@@ -1403,8 +1303,9 @@ fn initial_state(
                 )
                 .not_found()
             })?;
+            let entry = blamable(entry)?;
             let blamed_file_blob = odb
-                .find_blob(&blamed_file_entry_id, buf)
+                .find_blob(&entry.0, buf)
                 .or_raise(|| message("Could not find existing blob or commit"))?
                 .data
                 .to_vec();
@@ -1434,7 +1335,7 @@ fn initial_state(
                 hunks_to_blame,
                 out: Vec::new(),
                 first_suspect: Some(suspect),
-                initial_entry: Some((suspect, blamed_file_entry_id)),
+                initial_entry: Some((suspect, entry)),
             })
         }
         Start::Contents {
@@ -1466,8 +1367,8 @@ fn initial_state(
 
             let mut out = Vec::new();
             let meta = commit_info(graph, &first_suspect)?;
-            let Some(first_suspect_entry_id) =
-                find_blob_entry_cached(odb, meta.root_tree_id, &components, dir_cache, buf, stats)?
+            let Some(entry) =
+                find_entry_cached(odb, meta.root_tree_id, &components, dir_cache, buf, stats)?
             else {
                 emit_all_hunks(hunks_to_blame, &mut out, null_id, None, false);
                 return Ok(InitialState {
@@ -1479,15 +1380,16 @@ fn initial_state(
                 });
             };
 
+            let entry = blamable(entry)?;
             let first_suspect_blob = odb
-                .find_blob(&first_suspect_entry_id, buf)
+                .find_blob(&entry.0, buf)
                 .or_raise(|| message("Could not find existing blob or commit"))?
                 .data
                 .to_vec();
 
             let changes = arena.diff_blobs(
                 None,
-                Some(first_suspect_entry_id),
+                Some(entry.0),
                 &first_suspect_blob,
                 &blamed_file_blob,
                 options.diff_algorithm,
@@ -1518,7 +1420,7 @@ fn initial_state(
                 hunks_to_blame: remaining,
                 out,
                 first_suspect: next_suspect,
-                initial_entry: next_suspect.map(|s| (s, first_suspect_entry_id)),
+                initial_entry: next_suspect.map(|s| (s, entry)),
             })
         }
     }

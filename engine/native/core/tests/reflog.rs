@@ -456,7 +456,7 @@ fn unknown_hash_expression_and_dash_refs_decline() {
 }
 
 #[test]
-fn malformed_missing_and_non_commit_entries_decline() {
+fn malformed_and_non_commit_entries_decline() {
     require_git!();
     // A garbage line: Git skips it without counting it; the engine declines.
     let mut garbage = TestRepo::new();
@@ -466,18 +466,6 @@ fn malformed_missing_and_non_commit_entries_decline() {
     contents.push_str("this is not a reflog line\n");
     fs::write(&head_log, contents).unwrap();
     assert!(declined(engine(garbage.path(), "HEAD", 200, 0)).contains("does not parse"));
-
-    // A well-formed line pointing at an object that does not exist.
-    let mut missing = TestRepo::new();
-    let head = missing.commit_file("a.txt", "one\n", "first");
-    let head_log = missing.path().join(".git/logs/HEAD");
-    let mut contents = fs::read_to_string(&head_log).unwrap();
-    contents.push_str(&format!(
-        "{head} {} Test User <test@example.com> 1700000000 +0000\tfake: missing\n",
-        "d".repeat(40)
-    ));
-    fs::write(&head_log, contents).unwrap();
-    assert!(declined(engine(missing.path(), "HEAD", 200, 0)).contains("missing object"));
 
     // A well-formed line pointing at a tree.
     let mut tree = TestRepo::new();
@@ -490,6 +478,152 @@ fn malformed_missing_and_non_commit_entries_decline() {
     ));
     fs::write(&head_log, contents).unwrap();
     assert!(declined(engine(tree.path(), "HEAD", 200, 0)).contains("non-commit"));
+}
+
+/// Delete a loose object, as a cleanup that dropped the commit would.
+fn lose(repo: &Path, hash: &str) {
+    let path = repo.join(".git/objects").join(&hash[..2]).join(&hash[2..]);
+    fs::remove_file(path).expect("could not delete the loose object");
+}
+
+#[test]
+fn a_missing_commit_is_skipped_wherever_it_sits_as_git_does() {
+    require_git!();
+    // Oldest, middle and newest entry of both logs, with and without a
+    // commit-graph file that still lists the lost commit.
+    for position in ["oldest", "middle", "newest"] {
+        for graph in [false, true] {
+            let mut repo = TestRepo::new();
+            let lost = repo.commit_file("lost.txt", "lost\n", "lost");
+            repo.git(&["checkout", "--quiet", "--orphan", "kept"]);
+            repo.git(&["commit", "--quiet", "-m", "kept one"]);
+            repo.git(&["branch", "--quiet", "-D", "main"]);
+            repo.commit_file("b.txt", "two\n", "kept two");
+            repo.commit_file("c.txt", "three\n", "kept three");
+            if graph {
+                let list = repo.path().join("commits");
+                fs::write(&list, format!("{lost}\n")).unwrap();
+                let status = std::process::Command::new("git")
+                    .args(["commit-graph", "write", "--stdin-commits"])
+                    .current_dir(repo.path())
+                    .env("GIT_CONFIG_NOSYSTEM", "1")
+                    .env("HOME", repo.path())
+                    .stdin(fs::File::open(&list).unwrap())
+                    .status()
+                    .expect("could not run git");
+                assert!(status.success());
+            }
+            for log in [".git/logs/HEAD", ".git/logs/refs/heads/kept"] {
+                let file = repo.path().join(log);
+                let contents = fs::read_to_string(&file).unwrap();
+                let mut lines: Vec<String> = contents
+                    .lines()
+                    .filter(|line| line.split(' ').nth(1) != Some(lost.as_str()))
+                    .map(str::to_string)
+                    .collect();
+                let at = match position {
+                    "oldest" => 0,
+                    "middle" => 1,
+                    _ => lines.len(),
+                };
+                let line = format!(
+                    "{} {lost} Test User <test@example.com> 1700000000 +0000\tfake: lost",
+                    "0".repeat(40)
+                );
+                lines.insert(at, line);
+                fs::write(&file, lines.join("\n") + "\n").unwrap();
+            }
+            lose(repo.path(), &lost);
+
+            let home = repo.path();
+            for ref_name in ["HEAD", "kept"] {
+                for (limit, offset) in [(200, 0), (1, 0), (2, 1)] {
+                    assert_same(home, home, ref_name, limit, offset);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_ref_whose_own_commit_is_missing_declines() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    repo.commit_file("a.txt", "one\n", "first");
+    repo.git(&["checkout", "--quiet", "-b", "side"]);
+    let tip = repo.commit_file("b.txt", "two\n", "second");
+    repo.git(&["checkout", "--quiet", "main"]);
+    lose(repo.path(), &tip);
+    declined(engine(repo.path(), "side", 200, 0));
+}
+
+#[test]
+fn a_partial_clone_declines_rather_than_skip_what_git_would_fetch() {
+    require_git!();
+    for key in ["remote.origin.promisor", "remote.origin.partialclonefilter"] {
+        let mut repo = TestRepo::new();
+        let head = repo.commit_file("a.txt", "one\n", "first");
+        let head_log = repo.path().join(".git/logs/HEAD");
+        let mut contents = fs::read_to_string(&head_log).unwrap();
+        contents.push_str(&format!(
+            "{head} {} Test User <test@example.com> 1700000000 +0000\tfake: missing\n",
+            "d".repeat(40)
+        ));
+        fs::write(&head_log, contents).unwrap();
+        repo.git(&["config", key, "true"]);
+        assert!(declined(engine(repo.path(), "HEAD", 200, 0)).contains("promisor"));
+    }
+}
+
+#[test]
+fn a_damaged_object_declines() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    let first = repo.commit_file("a.txt", "one\n", "first");
+    repo.commit_file("b.txt", "two\n", "second");
+    let object = repo
+        .path()
+        .join(".git/objects")
+        .join(&first[..2])
+        .join(&first[2..]);
+    lose(repo.path(), &first);
+    fs::write(object, "garbage").unwrap();
+    assert!(declined(engine(repo.path(), "HEAD", 200, 0)).contains("could not read"));
+}
+
+#[test]
+fn replace_refs_decline_since_git_takes_type_and_existence_from_them() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    let first = repo.commit_file("a.txt", "one\n", "first");
+    let second = repo.commit_file("b.txt", "two\n", "second");
+    repo.commit_file("c.txt", "three\n", "third");
+    repo.git(&["replace", &second, &first]);
+    assert!(declined(engine(repo.path(), "HEAD", 200, 0)).contains("replace refs"));
+}
+
+#[test]
+fn entries_past_the_page_do_not_change_it() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    for name in ["a", "b", "c", "d"] {
+        repo.commit_file(&format!("{name}.txt"), "x\n", name);
+    }
+    // A tree as the oldest entry: Git passes over it, the engine declines only
+    // once a page has to look that far.
+    let tree = repo.git(&["rev-parse", "HEAD^{tree}"]).trim().to_string();
+    let head_log = repo.path().join(".git/logs/HEAD");
+    let contents = fs::read_to_string(&head_log).unwrap();
+    let line = format!(
+        "{} {tree} Test User <test@example.com> 1700000000 +0000\tfake: tree\n",
+        "0".repeat(40)
+    );
+    fs::write(&head_log, line + &contents).unwrap();
+
+    let home = repo.path();
+    assert_same(home, home, "HEAD", 2, 0);
+    assert_same(home, home, "HEAD", 3, 0);
+    assert!(declined(engine(home, "HEAD", 4, 0)).contains("non-commit"));
 }
 
 #[test]

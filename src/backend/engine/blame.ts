@@ -15,8 +15,8 @@
  * engine also declines (`Unsupported`) whenever Git's answer could differ
  * (shallow clones, replace refs, `blame.ignoreRevsFile` / `blame.showRoot`,
  * non-blob targets, non-UTF-8 content or paths, unverified commit encodings,
- * textconv filters, or unresolvable revisions), handing those cleanly back
- * to the CLI.
+ * textconv filters, `diff.indentHeuristic=false`, or unresolvable revisions),
+ * handing those cleanly back to the CLI.
  */
 
 import type { SimpleGit } from "simple-git";

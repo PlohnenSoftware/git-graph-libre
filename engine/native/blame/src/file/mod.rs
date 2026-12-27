@@ -14,6 +14,7 @@ use crate::types::{BlameEntry, Change, Either, LineRange, Offset, UnblamedHunk};
 pub(super) mod arena;
 pub(super) mod function;
 pub(super) mod lru;
+pub(super) mod rename;
 
 /// Whether the last line of `test` lies inside `containing_range`.
 fn actual_end_in_range(test: &Range<u32>, containing_range: &Range<u32>) -> bool {
@@ -448,12 +449,6 @@ impl UnblamedHunk {
     pub(super) fn pass_blame(&mut self, from: ObjectId, to: ObjectId) {
         if let Some(entry) = self.suspects.iter_mut().find(|entry| entry.0 == from) {
             entry.0 = to;
-        }
-    }
-
-    pub(super) fn clone_blame(&mut self, from: ObjectId, to: ObjectId) {
-        if let Some(range_in_suspect) = self.get_range(&from) {
-            self.suspects.push((to, range_in_suspect.clone()));
         }
     }
 

@@ -6,15 +6,18 @@
 //! `src/backend/queries/blame.ts`: plain revision blame (no `-w`, `-M`, `-C`, `--contents`,
 //! or ignore-revs). Anything where Git's answer could differ declines with
 //! [`ErrorKind::Unsupported`](crate::ErrorKind::Unsupported) and the caller falls back to the CLI:
-//! shallow clones, replace refs, configured `blame.ignoreRevsFile` or `blame.showRoot`, non-blob
-//! targets (symlinks, directories, gitlinks), non-UTF-8 blobs or paths, unverified commit
-//! encodings, textconv/binary diffs in history, and unresolvable revisions (so Git formats the
-//! canonical error message).
+//! shallow clones, replace refs, configured `blame.ignoreRevsFile` or `blame.showRoot`,
+//! non-UTF-8 blobs or paths, unverified commit encodings, and unresolvable revisions (so Git
+//! formats the canonical error message). What the product refuses on top of what `ggl-blame`
+//! can do (symlinks, directories and gitlinks as targets, textconv drivers, and
+//! `diff.indentHeuristic=false`) is in `refusals`. Files that count as binary for a diff, by
+//! attribute or in an older version, are blamed line by line, as `git blame` does.
 
-use std::collections::BTreeMap;
+mod refusals;
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use gix::bstr::ByteSlice;
-use gix::object::tree::EntryKind;
 use gix::odb::HeaderExt;
 
 use crate::error::{Error, Result};
@@ -140,6 +143,7 @@ pub fn read_blame(repo: &Repo, file_path: &str, rev: &str) -> Result<BlameResult
         return Err(decline("repository is a shallow clone"));
     }
     check_blame_config(&git)?;
+    refusals::check_diff_config(&git)?;
 
     if rev == "HEAD" && is_unborn_head(&git)? {
         return Ok(state_result(BlameState::Unborn, None, 0));
@@ -152,6 +156,9 @@ pub fn read_blame(repo: &Repo, file_path: &str, rev: &str) -> Result<BlameResult
     if let Some(early) = precheck_target_blob(&git, commit_id, rev, &resolved_rev, file_path)? {
         return Ok(early);
     }
+
+    // Before the walk, so that none is wasted on a file that is declined anyway.
+    refusals::check_text_conversion(&git, &BTreeSet::from([file_path.into()]))?;
 
     let diff_algorithm = git
         .diff_algorithm()
@@ -186,7 +193,8 @@ pub fn read_blame(repo: &Repo, file_path: &str, rev: &str) -> Result<BlameResult
             limit: 1000,
             track_empty: false,
         }),
-        debug_track_path: false,
+        // Records the names the file is followed to, for `refusals`.
+        debug_track_path: true,
     };
 
     let outcome = ggl_blame::file_with_bloom(
@@ -199,6 +207,9 @@ pub fn read_blame(repo: &Repo, file_path: &str, rev: &str) -> Result<BlameResult
         bloom.as_ref(),
     )
     .map_err(|e| decline(format!("ggl-blame failed: {e}")))?;
+
+    let older_names = refusals::older_names(&outcome, file_path.into());
+    refusals::check_text_conversion(&git, &older_names)?;
 
     assemble_result(&git, &resolved_rev, file_path, outcome)
 }
@@ -244,12 +255,7 @@ fn precheck_target_blob(
         return Err(decline("path does not exist at requested revision"));
     };
 
-    if !matches!(
-        entry.mode().kind(),
-        EntryKind::Blob | EntryKind::BlobExecutable
-    ) {
-        return Err(decline("target path is not a regular blob"));
-    }
+    refusals::check_target_kind(entry.mode().kind())?;
 
     let blob_id = entry.object_id();
     let header = git

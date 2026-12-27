@@ -10,19 +10,26 @@
 //! index of every shown entry is therefore its position counted from the end
 //! of the full file, gaps included, while paging counts only shown entries.
 //!
+//! An entry whose commit is missing (Git has cleaned it up) is left out the
+//! same way: counted, not shown. A partial clone is the exception, since Git
+//! fetches such a commit there.
+//!
+//! Each entry's object is checked from its header alone, so a commit with a
+//! readable header and a damaged body is shown although Git would fail on it.
+//!
 //! Git is the authority, so this module answers only what it can phrase
 //! exactly as the CLI query does. Anything else is `Unsupported` and the
 //! caller reads with the CLI instead: a line gix cannot parse (Git silently
 //! skips those, with its own idea of what counts), an entry pointing at a
-//! missing or non-commit object (Git counts it but does not show it, and a
-//! tag object even suppresses the whole listing), a symbolic ref other than
+//! non-commit object (a tag object even suppresses Git's whole listing), a
+//! ref whose own target is missing, a symbolic ref other than
 //! `HEAD` (Git resolves it before choosing a log), replace refs, non-UTF-8
 //! identity or message text, and a missing or empty `HEAD` log. That last
 //! one is Git's own fallback: with no `logs/HEAD` entries, `git log -g HEAD`
 //! on a branch reads the branch's reflog instead, under `HEAD@{N}` selectors.
 //! This module only reads: reflog writes stay on the CLI.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use crate::error::{Error, Result};
 use crate::repository::Repo;
@@ -130,7 +137,23 @@ pub fn read_reflog(
             ref_name: full,
         });
     }
-    let visible = visible_entries(&git, &counted)?;
+    // One entry past the page answers `has_more`.
+    let wanted = offset.saturating_add(limit).saturating_add(1);
+    let (visible, skipped) = visible_entries(&git, &counted, wanted)?;
+    if skipped && has_promisor(&git) {
+        return Err(decline(
+            "Git may fetch a missing commit from a promisor remote",
+        ));
+    }
+    // Git refuses a ref whose own target is gone, so skipping must not hide it.
+    // A symbolic `HEAD` was checked by `unborn_head_page`.
+    if skipped {
+        if let Some(tip) = reference.try_id() {
+            if !is_stored_commit(&git, tip.detach())? {
+                return Err(decline("the ref points at a missing object"));
+            }
+        }
+    }
     if visible.is_empty() {
         if full == "HEAD" {
             return Err(decline("no shown HEAD reflog entries"));
@@ -142,9 +165,9 @@ pub fn read_reflog(
             ref_name: full,
         });
     }
-    let total = visible.len();
-    let start = offset.min(total);
-    let end = offset.saturating_add(limit).min(total).max(start);
+    let found = visible.len();
+    let start = offset.min(found);
+    let end = offset.saturating_add(limit).min(found);
     let mut entries = Vec::with_capacity(end - start);
     for (entry, index) in &visible[start..end] {
         entries.push(ReflogEntry {
@@ -159,7 +182,7 @@ pub fn read_reflog(
     Ok(ReflogPage {
         entries,
         state: ReflogState::Entries,
-        has_more: end < total,
+        has_more: end < found,
         ref_name: full,
     })
 }
@@ -270,34 +293,67 @@ fn read_counted(reference: &gix::Reference<'_>) -> Result<Option<Vec<Counted>>> 
     Ok(Some(counted))
 }
 
-/// The entries `git log -g` shows, newest first, each with its selector
-/// index over the whole file. A missing or non-commit target declines.
+/// The newest `wanted` entries `git log -g` shows, each with its selector
+/// index over the whole file, and whether a missing commit was skipped on the
+/// way. Older entries are not looked at.
 fn visible_entries<'a>(
     git: &gix::Repository,
     counted: &'a [Counted],
-) -> Result<Vec<(&'a Counted, usize)>> {
+    wanted: usize,
+) -> Result<(Vec<(&'a Counted, usize)>, bool)> {
     let total = counted.len();
-    let mut checked: HashSet<gix::ObjectId> = HashSet::new();
+    let mut checked: HashMap<gix::ObjectId, bool> = HashMap::new();
     let mut visible: Vec<(&Counted, usize)> = Vec::new();
-    for (position, entry) in counted.iter().enumerate() {
+    let mut skipped = false;
+    for (position, entry) in counted.iter().enumerate().rev() {
+        if visible.len() == wanted {
+            break;
+        }
         if entry.new_oid.is_null() {
             continue;
         }
-        if checked.insert(entry.new_oid) {
-            match git.find_object(entry.new_oid) {
-                Ok(object) if object.kind == gix::object::Kind::Commit => {}
-                Ok(_) => {
-                    return Err(decline("a reflog entry points at a non-commit object"));
-                }
-                Err(_) => {
-                    return Err(decline("a reflog entry points at a missing object"));
-                }
+        let stored = match checked.get(&entry.new_oid) {
+            Some(&stored) => stored,
+            None => {
+                let stored = is_stored_commit(git, entry.new_oid)?;
+                checked.insert(entry.new_oid, stored);
+                stored
             }
+        };
+        if stored {
+            visible.push((entry, total - 1 - position));
+        } else {
+            skipped = true;
         }
-        visible.push((entry, total - 1 - position));
     }
-    visible.reverse();
-    Ok(visible)
+    Ok((visible, skipped))
+}
+
+/// Whether `id` is a commit in the object database, read from its header.
+/// `false` when the object is missing; any other object, or one that cannot
+/// be read, declines.
+fn is_stored_commit(git: &gix::Repository, id: gix::ObjectId) -> Result<bool> {
+    match git.try_find_header(id) {
+        Ok(Some(header)) if header.kind() == gix::object::Kind::Commit => Ok(true),
+        Ok(Some(_)) => Err(decline("a reflog entry points at a non-commit object")),
+        Ok(None) => Ok(false),
+        Err(e) => Err(decline(format!("could not read a reflog object: {e}"))),
+    }
+}
+
+/// Whether this is a partial clone, where a "missing" object may only be one
+/// Git has not fetched yet. Any mention of a promisor counts.
+fn has_promisor(git: &gix::Repository) -> bool {
+    let config = git.config_snapshot();
+    config.string("extensions.partialclone").is_some()
+        || config
+            .sections_by_name("remote")
+            .into_iter()
+            .flatten()
+            .any(|section| {
+                section.contains_value_name("promisor")
+                    || section.contains_value_name("partialclonefilter")
+            })
 }
 
 fn has_replace_refs(git: &gix::Repository) -> Result<bool> {

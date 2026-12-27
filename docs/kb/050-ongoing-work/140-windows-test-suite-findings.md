@@ -160,11 +160,25 @@ With engine `2.0.2` and the worktree status work on `main` `312d4e37`:
 - **Rust:** `cargo test --workspace --no-fail-fast` passed 391 tests before the
   rebase onto that `main`, and failed only `weight_tables_match_v8`.
 
+## Update (`2026-12-27`)
+
+Extension `1.14.1` and engine `2.0.4`, with updated dependencies:
+
+- **Vitest:** 4,450 pass, 27 fail, 72 are skipped. 26 of the 27 are known: `commandManager` 9,
+  `worktreeHandlers` 6, the Blame, Diff and Statistics panels 9, `repoFileWatcher` 1, `remoteTags` 1.
+- **The other one depends on timing.** Three tests in `gitPathRescan.test.ts` ("activate startup with
+  real git client and discovery") find the startup screen instead of the graph when the computer is
+  busy. The file passed 3 of 3 runs alone. With eight copies at once it failed in 15 of 16 runs, and on
+  the released v1.14.0 in 7 of 8, so it isn't new. Not looked into: whether only the test opens the
+  graph too early, or a user can hit it as well.
+- **Rust:** only `weight_tables_match_v8` fails.
+
 ## Follow-ups
 
 - Make `weight_tables_match_v8` independent of the platform's `pow` (above).
 - Run the Rust arm with `cargo test --no-fail-fast` (or add the flag to
   `engine:test`), so one failing target cannot hide the crates after it.
+- Find out why `gitPathRescan` sees the startup screen on a busy computer (above).
 - Make the remaining tests portable: `os.tmpdir()` instead of `/tmp`,
   separator-agnostic path assertions, platform guards for file names
   Windows forbids.

@@ -482,21 +482,25 @@ describe("readReflog parity with the CLI query", () => {
     expect(bareHead.state).toBe("none");
   });
 
-  it("declines a malformed line, a fabricated entry and a missing HEAD log", async () => {
+  it("skips an entry whose commit is missing, keeping the numbers", async () => {
+    const dir = initRepo();
+    commitFile(dir, "a");
+    const head = run(["rev-parse", "HEAD"], dir).trim();
+    fs.appendFileSync(
+      path.join(dir, ".git/logs/HEAD"),
+      `${head} ${"d".repeat(40)} Committer <committer@example.test> 1700000000 +0000\tfake: missing\n`
+    );
+
+    const result = await expectParity(dir, { ref: "HEAD" }, "engine");
+    expect(result.entries.map((e) => e.index)).toEqual([1]);
+  });
+
+  it("declines a malformed line and a missing HEAD log", async () => {
     const malformed = initRepo();
     commitFile(malformed, "a");
     fs.appendFileSync(path.join(malformed, ".git/logs/HEAD"), "this is not a reflog line\n");
     const skipped = await expectParity(malformed, { ref: "HEAD" }, "declined");
     expect(skipped.entries.length).toBeGreaterThan(0);
-
-    const missingObject = initRepo();
-    commitFile(missingObject, "a");
-    const head = run(["rev-parse", "HEAD"], missingObject).trim();
-    fs.appendFileSync(
-      path.join(missingObject, ".git/logs/HEAD"),
-      `${head} ${"d".repeat(40)} Committer <committer@example.test> 1700000000 +0000\tfake: missing\n`
-    );
-    await expectParity(missingObject, { ref: "HEAD" }, "declined");
 
     const fallback = initRepo();
     commitFile(fallback, "a");
