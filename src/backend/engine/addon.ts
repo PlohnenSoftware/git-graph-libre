@@ -73,8 +73,12 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * `merged_branches` use it, and hands repositories with `.git/info/grafts` to
  * the Git CLI. It answers every read as `2.0.2` does while the file is intact
  * and no grafts file is present.
+ * `2.0.4` reads SHA-256 repositories. Its blame follows each file name on its
+ * own through a merge, searches a rename source for the blamed file only,
+ * answers files that were a symlink, a submodule, or binary for diffs in their
+ * history, and declines textconv drivers and `diff.indentHeuristic=false`.
  */
-export const EXPECTED_ENGINE_VERSION = "2.0.3";
+export const EXPECTED_ENGINE_VERSION = "2.0.4";
 
 /**
  * The napi surface slice 16.3 uses. Extended read by read in later slices —

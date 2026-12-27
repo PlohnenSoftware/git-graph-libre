@@ -32,12 +32,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   engine cannot read is now handed to Git as unsupported instead of being
   reported as no repository at all.
 
+### Changed
+
+- **Blame reads more files itself.** The Rust engine (`2.0.4`) now also answers
+  for files with `-diff` or `binary` in `.gitattributes`, files that had binary
+  content in an older version, and files that were a symlink or a submodule
+  earlier. They used to go through the slower Git command line.
+- **Blame past large renames is faster.** For a file that was renamed in a commit
+  with hundreds of other added and deleted files, the engine now looks for the
+  old name of that file only.
+
 ### Fixed
 
 - **Blame after a merge that joins renamed files into one.** When a merged
   file's lines last changed in one commit under two different file names,
   engine blame could credit some of those lines to the wrong commit. It now
   follows each name on its own, as `git blame` does.
+- **Blame across renames.** Engine blame could stop at a rename, or follow the
+  wrong file, when several files in the same commit looked alike or when a merge
+  brought in the rename. It now picks the same file as `git blame`.
+- **Blame with `textconv` or `diff.indentHeuristic=false`.** Engine blame ignored
+  these two Git settings and could credit lines to the wrong commit. Such files
+  are now handed to Git.
 
 ## [1.14.0] - 2026-12-26
 
