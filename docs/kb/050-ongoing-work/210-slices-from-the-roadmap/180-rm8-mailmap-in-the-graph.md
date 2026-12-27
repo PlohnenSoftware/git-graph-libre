@@ -7,7 +7,7 @@ summary: >-
 
 # RM8 — Names from the mailmap
 
-Status: ready to claim
+Status: claimed by Claude Sonnet 5.6 on 2026-12-28 00:01
 
 Needs: —
 
