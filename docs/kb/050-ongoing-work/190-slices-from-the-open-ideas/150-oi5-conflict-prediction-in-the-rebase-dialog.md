@@ -9,9 +9,11 @@ summary: >-
 
 # OI5 — Say before a rebase whether it will conflict
 
-Status: **proposal** (`2026-12-26`). The maintainer allowed this half of the dropped
-F2-09 to come back on its own and asked what it would look like. Build it only after
-their answer.
+Status: claimed by Claude Sonnet 5.6 on 2026-12-28
+
+The maintainer allowed this half of the dropped F2-09 to come back on its own and
+asked what it would look like. On `2026-12-28` they asked for it to be built, with
+the proposed look below.
 
 Needs: —
 
