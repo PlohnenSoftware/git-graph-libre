@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A `ggl` command for coding agents (first step).** `ggl brief` reports a
+  repository's branch, upstream, changed files, running operation, stashes,
+  worktrees and last commits as text or JSON, without VS Code and without
+  writing anything. It reads only repositories you allowed with `ggl trust`.
+  The extension does not put it on your path yet; see **Command line for coding
+  agents** in the README.
 - **Repository order.** `git-graph-libre.repository.order` sets the order of the
   repository list: by full path (`path`, the default and the order until now), by
   the name the list shows (`name`), or with the repository you opened last first
