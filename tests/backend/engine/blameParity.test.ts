@@ -23,8 +23,8 @@ import { setOperationLog } from "@/backend/utils/operationLog";
  * `loadBlame` and returns a valid payload. Everything else — working-tree
  * blame, unsaved buffers, `-w`/`-M`/`-C`/ignore-revs, and every engine
  * decline (shallow clones, replace refs, `blame.ignoreRevsFile`, symlinks,
- * missing older paths) — falls back cleanly to `loadBlame` on the CLI with
- * identical output.
+ * textconv drivers, missing older paths) — falls back cleanly to `loadBlame`
+ * on the CLI with identical output.
  */
 
 const T1 = "2001-01-01T00:00:00+0200";
@@ -491,6 +491,31 @@ describe("readBlame parity against real Git CLI", () => {
     await expectParity(linked, { filePath: "ok.txt", rev: "HEAD" }, "engine");
   });
 
+  it("matches CLI on files that count as binary for diffs or were a symlink before", async () => {
+    const repo = initRepo();
+    writeFile(repo, ".gitattributes", "a.lock -diff\n");
+    writeFile(repo, "a.lock", "one\n");
+    writeFile(repo, "zero.txt", Buffer.from("one\0\ntwo\n"));
+    writeFile(repo, "target", "one\n");
+    run(["add", "."], repo);
+    // Written to the index, so that no file system has to support symlinks.
+    const target = run(["hash-object", "target"], repo).trim();
+    run(["update-index", "--add", "--cacheinfo", `120000,${target},was-link.txt`], repo);
+    const env = { GIT_AUTHOR_DATE: T1, GIT_COMMITTER_DATE: T1 };
+    run(["commit", "-q", "-m", "first"], repo, env);
+    writeFile(repo, "a.lock", "one\ntwo\n");
+    writeFile(repo, "zero.txt", "one\ntwo\nthree\n");
+    // Where symlinks are off, Git would keep the index's symlink mode for the new file.
+    run(["rm", "-q", "--cached", "was-link.txt"], repo);
+    writeFile(repo, "was-link.txt", "one\ntwo\n");
+    commitAll(repo, "second", { GIT_AUTHOR_DATE: T2, GIT_COMMITTER_DATE: T2 });
+
+    for (const filePath of ["a.lock", "zero.txt", "was-link.txt"]) {
+      await expectParity(repo, { filePath, rev: "HEAD" }, "engine");
+    }
+    await expectParity(repo, { filePath: "was-link.txt", rev: "HEAD~1" }, "declined");
+  });
+
   it("declines cleanly to CLI for every unsupported flag, setting, and repository shape", async () => {
     const repo = initRepo();
     writeFile(repo, "f.txt", "  line one\nline two\n");
@@ -545,6 +570,16 @@ describe("readBlame parity against real Git CLI", () => {
     run(["config", "blame.showRoot", "true"], repo);
     await expectParity(repo, { filePath: "f.txt", rev: "HEAD" }, "declined");
     run(["config", "--unset", "blame.showRoot"], repo);
+
+    // Settings that change which lines Git compares
+    run(["config", "diff.indentHeuristic", "false"], repo);
+    await expectParity(repo, { filePath: "f.txt", rev: "HEAD" }, "declined");
+    run(["config", "--unset", "diff.indentHeuristic"], repo);
+    run(["config", "diff.up.textconv", "tr a-z A-Z <"], repo);
+    writeFile(repo, ".git/info/attributes", "f.txt diff=up\n");
+    await expectParity(repo, { filePath: "f.txt", rev: "HEAD" }, "declined");
+    writeFile(repo, ".git/info/attributes", "");
+    await expectParity(repo, { filePath: "f.txt", rev: "HEAD" }, "engine");
 
     // Replace ref
     run(["replace", second, first], repo);
