@@ -206,6 +206,40 @@ lists every feature, setting and command, with a search.
 - **Devcontainer ready**: Works in remote and container environments
 - **Internationalization**: English, Dutch, Polish, zh-CN, and zh-TW
 
+## Command line for coding agents
+
+`ggl` answers questions about a repository for coding agents and scripts,
+without VS Code. For now it has one question, `brief`, and it only reads. The
+extension does not put it on your path yet; build it from source with
+`node esbuild.js`, which writes `out/ggl.js`. It needs Node 20.18 or newer and
+Git 2.36 or newer.
+
+```bash
+node out/ggl.js trust            # once per repository, typed by you
+node out/ggl.js brief --json     # or: brief --repo <folder>
+```
+
+- **`brief`** reports the branch or detached HEAD, upstream with commits ahead
+  and behind, staged, unstaged, untracked and conflicted files, a running
+  rebase, merge, cherry-pick, revert, `git am` or bisect, stashes, worktrees
+  with lock reasons, and the last 10 commits. It shows at most 200 files, 50
+  stashes and 50 worktrees in an answer of at most 64 KiB, gives each Git
+  process 10 seconds, and lists under `limits` what was cut or not looked at.
+- **Trust.** `brief` reads only repositories on your own list. `ggl trust
+  [folder]` adds one after you type its folder name on a terminal, and covers
+  all its worktrees; `--list` shows the list and `--remove` takes one off. It
+  is `trusted.json` in `%APPDATA%\git-graph-libre` on Windows, else in
+  `$XDG_CONFIG_HOME/git-graph-libre` or `~/.config/git-graph-libre`. Git Bash's
+  own window (mintty) does not count as a terminal; use PowerShell, cmd,
+  Windows Terminal or `winpty`.
+- **What trust does not do.** It is not a sandbox. An agent with a raw shell can
+  run Git itself and could type the confirmation. The list protects clients that
+  only have `ggl`, and stops accidental reads of a repository nobody looked at.
+  A trusted repository's clean filters can still run while its changes are read.
+- **Reads stay reads.** No index refresh, fetch, hooks, file system monitor or
+  external diff program, and submodule work trees are not entered.
+- Exit codes: `0` answered, `1` failed, `2` bad input, `3` not trusted.
+
 ## Performance
 
 Medians of 11 warm, alternating runs on `git.git` (83,281 commits, Git
