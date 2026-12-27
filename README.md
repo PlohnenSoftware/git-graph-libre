@@ -209,7 +209,7 @@ lists every feature, setting and command, with a search.
 ## Command line for coding agents
 
 `ggl` answers questions about a repository for coding agents and scripts,
-without VS Code. For now it has one question, `brief`, and it only reads. The
+without VS Code, on the command line or as an MCP server. It only reads. The
 extension does not put it on your path yet; build it from source with
 `node esbuild.js`, which writes `out/ggl.js`. It needs Node 20.18 or newer and
 Git 2.36 or newer.
@@ -225,7 +225,12 @@ node out/ggl.js brief --json     # or: brief --repo <folder>
   with lock reasons, and the last 10 commits. It shows at most 200 files, 50
   stashes and 50 worktrees in an answer of at most 64 KiB, gives each Git
   process 10 seconds, and lists under `limits` what was cut or not looked at.
-- **Trust.** `brief` reads only repositories on your own list. `ggl trust
+- **`batch`** takes 1 to 10 questions about one repository, runs four at a
+  time, and gives each its own answer or error:
+  `node out/ggl.js batch --questions '[{"command":"brief"}]'` (bash or
+  PowerShell 7.3+). The whole answer stays within about 64 KiB; an answer that
+  does not fit is named, so that you can ask it on its own.
+- **Trust.** `ggl` reads only repositories on your own list. `ggl trust
   [folder]` adds one after you type its folder name on a terminal, and covers
   all its worktrees; `--list` shows the list and `--remove` takes one off. It
   is `trusted.json` in `%APPDATA%\git-graph-libre` on Windows, else in
@@ -238,7 +243,24 @@ node out/ggl.js brief --json     # or: brief --repo <folder>
   A trusted repository's clean filters can still run while its changes are read.
 - **Reads stay reads.** No index refresh, fetch, hooks, file system monitor or
   external diff program, and submodule work trees are not entered.
-- Exit codes: `0` answered, `1` failed, `2` bad input, `3` not trusted.
+- Exit codes: `0` answered, `1` failed, `2` bad input, `3` not trusted. A
+  `batch` in which single questions failed still exits `0`.
+
+### MCP server
+
+`ggl mcp` offers `brief` and `batch` to an agent as tools over stdin and
+stdout. Each call must name the repository in `repo`, and there is no tool that
+gives trust, so run `ggl trust` yourself first. For Claude Code, with the path
+of your checkout:
+
+```bash
+claude mcp add ggl -- node /path/to/git-graph-libre/out/ggl.js mcp
+claude mcp list   # ggl: ... Connected
+```
+
+Other agents that start a stdio MCP server take the same command and
+arguments. The server speaks MCP `2026-07-28`, and the `initialize` handshake
+of `2025-11-25` and `2025-06-18`. A line it receives may be at most 64 KiB.
 
 ## Performance
 

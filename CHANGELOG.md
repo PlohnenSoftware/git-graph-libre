@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writing anything. It reads only repositories you allowed with `ggl trust`.
   The extension does not put it on your path yet; see **Command line for coding
   agents** in the README.
+- **An MCP server and batches for coding agents.** `ggl mcp` offers `brief` and
+  the new `batch` to agents that speak the Model Context Protocol. `batch` asks
+  up to 10 questions about one repository at once, and one that fails leaves the
+  others answered.
 
 ## [1.15.2] - 2026-12-31
 

@@ -28,7 +28,8 @@ The extension is already split into clean layers:
   tag, merge, and commit operations.
 - Agent command: `src/agent/` is built to `out/ggl.js`, runs without VS Code
   and never imports `vscode`. `cli.ts` parses, `commands/index.ts` lists the
-  commands, `repo.ts` and `trust.ts` bind a request to one trusted repository,
+  commands (`commands/batch.ts` asks several at once), `mcp.ts` serves them as
+  an MCP server without an SDK, `repo.ts` and `trust.ts` bind a request to one trusted repository,
   `git.ts` hardens every Git read over `runGitWithTimeout`, and `envelope.ts`
   redacts and limits the answer. Its rules are "Interface and safety contract"
   (Ongoing work). The backend reaches `vscode` only through the lazy `@/l10n`
