@@ -4,7 +4,7 @@ import path from "node:path";
 
 import * as vscode from "vscode";
 
-import { buildExtensionUri, getPathFromStr } from "@/backend/utils/path";
+import { getPathFromStr } from "@/backend/utils/path";
 import { abbrevCommit } from "@/backend/utils/string";
 import type {
   BlameCommitPopoverMessage,
@@ -25,6 +25,7 @@ import { encodeDiffDocUri } from "@/diffDocProvider";
 import type { DiffTabRequest } from "@/diffTabTypes";
 import { tabIconPaths } from "@/extension/tabIcon";
 import { copyToClipboard } from "@/extension/utils/clipboard";
+import { buildExtensionUri } from "@/extension/utils/extensionUri";
 import * as l10n from "@/l10n";
 import { RepoFileWatcher } from "@/repoFileWatcher";
 import type { TelemetryReporter } from "@/telemetry";

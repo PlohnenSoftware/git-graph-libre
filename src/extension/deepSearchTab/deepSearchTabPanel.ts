@@ -2,7 +2,6 @@
 
 import * as vscode from "vscode";
 
-import { buildExtensionUri } from "@/backend/utils/path";
 import { config } from "@/config";
 import {
   DEEP_SEARCH_PAGE_SIZE,
@@ -29,6 +28,7 @@ import {
 import { buildCommitTabHtml } from "@/extension/commitTabHtml";
 import type { RepoManager } from "@/extension/repoManager";
 import { tabIconPaths } from "@/extension/tabIcon";
+import { buildExtensionUri } from "@/extension/utils/extensionUri";
 import * as l10n from "@/l10n";
 import { normalizeReflogRecoveryAction } from "@/reflogTabTypes";
 import type { TelemetryReporter } from "@/telemetry";

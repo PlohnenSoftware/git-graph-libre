@@ -4,8 +4,8 @@ import * as vscode from "vscode";
 
 import { engineComponentStatus } from "@/backend/engine/index";
 import { getNonce } from "@/backend/utils/nonce";
-import { buildExtensionUri } from "@/backend/utils/path";
 import type { Config } from "@/config";
+import { buildExtensionUri } from "@/extension/utils/extensionUri";
 import type { ExtensionState } from "@/extensionState";
 import * as l10n from "@/l10n";
 import { isConsentPending } from "@/telemetry/consentPrompt";

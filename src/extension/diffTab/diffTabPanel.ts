@@ -1,6 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import * as vscode from "vscode";
-
-import { buildExtensionUri } from "@/backend/utils/path";
 import { config } from "@/config";
 import type {
   DiffTabLabels,
@@ -11,6 +10,7 @@ import type {
   DiffTabWebviewMessage
 } from "@/diffTabTypes";
 import { tabIconPaths } from "@/extension/tabIcon";
+import { buildExtensionUri } from "@/extension/utils/extensionUri";
 import * as l10n from "@/l10n";
 import type { TelemetryReporter } from "@/telemetry";
 import { createTabOpenReporter, TAB_FEATURE_DIFF } from "@/telemetry/tabOpen";
