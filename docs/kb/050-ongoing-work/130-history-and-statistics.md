@@ -136,6 +136,7 @@ both themes. Nothing is pushed.
   **1.0.33** on `gg-plus/next` only (`main` and release 1.11.0 stay on
   1.0.32). Follow-up for the maintainer: whether the graph's own mailmap
   decline in `load_commits` and the `authors` filter should share this code.
+  RM8 answered it: they do, behind `repository.useMailmap`.
   Gates: Rust arm (fmt, clippy, check, test) clean; addon rebuilt
   (`engineVersion` 1.0.33); strict Biome, typecheck, KB check; backend 1,679
   passed (60 skipped) and webview 1,152 passed.
