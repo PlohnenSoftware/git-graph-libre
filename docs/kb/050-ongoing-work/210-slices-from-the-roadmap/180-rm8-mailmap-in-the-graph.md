@@ -56,8 +56,9 @@ Leave `2.0.3` as it is. It isn't released yet, so it may still change.
   - `bb6352b7 G docs(kb): claim the mailmap slice (RM8)`
   - `5dc23839 G feat(engine): show names as the repository's mailmap says (RM8)`
   - `5ed8e067 G feat(graph): read names through the mailmap on both backends (RM8)`
-  - `699c538e G feat(graph): add a setting that uses the repository's mailmap (RM8)`
-  - `a64c850c G docs(kb): record what the mailmap setting closes (RM8)`
+  - `09851395 G feat(graph): add a setting that uses the repository's mailmap (RM8)`, which also
+    holds `docs(kb): record what the mailmap setting closes (RM8)`. They were two commits,
+    `699c538e` and `a64c850c`, until `main` was rewritten on `2026-12-28`
   - plus the commit of this report
 - **Pull request:** #167, ready for review
 - **Changelog and docs:** an entry under `[Unreleased]`, a row in `README.md`'s settings table, and
