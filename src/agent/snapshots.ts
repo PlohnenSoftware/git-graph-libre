@@ -154,6 +154,79 @@ export type HunkChange = { state: State; index: number | null; start: number };
 
 const touches = (a: Range, b: Range) => a.start <= b.end + 1 && b.start <= a.end + 1;
 
+/** The first place in `hunks` whose `key` reaches `at`; they are sorted by it. */
+function firstFrom(hunks: readonly StoredHunk[], key: "start" | "end", at: number): number {
+  let low = 0;
+  let high = hunks.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (hunks[middle][key] < at) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** Follows the links over taken places, shortening them for the next time. */
+function free(links: Int32Array, from: number): number {
+  let at = from;
+  while (links[at] !== at) {
+    links[at] = links[links[at]];
+    at = links[at];
+  }
+  return at;
+}
+
+/**
+ * Hunks in the order of their place, each taken once. A taken one is not looked
+ * at again, so that comparing many hunks does not grow with their square.
+ */
+class Places {
+  /** `after[i]` leads to the first free place from i on. */
+  private readonly after: Int32Array;
+  /** `before[i + 1]` leads to one more than the last free place up to i. */
+  private readonly before: Int32Array;
+
+  constructor(private readonly hunks: readonly StoredHunk[]) {
+    this.after = Int32Array.from({ length: hunks.length + 1 }, (_, i) => i);
+    this.before = this.after.slice();
+  }
+
+  private take(index: number): StoredHunk {
+    this.after[index] = index + 1;
+    this.before[index + 1] = index;
+    return this.hunks[index];
+  }
+
+  /** Takes the free one that starts nearest to `at`, at most `within` away. */
+  takeNearest(at: number, within: number): StoredHunk | null {
+    const from = firstFrom(this.hunks, "start", at);
+    const distance = (index: number) =>
+      index < 0 || index >= this.hunks.length
+        ? Number.POSITIVE_INFINITY
+        : Math.abs(this.hunks[index].start - at);
+    const below = free(this.before, from) - 1;
+    const above = free(this.after, from);
+    const nearest = distance(below) <= distance(above) ? below : above;
+    const found = distance(nearest);
+    return Number.isFinite(found) && found <= within ? this.take(nearest) : null;
+  }
+
+  /** Takes the free one that touches `hunk` and starts nearest to it. */
+  takeTouching(hunk: Range): StoredHunk | null {
+    let best = -1;
+    let distance = Number.POSITIVE_INFINITY;
+    // The hunks of one diff do not overlap, so their ends are sorted as well.
+    let index = free(this.after, firstFrom(this.hunks, "end", hunk.start - 1));
+    for (; index < this.hunks.length; index = free(this.after, index + 1)) {
+      const old = this.hunks[index];
+      if (old.start > hunk.end + 1) break;
+      const apart = Math.abs(old.start - hunk.start);
+      if (touches(old, hunk) && apart < distance) [best, distance] = [index, apart];
+    }
+    return best < 0 ? null : this.take(best);
+  }
+}
+
 /**
  * Which hunks are new, changed or gone. A hunk with the same changed lines is
  * the same one; in an unchanged base it must also be at the same place. Of the
@@ -164,26 +237,32 @@ export function compareHunks(
   now: readonly StoredHunk[],
   sameBase: boolean
 ): HunkChange[] {
-  const left = new Set(before);
-  const take = (hunk: StoredHunk, matches: (old: StoredHunk) => boolean) => {
-    const [found] = [...left]
-      .filter(matches)
-      .sort((a, b) => Math.abs(a.start - hunk.start) - Math.abs(b.start - hunk.start));
-    if (found !== undefined) left.delete(found);
-    return found !== undefined;
-  };
+  const sorted = [...before].sort((a, b) => a.start - b.start);
+  const byHash = new Map<string, StoredHunk[]>();
+  for (const old of sorted) {
+    const group = byHash.get(old.hash);
+    if (group === undefined) byHash.set(old.hash, [old]);
+    else group.push(old);
+  }
+  const equal = new Map([...byHash].map(([hash, group]) => [hash, new Places(group)]));
+  const taken = new Set<StoredHunk>();
+  const within = sameBase ? 0 : Number.POSITIVE_INFINITY;
   const unmatched = now
     .map((hunk, index) => ({ hunk, index }))
-    .filter(
-      ({ hunk }) =>
-        !take(hunk, (old) => old.hash === hunk.hash && (!sameBase || old.start === hunk.start))
-    );
-  const changes: HunkChange[] = unmatched.map(({ hunk, index }) => ({
-    state: take(hunk, (old) => touches(old, hunk)) ? "changed" : "new",
-    index,
-    start: hunk.start
-  }));
-  for (const old of left) changes.push({ state: "gone", index: null, start: old.start });
+    .filter(({ hunk }) => {
+      const old = equal.get(hunk.hash)?.takeNearest(hunk.start, within) ?? null;
+      if (old !== null) taken.add(old);
+      return old === null;
+    });
+  const rest = new Places(sorted.filter((old) => !taken.has(old)));
+  const changes: HunkChange[] = unmatched.map(({ hunk, index }) => {
+    const old = rest.takeTouching(hunk);
+    if (old !== null) taken.add(old);
+    return { state: old === null ? "new" : "changed", index, start: hunk.start };
+  });
+  for (const old of before) {
+    if (!taken.has(old)) changes.push({ state: "gone", index: null, start: old.start });
+  }
   return changes;
 }
 

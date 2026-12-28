@@ -78,6 +78,59 @@ describe("comparing hunks", () => {
     expect(compareHunks(before, now, true).map((one) => one.state)).toEqual(["new", "gone"]);
   });
 
+  it("matches equal hunks by the nearest place, and reports what is left", () => {
+    const before = [hunk("a", 1), hunk("a", 10), hunk("a", 20)];
+    // Moved by a changed base: each takes the nearest old one that is still free.
+    expect(compareHunks(before, [hunk("a", 12), hunk("a", 13)], false)).toEqual([
+      { state: "gone", index: null, start: 1 }
+    ]);
+    expect(compareHunks(before, [hunk("a", 2), hunk("a", 11), hunk("a", 40)], false)).toEqual([]);
+    expect(compareHunks([hunk("a", 5)], [hunk("a", 1), hunk("a", 9)], false)).toEqual([
+      { state: "new", index: 1, start: 9 }
+    ]);
+    // In an unchanged base one that moved is another one.
+    expect(compareHunks(before, [hunk("a", 10), hunk("a", 30)], true)).toEqual([
+      { state: "new", index: 1, start: 30 },
+      { state: "gone", index: null, start: 1 },
+      { state: "gone", index: null, start: 20 }
+    ]);
+  });
+
+  it("takes the nearest of the touching hunks for the changed one", () => {
+    const before = [hunk("a", 1, 3), hunk("b", 5, 6), hunk("c", 9)];
+    expect(compareHunks(before, [hunk("x", 4, 5)], true)).toEqual([
+      { state: "changed", index: 0, start: 4 },
+      { state: "gone", index: null, start: 1 },
+      { state: "gone", index: null, start: 9 }
+    ]);
+  });
+
+  it.each([
+    ["the same hunks", (i: number) => `h${i}`],
+    ["all hunks rewritten", (i: number) => `new${i}`],
+    ["equal hunks", () => "equal"]
+  ])("does not look at every old hunk for every new one: %s", (_, hashNow) => {
+    // Counting reads, not time: a slow machine gives the same number.
+    const count = 2000;
+    let reads = 0;
+    const counted = (hash: string, start: number): StoredHunk => ({
+      hash,
+      end: start,
+      get start() {
+        reads++;
+        return start;
+      }
+    });
+    const before = Array.from({ length: count }, (_, i) =>
+      counted(hashNow(0) === "equal" ? "equal" : `h${i}`, 3 * i + 1)
+    );
+    const now = Array.from({ length: count }, (_, i) => counted(hashNow(i), 3 * i + 1));
+
+    compareHunks(before, now, false);
+
+    expect(reads).toBeLessThan(100 * count);
+  });
+
   it("matches equal hunks one to one", () => {
     const twice = [hunk("a", 1), hunk("a", 8)];
     expect(compareHunks(twice, [hunk("a", 8)], true)).toEqual([
