@@ -3,10 +3,15 @@
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ChangesData } from "@/agent/commands/changes";
+import {
+  type ChangesData,
+  HUNKS_PER_FILE_LIMIT,
+  UNCOMMITTED_FILE_LIMIT
+} from "@/agent/commands/changes";
 import {
   cacheDir,
   compareFiles,
@@ -214,6 +219,146 @@ describe("ggl changes", () => {
 
     expect(next.file("bin")).toMatchObject({ state: "changed", hunks: [] });
     expect(next.file("f")).toMatchObject({ state: "gone", hunks: [{ state: "gone", at: 1 }] });
+  });
+
+  it("lists every file when one of them has very many hunks", async () => {
+    const lines = (word: string) =>
+      Array.from({ length: 4000 }, (_, i) => `${i % 2 === 0 ? word : "same"} ${i}\n`).join("");
+    const repo = await repoWith("b", "c");
+    commit(repo, "a.txt", lines("old"));
+    write(repo, "a.txt", lines("new"));
+    write(repo, "b", numbered({ 1: "small" }));
+    write(repo, "c", numbered({ 2: "small" }));
+
+    const first = await ask(repo);
+
+    expect(first.data.uncommitted.map((one) => one.path)).toEqual(["a.txt", "b", "c"]);
+    const big = first.file("a.txt");
+    expect(big?.hunks).toHaveLength(HUNKS_PER_FILE_LIMIT);
+    expect(big?.more).toBe(2000 - HUNKS_PER_FILE_LIMIT);
+    expect(first.limits).not.toContain("cut to");
+    expect((await ggl(["changes"], repo)).out).toContain(
+      `${2000 - HUNKS_PER_FILE_LIMIT} more hunks`
+    );
+    expect((await ask(repo, first.data.token)).data.uncommitted).toEqual([]);
+  });
+
+  /** Asks with each new token until nothing is left, and answers the paths of each call. */
+  async function drain(repo: string, token?: string): Promise<string[][]> {
+    const batches: string[][] = [];
+    let next = token;
+    for (let call = 0; call < 10; call++) {
+      const { data, limits } = await ask(repo, next);
+      expect(limits).not.toContain("cut to");
+      next = data.token;
+      if (data.uncommitted.length === 0) return batches;
+      batches.push(data.uncommitted.map((one) => `${one.state} ${one.path}`));
+    }
+    throw new Error("did not end");
+  }
+
+  const names = (count: number) =>
+    Array.from({ length: count }, (_, i) => `n${String(i).padStart(3, "0")}`);
+
+  it("does not count a file that it did not list as seen", async () => {
+    const repo = await repoWith("f");
+    const files = names(UNCOMMITTED_FILE_LIMIT + 30);
+    for (const name of files) write(repo, name, "one\n");
+
+    const batches = await drain(repo);
+    expect(batches.map((batch) => batch.length)).toEqual([UNCOMMITTED_FILE_LIMIT, 30]);
+    expect(batches.flat()).toEqual(files.map((name) => `new ${name}`));
+
+    // The same for files that changed and for files that are gone.
+    const { data } = await ask(repo);
+    const seen = (await ask(repo, data.token)).data.token;
+    for (const name of files) write(repo, name, "two\n");
+    const changed = await drain(repo, seen);
+    expect(changed.flat()).toEqual(files.map((name) => `changed ${name}`));
+
+    let token = (await ask(repo)).data.token;
+    token = (await ask(repo, token)).data.token;
+    for (const name of files) fs.rmSync(path.join(repo, name));
+    const gone = await drain(repo, token);
+    expect(gone.flat()).toEqual(files.map((name) => `gone ${name}`));
+  });
+
+  it("pages the files instead of losing them to the size of the answer", async () => {
+    const repo = newRepo();
+    git(["config", "core.autocrlf", "false"], repo);
+    const files = names(90);
+    for (const name of files) write(repo, name, numbered());
+    git(["add", "."], repo);
+    git(["commit", "-qm", "files"], repo);
+    await trust(repo);
+    const edited = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [2 * i + 1, "x"]));
+    for (const name of files) write(repo, name, numbered(edited));
+
+    const batches = await drain(repo);
+
+    expect(batches.length).toBeGreaterThan(1);
+    expect(batches.flat()).toEqual(files.map((name) => `new ${name}`));
+  });
+
+  it("says that a large file is judged by size and time", async () => {
+    const repo = await repoWith("f");
+    write(repo, "large.txt", "x".repeat(1024 * 1024 + 1));
+    const first = await ask(repo);
+    expect(first.limits).toContain("likely");
+    const later = new Date(Date.now() + 60_000);
+    fs.utimesSync(path.join(repo, "large.txt"), later, later);
+
+    const next = await ask(repo, first.data.token);
+
+    expect(next.file("large.txt", "untracked")).toMatchObject({ state: "changed" });
+    expect(next.limits).toContain("over 1 MiB");
+    expect(next.limits).toContain("likely");
+  });
+
+  it.skipIf(process.platform !== "linux")("names the files whose names are not UTF-8", async () => {
+    const repo = await repoWith("f");
+    const name = Buffer.concat([Buffer.from(`${repo}/bad-`), Buffer.from([0xff])]);
+    fs.writeFileSync(name, "one\n");
+    const first = await ask(repo);
+    fs.writeFileSync(name, "two\n");
+
+    const next = await ask(repo, first.data.token);
+
+    expect(first.limits).toContain("not UTF-8");
+    expect(next.limits).toContain("not UTF-8");
+  });
+
+  it("does not call a fetched branch rewritten in a shallow clone", async () => {
+    const source = await repoWith("f", "g");
+    const clone = gitPath(tempDir(), "shallow");
+    git(["clone", "-q", "--depth=1", pathToFileURL(source).href, clone], tempDir());
+    await trust(clone);
+    const { data } = await ask(clone);
+    commit(source, "h", "h\n", "upstream");
+    git(["fetch", "-q", "--depth=1"], clone);
+
+    const next = await ask(clone, data.token);
+
+    expect(next.data.refs).toContainEqual(
+      expect.objectContaining({ name: "refs/remotes/origin/main", change: "moved" })
+    );
+    expect(next.data.refs.filter((ref) => ref.change === "rewritten")).toEqual([]);
+    expect(next.limits).toContain("shallow clone: older history is missing");
+  });
+
+  it("still marks a branch that went back in a shallow clone", async () => {
+    const source = await repoWith("f", "g");
+    const clone = gitPath(tempDir(), "shallow");
+    git(["clone", "-q", "--depth=2", pathToFileURL(source).href, clone], tempDir());
+    await trust(clone);
+    const { data } = await ask(clone);
+    git(["reset", "-q", "--hard", "HEAD~1"], clone);
+
+    const next = await ask(clone, data.token);
+
+    expect(next.data.refs).toMatchObject([
+      { name: "refs/heads/main", change: "rewritten", dropped: 1 }
+    ]);
   });
 
   it("removes the expired snapshots of every repository, and nothing else", async () => {

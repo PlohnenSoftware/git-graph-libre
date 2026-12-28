@@ -293,6 +293,8 @@ export type FileChange = {
   state: State;
   /** The file as it is now, or as it was for a gone one. */
   file: StoredFile;
+  /** As it was at the last call; a new one has none. */
+  old?: StoredFile;
   hunks: HunkChange[];
 };
 
@@ -307,7 +309,7 @@ function changeOf(old: StoredFile | undefined, file: StoredFile): FileChange | n
   if (old === undefined) return { state: "new", file, hunks };
   const same =
     hunks.length === 0 && old.id === file.id && old.path === file.path && old.from === file.from;
-  return same ? null : { state: "changed", file, hunks };
+  return same ? null : { state: "changed", file, old, hunks };
 }
 
 /** The files that differ, by area and path; a rename is followed to its old path. */
@@ -328,9 +330,25 @@ export function compareFiles(
     if (change !== null) changes.push(change);
   }
   for (const file of left.values()) {
-    changes.push({ state: "gone", file, hunks: compareHunks(file.hunks ?? [], [], true) });
+    const hunks = compareHunks(file.hunks ?? [], [], true);
+    changes.push({ state: "gone", file, old: file, hunks });
   }
   return changes.sort(
     (a, b) => a.file.path.localeCompare(b.file.path, "en") || a.file.area.localeCompare(b.file.area)
   );
+}
+
+/**
+ * The files a snapshot records. A change that the answer did not list keeps its
+ * old state, or stays unknown if it is new, so that the next call finds it.
+ */
+export function seenFiles(
+  now: readonly StoredFile[],
+  unlisted: readonly FileChange[]
+): StoredFile[] {
+  const held = new Set(unlisted.map((change) => change.file));
+  return [
+    ...now.filter((file) => !held.has(file)),
+    ...unlisted.flatMap((change) => (change.old === undefined ? [] : [change.old]))
+  ];
 }

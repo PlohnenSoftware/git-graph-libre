@@ -323,8 +323,10 @@ node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
   expired, is unknown or belongs to another worktree, the answer lists
   everything and says why: current refs, the last 10 commits and all
   uncommitted work. It shows at most 100 refs, 50 commits, 100 committed and
-  100 uncommitted files and about 24 KiB of hunk lines. What is cut counts as
-  seen; `diff` shows it.
+  100 uncommitted files, 50 hunks of a file and about 24 KiB of hunk lines, in
+  an answer of at most 64 KiB. An uncommitted file that does not fit is not
+  counted as seen: the call with the new token lists it. Anything else that is
+  cut counts as seen, and `limits` says so; `diff` shows the hunks of a file.
 - **`search <text>`** finds the commits, on every ref, that changed how often
   the text appears, with the files that did. `--in lines` finds every commit
   with the text in an added or removed line, and `--in code` searches the files
@@ -371,8 +373,9 @@ node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
 - **Snapshots.** For `changes`, `ggl` writes a small file of object IDs, paths,
   hashes and line numbers, never file text, to `git-graph-libre\cache` in
   `%LOCALAPPDATA%` on Windows, else to `$XDG_CACHE_HOME/git-graph-libre` or
-  `~/.cache/git-graph-libre`. It keeps 50 per repository for 7 days, readable
-  by you only.
+  `~/.cache/git-graph-libre`, readable by you only. It keeps at most 50 per
+  repository; those older than 7 days are removed when `changes` next runs, in
+  any repository.
 - **Reads stay reads.** No index refresh, fetch, hooks, file system monitor or
   external diff program, and submodule work trees are not entered.
 - Exit codes: `0` answered, `1` failed, `2` bad input, `3` not trusted. A

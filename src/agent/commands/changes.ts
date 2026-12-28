@@ -14,7 +14,7 @@ import { parseDiffFileChanges, splitNulTerminatedFields } from "@/backend/querie
 
 import { baseRanges, readUncommitted } from "../changeSets";
 import { emptyTree, openTrustedRepo, parseHunks } from "../diffSummary";
-import { AgentError, type Answer, printable } from "../envelope";
+import { AgentError, ANSWER_LIMIT_BYTES, type Answer, answerBytes, printable } from "../envelope";
 import { type AgentGit, readOptional } from "../git";
 import type { AgentRepo } from "../repo";
 import {
@@ -29,9 +29,10 @@ import {
   type StoredFile,
   type StoredHunk,
   type StoredRef,
-  saveSnapshot
+  saveSnapshot,
+  seenFiles
 } from "../snapshots";
-import { isPartialClone, readHead } from "./briefSections";
+import { isPartialClone, isShallow, readHead } from "./briefSections";
 import type { Command, CommandContext, CommandInput } from "./types";
 
 /** Refs kept in a snapshot; above this they are not compared. */
@@ -42,7 +43,16 @@ export const COMMITTED_FILE_LIMIT = 100;
 export const UNCOMMITTED_FILE_LIMIT = 100;
 /** Uncommitted files whose hunks are read; the rest are compared by content. */
 export const HUNK_FILE_LIMIT = 200;
+/** Hunks listed for one file; `more` counts the others. */
+export const HUNKS_PER_FILE_LIMIT = 50;
 export const LINE_BUDGET_BYTES = 24 * 1024;
+// The lists of history get a fixed part of the answer, the uncommitted files the rest.
+const REF_BYTES = 16 * 1024;
+const COMMIT_BYTES = 16 * 1024;
+const COMMITTED_BYTES = 10 * 1024;
+/** Kept free for the token, the dates and the limits that are still to come. */
+const RESERVE_BYTES = 4 * 1024;
+const NAMED_UNREAD_FILES = 5;
 const RECORDED_FILE_LIMIT = 5000;
 const HASHED_FILE_BYTES = 1024 * 1024;
 /** Above this many changed refs, new commits are looked for on HEAD only. */
@@ -79,6 +89,8 @@ export type UncommittedFile = {
   area: Area;
   state: State;
   hunks: HunkReport[];
+  /** Changed hunks of this file that are not listed. */
+  more?: number;
 };
 
 export type Head = { branch: string | null; oid: string | null };
@@ -101,8 +113,21 @@ type Session = {
   git: AgentGit;
   renames: boolean;
   head: Head;
+  shallow: boolean;
   limits: string[];
 };
+
+/** The first items of a list that fit in `room` bytes of the answer. */
+function fitting<T>(items: readonly T[], room: number): T[] {
+  let left = room;
+  let count = 0;
+  while (count < items.length) {
+    left -= answerBytes(items[count]) + 1;
+    if (left < 0) break;
+    count++;
+  }
+  return items.slice(0, count);
+}
 
 // ---- Refs -------------------------------------------------------------------
 
@@ -162,6 +187,14 @@ async function markRewritten(session: Session, changes: RefChange[]): Promise<vo
     try {
       const kept = await readOptional(session.git, ["merge-base", "--is-ancestor", from, to]);
       if (kept !== null) continue;
+      // With history cut off, only going back to an older commit is certain.
+      if (
+        session.shallow &&
+        (await readOptional(session.git, ["merge-base", "--is-ancestor", to, from])) === null
+      ) {
+        session.limits.push(`${ref.name}: shown as moved; a rewrite could not be checked`);
+        continue;
+      }
       ref.change = "rewritten";
       ref.dropped = Number(await session.git(["rev-list", "--count", `${to}..${from}`]));
     } catch {
@@ -236,10 +269,11 @@ async function newCommits(
     ...new Set(seen),
     ...(compared ? unchangedTips(names) : [])
   ]);
-  if (found.length > NEW_COMMIT_LIMIT) {
-    session.limits.push(`new commits: the newest ${NEW_COMMIT_LIMIT} shown`);
+  const shown = fitting(found.slice(0, NEW_COMMIT_LIMIT), COMMIT_BYTES);
+  if (found.length > shown.length) {
+    session.limits.push(`new commits: the newest ${shown.length} shown`);
   }
-  return found.slice(0, NEW_COMMIT_LIMIT);
+  return shown;
 }
 
 async function committedFiles(session: Session, old: Snapshot): Promise<CommittedFile[]> {
@@ -267,10 +301,11 @@ async function committedFiles(session: Session, old: Snapshot): Promise<Committe
     status: change.type,
     ...(change.type === "R" ? { from: change.oldFilePath } : {})
   }));
-  if (files.length > COMMITTED_FILE_LIMIT) {
-    limits.push(`committed files: ${COMMITTED_FILE_LIMIT} of ${files.length} shown`);
+  const shown = fitting(files.slice(0, COMMITTED_FILE_LIMIT), COMMITTED_BYTES);
+  if (files.length > shown.length) {
+    limits.push(`committed files: ${shown.length} of ${files.length} shown`);
   }
-  return files.slice(0, COMMITTED_FILE_LIMIT);
+  return shown;
 }
 
 // ---- Uncommitted work -------------------------------------------------------
@@ -425,6 +460,7 @@ async function readWorkTree(session: Session): Promise<Read[]> {
     session.limits.push(`hunks: read for ${HUNK_FILE_LIMIT} files; ${unread} compared as a whole`);
   }
   const wanted = reads.filter((one) => one.read);
+  const failed: string[] = [];
   for (let i = 0; i < wanted.length; i += AT_ONCE) {
     await Promise.all(
       wanted.slice(i, i + AT_ONCE).map(async (one) => {
@@ -434,51 +470,100 @@ async function readWorkTree(session: Session): Promise<Read[]> {
           one.lines = lines;
         } catch {
           // For example a version that a partial clone does not hold.
-          session.limits.push(`${one.file.path}: hunks not read`);
+          failed.push(one.file.path);
         }
       })
     );
   }
+  for (const name of failed.slice(0, NAMED_UNREAD_FILES)) {
+    session.limits.push(`${name}: hunks not read`);
+  }
+  if (failed.length > NAMED_UNREAD_FILES) {
+    session.limits.push(`hunks not read for ${failed.length - NAMED_UNREAD_FILES} more files`);
+  }
   return reads.map(({ file, lines }) => ({ file, lines }));
 }
 
-/** The changed files with the text of their new and changed hunks, within a budget. */
+/** What of the compared files is a guess or cannot be seen. */
+function doubts(files: readonly StoredFile[], limits: string[]): void {
+  if (files.some((file) => file.id.startsWith("large:"))) {
+    limits.push("files over 1 MiB: judged by size and time, so a change of one is only likely");
+  }
+  // Git's output is read as UTF-8, so such a name no longer leads to its file.
+  const lost = files.filter(
+    (file) => file.area !== "staged" && file.id === "absent" && file.path.includes("\uFFFD")
+  );
+  if (lost.length > 0) {
+    limits.push(
+      `${lost.length} files have names that are not UTF-8: a change in one can be missed`
+    );
+  }
+}
+
+/**
+ * The changed files with the text of their new and changed hunks, as many as
+ * fit in `room` bytes. The others are answered back, to be listed by a later call.
+ */
 function report(
   changes: readonly FileChange[],
   reads: readonly Read[],
+  room: number,
   limits: string[]
-): UncommittedFile[] {
-  if (changes.length > UNCOMMITTED_FILE_LIMIT) {
-    limits.push(
-      `uncommitted: ${UNCOMMITTED_FILE_LIMIT} of ${changes.length} changed files shown; git status lists the rest`
-    );
-  }
+): { shown: UncommittedFile[]; unlisted: FileChange[] } {
   const text = new Map(reads.map((read) => [read.file, read.lines]));
-  let room = LINE_BUDGET_BYTES;
+  let lineRoom = LINE_BUDGET_BYTES;
+  let left = room;
   let cut = false;
-  const shown = changes.slice(0, UNCOMMITTED_FILE_LIMIT).map(({ state, file, hunks }) => ({
-    path: file.path,
-    ...(file.from === undefined ? {} : { from: file.from }),
-    area: file.area,
-    state,
-    hunks: hunks.map((hunk): HunkReport => {
+  const shown: UncommittedFile[] = [];
+  for (const { state, file, hunks } of changes.slice(0, UNCOMMITTED_FILE_LIMIT)) {
+    let used = 0;
+    const listed = hunks.slice(0, HUNKS_PER_FILE_LIMIT).map((hunk): HunkReport => {
       const lines = hunk.index === null ? undefined : text.get(file)?.[hunk.index];
       const at = { state: hunk.state, at: hunk.start };
       if (lines === undefined) return at;
       const cost = Buffer.byteLength(JSON.stringify(lines), "utf8");
-      if (cost > room) {
+      if (used + cost > lineRoom) {
         cut = true;
         return at;
       }
-      room -= cost;
+      used += cost;
       return { ...at, lines };
-    })
-  }));
+    });
+    let entry: UncommittedFile = {
+      path: file.path,
+      ...(file.from === undefined ? {} : { from: file.from }),
+      area: file.area,
+      state,
+      hunks: listed,
+      ...(hunks.length > listed.length ? { more: hunks.length - listed.length } : {})
+    };
+    if (answerBytes(entry) > left) {
+      if (shown.length > 0) break;
+      // At least one file is listed, so that asking again always goes on.
+      entry = { ...entry, hunks: listed.map(({ state, at }) => ({ state, at })) };
+      cut = true;
+      used = 0;
+    }
+    left -= answerBytes(entry) + 1;
+    lineRoom -= used;
+    shown.push(entry);
+  }
+  const unlisted = changes.slice(shown.length);
+  if (unlisted.length > 0) {
+    limits.push(
+      `uncommitted: ${shown.length} of ${changes.length} changed files shown; the others are not counted as seen, ask again with the new token`
+    );
+  }
+  if (shown.some((file) => file.more !== undefined)) {
+    limits.push(
+      `hunks: ${HUNKS_PER_FILE_LIMIT} listed for a file; \`more\` counts the rest, ggl diff --path <file> shows them`
+    );
+  }
   if (cut) limits.push("hunk lines: some left out; ggl diff --path <file> shows them");
   if (shown.some((file) => file.area === "untracked" || file.area === "conflicted")) {
     limits.push("untracked and conflicted files: compared as a whole, without hunks");
   }
-  return shown;
+  return { shown, unlisted };
 }
 
 // ---- The answer -------------------------------------------------------------
@@ -518,10 +603,10 @@ async function history(
     changes = refChanges(old.refs, refs);
     await markRewritten(session, changes);
   }
-  if (changes.length > REF_LIMIT) {
-    session.limits.push(`refs: ${REF_LIMIT} of ${changes.length} shown`);
+  const shown = fitting(changes.slice(0, REF_LIMIT), REF_BYTES);
+  if (changes.length > shown.length) {
+    session.limits.push(`refs: ${shown.length} of ${changes.length} shown`);
   }
-  const shown = changes.slice(0, REF_LIMIT);
   if (old !== null) {
     const [commits, committed] = await Promise.all([
       newCommits(session, old, refs, changes),
@@ -529,10 +614,11 @@ async function history(
     ]);
     return { refs: shown, commits, committed };
   }
-  const commits =
+  const last =
     session.head.oid === null
       ? []
       : await logCommits(session.git, [`--max-count=${FIRST_COMMIT_LIMIT}`, session.head.oid]);
+  const commits = fitting(last, COMMIT_BYTES);
   session.limits.push(`full answer: the last ${FIRST_COMMIT_LIMIT} commits of HEAD only`);
   return { refs: shown, commits, committed: [] };
 }
@@ -545,15 +631,26 @@ async function changes(context: CommandContext, input: CommandInput): Promise<An
   if (partial) {
     limits.push("partial clone: missing objects were not fetched; renames are not detected");
   }
+  const shallow = await isShallow(git);
+  if (shallow) limits.push("shallow clone: older history is missing");
   const { branch, oid } = await readHead(git);
-  const session: Session = { repo, git, renames: !partial, head: { branch, oid }, limits };
+  const head = { branch, oid };
+  const session: Session = { repo, git, renames: !partial, head, shallow, limits };
   const { old, full } = previous(repo, typeof input.since === "string" ? input.since : undefined);
   const refs = await readRefs(session);
   const listed = await history(session, old, refs);
   const reads = await readWorkTree(session);
   const files = reads.map((read) => read.file);
-  const uncommitted = report(compareFiles(old?.files ?? [], files), reads, limits);
+  doubts(files, limits);
   limits.push("submodules: their work trees were not looked into");
+  const headChange = { from: old?.head ?? null, to: session.head };
+  const rest = answerBytes({ repo, head: headChange, ...listed, limits });
+  const { shown: uncommitted, unlisted } = report(
+    compareFiles(old?.files ?? [], files),
+    reads,
+    ANSWER_LIMIT_BYTES - RESERVE_BYTES - rest,
+    limits
+  );
   const token = saveSnapshot({
     schema: 1,
     created: Date.now(),
@@ -561,13 +658,13 @@ async function changes(context: CommandContext, input: CommandInput): Promise<An
     root: repo.root,
     head: session.head,
     refs,
-    files
+    files: seenFiles(files, unlisted)
   });
   const data: ChangesData = {
     token,
     full,
     since: old === null ? null : new Date(old.created).toISOString(),
-    head: { from: old?.head ?? null, to: session.head },
+    head: headChange,
     ...listed,
     uncommitted
   };
@@ -596,7 +693,8 @@ function fileLines(file: UncommittedFile): string[] {
       ...(hunk.lines ?? []).map(
         (line) => `      ${printable(line.replace(/\r$/, "").replaceAll("\t", "    "))}`
       )
-    ])
+    ]),
+    ...(file.more === undefined ? [] : [`    ${file.more} more hunks`])
   ];
 }
 

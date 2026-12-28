@@ -75,9 +75,18 @@ function escapeUnit(unit: number): string {
  * reader parses is the same.
  */
 export function toJson(envelope: Envelope): string {
-  return JSON.stringify(envelope).replace(unprintable, (match) =>
+  return encode(envelope);
+}
+
+function encode(value: unknown): string {
+  return JSON.stringify(value).replace(unprintable, (match) =>
     Array.from({ length: match.length }, (_, i) => escapeUnit(match.charCodeAt(i))).join("")
   );
+}
+
+/** The bytes a value takes in an answer, for a command that fits its own lists. */
+export function answerBytes(value: unknown): number {
+  return Buffer.byteLength(encode(cleanValue(value, { long: false })), "utf8");
 }
 
 type List = { name: string; items: Json[] };
