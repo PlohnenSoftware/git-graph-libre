@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { SimpleGit } from "simple-git";
+import type { WorktreeReader } from "@/backend/queries/loadBranches";
 import { loadWorktrees } from "@/backend/queries/worktrees";
 import { evaluateRebasePreflight } from "@/backend/rebase/preflight";
 import type {
@@ -43,6 +44,8 @@ export type RebaseRangeInput = {
    * `alreadyUsedElsewhere` is `"unknown"`.
    */
   worktrees?: GitWorktree[];
+  /** The worktree list reader; without one, `git worktree list` answers. */
+  readWorktrees?: WorktreeReader;
   recordGitCommand?: GitCommandRecorder;
 };
 
@@ -324,7 +327,8 @@ async function readAlreadyUsedElsewhere(
   if (input.worktrees !== undefined) {
     return input.worktrees.some((worktree) => worktree.branch === branch && !worktree.isCurrent);
   }
-  const listing = await loadWorktrees(git, input.repo, input.recordGitCommand);
+  const read = input.readWorktrees ?? loadWorktrees;
+  const listing = await read(git, input.repo, input.recordGitCommand);
   if (listing.error !== null) return "unknown";
   return listing.value.some((worktree) => worktree.branch === branch && !worktree.isCurrent);
 }

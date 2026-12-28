@@ -4,8 +4,8 @@ import path from "node:path";
 
 import * as vscode from "vscode";
 
+import { readWorktrees } from "@/backend/engine/worktrees";
 import { createSimpleGit } from "@/backend/gitClient";
-import { loadWorktrees } from "@/backend/queries/worktrees";
 import type { GitWorktree } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
 import { formatGitCommandRecord } from "@/backend/utils/gitCommandLog";
@@ -710,7 +710,16 @@ export function createCommandManager(deps: CommandManagerDeps) {
       maxConcurrentProcesses: 1,
       trimmed: false
     });
-    const result = await loadWorktrees(git, request.repo, recordGitCommand);
+    // The engine lists them when it may: the same live gate as the graph's reads.
+    const result = await readWorktrees(
+      git,
+      request.repo,
+      {
+        backend: () => deps.config.backend(),
+        isVerified: (repo) => deps.isVerified?.(repo) ?? false
+      },
+      recordGitCommand
+    );
     if (result.error !== null) throw new Error(result.error.message);
 
     const wanted = await canonicalizePath(request.path);

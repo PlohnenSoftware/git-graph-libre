@@ -33,7 +33,7 @@ import {
 } from "@/backend/utils/logFilters";
 import { toGitQueryError } from "@/backend/utils/queryError";
 import { isHiddenRemoteRef, remoteExcludeArgs } from "@/backend/utils/remoteRefs";
-
+import type { WorktreeReader } from "./loadBranches";
 import { loadStashes } from "./stashes";
 import { discoverUnreachableCommitHashes } from "./unreachableCommits";
 import { loadWorktrees } from "./worktrees";
@@ -80,6 +80,8 @@ type LoadCommitsInput = {
   recordGitCommand?: GitCommandRecorder;
   /** Resolved git binary path, threaded from `config.gitPath()` (mirrors `loadBranches`). */
   gitPath?: string;
+  /** The worktree list reader; without one, `git worktree list` answers. */
+  readWorktrees?: WorktreeReader;
 };
 
 type GitQueryContext = {
@@ -87,6 +89,8 @@ type GitQueryContext = {
   record?: GitCommandRecorder;
   /** Resolved git binary path for the spawns simple-git cannot drive (fsck, log --stdin). */
   gitPath?: string;
+  /** The worktree list reader; without one, `git worktree list` answers. */
+  readWorktrees?: WorktreeReader;
 };
 
 /**
@@ -363,7 +367,8 @@ async function getOtherWorktreeHeadTips(
   context: GitQueryContext
 ): Promise<string[]> {
   if (refs !== null || context.repo === null) return [];
-  const result = await loadWorktrees(git, context.repo, context.record);
+  const read = context.readWorktrees ?? loadWorktrees;
+  const result = await read(git, context.repo, context.record);
   if (result.error !== null) return [];
   const heads = new Set<string>();
   for (const worktree of result.value) {
@@ -546,7 +551,8 @@ export async function loadCommits(
   const context: GitQueryContext = {
     repo: input.repo ?? null,
     record: input.recordGitCommand,
-    gitPath: input.gitPath
+    gitPath: input.gitPath,
+    readWorktrees: input.readWorktrees
   };
 
   const refsPromise = getRefs(

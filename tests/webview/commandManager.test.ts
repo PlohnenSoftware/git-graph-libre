@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
 import { describe, expect, it, vi } from "vitest";
+import { setOperationLog } from "@/backend/utils/operationLog";
 import type { Config } from "@/config";
 import { createCommandManager } from "@/extension/commandManager";
 import type { DiagnosticsFacts } from "@/extension/diagnosticsReport";
@@ -40,6 +41,10 @@ type LogOptions = {
   addFolderOk?: boolean;
   /** Whether the engine-only Statistics tab is available; defaults to true. */
   statsTabAvailable?: boolean;
+  /** The backend setting; defaults to the Git CLI. */
+  backend?: "auto" | "git-cli";
+  /** Whether Git confirmed the repository; absent means never. */
+  isVerified?: (repo: string) => boolean;
 };
 
 function makeHarness(
@@ -153,8 +158,9 @@ function makeHarness(
     config: {
       gitPath: () => "git",
       useMailmap: () => false,
-      backend: () => "git-cli"
+      backend: () => logOptions.backend ?? "git-cli"
     } as unknown as Config,
+    isVerified: logOptions.isVerified,
     extensionState,
     repoManager,
     avatarManager: { clearCache },
@@ -783,6 +789,33 @@ describe("command manager", () => {
       };
       return { repo, featPath, cleanup };
     }
+
+    // Needs the built engine (`pnpm run engine:build`), as the W03 parity tests do.
+    it.each([
+      ["from the engine", "auto", true, "engine"],
+      ["from Git with the git-cli setting", "git-cli", true, "cli reason=setting"],
+      ["from Git in an unconfirmed repository", "auto", false, "cli reason=unverified"]
+    ] as const)("lists the worktree %s", async (_name, backend, verified, route) => {
+      const { repo, featPath, cleanup } = makeWorktreeRepo();
+      const lines: string[] = [];
+      const log = setOperationLog((line) => {
+        if (line.includes("operation=listWorktrees backend="))
+          lines.push(line.replace(/^.* backend=/, ""));
+      });
+      try {
+        const harness = makeHarness({ [repo]: { columnWidths: null } }, null, {
+          backend,
+          isVerified: () => verified
+        });
+        await harness.run("git-graph-libre.revealWorktree", { repo, path: featPath });
+
+        expect(lines).toEqual([route]);
+        expect(harness.folderApi.revealInOS).toHaveBeenCalledTimes(1);
+      } finally {
+        log.dispose();
+        cleanup();
+      }
+    });
 
     it("opens a linked and the main worktree through the folder API", async () => {
       const { repo, featPath, cleanup } = makeWorktreeRepo();

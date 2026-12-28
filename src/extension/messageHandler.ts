@@ -1465,7 +1465,9 @@ export function registerMessageHandlers(
       showUncommittedChanges: config.showUncommittedChanges(),
       repoPath: msg.repo,
       git: gitClient.getInstance(),
-      recordGitCommand
+      recordGitCommand,
+      // The forced reload asks Git for everything, its worktree list included.
+      readWorktrees: msg.forceCli === true ? undefined : readWorktrees
     });
     noteReadFailure(msg.repo, result.error);
     logReadResponse("loadCommits", describeCommitCounts(result), result.error);
@@ -1664,7 +1666,8 @@ export function registerMessageHandlers(
       repo: msg.repo,
       worktree: msg.worktree,
       binary: config.gitPath(),
-      recordGitCommand
+      recordGitCommand,
+      readWorktrees
     });
     // The staging panel is a shown feature with no command behind it, so the
     // action chokepoint above cannot see it. Recorded here, after the query
@@ -1835,7 +1838,8 @@ export function registerMessageHandlers(
       ...(await loadRebaseRange(gitClient.getInstance(), {
         repo: msg.repo,
         base: msg.base,
-        recordGitCommand
+        recordGitCommand,
+        readWorktrees
       }))
     });
   });
