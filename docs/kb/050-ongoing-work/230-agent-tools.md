@@ -4,14 +4,14 @@ summary: >-
   AT21 build the 25 ideas of "Tools for AI coding agents", and the other
   unfinished slices (RM3, RM4, RM8, OI3, OI5) are placed in the same order.
   Holds the slice table, dependencies, shared files, PR order, gates and the
-  integration log. AT00 to AT08, AT11, AT12, AT14 and AT15 are integrated on `agents`.
+  integration log. AT00 to AT08, AT11, AT12, AT14, AT15 and AT17 are integrated on `agents`.
 ---
 
 # Agent tools (GGL4Agents)
 
-Status: in progress (`2026-12-28`). AT00 to AT08, AT11, AT12, AT14 and
-AT15 are integrated on `agents`. AT16 and AT17 are built: AT16 waits for its
-review, AT17 for its review fixes. AT09 is ready. The maintainer asked for
+Status: in progress (`2026-12-28`). AT00 to AT08, AT11, AT12, AT14, AT15
+and AT17 are integrated on `agents`. AT16 is built and under review, AT09 is
+being built. AT18 is ready and starts after AT16. The maintainer asked for
 multi-agent implementation, which replaces "no slices for now" in the memorandum
 "Tools for AI coding agents (`2026-12-25`)" (Future work). That page stays the
 reference for what each idea can and can't do.
@@ -131,8 +131,14 @@ Slices before `2026-12-28` were integrated without an entry here.
 | `2026-12-28` | AT07 | `ffe17d88` | see its report; fixes: Claude Sonnet 5.6 | Independent review (Claude Opus 5.6) first: 4 must-fix findings, the worst a false "clean" from the wrong `.gitattributes` |
 | `2026-12-28` | AT15 | `ba3daec8` | see its report; fixes: Claude Sonnet 5.6 | Same review: 3 findings, the worst commits listed as lost although a ref holds them |
 | `2026-12-28` | AT12 | `90c39db5` | see its report; fixes: Claude Sonnet 5.6 | Same review: 4 findings, the worst uncommitted work hidden and counted as seen |
+| `2026-12-28` | AT17 | `0075de09` | Claude Opus 5.6, fixes too | Independent security review (Claude Opus 5.6): authentication, limits and trust held; 2 must-fix findings in cleaning up files on Windows. The window's own token is now stored only as a hash |
 
-After AT12, `tests/backend/agent` passes on Linux with Git 2.98.0: 258 tests.
+On Linux with Git 2.98.0, `tests/backend/agent` passes after AT12 (258 tests),
+and with `agentTools` and `gitPathRescan` after AT17 (343 tests).
+
+**Before a release of AT17:** the description of `agentTools.enabled` and the
+question that turns it on must mention the window channel. They wait for AT16,
+which changes the same translation files.
 
 **Known failures on `agents`, not from these slices** (whole suites, Linux, at
 `c4068d91`): `syncBranch` (pre-push hook), `loadCommits/list` (stale

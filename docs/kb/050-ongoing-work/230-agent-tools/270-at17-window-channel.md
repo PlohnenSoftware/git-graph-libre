@@ -6,7 +6,7 @@ summary: >-
 
 # AT17 — Channel to the window
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT04
 

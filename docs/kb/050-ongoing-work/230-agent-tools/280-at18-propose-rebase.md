@@ -6,7 +6,7 @@ summary: >-
 
 # AT18 — Propose a rebase
 
-Status: waiting on AT17
+Status: ready (starts after AT16, which changes the same manifest and translation files)
 
 Needs: AT17
 
