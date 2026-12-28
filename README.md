@@ -221,7 +221,9 @@ lists every feature, setting and command, with a search.
 
 `ggl` answers questions about a repository for coding agents and scripts,
 without VS Code, on the command line or as an MCP server. It only reads your
-repositories. It needs Git 2.36 or newer.
+repositories. One command, `propose-rebase`, goes one step further: it shows
+a rebase plan in an open VS Code window, where only you can start it. It
+needs Git 2.36 or newer.
 
 ### Set it up from VS Code
 
@@ -262,12 +264,15 @@ the same text and writes nothing.
 ### Reach an open window
 
 `ggl window status` tells whether an open VS Code window has the repository
-open, with its folders and the version of the extension. It is the only thing
-`ggl` can ask a window, and it changes nothing. If no window has it open, the
-answer says so. Only windows on the same system can be found: one in WSL, in a
-container or behind SSH is reached by the `ggl` that is installed there. A `ggl`
-in a sandbox that hides other processes can't see that a window is running. It
-passes over the window and says so under `limits`.
+open, with its folders and the version of the extension, and changes nothing.
+`ggl propose-rebase` sends a rebase plan to the one window that has the
+worktree open, and `ggl window proposal --id <id>` later says what became of
+it; see `propose-rebase` under "Run it from source". If no window has the
+worktree open, or several do, nothing is sent and the answer says so. Only
+windows on the same system can be found: one in WSL, in a container or behind
+SSH is reached by the `ggl` that is installed there. A `ggl` in a sandbox that
+hides other processes can't see that a window is running. It passes over the
+window and says so under `limits`.
 
 **How it works.** While the setting is on and the workspace is trusted, each
 window listens on a named pipe (Windows) or a Unix socket, never on a network
@@ -279,6 +284,8 @@ by which `ggl` checks the window before it names a repository. The secrets chang
 each time a window starts, and the file is deleted when it closes.
 The window answers only about repositories on your trust list. What it receives is
 compared, never run or opened, and there are limits on size, time and number.
+A plan it is sent is read again in the window and checked against what Git
+says there; no request can start the rebase, only your click in the editor can.
 
 **What it protects against.**
 
@@ -294,9 +301,10 @@ compared, never run or opened, and there are limits on size, time and number.
 
 **What it does not protect against.**
 
-- *Other programs that you run.* They can read the first secret in the file and
-  ask the window, just as they could run Git or `ggl`. A sandbox helps only if it
-  hides that folder.
+- *Other programs that you run.* They can read the first secret in the file,
+  ask the window and show you a rebase plan, just as they could run Git or
+  `ggl`. They cannot start the plan. A sandbox helps only if it hides that
+  folder.
 - *Administrators*, root, and the Windows system account.
 - *Wide rights on your Windows profile.* Windows has no counterpart to the modes
   used elsewhere, so the file is as private as your profile. If a program gave
@@ -329,6 +337,8 @@ node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
 node out/ggl.js check push --force-with-lease   # or: check commit, reset, rebase
 node out/ggl.js policy           # then: policy accept, typed by you
 node out/ggl.js window status
+node out/ggl.js propose-rebase --base <rev> --entries '<JSON list>'
+node out/ggl.js window proposal --id <id from propose-rebase>
 ```
 
 - **`brief`** reports the branch or detached HEAD, upstream with commits ahead
@@ -473,6 +483,27 @@ node out/ggl.js window status
   JSON.
 - **`policy`** shows the rules that `check` applies; see
   [Safety policy](#safety-policy).
+- **`propose-rebase`** shows a rebase plan in the one open window that has
+  this worktree open, in the Interactive Rebase editor, under a heading that
+  says an agent proposed it and for which worktree. `--entries` is a JSON
+  list of every commit after `--base` (or of the whole history with `--root`),
+  exactly once and oldest first, each with its full ID and one of `pick`,
+  `reword`, `edit`, `squash`, `fixup` and `drop`; a new message belongs to a
+  `reword` or to the `pick` that heads a squash group. Nothing else fits in a
+  plan: no other verb, field, command, editor or Git option. The window reads
+  the plan again itself and refuses it when HEAD, the checked-out branch, the
+  base or its ref is not what the plan was made for, when another operation is
+  running, or when another dialog or proposal is already open. The answer
+  only says that the plan is shown. Only the person's click starts it, and
+  the window then checks everything once more, including the upstream and
+  uncommitted changes, and takes the base and the range from its own record.
+  A plan that no longer fits is refused at the click and starts nothing.
+  Git offers no way to lock HEAD and the refs between that last check and the
+  start of the rebase, so a gap of a moment stays. `ggl window proposal --id`
+  says what became of a plan: still shown, closed, started, done, stopped or
+  refused, and whether the person changed it first. A plan holds at most 500
+  commits and 64 KiB. Closing one pauses proposals for 30 seconds, and at
+  most 5 are shown in 10 minutes. `batch` cannot ask this command.
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
   time, and gives each its own answer or error:
   `node out/ggl.js batch --questions '[{"command":"brief"}]'` (bash or
@@ -550,10 +581,11 @@ protection of your Git server for rules that must hold.
 
 `ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
 `conflicts`, `overlap`, `ancestry`, `contribution`, `handoff`, `changes`,
-`search`, `why`, `lost`, `check` and `window` over stdin and stdout. Each call must
-name the repository in `repo`, and there is no tool that gives trust or accepts a
-policy, so do that yourself first. The setup above shows the command with the
-launcher's path. From a
+`search`, `why`, `lost`, `check`, `window` and `propose-rebase` over stdin and
+stdout. All but the last are marked as reads; `propose-rebase` only shows a plan
+to the person, who starts it or closes it. Each call must name the repository in
+`repo`, and there is no tool that gives trust or accepts a policy, so do that
+yourself first. The setup above shows the command with the launcher's path. From a
 checkout, for Claude Code:
 
 ```bash
