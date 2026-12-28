@@ -281,15 +281,22 @@ async function readCandidates(git: AgentGit, oids: readonly string[]): Promise<C
 
 type Files = { author: string; files: FoundFile[] };
 
-/** Each commit's author and the files it changed against its first parent. */
-async function readFiles(git: AgentGit, oids: readonly string[]): Promise<Map<string, Files>> {
+/**
+ * Each commit's author and the files it changed against its first parent.
+ * Finding renames reads file contents, which a partial clone may not have.
+ */
+async function readFiles(
+  git: AgentGit,
+  oids: readonly string[],
+  partial: boolean
+): Promise<Map<string, Files>> {
   const found = new Map<string, Files>();
   for (const part of chunks(oids)) {
     const output = await logCommits(git, part, [
       "--root",
       "--diff-merges=first-parent",
       "--name-status",
-      "-M",
+      partial ? "--no-renames" : "-M",
       "--format=%x01%H%x00%an%x00%ct%x00%s"
     ]);
     for (const commit of parseLog(output)) {
@@ -306,10 +313,11 @@ function isStash(candidate: Candidate): boolean {
 /** A stash keeps its untracked files in a third parent, which is read with it. */
 async function readWork(
   git: AgentGit,
-  candidates: readonly Candidate[]
+  candidates: readonly Candidate[],
+  partial: boolean
 ): Promise<Map<string, Files>> {
   const untracked = candidates.filter(isStash).flatMap((c) => c.parents.slice(2, 3));
-  const found = await readFiles(git, [...candidates.map((c) => c.oid), ...untracked]);
+  const found = await readFiles(git, [...candidates.map((c) => c.oid), ...untracked], partial);
   for (const candidate of candidates.filter(isStash)) {
     const own = found.get(candidate.oid);
     const extra = found.get(candidate.parents[2] ?? "");
@@ -420,18 +428,19 @@ async function pageOf(
   filters: Filters,
   candidates: readonly Candidate[],
   sources: Sources,
+  partial: boolean,
   limits: string[]
 ): Promise<LostData> {
   let matched = candidates.filter((candidate) => matches(filters, candidate));
   let work: Map<string, Files> | undefined;
   const { path } = filters;
   if (path !== undefined) {
-    work = await readWork(git, matched);
+    work = await readWork(git, matched, partial);
     matched = matched.filter((candidate) => touches(work?.get(candidate.oid), path));
   }
   const offset = cursorPlace(filters, matched);
   const next = matched.slice(offset, offset + LOST_PAGE);
-  work ??= await readWork(git, next);
+  work ??= await readWork(git, next, partial);
 
   const commits: LostCommit[] = [];
   let bytes = 0;
@@ -462,7 +471,10 @@ async function lost(
     "staged contents that were never committed are not searched"
   ];
   if (await isShallow(git)) limits.push("shallow clone: older history is missing");
-  if (await isPartialClone(git)) limits.push("partial clone: missing contents were not fetched");
+  const partial = await isPartialClone(git);
+  if (partial) {
+    limits.push("partial clone: missing contents were not fetched; renames are not detected");
+  }
   const slow = createAgentGit(context.gitBinary, repo.root, READ_TIMEOUT_MS);
   let data: LostData;
   try {
@@ -474,7 +486,7 @@ async function lost(
       timeoutMs,
       limits
     );
-    data = await pageOf(slow, filters, candidates, sources, limits);
+    data = await pageOf(slow, filters, candidates, sources, partial, limits);
   } catch (error: unknown) {
     if (error instanceof AgentError) throw error;
     throw new AgentError("failed", `The search failed: ${describeFailure(error)}.`);

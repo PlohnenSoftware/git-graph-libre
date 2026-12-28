@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
 import { createLostCommand, LOST_PAGE, type LostData } from "@/agent/commands/lost";
 import { resolveGitBinary } from "@/agent/git";
 
-import { git } from "../helpers";
-import { commit, ggl, gglJson, isolate, newRepo, trust, write } from "./fixture";
+import { git, gitPath } from "../helpers";
+import { commit, ggl, gglJson, isolate, newRepo, tempDir, trust, write } from "./fixture";
 
 isolate();
 
@@ -170,6 +171,42 @@ describe("ggl lost", () => {
     await trust(repo);
 
     expect(await oids(repo)).toEqual([gone]);
+  });
+
+  it("answers in a partial clone without fetching, and without renames", async () => {
+    const source = newRepo();
+    git(["config", "uploadpack.allowFilter", "true"], source);
+    const text = "line\n".repeat(50);
+    commit(source, "old", text);
+    git(["mv", "old", "new"], source);
+    commit(source, "new", `${text}more\n`, "renamed");
+    const partial = gitPath(tempDir(), "partial");
+    git(["clone", "-q", "--filter=blob:none", pathToFileURL(source).href, partial], tempDir());
+    const renamed = head(partial);
+    // The branch is force-pushed, so only the clone's reflog holds the rename.
+    git(["reset", "-q", "--hard", "HEAD~1"], source);
+    commit(source, "other", "o\n");
+    git(["fetch", "-q"], partial);
+    git(["reset", "-q", "--soft", "origin/main"], partial);
+    const missing = () =>
+      execFileSync("git", ["rev-list", "--objects", "--all", "--reflog", "--missing=print"], {
+        cwd: partial,
+        encoding: "utf8"
+      })
+        .split("\n")
+        .filter((line) => line.startsWith("?"));
+    const before = missing();
+    expect(before).not.toEqual([]);
+    await trust(partial);
+
+    const { data, limits } = await lost(partial);
+    expect(data.commits.find((entry) => entry.oid === renamed)?.files).toEqual([
+      { status: "A", path: "new" },
+      { status: "D", path: "old" }
+    ]);
+    expect(limits).toContain("renames are not detected");
+    expect(await oids(partial, ["--path=old"])).toContain(renamed);
+    expect(missing()).toEqual(before);
   });
 
   it("refuses a time it cannot read, and prints text", async () => {
