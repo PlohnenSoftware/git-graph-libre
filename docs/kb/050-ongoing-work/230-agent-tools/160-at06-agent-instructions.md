@@ -6,7 +6,7 @@ summary: >-
 
 # AT06 — Ready-made instructions
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT04
 

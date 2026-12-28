@@ -6,7 +6,7 @@ summary: >-
 
 # AT14 — Search history, and why a line is here
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT01, AT02
 

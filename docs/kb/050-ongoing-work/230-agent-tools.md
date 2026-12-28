@@ -4,13 +4,13 @@ summary: >-
   AT21 build the 25 ideas of "Tools for AI coding agents", and the other
   unfinished slices (RM3, RM4, RM8, OI3, OI5) are placed in the same order.
   Holds the slice table, dependencies, shared files, PR order, gates and the
-  integration log. AT01 to AT05 and AT11 are integrated on `agents`.
+  integration log. AT01 to AT06, AT08, AT11 and AT14 are integrated on `agents`.
 ---
 
 # Agent tools (GGL4Agents)
 
-Status: in progress (`2026-12-28`). AT01 to AT05 and AT11 are integrated on
-`agents`; AT06, AT08, AT12, AT14, AT15 and AT17 are ready. The maintainer asked for
+Status: in progress (`2026-12-28`). AT01 to AT06, AT08, AT11 and AT14 are
+integrated on `agents`; AT00, AT12, AT15 and AT17 are ready. The maintainer asked for
 multi-agent implementation, which replaces "no slices for now" in the memorandum
 "Tools for AI coding agents (`2026-12-25`)" (Future work). That page stays the
 reference for what each idea can and can't do.
