@@ -77,15 +77,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   protects against and what not.
 - **An agent can propose a rebase for you to confirm.** `ggl propose-rebase`
   sends a plan (every commit after a base, with `pick`, `reword`, `edit`,
-  `squash`, `fixup` or `drop`) to the open window that has the worktree open,
-  where the Interactive Rebase editor shows it as an agent's proposal, with
-  its worktree. Nothing runs until you click **Start Rebase**, and the window
-  checks HEAD, the branch, the base and the upstream again at that click: a
-  plan made for another state is refused and starts nothing. A second
-  proposal while one is open, or while any other dialog is open, is refused
-  too. `ggl window proposal --id` says what became of a plan. The setting's
-  description and the setup question now say that `ggl` can reach open
-  windows in this way.
+  `squash`, `fixup` or `drop`; the list can also come from a file or from
+  standard input, and a merge commit can only be dropped) to the open window
+  that has the worktree open, where the Interactive Rebase editor shows it as
+  an agent's proposal, with its worktree. Nothing runs until you click
+  **Start Rebase**, and the window checks HEAD, the branch, the base and the
+  upstream again at that click: a plan made for another state is refused and
+  starts nothing. A second proposal while one is open, or while any other
+  dialog is open, is refused too. `ggl window proposal --id` says what became
+  of a plan. The setting's description and the setup question now say that
+  `ggl` can reach open windows in this way.
+  Its trial merges write to a temporary scratch folder, not to the repository,
+  and run no merge driver.
 - **Lost work finder for coding agents.** `ggl lost` lists stashes, dropped
   ones too, and commits that no branch, tag or other ref holds any more, such as
   reset-away and amended ones, filtered by path, message or time, each with the

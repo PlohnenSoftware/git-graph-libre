@@ -77,6 +77,21 @@ Written before the code.
 no focus from another part of VS Code, Start is off for the first second, and
 Ctrl+Enter and the letter keys do nothing until the person is in the list.
 
+**What the review added.** Showing a plan writes nothing and runs no program
+of the repository: the conflict prediction writes its trial trees to a
+scratch object folder and is unavailable when a merge driver is configured,
+and the window reads a proposed range by count first and then with the
+hardened, time-limited Git of the agent reads. A proposed plan can only
+`drop` a merge commit. The text of every message box is what is stored
+(the runner amends with `--cleanup=verbatim`), the range is compared with
+the recorded one at the click so a later `git replace` is noticed, and the
+sequence editor checks HEAD before it copies the todo, so a commit made in
+the last gap is not lost. An outcome whose stash did not reapply reads
+`autostashConflict`, and an invalid todo that left rebase state behind reads
+`stopped`. The range log is read as a fixed count of NUL-separated fields.
+`propose-rebase` also takes the list from `--entries-file` or from standard
+input (`--entries -`).
+
 ## Report
 
 - **Agent / date:** Claude Opus 5.6 (claim, design and the implementation in
@@ -205,6 +220,23 @@ Ctrl+Enter and the letter keys do nothing until the person is in the list.
     editor; whether the amend should carry `--allow-empty` is left below
   - The WIP commit's subject follows no slice format; the commits were to
     stay as they are
+- **Review round (after `06bc57f1`):** fixed by Muse Code Wonder-Full in
+  `f63fd077`, `eb89f1c9`, `52150d10`, `e4626ddb`, `e798b264`, `37d31f87` and
+  the formatting in `46f30f00` (29 files, +1,046/−107 over the session's
+  starting commit, this page and `CHANGELOG.md` excluded). The five must-fix
+  findings and minors 6 to 14 are addressed as described under Design, each
+  with a test that fails without it; no listed minor was left unfixed.
+  Verified in this round: the laptop's `tests/backend/agent` and the touched
+  query files (501 passed), the runner and proposal files (158 passed), and
+  `tests/webview/rebaseEditor` (106 passed, then 109 and 112 as tests were
+  added); locally on Windows, `tsc` for `src`, `src/webview` and `tests`,
+  strict Biome lint and format on the changed files,
+  `node scripts/check-l10n.js` (1,355 bundle keys, 100% in every language;
+  the three new strings are translated in all five bundles),
+  `node docs/kb/housekeeping.mjs`, the backend agent, runner and query files
+  (534 passed, 10 skipped of 544) and `tests/webview/rebaseEditor`
+  (112 passed). The last two commits before this page were verified locally
+  only; their laptop run is still owed
 - **Open questions / follow-ups:**
   - Wire AT10's accepted policy into `permitted()` when AT10 is integrated,
     and test a refused proposal against it there
