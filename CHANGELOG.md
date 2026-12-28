@@ -7,27 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- **Blame with Git 2.98.** Git 2.98 applies a repository's
-  `.git-blame-ignore-revs` without being asked, so turning the file off in the
-  Blame tab changed nothing. Off now means off.
-- **Conflict prediction on Git 2.40 to 2.44.** The interactive rebase editor
-  needs Git 2.45 for its prediction. On these older versions it now says so,
-  where it used to try and fail.
-
-### Changed
-
-- **Worktrees with relative paths.** With Git's `worktree.useRelativePaths`
-  (Git 2.48 or newer), the built-in Rust engine now lists the worktrees itself
-  instead of handing every list to the Git CLI. The worktree commands, the
-  interactive rebase and the uncommitted changes of another worktree now ask the
-  engine for that list too.
-- **Reflogs with commits that are gone.** A reflog that names a commit Git has
-  already cleaned up is now read by the built-in Rust engine, which leaves that
-  entry out and keeps the numbers of the others. Before, one such commit sent
-  every page of that reflog to the Git CLI. A partial clone still goes to Git,
-  which can fetch such a commit.
+## [1.15.0] - 2026-12-28
 
 ### Added
 
@@ -54,7 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dropdown afterwards stays, also when you switch to another repository and
   back. A name that doesn't exist is skipped, and if none exists, all branches
   are shown. It is part of the exported repository configuration.
-
 - **SHA-256 repositories in the Rust engine.** Repositories created with
   `git init --object-format=sha256` are now read by the built-in engine like
   SHA-1 repositories: the graph, commit details and comparisons, Find by hash
@@ -66,6 +45,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Worktrees with relative paths.** With Git's `worktree.useRelativePaths`
+  (Git 2.48 or newer), the built-in Rust engine now lists the worktrees itself
+  instead of handing every list to the Git CLI. The worktree commands, the
+  interactive rebase and the uncommitted changes of another worktree now ask the
+  engine for that list too.
+- **Reflogs with commits that are gone.** A reflog that names a commit Git has
+  already cleaned up is now read by the built-in Rust engine, which leaves that
+  entry out and keeps the numbers of the others. Before, one such commit sent
+  every page of that reflog to the Git CLI. A partial clone still goes to Git,
+  which can fetch such a commit.
 - **Blame reads more files itself.** The Rust engine (`2.0.4`) now also answers
   for files with `-diff` or `binary` in `.gitattributes`, files that had binary
   content in an older version, and files that were a symlink or a submodule
@@ -79,6 +68,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Blame with Git 2.98.** Git 2.98 applies a repository's
+  `.git-blame-ignore-revs` without being asked, so turning the file off in the
+  Blame tab changed nothing. Off now means off.
+- **Conflict prediction on Git 2.40 to 2.44.** The interactive rebase editor
+  needs Git 2.45 for its prediction. On these older versions it now says so,
+  where it used to try and fail.
 - **Blame after a merge that joins renamed files into one.** When a merged
   file's lines last changed in one commit under two different file names,
   engine blame could credit some of those lines to the wrong commit. It now
