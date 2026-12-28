@@ -7,7 +7,7 @@ summary: >-
 
 # F3-01 — Engine bridge
 
-Status: done — awaiting integration
+Status: integrated `c253df5d` (`2026-11-23`)
 
 Needs: none
 

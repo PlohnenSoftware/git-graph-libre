@@ -118,9 +118,9 @@ the graph layout, outside this work; no slice reads it.
 
 | ID | Work | Needs | Model | Status |
 | --- | --- | --- | --- | --- |
-| F2-01a | Todo model (pure) | — | Haiku | integrated `9f7d0865` |
-| F2-01b | Git handoff and spike | F2-01a | Muse Code | integrated `3d39ecaf` |
-| F2-02 | Range read and preflight | — | Muse Code | integrated `16b65eb2` |
+| F2-01a | Todo model (pure) | — | Haiku | integrated `78233687` |
+| F2-01b | Git handoff and spike | F2-01a | Muse Code | integrated `7ea79bcf` |
+| F2-02 | Range read and preflight | — | Muse Code | integrated `d0b0ba1e` |
 | F2-03 | In-progress state and controls | — | Muse Code | integrated `40fbf8f4` |
 | F2-04 | Editor dialog: open, list, pick/drop/reorder, start | F2-01b, F2-02, F2-03 | Muse Code | integrated `48be134c` |
 | F2-05 | Reword, squash, fixup and edit with messages | F2-04 | Muse Code | integrated `4c62b924` |

@@ -66,7 +66,7 @@ ran first.
 
 | ID | Work | Needs | Model | Status |
 | --- | --- | --- | --- | --- |
-| F3-01 | Engine bridge: typed wrappers for `authorStats` and `activityHeatmap` | — | Claude Haiku | integrated `4ebc50c5` |
+| F3-01 | Engine bridge: typed wrappers for `authorStats` and `activityHeatmap` | — | Claude Haiku | integrated `c253df5d` |
 | F3-02 | Statistics tab, webview (contributors and 7 x 24 heatmap) | F3-01 (TQ1, TQ2 answered) | Muse Code, Haiku fallback | integrated `8991c7eb` |
 | F3-03 | Engine-only availability (tab hidden without the engine) | F3-01, F3-02 | Haiku | integrated `549d27fb` |
 | F3-04 | l10n for the Statistics tab in all five bundles | F3-02 | Claude Haiku | integrated `3265b84f` |

@@ -3,12 +3,11 @@ summary: >-
   FG1, engine and one log line: with Git's commit-graph file, topological order
   reads only as much history as the page needs, about 10 times faster in a large
   repository with old tags. One shared check guards all three readers of the
-  file: the graph, blame and Prune Merged Branches. Initial code is on
-  `perf/engine-commit-graph`; the slice still has to be finished. Holds the
+  file: the graph, blame and Prune Merged Branches. Both parts are merged
+  (`2026-12-25`, #136 and #142). Holds the
   design file by file, how the walk works, the file format the tests need, each
   trap we hit, what damaged files did, the measurements, the limits, and an idea
-  that would make it faster still. Part 2, after that: the same for author-date
-  order. Its implementer writes the subslices first.
+  that would make it faster still. Part 2 does the same for author-date order.
 ---
 
 # FG1 — The commit-graph file as a checked shortcut

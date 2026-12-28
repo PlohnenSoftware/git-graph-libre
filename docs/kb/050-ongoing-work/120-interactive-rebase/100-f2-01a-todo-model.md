@@ -7,7 +7,7 @@ summary: >-
 
 # F2-01a — Todo model (pure)
 
-Status: done — awaiting integration
+Status: integrated `78233687` (`2026-11-23`)
 
 Needs: none
 

@@ -8,7 +8,7 @@ summary: >-
 
 # F2-01b — Git handoff and spike
 
-Status: done — awaiting integration
+Status: integrated `7ea79bcf` (`2026-11-23`)
 
 Needs: F2-01a
 

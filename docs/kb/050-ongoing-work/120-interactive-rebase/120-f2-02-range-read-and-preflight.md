@@ -7,7 +7,7 @@ summary: >-
 
 # F2-02 — Range read and preflight
 
-Status: done — awaiting integration
+Status: integrated `d0b0ba1e` (`2026-11-23`)
 
 Needs: none
 
