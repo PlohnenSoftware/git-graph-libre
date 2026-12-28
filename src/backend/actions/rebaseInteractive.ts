@@ -47,7 +47,7 @@ import { GitCommandError, type GitCommandRecorder, runGitWithEnv } from "@/backe
  */
 export const SEQUENCE_EDITOR_COMMAND = 'cp -- "$GGL_TODO_FILE"';
 
-export type InteractiveRebaseInput = ActionPayload<"interactiveRebase"> & {
+export type InteractiveRebaseInput = Omit<ActionPayload<"interactiveRebase">, "proposal"> & {
   repo?: string | null;
   /** Resolved git binary path for the dedicated spawn (`config.gitPath()`). */
   binary: string;

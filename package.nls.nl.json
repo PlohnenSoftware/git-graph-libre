@@ -189,6 +189,6 @@
   "config.explorer.addToGitignore.title": "Verkenner: Toevoegen aan .gitignore",
   "command.setUpAgentTools": "Agenthulpmiddelen instellen",
   "command.writeAgentInstructions": "Instructies voor agents schrijven",
-  "config.agentTools.enabled": "Laat programmeeragenten `ggl` gebruiken: zet het op het pad van de terminals van VS Code en bied de alleen-lezen MCP-server aan de agenten van VS Code aan. Voer **Git Graph Libre: Agenthulpmiddelen instellen** uit om te kiezen welke repository's het mag lezen.",
+  "config.agentTools.enabled": "Laat programmeeragenten `ggl` gebruiken: zet het op het pad van de terminals van VS Code en bied de MCP-server aan de agenten van VS Code aan. Voer **Git Graph Libre: Agenthulpmiddelen instellen** uit om te kiezen welke repository's het mag lezen. Open vensters luisteren dan ook naar `ggl` op deze computer. Het kan vragen of zo'n repository geopend is en een rebase voorstellen, die pas wordt uitgevoerd nadat je op **Rebase starten** klikt.",
   "config.agentTools.enabled.title": "Agenthulpmiddelen"
 }

@@ -158,6 +158,7 @@ import type {
   ResponseMessage
 } from "@/types";
 
+import type { Proposals } from "./agentTools/proposals";
 import { createBlameSource } from "./blameTab/blameData";
 import { openBlameTab as openGglBlameTab } from "./blameTab/blameTabPanel";
 import { buildComponentStatus } from "./componentStatus";
@@ -806,6 +807,8 @@ export function registerMessageHandlers(
     telemetry?: Pick<TelemetryReporter, "logFeature">;
     /** Re-opens the consent notification for the screen's Set now button. */
     telemetryConsentPrompt?: { promptIfUnset: () => Promise<void> };
+    /** The rebases that agents propose (AT18). Without it, none can be started. */
+    proposals?: Pick<Proposals, "start" | "pageSays">;
     /**
      * Opens the GGL Diff tab for a commit-details file. Defaults to D44's
      * panel fed by D45's engine source, assembled from this handler's live
@@ -1302,12 +1305,26 @@ export function registerMessageHandlers(
   registerAction("rebaseCurrentBranch", (msg) =>
     rebaseCurrentBranch(gitClient.getInstance(), msg, recordGitCommand)
   );
+  /** The person's own rebase, or one that an agent proposed and they started. */
+  async function startInteractiveRebase({
+    proposal,
+    ...own
+  }: Extract<RequestMessage, { command: "interactiveRebase" }>) {
+    if (proposal === undefined) {
+      return runInteractiveRebase(
+        gitClient.getInstance(),
+        { ...own, binary: config.gitPath() },
+        recordGitCommand
+      );
+    }
+    if (deps.proposals === undefined) throw new Error("Unknown proposal.");
+    const { entries, autostash = false } = own;
+    return deps.proposals.start(proposal.id, { entries, edited: proposal.edited, autostash });
+  }
+
+  bridge.onMessage("rebaseProposalState", ({ id, state }) => deps.proposals?.pageSays(id, state));
   registerAction("interactiveRebase", async (msg) => {
-    const result = await runInteractiveRebase(
-      gitClient.getInstance(),
-      { ...msg, binary: config.gitPath() },
-      recordGitCommand
-    );
+    const result = await startInteractiveRebase(msg);
     // A pause is a successful start (the in-progress surface takes over);
     // a refusal surfaces Git's own words as the action's error.
     if (result.outcome === "failed" || result.outcome === "invalid-todo") {
@@ -1907,12 +1924,19 @@ export function registerMessageHandlers(
     });
   });
 
+  /** A proposed rebase can be for another known worktree than the one the graph shows. */
+  function gitFor(repo: string) {
+    const shown = currentRepo === null || repo === currentRepo;
+    if (shown || repoManager.getRepos()[repo] === undefined) return gitClient.getInstance();
+    return createSimpleGit({ baseDir: repo, binary: config.gitPath(), trimmed: false });
+  }
+
   bridge.onMessage("rebasePrediction", async (msg) => {
     bridge.post({
       command: "rebasePrediction",
       requestId: msg.requestId,
       repo: msg.repo,
-      ...(await predictRebaseConflicts(gitClient.getInstance(), {
+      ...(await predictRebaseConflicts(gitFor(msg.repo), {
         repo: msg.repo,
         base: msg.base,
         entries: msg.entries,

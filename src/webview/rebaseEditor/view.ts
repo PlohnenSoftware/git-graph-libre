@@ -31,10 +31,22 @@ import {
   toInteractiveRebasePayload
 } from "./model";
 import { createRebasePredictionController, type RebasePredictionRequest } from "./prediction";
+import {
+  armProposal,
+  messageFactsHtml,
+  movedHashes,
+  plainTextHtml,
+  proposalNoticeHtml,
+  proposalSummaryHtml
+} from "./proposal";
 import { renderLongRangeConfirmHtml, renderProtectionNoticesHtml } from "./protections";
 
+/** How long Start stays off after a proposal came up by itself. */
+const PROPOSAL_START_DELAY_MS = 1000;
+
 export type RebaseEditorCallbacks = {
-  readonly onStart: (payload: InteractiveRebaseStartPayload) => void;
+  /** `edited`: the rows are not as the editor opened with them. */
+  readonly onStart: (payload: InteractiveRebaseStartPayload, edited: boolean) => void;
   readonly onCancel: () => void;
   readonly onStateChange?: (state: RebaseEditorState) => void;
   /** Opens the worktree holding the current branch (W31), when available. */
@@ -47,6 +59,8 @@ export type RebaseEditorViewOptions = {
   readonly shortHashLength: number;
   /** Override for the conflict-prediction debounce delay, mainly for tests. */
   readonly predictionDebounceMs?: number;
+  /** Override for the time before a proposal can be started, mainly for tests. */
+  readonly proposalStartDelayMs?: number;
 };
 
 export type RebaseEditorController = {
@@ -95,15 +109,17 @@ function countRowsWithActions(state: RebaseEditorState, actions: readonly TodoAc
 }
 
 function renderSubheaderHtml(state: RebaseEditorState): string {
+  const isProposal = state.proposal !== null;
+  const nameHtml = isProposal ? plainTextHtml : escapeHtml;
   const baseText =
     state.base === null
       ? `<b><i>${escapeHtml(l10n.rebaseEditorRoot)}</i></b>`
-      : `<b><i>${escapeHtml(state.baseLabel)}</i></b>`;
+      : `<b><i>${nameHtml(state.baseLabel)}</i></b>`;
   const targetLine =
     state.detached || state.branch === null
       ? l10n.rebaseEditorDetachedOnto.replace("{0}", () => baseText)
       : l10n.rebaseEditorBranchOnto
-          .replace("{0}", () => `<b><i>${escapeHtml(state.branch ?? "")}</i></b>`)
+          .replace("{0}", () => `<b><i>${nameHtml(state.branch ?? "")}</i></b>`)
           .replace("{1}", () => baseText);
   const count = state.rows.length;
   const countText =
@@ -111,11 +127,13 @@ function renderSubheaderHtml(state: RebaseEditorState): string {
       ? l10n.rebaseEditorCountOne
       : l10n.rebaseEditorCountMany.replace("{0}", String(count));
 
+  const hint = isProposal ? l10n.rebaseProposalShortcutHint : l10n.rebaseEditorShortcutHint;
+
   return (
     '<div class="rebaseEditorSubheader">' +
     `<span class="rebaseEditorTarget">${targetLine}</span>` +
     `<span class="rebaseEditorCount">${escapeHtml(countText)}</span>` +
-    `<span class="rebaseEditorShortcutHint">${escapeHtml(l10n.rebaseEditorShortcutHint)}</span>` +
+    `<span class="rebaseEditorShortcutHint">${escapeHtml(hint)}</span>` +
     "</div>"
   );
 }
@@ -176,8 +194,11 @@ function renderRowHtml(
   total: number,
   selectedIndex: number,
   shortHashLength: number,
-  isGroupMember: boolean
+  isGroupMember: boolean,
+  /** Whether the row moved, for a proposal; null for the person's own plan. */
+  moved: boolean | null
 ): string {
+  const textHtml = moved === null ? escapeHtml : plainTextHtml;
   const shortHash = abbrevCommit(row.hash, shortHashLength);
   const selected = index === selectedIndex;
   const dropped = row.action === "drop";
@@ -198,6 +219,11 @@ function renderRowHtml(
     .join("");
 
   const badges: string[] = [];
+  if (moved === true) {
+    badges.push(
+      `<span class="rebaseEditorBadge rebaseEditorBadge-moved">${escapeHtml(l10n.rebaseBadgeMoved)}</span>`
+    );
+  }
   if (row.isMerge) {
     badges.push(
       `<span class="rebaseEditorBadge rebaseEditorBadge-merge">${escapeHtml(l10n.rebaseBadgeMerge)}</span>`
@@ -226,9 +252,9 @@ function renderRowHtml(
     "</td>" +
     `<td class="rebaseEditorHashCell"><code class="rebaseEditorHash" title="${escapeHtml(row.hash)}">${escapeHtml(shortHash)}</code></td>` +
     '<td class="rebaseEditorSubjectCell">' +
-    `<span class="rebaseEditorSubject">${escapeHtml(row.subject)}</span>` +
+    `<span class="rebaseEditorSubject">${textHtml(row.subject)}</span>` +
     `${badges.join("")}</td>` +
-    `<td class="rebaseEditorAuthorCell"><span class="rebaseEditorAuthor" title="${escapeHtml(authorTooltip)}">${escapeHtml(row.author)}</span></td>` +
+    `<td class="rebaseEditorAuthorCell"><span class="rebaseEditorAuthor" title="${escapeHtml(authorTooltip)}">${textHtml(row.author)}</span></td>` +
     '<td class="rebaseEditorOrderCell">' +
     `<button type="button" class="rebaseEditorMoveBtn rebaseEditorMoveUp" data-index="${index}" aria-label="${escapeHtml(l10n.rebaseMoveUp)}" title="${escapeHtml(l10n.rebaseMoveUp)}"${upDisabled}>${octicon("arrow-up")}</button>` +
     `<button type="button" class="rebaseEditorMoveBtn rebaseEditorMoveDown" data-index="${index}" aria-label="${escapeHtml(l10n.rebaseMoveDown)}" title="${escapeHtml(l10n.rebaseMoveDown)}"${downDisabled}>${octicon("arrow-down")}</button>` +
@@ -237,7 +263,11 @@ function renderRowHtml(
   );
 }
 
-function renderMessageRowHtml(editor: RebaseMessageEditor, shortHashLength: number): string {
+function renderMessageRowHtml(
+  state: RebaseEditorState,
+  editor: RebaseMessageEditor,
+  shortHashLength: number
+): string {
   const shortHash = abbrevCommit(editor.targetHash, shortHashLength);
   const labelTemplate =
     editor.kind === "group" ? l10n.rebaseMessageGroupLabel : l10n.rebaseMessageRewordLabel;
@@ -249,12 +279,17 @@ function renderMessageRowHtml(editor: RebaseMessageEditor, shortHashLength: numb
     editor.kind === "group"
       ? `<div class="rebaseEditorMessageHint">${escapeHtml(l10n.rebaseMessageGroupHint)}</div>`
       : "";
+  const facts =
+    state.proposal === null
+      ? ""
+      : `<div class="rebaseEditorMessageFacts" data-target-hash="${escapeHtml(editor.targetHash)}">${messageFactsHtml(state, editor.targetHash, editor.text)}</div>`;
   return (
     `<tr class="rebaseEditorMessageRow" data-target-hash="${escapeHtml(editor.targetHash)}">` +
     '<td colspan="5" class="rebaseEditorMessageCell">' +
     `<label class="rebaseEditorMessageLabel" for="${escapeHtml(inputId)}">${escapeHtml(label)}</label>` +
-    `<textarea class="rebaseEditorMessageInput${isEmpty ? " isEmpty" : ""}" id="${escapeHtml(inputId)}" data-target-hash="${escapeHtml(editor.targetHash)}" rows="${lineCount}" spellcheck="false"${isEmpty ? ' aria-invalid="true"' : ""}>${escapeHtml(editor.text)}</textarea>` +
-    `${hint}</td>` +
+    // A parser drops the first line break of a textarea, so one is given to it.
+    `<textarea class="rebaseEditorMessageInput${isEmpty ? " isEmpty" : ""}" id="${escapeHtml(inputId)}" data-target-hash="${escapeHtml(editor.targetHash)}" rows="${lineCount}" spellcheck="false"${isEmpty ? ' aria-invalid="true"' : ""}>\n${escapeHtml(editor.text)}</textarea>` +
+    `${facts}${hint}</td>` +
     "</tr>"
   );
 }
@@ -265,6 +300,7 @@ function renderTableRowsHtml(state: RebaseEditorState, shortHashLength: number):
     editorsAfter.set(editor.afterIndex, editor);
   }
   const members = groupMemberIndices(state.rows);
+  const moved = state.proposal === null ? null : movedHashes(state);
   let html = "";
   for (const [index, row] of state.rows.entries()) {
     html += renderRowHtml(
@@ -273,14 +309,23 @@ function renderTableRowsHtml(state: RebaseEditorState, shortHashLength: number):
       state.rows.length,
       state.selectedIndex,
       shortHashLength,
-      members.has(index)
+      members.has(index),
+      moved === null ? null : moved.has(row.hash)
     );
     const editor = editorsAfter.get(index);
     if (editor !== undefined) {
-      html += renderMessageRowHtml(editor, shortHashLength);
+      html += renderMessageRowHtml(state, editor, shortHashLength);
     }
   }
   return html;
+}
+
+function dialogClass(state: RebaseEditorState): string {
+  return [
+    "active rebaseEditorDialog",
+    ...(state.proposal === null ? [] : ["isProposal"]),
+    ...(canStartInteractiveRebase(state) ? [] : ["noInput"])
+  ].join(" ");
 }
 
 function renderDialogShellHtml(
@@ -290,16 +335,19 @@ function renderDialogShellHtml(
 ): string {
   const canStart = canStartInteractiveRebase(state);
   const modified = isRebaseStateModified(state);
+  const title = state.proposal === null ? l10n.rebaseEditorTitle : l10n.rebaseProposalTitle;
   const startDisabledAttr = canStart ? "" : ' disabled aria-disabled="true"';
   const resetDisabledAttr = modified ? "" : " disabled";
 
   return [
     '<div class="dialogContent rebaseEditorContent">',
     '<div class="rebaseEditorHeader">',
-    `<div class="dialogTitle rebaseEditorTitle">${escapeHtml(l10n.rebaseEditorTitle)}</div>`,
+    `<div class="dialogTitle rebaseEditorTitle" id="rebaseEditorTitle">${escapeHtml(title)}</div>`,
+    proposalNoticeHtml(state),
     renderSubheaderHtml(state),
     renderAutosquashBarHtml(state),
     "</div>",
+    '<div class="rebaseEditorScroll" id="rebaseEditorScroll">',
     `<div class="rebaseEditorNotices" id="rebaseEditorNotices" aria-live="polite">${renderNoticesHtml(state, shortHashLength, canOpenWorktree)}</div>`,
     '<div class="rebaseEditorBody" id="rebaseEditorBody">',
     `<table class="rebaseEditorTable" aria-label="${escapeHtml(l10n.rebaseEditorTitle)}">`,
@@ -313,6 +361,7 @@ function renderDialogShellHtml(
     `<tbody id="rebaseEditorTbody">${renderTableRowsHtml(state, shortHashLength)}</tbody>`,
     "</table>",
     "</div>",
+    "</div>",
     '<div class="rebaseEditorPredictionSlot" id="rebaseEditorPredictionSlot" aria-live="polite"></div>',
     `<div class="rebaseEditorLongRangeSlot" id="rebaseEditorLongRangeSlot">${renderLongRangeConfirmHtml(state)}</div>`,
     "</div>",
@@ -322,6 +371,16 @@ function renderDialogShellHtml(
     `<button type="button" id="dialogDismiss" class="dialogBtn">${escapeHtml(l10n.dialogCancel)}</button>`,
     "</div>"
   ].join("");
+}
+
+function syncStart(dialog: HTMLElement, state: RebaseEditorState) {
+  const canStart = canStartInteractiveRebase(state);
+  dialog.className = dialogClass(state);
+  const startBtn = dialog.querySelector<HTMLButtonElement>("#dialogAction");
+  if (startBtn === null) return;
+  startBtn.disabled = !canStart;
+  if (canStart) startBtn.removeAttribute("aria-disabled");
+  else startBtn.setAttribute("aria-disabled", "true");
 }
 
 /**
@@ -336,9 +395,10 @@ function syncDialogChrome(
   shortHashLength: number,
   canOpenWorktree: boolean
 ) {
-  const canStart = canStartInteractiveRebase(state);
   const modified = isRebaseStateModified(state);
-  dialog.className = canStart ? "active rebaseEditorDialog" : "active rebaseEditorDialog noInput";
+  syncStart(dialog, state);
+  const summary = dialog.querySelector<HTMLElement>("#rebaseEditorProposalSummary");
+  if (summary !== null) summary.innerHTML = proposalSummaryHtml(state);
 
   const notices = dialog.querySelector<HTMLElement>("#rebaseEditorNotices");
   if (notices !== null) {
@@ -348,13 +408,6 @@ function syncDialogChrome(
   const longRangeSlot = dialog.querySelector<HTMLElement>("#rebaseEditorLongRangeSlot");
   if (longRangeSlot !== null) {
     longRangeSlot.innerHTML = renderLongRangeConfirmHtml(state);
-  }
-
-  const startBtn = dialog.querySelector<HTMLButtonElement>("#dialogAction");
-  if (startBtn !== null) {
-    startBtn.disabled = !canStart;
-    if (canStart) startBtn.removeAttribute("aria-disabled");
-    else startBtn.setAttribute("aria-disabled", "true");
   }
 
   const resetBtn = dialog.querySelector<HTMLButtonElement>("#rebaseEditorReset");
@@ -377,7 +430,9 @@ function syncDialogInteractiveState(
   syncDialogChrome(dialog, state, shortHashLength, canOpenWorktree);
 
   const tbody = dialog.querySelector<HTMLElement>("#rebaseEditorTbody");
-  const body = dialog.querySelector<HTMLElement>("#rebaseEditorBody");
+  // A proposal scrolls with its notices, the person's own plan under them.
+  const scroller = state.proposal === null ? "#rebaseEditorBody" : "#rebaseEditorScroll";
+  const body = dialog.querySelector<HTMLElement>(scroller);
   const savedScrollTop = body?.scrollTop ?? 0;
   if (tbody !== null) {
     tbody.innerHTML = renderTableRowsHtml(state, shortHashLength);
@@ -419,6 +474,34 @@ function focusEditorTarget(
   dialog.querySelector<HTMLElement>(selector)?.focus();
 }
 
+/** A dialog that nobody asked for says that it is one, and what it is about. */
+const PROPOSAL_ATTRIBUTES: Readonly<Record<string, string>> = {
+  role: "dialog",
+  "aria-modal": "true",
+  "aria-labelledby": "rebaseEditorTitle",
+  "aria-describedby": "rebaseEditorProposal"
+};
+
+function isTypingIn(element: Element | null): boolean {
+  return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+}
+
+/**
+ * Puts the focus on the notice, where keys do nothing. If the person is typing
+ * in the graph, or is in another part of VS Code, it is announced and the focus
+ * stays; it comes here with the window's, once they look at the graph.
+ */
+function focusProposal(dialog: HTMLElement): () => void {
+  const notice = dialog.querySelector<HTMLElement>("#rebaseEditorProposal");
+  const focusNotice = () => {
+    if (!dialog.contains(document.activeElement)) notice?.focus();
+  };
+  if (document.hasFocus() && !isTypingIn(document.activeElement)) focusNotice();
+  else notice?.setAttribute("role", "alert");
+  window.addEventListener("focus", focusNotice);
+  return () => window.removeEventListener("focus", focusNotice);
+}
+
 export function openRebaseEditorDialog(
   dialog: HTMLElement,
   dialogBacking: HTMLElement,
@@ -430,9 +513,7 @@ export function openRebaseEditorDialog(
   const canOpenWorktree = callbacks.onOpenWorktree !== undefined;
 
   dialogBacking.className = "active";
-  dialog.className = canStartInteractiveRebase(state)
-    ? "active rebaseEditorDialog"
-    : "active rebaseEditorDialog noInput";
+  dialog.className = dialogClass(state);
   dialog.innerHTML = renderDialogShellHtml(state, options.shortHashLength, canOpenWorktree);
 
   const predictionSlot = dialog.querySelector<HTMLElement>("#rebaseEditorPredictionSlot");
@@ -458,13 +539,16 @@ export function openRebaseEditorDialog(
     }
   };
 
+  const start = () =>
+    callbacks.onStart(toInteractiveRebasePayload(state), isRebaseStateModified(state));
+
   const triggerStart = () => {
     if (!canStartInteractiveRebase(state)) return;
     if (state.tooLong && !state.longRangeConfirmPending) {
       updateState(setLongRangeConfirmPending(state, true), "longRangeConfirm");
       return;
     }
-    callbacks.onStart(toInteractiveRebasePayload(state));
+    start();
   };
 
   const onChange = (event: Event) => {
@@ -498,7 +582,7 @@ export function openRebaseEditorDialog(
     }
     if (target.closest("#rebaseEditorConfirmLongRange") !== null) {
       if (canStartInteractiveRebase(state)) {
-        callbacks.onStart(toInteractiveRebasePayload(state));
+        start();
       }
       return true;
     }
@@ -519,6 +603,10 @@ export function openRebaseEditorDialog(
     // The rows are not rebuilt: the textarea holds the caret. Only the
     // frame (notices, buttons) follows the keystroke.
     syncDialogChrome(dialog, state, options.shortHashLength, canOpenWorktree);
+    const facts = target.parentElement?.querySelector(".rebaseEditorMessageFacts");
+    if (facts) {
+      facts.innerHTML = messageFactsHtml(state, target.dataset.targetHash ?? "", target.value);
+    }
     const isEmpty = target.value.trim() === "";
     target.classList.toggle("isEmpty", isEmpty);
     if (isEmpty) target.setAttribute("aria-invalid", "true");
@@ -580,6 +668,12 @@ export function openRebaseEditorDialog(
       targetTagName: targetTag
     });
     if (command === null) return;
+    // A proposal comes up by itself, perhaps under somebody's typing: it is
+    // never started by a key combination, and keys count only in its list.
+    if (state.proposal !== null && command.type !== "trap-focus") {
+      const inList = event.target instanceof Element && event.target.closest(".rebaseEditorRow");
+      if (command.type === "start" || !inList) return;
+    }
 
     if (command.type === "trap-focus") {
       const wrapped = trapFocusInContainer(dialog, command.reverse, document.activeElement);
@@ -599,6 +693,7 @@ export function openRebaseEditorDialog(
   };
 
   const destroy = () => {
+    endProposal();
     prediction?.destroy();
     dialog.removeEventListener("change", onChange);
     dialog.removeEventListener("input", onInput);
@@ -611,7 +706,24 @@ export function openRebaseEditorDialog(
   dialog.addEventListener("click", onClick);
   dialog.addEventListener("keydown", onKeyDown);
 
-  focusEditorTarget(dialog, state.selectedIndex, "row");
+  let endProposal = () => {};
+  if (state.proposal === null) {
+    focusEditorTarget(dialog, state.selectedIndex, "row");
+  } else {
+    for (const [name, value] of Object.entries(PROPOSAL_ATTRIBUTES)) {
+      dialog.setAttribute(name, value);
+    }
+    const timer = setTimeout(() => {
+      state = armProposal(state);
+      syncStart(dialog, state);
+    }, options.proposalStartDelayMs ?? PROPOSAL_START_DELAY_MS);
+    const letFocusGo = focusProposal(dialog);
+    endProposal = () => {
+      clearTimeout(timer);
+      letFocusGo();
+      for (const name of Object.keys(PROPOSAL_ATTRIBUTES)) dialog.removeAttribute(name);
+    };
+  }
 
   return {
     getState: () => state,

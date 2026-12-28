@@ -25,6 +25,8 @@ export type Command = {
   positional?: string;
   /** Whether an MCP client may call it. Trust is never given over MCP. */
   mcp: boolean;
+  /** It puts something in front of a person, so it is no plain read. */
+  asksPerson?: boolean;
   /** Checks what the fields mean together; their names and types are checked before. */
   validate: (input: CommandInput) => void;
   run: (context: CommandContext, input: CommandInput) => Promise<Answer>;

@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/**
+ * The window's desk for rebases that agents propose. It takes one at a time,
+ * checks it against what Git says in this window, and shows it in the rebase
+ * editor. Only {@link Proposals.start} writes. It is called for the person's
+ * click in the editor and for nothing else; no request of the channel leads
+ * there.
+ */
+
+import { randomBytes } from "node:crypto";
+
+import type {
+  OutcomeAnswer,
+  OutcomeRequest,
+  Refusal,
+  Refused,
+  ShownAnswer
+} from "@/agent/channel/protocol";
+import { createAgentGit, resolveGitBinary } from "@/agent/git";
+import {
+  type Base,
+  changedPlace,
+  type Place,
+  parseEntries,
+  type RebaseProposal,
+  readPlace
+} from "@/agent/proposal";
+import { isTrusted } from "@/agent/trust";
+import {
+  type InteractiveRebaseResult,
+  runInteractiveRebase
+} from "@/backend/actions/rebaseInteractive";
+import { createSimpleGit } from "@/backend/gitClient";
+import { loadRebaseRange } from "@/backend/queries/rebaseRange";
+import { type TodoRunOutcome, validateTodo } from "@/backend/rebase/todo";
+import type { GitRebaseRangeResult } from "@/backend/types";
+import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
+import * as l10n from "@/l10n";
+import type { ProposedRebase } from "@/types";
+
+import type { ProposalDesk } from "./channelServer";
+import { foldersOf, type WorktreeFolders } from "./worktreeFolders";
+
+/** After the person closed a proposal, no other one comes up for this long. */
+export const PAUSE_MS = 30_000;
+/** At most this many come up in {@link SHOWN_MS}, whatever the person does with them. */
+export const MAX_SHOWN = 5;
+export const SHOWN_MS = 10 * 60_000;
+/** How long the graph may take to open and say that the plan is on the screen. */
+const DISPLAY_MS = 10_000;
+/** Settled proposals whose outcome can still be asked for. */
+const MAX_OUTCOMES = 20;
+
+/** What the graph does for a proposal. */
+export type ProposalView = {
+  /** Hands the plan to the graph, which is opened if needed. False when none can show it. */
+  show: (proposal: ProposedRebase) => boolean;
+  /** Brings the graph to the front and leaves the keyboard focus where it is. */
+  reveal: () => void;
+  /** Takes the plan off the screen and says why. */
+  close: (id: string, reason: string) => void;
+  /** Switches the graph to a worktree. */
+  focusRepository: (repo: string) => void;
+};
+
+export type ProposalDeps = {
+  enabled: () => boolean;
+  workspaceTrusted: () => boolean;
+  /** Folders of the repositories this window knows. */
+  repositories: () => string[];
+  gitPath: () => string;
+  view: ProposalView;
+  record?: GitCommandRecorder;
+  log: (line: string) => void;
+  displayMs?: number;
+};
+
+/** What the page sends with the person's click. The rest comes from the desk's own record. */
+export type StartChoice = { entries: unknown; edited: boolean; autostash: boolean };
+
+/** Why a click starts nothing. `gone`: closed, withdrawn, started before, or never shown here. */
+export type StartRefusal =
+  | "gone"
+  | "trust"
+  | "worktree"
+  | "operation"
+  | "elsewhere"
+  | "uncommitted"
+  | keyof Place
+  | "failed";
+
+type Plan = {
+  repo: string;
+  folders: WorktreeFolders;
+  base: Base;
+  place: Place;
+  rangeHashes: string[];
+};
+
+type Turn = {
+  readonly id: string;
+  readonly commonDir: string;
+  phase: "checking" | "opening" | "shown" | "starting";
+  plan?: Plan;
+  /** Ends the wait for the graph while the phase is `opening`. */
+  settle?: (result: "shown" | Refusal) => void;
+};
+
+const OUTCOME_STATES: Readonly<Record<TodoRunOutcome, OutcomeAnswer["state"]>> = {
+  completed: "completed",
+  "paused-edit": "stopped",
+  "paused-conflict": "stopped",
+  "invalid-todo": "failed",
+  failed: "failed"
+};
+
+function sameFolders(one: WorktreeFolders | null, other: WorktreeFolders): boolean {
+  return (
+    one?.root === other.root && one.gitDir === other.gitDir && one.commonDir === other.commonDir
+  );
+}
+
+function startRefusalText(reason: StartRefusal): string {
+  switch (reason) {
+    case "gone":
+      return l10n.t("agentTools.proposal.gone");
+    case "trust":
+      return l10n.t("agentTools.proposal.trust");
+    case "worktree":
+      return l10n.t("agentTools.proposal.worktree");
+    case "operation":
+      return l10n.t("rebase.preflightInProgress");
+    case "elsewhere":
+      return l10n.t("rebase.preflightUsedElsewhere");
+    case "uncommitted":
+      return l10n.t("agentTools.proposal.uncommitted");
+    case "head":
+      return l10n.t("agentTools.proposal.head");
+    case "branch":
+      return l10n.t("agentTools.proposal.branch");
+    case "base":
+      return l10n.t("agentTools.proposal.base");
+    case "upstream":
+      return l10n.t("agentTools.proposal.upstream");
+    case "failed":
+      return l10n.t("agentTools.proposal.failed");
+  }
+}
+
+export function createProposals(deps: ProposalDeps) {
+  let turn: Turn | null = null;
+  let shownAt: number[] = [];
+  let pausedUntil = 0;
+  const outcomes = new Map<string, OutcomeAnswer & { commonDir: string }>();
+
+  const refuse = (refused: Refusal): Refused => ({ refused });
+  const canBeOn = () => deps.enabled() && deps.workspaceTrusted();
+
+  /**
+   * Whether an agent may propose something about this repository. Asked when a
+   * proposal arrives and again at the click. A repository's accepted policy
+   * (AT10) belongs here, and nowhere else, once there is one.
+   */
+  const permitted = (commonDir: string) => canBeOn() && isTrusted(commonDir);
+
+  function mayShow(): boolean {
+    const now = Date.now();
+    shownAt = shownAt.filter((time) => now - time < SHOWN_MS);
+    return now >= pausedUntil && shownAt.length < MAX_SHOWN;
+  }
+
+  function note(mine: Turn, outcome: OutcomeAnswer): void {
+    outcomes.set(mine.id, { ...outcome, commonDir: mine.commonDir });
+    const [oldest] = outcomes.keys();
+    if (outcomes.size > MAX_OUTCOMES) outcomes.delete(oldest);
+    deps.log(`[agentTools] proposal ${mine.id}: ${outcome.state} ${outcome.reason ?? ""}`.trim());
+  }
+
+  function end(mine: Turn, outcome: OutcomeAnswer): void {
+    note(mine, outcome);
+    if (turn === mine) turn = null;
+  }
+
+  function endUnstarted(mine: Turn, state: "closed" | "withdrawn"): void {
+    end(mine, { state, reason: null, edited: false });
+    pausedUntil = Date.now() + PAUSE_MS;
+  }
+
+  function readRange(repo: string, base: Base): Promise<GitRebaseRangeResult> {
+    const git = createSimpleGit({ baseDir: repo, binary: deps.gitPath(), trimmed: false });
+    return loadRebaseRange(git, { repo, base: base.commit, recordGitCommand: deps.record });
+  }
+
+  const placeOf = (repo: string, base: Base) =>
+    readPlace(createAgentGit(resolveGitBinary(deps.gitPath()), repo), base);
+
+  /** The sender's claims against this window's own reads. */
+  async function check(
+    proposal: RebaseProposal
+  ): Promise<{ plan: Plan; range: GitRebaseRangeResult } | Refusal> {
+    const known = deps.repositories();
+    const found = await Promise.all(known.map(foldersOf));
+    const at = found.findIndex(
+      (one) => one?.root === proposal.worktree && one.commonDir === proposal.commonDir
+    );
+    const folders = found[at];
+    if (!folders) return "worktree";
+    const repo = known[at];
+    const base = { commit: proposal.base, ref: proposal.baseRef };
+    const place = await placeOf(repo, base);
+    const { upstream } = place;
+    const { head, branch } = proposal;
+    if (changedPlace({ head, branch, base: base.commit, upstream }, place) !== null) {
+      return "changed";
+    }
+    const range = await readRange(repo, base);
+    if (range.error !== null) return "failed";
+    if (range.inProgress) return "operation";
+    if (range.alreadyUsedElsewhere === true) return "elsewhere";
+    const rangeHashes = range.commits.map((commit) => commit.hash);
+    if (!validateTodo(proposal.entries, rangeHashes, base.commit ?? "").ok) return "plan";
+    return { plan: { repo, folders, base, place, rangeHashes }, range };
+  }
+
+  function show(mine: Turn, message: ProposedRebase): Promise<"shown" | Refusal> {
+    if (!deps.view.show(message)) return Promise.resolve("display");
+    mine.phase = "opening";
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        deps.view.close(mine.id, "");
+        mine.settle?.("display");
+      }, deps.displayMs ?? DISPLAY_MS);
+      mine.settle = (result) => {
+        clearTimeout(timer);
+        mine.settle = undefined;
+        resolve(result);
+      };
+    });
+  }
+
+  async function take(
+    mine: Turn,
+    proposal: RebaseProposal,
+    hungUp: () => boolean
+  ): Promise<ShownAnswer | Refused> {
+    const checked = await check(proposal);
+    if (typeof checked === "string") return refuse(checked);
+    // The setting may have been turned off meanwhile.
+    if (turn !== mine || !permitted(mine.commonDir)) return refuse("trust");
+    // Nobody would learn that it is on the screen.
+    if (hungUp()) return refuse("display");
+    const { plan, range } = checked;
+    mine.plan = plan;
+    const result = await show(mine, {
+      id: mine.id,
+      repo: plan.repo,
+      worktree: plan.folders.root,
+      base: plan.base.commit,
+      baseRef: plan.base.ref,
+      entries: proposal.entries,
+      range
+    });
+    return result === "shown" ? { id: mine.id, uncommittedChanges: range.dirty } : refuse(result);
+  }
+
+  async function propose(
+    proposal: RebaseProposal,
+    hungUp: () => boolean
+  ): Promise<ShownAnswer | Refused> {
+    if (turn !== null) return refuse("busy");
+    if (!permitted(proposal.commonDir)) return refuse("trust");
+    if (!mayShow()) return refuse("pause");
+    const { commonDir } = proposal;
+    const mine: Turn = { id: randomBytes(8).toString("hex"), commonDir, phase: "checking" };
+    // Taken before the first wait, so that a second one can't slip in.
+    turn = mine;
+    try {
+      return await take(mine, proposal, hungUp);
+    } catch (error: unknown) {
+      deps.log(`[agentTools] a proposal could not be checked: ${String(error)}`);
+      return refuse("failed");
+    } finally {
+      // Shown, it stays until it is closed or started.
+      if (turn === mine && (mine.phase === "checking" || mine.phase === "opening")) turn = null;
+    }
+  }
+
+  /** Reads everything again. HEAD and the refs come last, to be as fresh as can be. */
+  async function changedSince(plan: Plan, autostash: boolean): Promise<StartRefusal | null> {
+    const { repo, folders, base } = plan;
+    if (!deps.repositories().includes(repo)) return "worktree";
+    if (!sameFolders(await foldersOf(repo), folders)) return "worktree";
+    const range = await readRange(repo, base);
+    if (range.error !== null) return "failed";
+    if (range.inProgress) return "operation";
+    if (range.alreadyUsedElsewhere === true) return "elsewhere";
+    if (range.dirty && !autostash) return "uncommitted";
+    return changedPlace(plan.place, await placeOf(repo, base));
+  }
+
+  /** The person's click. Throws the reason when nothing is started. */
+  async function start(id: string, choice: StartChoice): Promise<InteractiveRebaseResult> {
+    const mine = turn;
+    if (mine?.id !== id || mine.plan === undefined || mine.phase !== "shown") {
+      throw new Error(startRefusalText("gone"));
+    }
+    const { plan } = mine;
+    const { edited, autostash } = choice;
+    // From here on the number starts nothing any more, whatever happens.
+    mine.phase = "starting";
+    const refuseClick = (reason: StartRefusal): Error => {
+      end(mine, { state: "refused", reason, edited });
+      return new Error(startRefusalText(reason));
+    };
+
+    let changed: StartRefusal | null;
+    try {
+      changed = await changedSince(plan, autostash);
+    } catch (error: unknown) {
+      deps.log(`[agentTools] a proposal could not be checked again: ${String(error)}`);
+      changed = "failed";
+    }
+    if (changed !== null) throw refuseClick(changed);
+    const entries = parseEntries(choice.entries);
+    if (typeof entries === "string") throw refuseClick("failed");
+    if (!permitted(mine.commonDir)) throw refuseClick("trust");
+
+    note(mine, { state: "started", reason: null, edited });
+    let state: OutcomeAnswer["state"] = "failed";
+    try {
+      deps.view.focusRepository(plan.repo);
+      const binary = deps.gitPath();
+      const result = await runInteractiveRebase(
+        createSimpleGit({ baseDir: plan.repo, binary }),
+        {
+          repo: plan.repo,
+          binary,
+          base: plan.base.commit,
+          entries,
+          rangeHashes: plan.rangeHashes,
+          // Never left to `rebase.autoStash`: the person has been asked.
+          autostash
+        },
+        deps.record
+      );
+      state = OUTCOME_STATES[result.outcome];
+      return result;
+    } finally {
+      end(mine, { state, reason: null, edited });
+    }
+  }
+
+  function withdraw(): void {
+    const mine = turn;
+    if (mine === null || mine.phase === "starting") return;
+    if (mine.phase === "shown") endUnstarted(mine, "withdrawn");
+    turn = null;
+    deps.view.close(mine.id, l10n.t("agentTools.proposal.withdrawn"));
+    mine.settle?.("trust");
+  }
+
+  return {
+    propose,
+    start,
+
+    outcome({ commonDir, id }: OutcomeRequest): OutcomeAnswer | Refused {
+      const found = outcomes.get(id);
+      if (found?.commonDir !== commonDir) return refuse("unknown");
+      return { state: found.state, reason: found.reason, edited: found.edited };
+    },
+
+    /** What the page reports: the plan is on the screen, can't be now, or was closed. */
+    pageSays(id: string, state: "shown" | "busy" | "closed"): void {
+      const mine = turn;
+      if (mine?.id !== id) {
+        // Too late: the answer has already said that it could not be shown.
+        if (state === "shown") deps.view.close(id, l10n.t("agentTools.proposal.gone"));
+        return;
+      }
+      if (mine.phase === "opening" && state === "shown") {
+        mine.phase = "shown";
+        shownAt.push(Date.now());
+        note(mine, { state: "shown", reason: null, edited: false });
+        deps.view.reveal();
+        mine.settle?.("shown");
+      } else if (mine.phase === "opening") {
+        mine.settle?.("busy");
+      } else if (mine.phase === "shown" && state === "closed") {
+        endUnstarted(mine, "closed");
+      }
+    },
+
+    /** The graph was closed or its page built again, and took the plan with it. */
+    pageGone(): void {
+      if (turn?.phase === "shown") endUnstarted(turn, "closed");
+      else if (turn?.phase === "opening") turn.settle?.("display");
+    },
+
+    /** Takes a waiting proposal back when the setting or the workspace's trust says so. */
+    sync(): void {
+      if (!canBeOn()) withdraw();
+    }
+  } satisfies ProposalDesk & Record<string, unknown>;
+}
+
+export type Proposals = ReturnType<typeof createProposals>;

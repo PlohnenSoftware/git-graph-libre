@@ -189,6 +189,6 @@
   "config.explorer.addToGitignore.title": "檔案總管：新增至 .gitignore",
   "command.setUpAgentTools": "設定代理工具",
   "command.writeAgentInstructions": "寫入代理指示",
-  "config.agentTools.enabled": "讓程式設計代理使用 `ggl`：將它加入 VS Code 終端機的路徑，並向 VS Code 的代理提供唯讀 MCP 伺服器。執行 **Git Graph Libre: 設定代理工具** 以選擇它可以讀取的存放庫。",
+  "config.agentTools.enabled": "讓程式設計代理使用 `ggl`：將它加入 VS Code 終端機的路徑，並向 VS Code 的代理提供 MCP 伺服器。執行 **Git Graph Libre: 設定代理工具** 以選擇它可以讀取的存放庫。此後，開啟的視窗也會在這部電腦上接聽 `ggl`。它可以詢問這類存放庫是否已開啟，並提議重定基底；只有在您按一下 **開始重定基底** 後才會執行。",
   "config.agentTools.enabled.title": "代理工具"
 }

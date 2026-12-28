@@ -62,7 +62,8 @@ describe("the command line", () => {
       "why",
       "lost",
       "check",
-      "window"
+      "window",
+      "propose-rebase"
     ]);
   });
 

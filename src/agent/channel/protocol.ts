@@ -7,10 +7,12 @@
  * 1. `ggl` sends the version and the window's token.
  * 2. The window answers with the version and its own token. Until `ggl` has
  *    seen it, the other side may be somebody who took over the pipe's name.
- * 3. `ggl` sends one request, and the window answers it and hangs up.
+ * 3. `ggl` sends one request, and the window answers it, or says why it won't,
+ *    and hangs up. It never waits for a person.
  *
- * Anything else closes the connection without a word. Messages are data: no
- * field is ever run, opened or put into an environment.
+ * Until `ggl` has shown the token, anything else closes the connection without a
+ * word. Messages are data: no field is ever run, opened or put into an
+ * environment.
  */
 
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -18,15 +20,22 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
+import { AgentError } from "../envelope";
+import { isFullHash, isFullRef, parseEntries, type RebaseProposal } from "../proposal";
 import { configDir } from "../trust";
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 /** How long one connection may take, for either side. */
 export const CONNECTION_MS = 5000;
+/** The same with a proposal: the window reads Git and may have to open the graph. */
+export const PROPOSAL_MS = 20_000;
 export const MAX_MESSAGE_BYTES = 16 * 1024;
+/** A request, once the token was right: 500 commits and their messages. */
+export const MAX_REQUEST_BYTES = 64 * 1024;
 export const MAX_FOLDERS = 20;
 
 const FOLDER = "channel";
+const WORD_PATTERN = /^[a-z]{1,20}$/i;
 const ID_PATTERN = /^[0-9a-f]{16}$/;
 const SECRET_PATTERN = /^[0-9a-f]{64}$/;
 /** What fits into a socket address on macOS; Linux has four bytes more. */
@@ -58,7 +67,16 @@ export type StatusRequest = {
   request: "status";
   /** The canonical common Git folder, as on the trust list. */
   commonDir: string;
+  /** The canonical top folder of the worktree that is asked about. */
+  worktree: string;
 };
+
+export type ProposeRequest = { request: "propose-rebase" } & RebaseProposal;
+
+/** What became of a proposal. Reads the window's memory and nothing else. */
+export type OutcomeRequest = { request: "proposal"; commonDir: string; id: string };
+
+export type ChannelRequest = StatusRequest | ProposeRequest | OutcomeRequest;
 
 export type StatusAnswer = {
   /** The version of the extension in the window. */
@@ -70,7 +88,72 @@ export type StatusAnswer = {
   folders: string[];
   /** How many there are. The repository is open when it is not 0. */
   total: number;
+  /** Whether the worktree itself is among them. */
+  worktree: boolean;
 };
+
+/** The plan is on the screen. It says nothing about what the person will do. */
+export type ShownAnswer = {
+  id: string;
+  /** Start waits until the person decides what happens to them. */
+  uncommittedChanges: boolean;
+};
+
+export const PROPOSAL_STATES = [
+  "shown",
+  "closed",
+  "withdrawn",
+  "refused",
+  "started",
+  "completed",
+  "stopped",
+  "failed"
+] as const;
+export type ProposalState = (typeof PROPOSAL_STATES)[number];
+
+export type OutcomeAnswer = {
+  state: ProposalState;
+  /** Why the window refused the person's click, as a word; see `proposals.ts`. */
+  reason: string | null;
+  /** Whether the person changed the plan before starting it. */
+  edited: boolean;
+};
+
+/**
+ * Why a window won't answer a request, sent only after the right token:
+ *
+ * - `request`: not a request it knows, or fields that don't belong there
+ * - `rate`, `size`: too many, or too long
+ * - `trust`: not on the trust list, or the agent tools are being turned off
+ * - `worktree`: the window doesn't have it open
+ * - `busy`: a dialog is open, or another proposal is not settled
+ * - `pause`: the person has just closed one, or has seen many
+ * - `changed`: HEAD, the branch or the base is not what the plan was made for
+ * - `operation`: a rebase, merge, cherry-pick or revert is in progress
+ * - `elsewhere`: the branch is also checked out in another worktree
+ * - `plan`: it doesn't fit the commits
+ * - `failed`: the window could not read the repository
+ * - `display`: the graph could not show it
+ * - `unknown`: no such proposal
+ */
+export const REFUSALS = [
+  "request",
+  "rate",
+  "size",
+  "trust",
+  "worktree",
+  "busy",
+  "pause",
+  "changed",
+  "operation",
+  "elsewhere",
+  "plan",
+  "failed",
+  "display",
+  "unknown"
+] as const;
+export type Refusal = (typeof REFUSALS)[number];
+export type Refused = { refused: Refusal };
 
 // ---- Where windows register -------------------------------------------------
 
@@ -193,26 +276,33 @@ function isSecret(value: unknown): value is string {
   return typeof value === "string" && SECRET_PATTERN.test(value);
 }
 
-function toLine(message: object): string | null {
+function toLine(message: object, limit: number): string | null {
   const line = `${JSON.stringify(message)}\n`;
-  return Buffer.byteLength(line) <= MAX_MESSAGE_BYTES ? line : null;
+  return Buffer.byteLength(line) <= limit ? line : null;
 }
 
 /** One message as a line. Throws when it is too long to be read. */
-export function encode(message: object): string {
-  const line = toLine(message);
-  if (line === null) throw new Error("The message is too long.");
+export function encode(message: object, limit: number = MAX_MESSAGE_BYTES): string {
+  const line = toLine(message, limit);
+  if (line === null) {
+    throw new AgentError("bad_input", `The message is longer than ${limit / 1024} KiB.`);
+  }
   return line;
 }
 
 /** The answer to `status`, with as many of the folders as fit. */
-export function encodeStatus(version: string, folders: readonly string[]): string {
+export function encodeStatus(
+  version: string,
+  folders: readonly string[],
+  worktree: boolean
+): string {
   const total = folders.length;
   for (let shown = Math.min(total, MAX_FOLDERS); shown > 0; shown--) {
-    const line = toLine({ version, folders: folders.slice(0, shown), total });
+    const answer = { version, folders: folders.slice(0, shown), total, worktree };
+    const line = toLine(answer, MAX_MESSAGE_BYTES);
     if (line !== null) return line;
   }
-  return encode({ version, folders: [], total });
+  return encode({ version, folders: [], total, worktree });
 }
 
 export function greeting(token: string): string {
@@ -248,20 +338,56 @@ export function isWindowGreeting(line: string, secrets: Pick<Secrets, "windowTok
   return token !== null && sameSecret(hashToken(token), secrets.windowTokenHash);
 }
 
-export function parseRequest(line: string): StatusRequest | null {
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}
+
+export function isProposalId(value: unknown): value is string {
+  return typeof value === "string" && ID_PATTERN.test(value);
+}
+
+function parseProposal(value: Fields): ProposeRequest | null {
+  const names = ["commonDir", "worktree", "head", "branch", "base", "baseRef", "entries"];
+  if (!hasOnly(value, ["request", ...names])) return null;
+  const { commonDir, worktree, head, branch, base, baseRef } = value;
+  if (!isText(commonDir) || !isText(worktree) || !isFullHash(head)) return null;
+  if (branch !== null && !isFullRef(branch)) return null;
+  if (base !== null && !isFullHash(base)) return null;
+  if (baseRef !== null && (base === null || !isFullRef(baseRef))) return null;
+  const entries = parseEntries(value.entries);
+  if (typeof entries === "string") return null;
+  return { request: "propose-rebase", commonDir, worktree, head, branch, base, baseRef, entries };
+}
+
+export function parseRequest(line: string): ChannelRequest | null {
   const value = parseObject(line);
-  if (value === null || !hasOnly(value, ["request", "commonDir"])) return null;
-  const { request, commonDir } = value;
-  if (request !== "status" || typeof commonDir !== "string" || commonDir === "") return null;
-  return { request, commonDir };
+  if (value === null) return null;
+  const { request, commonDir, worktree, id } = value;
+  switch (request) {
+    case "status": {
+      const known = hasOnly(value, ["request", "commonDir", "worktree"]);
+      if (!known || !isText(commonDir) || !isText(worktree)) return null;
+      return { request, commonDir, worktree };
+    }
+    case "proposal": {
+      const known = hasOnly(value, ["request", "commonDir", "id"]);
+      if (!known || !isText(commonDir) || !isProposalId(id)) return null;
+      return { request, commonDir, id };
+    }
+    case "propose-rebase":
+      return parseProposal(value);
+    default:
+      return null;
+  }
 }
 
 export function parseStatusAnswer(line: string): StatusAnswer | null {
   const value = parseObject(line);
-  if (value === null || !hasOnly(value, ["version", "folders", "total"])) return null;
-  const { version, folders, total } = value;
+  if (value === null || !hasOnly(value, ["version", "folders", "total", "worktree"])) return null;
+  const { version, folders, total, worktree } = value;
   const valid =
     typeof version === "string" &&
+    typeof worktree === "boolean" &&
     Array.isArray(folders) &&
     folders.length <= MAX_FOLDERS &&
     folders.every((folder) => typeof folder === "string") &&
@@ -270,10 +396,36 @@ export function parseStatusAnswer(line: string): StatusAnswer | null {
   return valid ? (value as StatusAnswer) : null;
 }
 
+export function parseShownAnswer(line: string): ShownAnswer | null {
+  const value = parseObject(line);
+  if (value === null || !hasOnly(value, ["id", "uncommittedChanges"])) return null;
+  const valid = isProposalId(value.id) && typeof value.uncommittedChanges === "boolean";
+  return valid ? (value as ShownAnswer) : null;
+}
+
+export function parseOutcomeAnswer(line: string): OutcomeAnswer | null {
+  const value = parseObject(line);
+  if (value === null || !hasOnly(value, ["state", "reason", "edited"])) return null;
+  const { state, reason, edited } = value;
+  const valid =
+    PROPOSAL_STATES.some((known) => known === state) &&
+    (reason === null || (typeof reason === "string" && WORD_PATTERN.test(reason))) &&
+    typeof edited === "boolean";
+  return valid ? (value as OutcomeAnswer) : null;
+}
+
+export function parseRefusal(line: string): Refusal | null {
+  const value = parseObject(line);
+  if (value === null || !hasOnly(value, ["refused"])) return null;
+  return REFUSALS.find((known) => known === value.refused) ?? null;
+}
+
 /** Splits what arrives into lines and never holds more than one message's limit. */
 export function lineReader(
   onLine: (line: string) => void,
-  onTooLong: () => void
+  onTooLong: () => void,
+  /** Asked for each line, since the token can raise it. */
+  limit: () => number = () => MAX_MESSAGE_BYTES
 ): (chunk: Buffer) => void {
   let rest: Buffer = Buffer.alloc(0);
   return (chunk) => {
@@ -282,14 +434,14 @@ export function lineReader(
       const line = Buffer.concat([rest, chunk.subarray(start, end)]);
       rest = Buffer.alloc(0);
       start = end + 1;
-      if (line.length >= MAX_MESSAGE_BYTES) {
+      if (line.length >= limit()) {
         onTooLong();
         return;
       }
       onLine(line.toString("utf8"));
     }
     rest = Buffer.concat([rest, chunk.subarray(start)]);
-    if (rest.length < MAX_MESSAGE_BYTES) return;
+    if (rest.length < limit()) return;
     rest = Buffer.alloc(0);
     onTooLong();
   };

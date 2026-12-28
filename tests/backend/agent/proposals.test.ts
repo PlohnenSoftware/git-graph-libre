@@ -1,0 +1,942 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import * as cp from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { sendProposal } from "@/agent/channel/client";
+import { channelDir, parseRequest, readRegistrations } from "@/agent/channel/protocol";
+import type { ProposalData } from "@/agent/commands/proposeRebase";
+import type { OutcomeData } from "@/agent/commands/window";
+import { MAX_ENTRIES, parseEntries, type RebaseProposal, rejectionText } from "@/agent/proposal";
+import { addTrust, removeTrust } from "@/agent/trust";
+import { validateTodo } from "@/backend/rebase/todo";
+import { canonicalizePath } from "@/backend/utils/git";
+import { createWindowChannel } from "@/extension/agentTools/channelServer";
+import {
+  createProposals,
+  MAX_SHOWN,
+  PAUSE_MS,
+  type ProposalDeps,
+  SHOWN_MS
+} from "@/extension/agentTools/proposals";
+import type { ProposedRebase } from "@/types";
+
+import { git, gitPath } from "../helpers";
+import { commit, ggl, gglJson, isolate, newRepo, tempDir, trust, write } from "./fixture";
+
+/**
+ * A plan from `ggl` to real Git: through the channel, the desk of the window and
+ * the person's click. Only the page itself is a stand-in, which shows what it is
+ * given; the real one is tested in `tests/webview/rebaseEditor/proposal.test.ts`.
+ */
+
+vi.mock("@/l10n", () => ({ t: (key: string) => key }));
+
+isolate();
+
+const HASH = "a".repeat(40);
+const running: { dispose: () => void }[] = [];
+
+beforeEach(() => {
+  // A short name: the path of a socket has a length limit.
+  vi.stubEnv("GGL_CONFIG_DIR", tempDir("g-"));
+});
+
+afterEach(() => {
+  for (const item of running.splice(0)) item.dispose();
+  vi.useRealTimers();
+});
+
+function read(repo: string, ...args: string[]): string {
+  return cp.execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: "pipe" }).trim();
+}
+
+const headOf = (repo: string) => read(repo, "rev-parse", "HEAD");
+const messagesOf = (repo: string) => read(repo, "log", "--format=%s").split("\n");
+
+/** Everything a rebase would change: HEAD, the refs, their history, and the files. */
+function stateOf(repo: string): string {
+  return [
+    read(repo, "for-each-ref"),
+    read(repo, "reflog", "--all"),
+    fs.readFileSync(path.join(repo, ".git", "HEAD"), "utf8"),
+    read(repo, "status", "--porcelain")
+  ].join("\n");
+}
+
+type Repo = { repo: string; base: string; hashes: string[] };
+
+/** `init`, then three commits that touch different files. */
+function repoWithCommits(): Repo {
+  const repo = newRepo();
+  const base = headOf(repo);
+  const hashes = ["one", "two", "three"].map((name) => {
+    commit(repo, `${name}.txt`, name);
+    return headOf(repo);
+  });
+  return { repo, base, hashes };
+}
+
+async function trustedRepo(): Promise<Repo> {
+  const made = repoWithCommits();
+  await trust(made.repo);
+  return made;
+}
+
+/** Drops the second commit and rewords the third. */
+const planFor = ({ hashes: [one, two, three] }: Repo) => [
+  { action: "pick" as const, hash: one },
+  { action: "drop" as const, hash: two },
+  { action: "reword" as const, hash: three, message: "three, better" }
+];
+
+type Page = {
+  shown: ProposedRebase[];
+  closed: { id: string; reason: string }[];
+  focused: string[];
+  revealed: number;
+  /** What it does with the next plan. */
+  answer: "shown" | "busy" | "nothing" | "startup screen";
+};
+
+async function openWindow(repositories: string[], deps: Partial<ProposalDeps> = {}) {
+  const page: Page = { shown: [], closed: [], focused: [], revealed: 0, answer: "shown" };
+  const log: string[] = [];
+  const shared = {
+    enabled: () => true,
+    workspaceTrusted: () => true,
+    repositories: () => repositories,
+    log: (line: string) => {
+      log.push(line);
+    },
+    ...deps
+  };
+  const proposals = createProposals({
+    ...shared,
+    gitPath: () => "git",
+    view: {
+      show(proposal) {
+        const { answer } = page;
+        if (answer === "startup screen") return false;
+        if (answer === "nothing") return true;
+        if (answer === "shown") page.shown.push(proposal);
+        setImmediate(() => proposals.pageSays(proposal.id, answer));
+        return true;
+      },
+      reveal: () => {
+        page.revealed++;
+      },
+      close: (id, reason) => {
+        page.closed.push({ id, reason });
+      },
+      focusRepository: (repo) => {
+        page.focused.push(repo);
+      }
+    }
+  });
+  const channel = createWindowChannel({ ...shared, extensionVersion: "9.8.7", proposals });
+  running.push(channel);
+  await channel.sync();
+  return { page, log, proposals, channel };
+}
+
+type OpenWindow = Awaited<ReturnType<typeof openWindow>>;
+
+function propose(repo: string, entries: unknown, ...base: string[]) {
+  const args = ["propose-rebase", "--entries", JSON.stringify(entries), ...base];
+  return gglJson(args, repo);
+}
+
+/** A window with a plan on its screen. */
+async function shownPlan(deps: Partial<ProposalDeps> = {}) {
+  const made = await trustedRepo();
+  const window = await openWindow([made.repo], deps);
+  const entries = planFor(made);
+  const { envelope } = await propose(made.repo, entries, "--base", made.base);
+  expect(envelope.error).toBeNull();
+  const { proposal: id } = envelope.data as ProposalData;
+  return { ...made, window, entries, id, before: stateOf(made.repo) };
+}
+
+const choice = (entries: unknown, more: object = {}) => ({
+  entries,
+  edited: false,
+  autostash: false,
+  ...more
+});
+
+async function outcomeOf(repo: string, id: string): Promise<OutcomeData> {
+  const { envelope } = await gglJson(["window", "proposal", "--id", id], repo);
+  expect(envelope.error).toBeNull();
+  return envelope.data as OutcomeData;
+}
+
+/** What `ggl` would send, so that a test can change it on the way. */
+async function rawProposal(made: Repo): Promise<RebaseProposal> {
+  return {
+    commonDir: await canonicalizePath(path.join(made.repo, ".git")),
+    worktree: await canonicalizePath(made.repo),
+    head: headOf(made.repo),
+    branch: "refs/heads/main",
+    base: made.base,
+    baseRef: null,
+    entries: planFor(made)
+  };
+}
+
+function send(proposal: object) {
+  const [{ id }] = readRegistrations(channelDir());
+  return sendProposal(id, { request: "propose-rebase", ...(proposal as RebaseProposal) });
+}
+
+describe("reading a plan", () => {
+  it("takes the verbs and fields of the editor", () => {
+    const entries = [
+      { action: "pick", hash: HASH, message: "for the group" },
+      { action: "fixup", hash: "b".repeat(40), fixupFlag: "-C" },
+      { action: "squash", hash: "c".repeat(40) },
+      { action: "reword", hash: "d".repeat(64), message: "new" },
+      { action: "reword", hash: "e".repeat(40) },
+      { action: "edit", hash: "f".repeat(40) },
+      { action: "drop", hash: "1".repeat(40) }
+    ];
+    expect(parseEntries(entries)).toEqual(entries);
+    expect(parseEntries([{ action: "pick", hash: "A".repeat(40) }])).toEqual([
+      { action: "pick", hash: HASH }
+    ]);
+  });
+
+  it.each([
+    "exec",
+    "x",
+    "break",
+    "label",
+    "reset",
+    "merge",
+    "update-ref",
+    "noop",
+    "p",
+    "PICK",
+    "pick ",
+    "pick\nexec calc",
+    "constructor",
+    "",
+    7,
+    null,
+    ["pick"]
+  ])("refuses the verb %j", (action) => {
+    expect(parseEntries([{ action, hash: HASH }])).toMatch(/the action must be one of/);
+  });
+
+  it.each([
+    "exec",
+    "command",
+    "sequenceEditor",
+    "env",
+    "git",
+    "options",
+    "author",
+    "Message",
+    "__proto__"
+  ])("refuses the field %j instead of dropping it", (name) => {
+    const entry = JSON.parse(`{"action":"pick","hash":"${HASH}","${name}":"calc"}`);
+    expect(parseEntries([entry])).toBe(
+      `Commit 1 of the plan: unknown field ${JSON.stringify(name)}.`
+    );
+  });
+
+  it("refuses a hash that is a name, an option or more than one line", () => {
+    for (const hash of ["HEAD", "abc1234", "--exec=calc", `${HASH}\nexec calc`, `${HASH} `, 7]) {
+      expect(parseEntries([{ action: "pick", hash }]), String(hash)).toMatch(/full commit ID/);
+    }
+  });
+
+  it("refuses a flag that is not the one the editor knows", () => {
+    for (const entry of [
+      { action: "fixup", fixupFlag: "-c" },
+      { action: "fixup", fixupFlag: "-C calc" },
+      { action: "pick", fixupFlag: "-C" }
+    ]) {
+      expect(parseEntries([{ hash: HASH, ...entry }])).toMatch(/fixupFlag/);
+    }
+  });
+
+  it("refuses a message that the rebase would leave out without a word", () => {
+    const other = { action: "fixup", hash: "b".repeat(40) };
+    for (const action of ["pick", "drop", "edit"]) {
+      expect(parseEntries([{ action, hash: HASH, message: "lost" }])).toMatch(/belongs to/);
+    }
+    expect(parseEntries([{ action: "edit", hash: HASH, message: "lost" }, other])).toMatch(
+      /belongs to/
+    );
+    expect(
+      parseEntries([
+        { action: "pick", hash: HASH },
+        { ...other, message: "lost" }
+      ])
+    ).toMatch(/Commit 2 .*belongs to/);
+  });
+
+  it("stores the message that the field shows, and refuses what Git can't store", () => {
+    const reword = (message: unknown) => parseEntries([{ action: "reword", hash: HASH, message }]);
+    expect(reword("a\r\nb\rc")).toEqual([{ action: "reword", hash: HASH, message: "a\nb\nc" }]);
+    for (const message of ["a\0b", "\ud800", 7, ["a"], null]) {
+      expect(reword(message)).toMatch(/not text that Git can store/);
+    }
+  });
+
+  it("limits the number of commits", () => {
+    const entry = { action: "pick", hash: HASH };
+    expect(parseEntries(new Array(MAX_ENTRIES).fill(entry))).toHaveLength(MAX_ENTRIES);
+    for (const wrong of [[], new Array(MAX_ENTRIES + 1).fill(entry), {}, "pick", null]) {
+      expect(parseEntries(wrong)).toMatch(/A plan is a list of 1 to 500/);
+    }
+    expect(parseEntries(["pick"])).toMatch(/not an object/);
+  });
+
+  it("says what is wrong with a plan that does not fit the commits", () => {
+    const text = (entries: Parameters<typeof validateTodo>[0], range: string[]) => {
+      const checked = validateTodo(entries, range, "");
+      return checked.ok ? "fits" : rejectionText(checked.rejection);
+    };
+    const pick = { action: "pick" as const, hash: HASH };
+    const other = "b".repeat(40);
+    expect(text([pick], [HASH, other])).toContain(`Missing: ${other}.`);
+    expect(text([pick], [other])).toContain(`Not in the range: ${HASH}.`);
+    expect(text([pick, pick], [HASH])).toContain("twice");
+    expect(text([{ ...pick, action: "squash" }], [HASH])).toContain("cannot be a squash");
+    expect(text([{ ...pick, action: "reword", message: " \n" }], [HASH])).toContain("empty");
+    const many = Array.from({ length: 9 }, (_, i) => String(i).repeat(40));
+    expect(text([pick], [HASH, ...many])).toContain("and 4 more");
+  });
+
+  it("is what the window reads too", () => {
+    const request = {
+      request: "propose-rebase",
+      commonDir: "/r/.git",
+      worktree: "/r",
+      head: HASH,
+      branch: "refs/heads/main",
+      base: HASH,
+      baseRef: null,
+      entries: [{ action: "drop", hash: HASH }]
+    };
+    expect(parseRequest(JSON.stringify(request))).toEqual(request);
+    for (const change of [
+      { entries: [{ action: "exec", hash: HASH }] },
+      { entries: [{ action: "pick", hash: HASH, exec: "calc" }] },
+      { entries: [] },
+      { sequenceEditor: "calc" },
+      { env: { GIT_SEQUENCE_EDITOR: "calc" } },
+      { autostash: true },
+      { confirmed: true },
+      { head: "HEAD" },
+      { head: null },
+      { base: "--exec=calc" },
+      { branch: "main" },
+      { branch: "refs/heads/a b" },
+      { branch: "refs/heads/a..b" },
+      { baseRef: "refs/heads/main^{/x}" },
+      { baseRef: "refs/heads/main@{1}" },
+      { baseRef: "refs/heads/main\n" },
+      { base: null, baseRef: "refs/heads/main" },
+      { worktree: "" },
+      { commonDir: 7 }
+    ]) {
+      const wrong = JSON.stringify({ ...request, ...change });
+      expect(parseRequest(wrong), wrong).toBeNull();
+    }
+  });
+});
+
+describe("ggl propose-rebase", () => {
+  it("puts the plan on the screen and starts nothing", async () => {
+    const made = await trustedRepo();
+    const { page, log } = await openWindow([newRepo(), made.repo]);
+    const before = stateOf(made.repo);
+    const entries = planFor(made);
+    const { code, envelope } = await propose(made.repo, entries, "--base", made.base);
+    expect(code).toBe(0);
+    const [shown, ...others] = page.shown;
+    expect(others).toEqual([]);
+    expect(shown).toMatchObject({
+      repo: made.repo,
+      worktree: await canonicalizePath(made.repo),
+      base: made.base,
+      baseRef: null,
+      entries
+    });
+    // What the person sees about the commits is what Git says here.
+    expect(shown.range.commits.map((one) => one.subject)).toEqual([
+      "one.txt",
+      "two.txt",
+      "three.txt"
+    ]);
+    expect(page.revealed).toBe(1);
+    expect(envelope).toMatchObject({
+      data: {
+        proposal: shown.id,
+        state: "shown",
+        branch: "refs/heads/main",
+        head: made.hashes[2],
+        base: made.base,
+        commits: 3,
+        uncommittedChanges: false
+      },
+      limits: []
+    });
+    expect(stateOf(made.repo)).toBe(before);
+    expect(await outcomeOf(made.repo, shown.id)).toMatchObject({ state: "shown", reason: null });
+    // The log names the proposal, and nothing that the agent wrote.
+    expect(log).toEqual([`[agentTools] proposal ${shown.id}: shown`]);
+  });
+
+  it("never says that the rebase ran", async () => {
+    const made = await trustedRepo();
+    await openWindow([made.repo]);
+    const args = ["--base", made.base, "--entries", JSON.stringify(planFor(made))];
+    const { out } = await ggl(["propose-rebase", ...args], made.repo);
+    expect(out).toContain("shown to the person. Nothing has been started.");
+    expect(out).toContain("ggl window proposal --id ");
+    expect(out).not.toMatch(/completed|rebased|success|\bdone\b/i);
+  });
+
+  it("names the base by its ref, or the whole history", async () => {
+    const made = await trustedRepo();
+    git(["branch", "start", made.base], made.repo);
+    const { page, proposals } = await openWindow([made.repo]);
+    await propose(made.repo, planFor(made), "--base", "start");
+    expect(page.shown[0]).toMatchObject({ base: made.base, baseRef: "refs/heads/start" });
+    proposals.pageGone();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PAUSE_MS });
+    const whole = [{ action: "pick", hash: made.base }, ...planFor(made)];
+    const { envelope } = await propose(made.repo, whole, "--root");
+    expect(envelope.data).toMatchObject({ base: null, commits: 4 });
+    expect(page.shown[1]).toMatchObject({ base: null, baseRef: null });
+  });
+
+  it("does not take a tag for the branch of the same name", async () => {
+    const made = await trustedRepo();
+    git(["branch", "both", made.base], made.repo);
+    git(["tag", "both", made.hashes[0]], made.repo);
+    const { page } = await openWindow([made.repo]);
+    const { envelope } = await propose(made.repo, planFor(made).slice(1), "--base", "both");
+    expect(envelope.error).toBeNull();
+    // Git takes the tag, so the branch must not be what is watched.
+    expect(page.shown[0].base).toBe(made.hashes[0]);
+    expect(page.shown[0].baseRef).not.toBe("refs/heads/both");
+  });
+
+  it("refuses a plan before it asks any window", async () => {
+    const made = await trustedRepo();
+    const { page } = await openWindow([made.repo]);
+    const plan = planFor(made);
+    const picks = made.hashes.map((hash) => ({ action: "pick", hash }));
+    const base = ["--base", made.base];
+    for (const [entries, args, reason] of [
+      [plan, [], "either base or root"],
+      [plan, [...base, "--root"], "either base or root"],
+      [plan.slice(1), base, "Missing: "],
+      [plan, ["--base", made.hashes[0]], "Not in the range: "],
+      [plan, ["--base", "nowhere"], "Not a commit: nowhere"],
+      [plan, ["--base", "--exec=calc"], "needs a value"],
+      [plan, ["--base=--exec=calc"], "Not a commit: --exec=calc"],
+      [plan, ["--base", "HEAD"], "no commits after the base"],
+      [picks, base, "changes nothing"],
+      [[{ action: "exec", hash: made.hashes[0] }], base, "the action must be one of"]
+    ] as const) {
+      const { code, envelope } = await propose(made.repo, entries, ...args);
+      expect({ code, message: envelope.error?.message }).toEqual({
+        code: 2,
+        message: expect.stringContaining(reason)
+      });
+    }
+    expect((await ggl(["propose-rebase", ...base, "--entries", "pick"], made.repo)).code).toBe(2);
+    expect((await ggl(["propose-rebase", ...base], made.repo)).code).toBe(2);
+    expect(page.shown).toEqual([]);
+  });
+
+  it("has no option that confirms", async () => {
+    const made = await trustedRepo();
+    const { page } = await openWindow([made.repo]);
+    for (const option of ["--yes", "--force", "--start", "--confirm", "--autostash"]) {
+      const { code } = await propose(made.repo, planFor(made), "--base", made.base, option);
+      expect(code, option).toBe(2);
+    }
+    expect(page.shown).toEqual([]);
+  });
+
+  it("can't be hidden in a batch", async () => {
+    const made = await trustedRepo();
+    const { page } = await openWindow([made.repo]);
+    const entries = JSON.stringify(planFor(made));
+    const questions = [{ command: "propose-rebase", base: made.base, entries }];
+    const { envelope } = await gglJson(
+      ["batch", "--questions", JSON.stringify(questions)],
+      made.repo
+    );
+    expect(envelope.data).toMatchObject({
+      answers: [{ ok: false, error: { message: expect.stringContaining("batch cannot run") } }]
+    });
+    expect(page.shown).toEqual([]);
+  });
+
+  it("asks only about a trusted repository with a worktree", async () => {
+    const made = repoWithCommits();
+    const { page } = await openWindow([made.repo]);
+    expect((await propose(made.repo, planFor(made), "--base", made.base)).code).toBe(3);
+    const bare = gitPath(tempDir(), "bare.git");
+    git(["clone", "-q", "--bare", made.repo, bare], made.repo);
+    addTrust(await canonicalizePath(bare));
+    const { code, envelope } = await propose(bare, planFor(made), "--base", made.base);
+    expect({ code, message: envelope.error?.message }).toMatchObject({
+      code: 2,
+      message: expect.stringContaining("bare repository")
+    });
+    expect(page.shown).toEqual([]);
+  });
+
+  it("says so when no window, another worktree or several windows match", async () => {
+    const made = await trustedRepo();
+    const side = gitPath(tempDir(), "side");
+    git(["worktree", "add", "-q", "-b", "side", side], made.repo);
+    const ask = async () => {
+      const { code, envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+      expect(code).toBe(1);
+      return envelope.error?.message;
+    };
+    expect(await ask()).toMatch(/No open window shows this worktree.*agentTools\.enabled/);
+    const other = await openWindow([side]);
+    expect(await ask()).toMatch(
+      /No open window shows.*another worktree of this repository is open/
+    );
+    const first = await openWindow([made.repo]);
+    const second = await openWindow([made.repo]);
+    expect(await ask()).toMatch(/2 open windows show this worktree.*Nothing was sent/);
+    for (const { page } of [other, first, second]) expect(page.shown).toEqual([]);
+  });
+
+  it("goes to the one window that has this worktree open", async () => {
+    const made = await trustedRepo();
+    const side = gitPath(tempDir(), "side");
+    git(["worktree", "add", "-q", "-b", "side", side], made.repo);
+    const main = await openWindow([made.repo]);
+    const linked = await openWindow([side]);
+    const { envelope } = await propose(side, planFor(made), "--base", made.base);
+    expect(envelope.data).toMatchObject({ branch: "refs/heads/side" });
+    expect(linked.page.shown.map((one) => one.repo)).toEqual([side]);
+    expect(main.page.shown).toEqual([]);
+    // The other window can't be asked about it, and is not mistaken for a problem.
+    const { proposal } = envelope.data as ProposalData;
+    const asked = await gglJson(["window", "proposal", "--id", proposal], side);
+    expect(asked.envelope).toMatchObject({ data: { state: "shown" }, limits: [] });
+  });
+});
+
+describe("what the window checks when a plan arrives", () => {
+  it("refuses a plan that was made for another state", async () => {
+    const made = await trustedRepo();
+    git(["branch", "start", made.base], made.repo);
+    git(["branch", "side"], made.repo);
+    const { page } = await openWindow([made.repo]);
+    const good = await rawProposal(made);
+    for (const [change, refused] of [
+      [{ head: made.hashes[1] }, "changed"],
+      [{ branch: "refs/heads/side" }, "changed"],
+      [{ branch: null }, "changed"],
+      [{ base: made.hashes[0], baseRef: "refs/heads/start" }, "changed"],
+      [{ baseRef: "refs/heads/gone" }, "changed"],
+      [{ base: made.hashes[0] }, "plan"],
+      [{ entries: good.entries.slice(1) }, "plan"],
+      [{ entries: [...good.entries, { action: "pick", hash: HASH }] }, "plan"],
+      [{ worktree: `${good.worktree}x` }, "worktree"],
+      [{ commonDir: `${good.commonDir}x` }, "trust"],
+      [{ entries: [{ action: "exec", hash: HASH }] }, "request"],
+      [{ sequenceEditor: "calc" }, "request"]
+    ] as const) {
+      expect(await send({ ...good, ...change }), JSON.stringify(change)).toEqual({ refused });
+    }
+    expect(page.shown).toEqual([]);
+    expect(await send(good)).toMatchObject({ uncommittedChanges: false });
+  });
+
+  it("refuses a worktree that another trusted repository is named for", async () => {
+    const made = await trustedRepo();
+    const other = await trustedRepo();
+    const { page } = await openWindow([made.repo, other.repo]);
+    const good = await rawProposal(made);
+    const { commonDir } = await rawProposal(other);
+    expect(await send({ ...good, commonDir })).toEqual({ refused: "worktree" });
+    expect(page.shown).toEqual([]);
+  });
+
+  it("refuses while a rebase is in progress", async () => {
+    const made = await trustedRepo();
+    const { page } = await openWindow([made.repo]);
+    fs.mkdirSync(path.join(made.repo, ".git", "rebase-merge"));
+    const { code, envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+    expect(code).toBe(1);
+    expect(envelope.error?.message).toContain(
+      "a rebase, merge, cherry-pick or revert is in progress"
+    );
+    expect(page.shown).toEqual([]);
+  });
+
+  it("refuses a branch that another worktree has checked out as well", async () => {
+    const made = await trustedRepo();
+    const twin = gitPath(tempDir(), "twin");
+    git(["worktree", "add", "-q", "-f", twin, "main"], made.repo);
+    const { page } = await openWindow([made.repo]);
+    const { envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+    expect(envelope.error?.message).toContain("checked out in another worktree");
+    expect(page.shown).toEqual([]);
+  });
+
+  it("shows a plan over uncommitted changes, and says that they are there", async () => {
+    const made = await trustedRepo();
+    const { page } = await openWindow([made.repo]);
+    write(made.repo, "one.txt", "changed");
+    const { envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+    expect(envelope.data).toMatchObject({ state: "shown", uncommittedChanges: true });
+    expect(page.shown[0].range).toMatchObject({ dirty: true, preflight: { canStart: false } });
+  });
+
+  it("says when the graph can't show it", async () => {
+    const made = await trustedRepo();
+    const { page, log } = await openWindow([made.repo], { displayMs: 100 });
+    for (const answer of ["startup screen", "nothing"] as const) {
+      page.answer = answer;
+      const { envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+      expect(envelope.error?.message).toContain("could not show the plan");
+    }
+    // The one that never answered is taken away, without a word to the person.
+    expect(page.closed).toEqual([{ id: expect.any(String), reason: "" }]);
+    expect(log.join("\n")).not.toContain(": shown");
+    // And nothing is left that blocks the next one.
+    page.answer = "shown";
+    expect((await propose(made.repo, planFor(made), "--base", made.base)).code).toBe(0);
+  });
+
+  it("does not show a plan when nobody waits for the answer any more", async () => {
+    const made = await trustedRepo();
+    const { page, proposals } = await openWindow([made.repo]);
+    expect(await proposals.propose(await rawProposal(made), () => true)).toEqual({
+      refused: "display"
+    });
+    expect(page.shown).toEqual([]);
+  });
+});
+
+describe("the person's click", () => {
+  it("runs the plan with real Git, once", async () => {
+    const { repo, window, entries, id } = await shownPlan();
+    const { proposals, page } = window;
+    expect(await proposals.start(id, choice(entries))).toMatchObject({ outcome: "completed" });
+    expect(messagesOf(repo)).toEqual(["three, better", "one.txt", "init"]);
+    expect(page.focused).toEqual([repo]);
+    expect(await outcomeOf(repo, id)).toEqual({
+      proposal: id,
+      state: "completed",
+      reason: null,
+      edited: false
+    });
+    const after = stateOf(repo);
+    await expect(proposals.start(id, choice(entries))).rejects.toThrow("proposal.gone");
+    expect(stateOf(repo)).toBe(after);
+  });
+
+  it("runs what the person made of the plan, and tells the agent only that it changed", async () => {
+    const { repo, hashes, window, id } = await shownPlan();
+    const own = hashes.map((hash, index) => ({
+      action: index === 0 ? ("drop" as const) : ("pick" as const),
+      hash
+    }));
+    await window.proposals.start(id, choice(own, { edited: true }));
+    expect(messagesOf(repo)).toEqual(["three.txt", "two.txt", "init"]);
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "completed", edited: true });
+  });
+
+  it("keeps a message what it is: text", async () => {
+    const made = await trustedRepo();
+    const { proposals, page } = await openWindow([made.repo]);
+    const message = [
+      "exec touch pwned",
+      "",
+      "$(touch pwned) `touch pwned` '; touch pwned; '",
+      `"; touch pwned #`,
+      "# not a comment",
+      "drop everything"
+    ].join("\n");
+    const entries = planFor(made).map((entry) =>
+      entry.action === "reword" ? { ...entry, message } : entry
+    );
+    await propose(made.repo, entries, "--base", made.base);
+    await proposals.start(page.shown[0].id, choice(entries));
+    expect(read(made.repo, "log", "-1", "--format=%B")).toBe(message);
+    expect(messagesOf(made.repo)).toHaveLength(3);
+    expect(fs.existsSync(path.join(made.repo, "pwned"))).toBe(false);
+  });
+
+  it.each([
+    ["exec", { action: "exec" }],
+    ["another field", { exec: "calc" }],
+    ["another commit", { hash: HASH }]
+  ])("refuses %s, whoever put it into the click", async (_name, change) => {
+    const { repo, window, entries, id, before } = await shownPlan();
+    const changed = entries.map((entry, index) => (index === 0 ? { ...entry, ...change } : entry));
+    const run = window.proposals.start(id, choice(changed));
+    await expect(run.then((result) => Promise.reject(new Error(result.outcome)))).rejects.toThrow();
+    expect(stateOf(repo)).toBe(before);
+  });
+
+  it("reports a rebase that stops on the way", async () => {
+    const { repo, hashes, window, id } = await shownPlan();
+    const own = hashes.map((hash, index) => ({ action: index === 0 ? "edit" : "pick", hash }));
+    expect(await window.proposals.start(id, choice(own))).toMatchObject({ outcome: "paused-edit" });
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "stopped" });
+  });
+
+  it("stashes uncommitted changes only when the person chose it", async () => {
+    const made = await trustedRepo();
+    // Git's own setting must not decide in the person's place.
+    git(["config", "rebase.autoStash", "true"], made.repo);
+    write(made.repo, "one.txt", "changed");
+    const { proposals, page } = await openWindow([made.repo]);
+    const entries = planFor(made);
+    await propose(made.repo, entries, "--base", made.base);
+    await proposals.start(page.shown[0].id, choice(entries, { autostash: true }));
+    expect(messagesOf(made.repo)).toEqual(["three, better", "one.txt", "init"]);
+    expect(fs.readFileSync(path.join(made.repo, "one.txt"), "utf8")).toBe("changed");
+  });
+});
+
+/** What can change between the plan and the click, and the reason the person then reads. */
+const CHANGES: [string, string, (shown: Awaited<ReturnType<typeof shownPlan>>) => unknown][] = [
+  ["HEAD moved", "head", ({ repo }) => commit(repo, "four.txt", "four")],
+  ["HEAD was amended", "head", ({ repo }) => git(["commit", "--amend", "-q", "-m", "x"], repo)],
+  ["another branch", "branch", ({ repo }) => git(["checkout", "-q", "-b", "other"], repo)],
+  ["a detached HEAD", "branch", ({ repo }) => git(["checkout", "-q", "--detach"], repo)],
+  ["new changes", "uncommitted", ({ repo }) => write(repo, "one.txt", "changed")],
+  [
+    "a rebase in progress",
+    "operation",
+    ({ repo }) => fs.mkdirSync(path.join(repo, ".git", "rebase-merge"))
+  ],
+  [
+    "the branch checked out elsewhere",
+    "elsewhere",
+    ({ repo }) => git(["worktree", "add", "-q", "-f", gitPath(tempDir(), "twin"), "main"], repo)
+  ],
+  [
+    "no trust any more",
+    "trust",
+    async ({ repo }) => removeTrust([await canonicalizePath(path.join(repo, ".git"))])
+  ]
+];
+
+describe("a click that comes too late", () => {
+  it.each(CHANGES)("starts nothing after %s", async (_name, reason, change) => {
+    const plan = await shownPlan();
+    const { repo, window, entries, id } = plan;
+    await change(plan);
+    const before = stateOf(repo);
+    const run = window.proposals.start(id, choice(entries));
+    await expect(run).rejects.toThrow(/^(agentTools\.proposal|rebase\.preflight)/);
+    expect(stateOf(repo)).toBe(before);
+    expect(window.page.focused).toEqual([]);
+    await trust(repo);
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "refused", reason });
+    // One click is all a proposal gets, also when everything is put right again.
+    await expect(window.proposals.start(id, choice(entries))).rejects.toThrow("proposal.gone");
+  });
+
+  it.each([
+    ["the base", "base"],
+    ["the upstream", "upstream"]
+  ])("starts nothing after %s moved", async (_name, reason) => {
+    const made = await trustedRepo();
+    git(["branch", "start", made.base], made.repo);
+    git(["branch", "-q", "--set-upstream-to=start", "main"], made.repo);
+    const { proposals, page } = await openWindow([made.repo]);
+    const entries = planFor(made);
+    await propose(made.repo, entries, "--base", reason === "base" ? "start" : made.base);
+    git(["branch", "-f", "start", made.hashes[0]], made.repo);
+    const before = stateOf(made.repo);
+    const [{ id }] = page.shown;
+    await expect(proposals.start(id, choice(entries))).rejects.toThrow(`proposal.${reason}`);
+    expect(stateOf(made.repo)).toBe(before);
+    expect(await outcomeOf(made.repo, id)).toMatchObject({ state: "refused", reason });
+  });
+
+  it("starts nothing in a folder that the window does not have open any more", async () => {
+    const made = await trustedRepo();
+    const repositories = [made.repo];
+    const { proposals, page } = await openWindow([], { repositories: () => repositories });
+    const entries = planFor(made);
+    await propose(made.repo, entries, "--base", made.base);
+    repositories.pop();
+    const [{ id }] = page.shown;
+    await expect(proposals.start(id, choice(entries))).rejects.toThrow("proposal.worktree");
+    expect(messagesOf(made.repo)).toHaveLength(4);
+  });
+
+  it("starts nothing in another repository that took the folder's place", async () => {
+    const { repo, window, entries, id } = await shownPlan();
+    const elsewhere = await trustedRepo();
+    fs.renameSync(path.join(repo, ".git"), path.join(repo, "old"));
+    fs.writeFileSync(path.join(repo, ".git"), `gitdir: ${elsewhere.repo}/.git\n`);
+    const before = stateOf(elsewhere.repo);
+    await expect(window.proposals.start(id, choice(entries))).rejects.toThrow("proposal.worktree");
+    expect(stateOf(elsewhere.repo)).toBe(before);
+  });
+
+  it("asks for permission again, for the setting and for the workspace", async () => {
+    for (const name of ["enabled", "workspaceTrusted"] as const) {
+      let allowed = true;
+      const plan = await shownPlan({ [name]: () => allowed });
+      allowed = false;
+      const run = plan.window.proposals.start(plan.id, choice(plan.entries));
+      await expect(run).rejects.toThrow("proposal.trust");
+      expect(stateOf(plan.repo)).toBe(plan.before);
+      for (const item of running.splice(0)) item.dispose();
+    }
+  });
+});
+
+describe("one proposal at a time", () => {
+  const again = (made: Repo) => propose(made.repo, planFor(made), "--base", made.base);
+  const message = async (made: Repo) => (await again(made)).envelope.error?.message;
+
+  it("refuses a second one while the first is on the screen", async () => {
+    const plan = await shownPlan();
+    expect(await message(plan)).toContain("another proposal is not settled yet");
+    expect(plan.window.page.shown.map((one) => one.id)).toEqual([plan.id]);
+    expect(await outcomeOf(plan.repo, plan.id)).toMatchObject({ state: "shown" });
+  });
+
+  it("shows only one of several that arrive together", async () => {
+    const made = await trustedRepo();
+    const { page } = await openWindow([made.repo]);
+    const proposal = await rawProposal(made);
+    const replies = await Promise.all(Array.from({ length: 5 }, () => send(proposal)));
+    expect(replies.filter((reply) => typeof reply === "object" && "id" in reply)).toHaveLength(1);
+    expect(replies.filter((reply) => JSON.stringify(reply) === `{"refused":"busy"}`)).toHaveLength(
+      4
+    );
+    expect(page.shown).toHaveLength(1);
+  });
+
+  it("leaves the person's own dialog alone", async () => {
+    const made = await trustedRepo();
+    const { page } = await openWindow([made.repo]);
+    page.answer = "busy";
+    expect(await message(made)).toContain("a dialog is open in the graph");
+    expect(page).toMatchObject({ shown: [], closed: [], revealed: 0 });
+    // Nothing was shown, so there is no pause either.
+    page.answer = "shown";
+    expect(await message(made)).toBeUndefined();
+  });
+
+  it("refuses another one while the first runs", async () => {
+    const plan = await shownPlan();
+    const run = plan.window.proposals.start(plan.id, choice(plan.entries));
+    expect(await plan.window.proposals.propose(await rawProposal(plan), () => false)).toEqual({
+      refused: "busy"
+    });
+    await run;
+    // Started and done: the next one may come at once.
+    const next = await rawProposal({ ...plan, hashes: [] });
+    expect(await plan.window.proposals.propose(next, () => false)).toEqual({ refused: "plan" });
+  });
+
+  it("starts nothing once the person closed it, and then keeps quiet for a while", async () => {
+    const plan = await shownPlan();
+    const { proposals, page } = plan.window;
+    proposals.pageSays(plan.id, "closed");
+    expect(await outcomeOf(plan.repo, plan.id)).toMatchObject({ state: "closed" });
+    await expect(proposals.start(plan.id, choice(plan.entries))).rejects.toThrow("proposal.gone");
+    expect(stateOf(plan.repo)).toBe(plan.before);
+    expect(await message(plan)).toContain("the person has just closed a proposal");
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PAUSE_MS });
+    expect(await message(plan)).toBeUndefined();
+    expect(page.shown).toHaveLength(2);
+  });
+
+  it("shows a limited number, however fast they are closed", async () => {
+    const made = await trustedRepo();
+    const { proposals, page } = await openWindow([made.repo]);
+    const start = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now: start });
+    for (let shown = 1; shown <= MAX_SHOWN; shown++) {
+      expect(await message(made)).toBeUndefined();
+      proposals.pageSays(page.shown[shown - 1].id, "closed");
+      vi.setSystemTime(start + shown * PAUSE_MS);
+    }
+    expect(await message(made)).toContain("has seen many of them");
+    vi.setSystemTime(start + SHOWN_MS);
+    expect(await message(made)).toBeUndefined();
+  });
+
+  it("ends with the page that shows it", async () => {
+    const plan = await shownPlan();
+    const { proposals } = plan.window;
+    proposals.pageGone();
+    expect(await outcomeOf(plan.repo, plan.id)).toMatchObject({ state: "closed" });
+    await expect(proposals.start(plan.id, choice(plan.entries))).rejects.toThrow("proposal.gone");
+    expect(stateOf(plan.repo)).toBe(plan.before);
+  });
+
+  it("is forgotten when the window reloads", async () => {
+    const plan = await shownPlan();
+    plan.window.channel.dispose();
+    const { proposals } = await openWindow([plan.repo]);
+    await expect(proposals.start(plan.id, choice(plan.entries))).rejects.toThrow("proposal.gone");
+    const { code, envelope } = await gglJson(["window", "proposal", "--id", plan.id], plan.repo);
+    expect(code).toBe(1);
+    expect(envelope.error?.message).toMatch(/No open window remembers this proposal/);
+  });
+
+  it("is taken back when the setting is turned off", async () => {
+    let enabled = true;
+    const plan = await shownPlan({ enabled: () => enabled });
+    const { proposals, page, channel }: OpenWindow = plan.window;
+    enabled = false;
+    proposals.sync();
+    await channel.sync();
+    expect(page.closed).toEqual([{ id: plan.id, reason: "agentTools.proposal.withdrawn" }]);
+    enabled = true;
+    await channel.sync();
+    await expect(proposals.start(plan.id, choice(plan.entries))).rejects.toThrow("proposal.gone");
+    expect(stateOf(plan.repo)).toBe(plan.before);
+    expect(await outcomeOf(plan.repo, plan.id)).toMatchObject({ state: "withdrawn" });
+  });
+
+  it("does not come up after the setting was turned off while it was checked", async () => {
+    let enabled = true;
+    const made = await trustedRepo();
+    const { proposals, page } = await openWindow([made.repo], { enabled: () => enabled });
+    const reply = proposals.propose(await rawProposal(made), () => false);
+    enabled = false;
+    proposals.sync();
+    expect(await reply).toEqual({ refused: "trust" });
+    expect(page.shown).toEqual([]);
+  });
+
+  it("closes a plan that comes up after the answer was given", async () => {
+    const made = await trustedRepo();
+    const { proposals, page } = await openWindow([made.repo]);
+    proposals.pageSays("0123456789abcdef", "shown");
+    expect(page.closed).toEqual([{ id: "0123456789abcdef", reason: "agentTools.proposal.gone" }]);
+    expect(page.revealed).toBe(0);
+  });
+
+  it("tells nobody about a proposal of another repository", async () => {
+    const plan = await shownPlan();
+    const other = await trustedRepo();
+    const { code } = await gglJson(["window", "proposal", "--id", plan.id], other.repo);
+    expect(code).toBe(1);
+  });
+});

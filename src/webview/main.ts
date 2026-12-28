@@ -96,11 +96,15 @@ import {
 } from "./pruneMergedDialog";
 import { renderRebaseBanner } from "./rebaseBanner";
 import {
+  createProposalState,
   createRebaseEditorState,
   createRebasePredictionLine,
+  distinctHashLength,
   findOtherWorktreeForBranch,
   openRebaseEditorDialog,
+  proposalBaseLabel,
   type RebaseEditorController,
+  type RebaseEditorState,
   type RebasePredictionLine
 } from "./rebaseEditor";
 import { RefBadgeLayout } from "./refBadgeLayout";
@@ -5859,39 +5863,81 @@ class GitGraphView {
       sourceElem
     );
   }
+  /**
+   * Shows a rebase that an agent proposed (AT18), in the editor the person
+   * knows. It never takes the place of a dialog or menu that is open.
+   */
+  public showRebaseProposal(proposal: GGL.ProposedRebase) {
+    const { id, repo } = proposal;
+    const isBusy = [dialog, contextMenu].some((elem) => elem.classList.contains("active"));
+    if (isBusy) {
+      sendMessage({ command: "rebaseProposalState", id, state: "busy" });
+      return;
+    }
+    const initialState = createProposalState(proposal, proposalBaseLabel(proposal));
+    this.openRebaseEditor(initialState, null, repo, id);
+    shownProposalId = id;
+    sendMessage({ command: "rebaseProposalState", id, state: "shown" });
+  }
+  /** Ends a proposal that the extension took back, and says why if it gives a reason. */
+  public closeRebaseProposal(id: string, reason: string) {
+    if (shownProposalId !== id) return;
+    shownProposalId = null;
+    hideDialog();
+    if (reason === "") return;
+    showDialog(dialogTitleHtml(escapeHtml(reason)), null, l10n.dialogDismiss, null, null);
+  }
   private showRebaseEditorDialog(
     range: GitRebaseRangeResult,
     base: string | null,
     baseLabel: string,
     sourceElem: HTMLElement | null
   ) {
-    destroyActiveRebaseEditor();
-    this.pendingRebasePrediction = null;
     const otherWorktree = findOtherWorktreeForBranch(this.gitWorktrees, range.branch);
     const initialState = createRebaseEditorState(range, {
       base,
       baseLabel,
       otherWorktreePath: otherWorktree?.path ?? null
     });
+    this.openRebaseEditor(initialState, sourceElem, this.currentRepo);
+  }
+  private openRebaseEditor(
+    initialState: RebaseEditorState,
+    sourceElem: HTMLElement | null,
+    repo: string,
+    proposalId?: string
+  ) {
+    destroyActiveRebaseEditor();
+    this.pendingRebasePrediction = null;
+    const { branch } = initialState;
+    const { shortHashLength } = this.config;
     dialogMenuSource = sourceElem;
     if (dialogMenuSource !== null) dialogMenuSource.classList.add("dialogActive");
     activeRebaseEditor = openRebaseEditorDialog(
       dialog,
       dialogBacking,
       initialState,
-      { shortHashLength: this.config.shortHashLength },
       {
-        onStart: (payload) => {
+        shortHashLength:
+          proposalId === undefined
+            ? shortHashLength
+            : distinctHashLength(initialState.initialHashes, shortHashLength)
+      },
+      {
+        onStart: (payload, edited) => {
+          // Started, not closed: nothing to report but the start itself.
+          shownProposalId = null;
           destroyActiveRebaseEditor();
           this.pendingRebasePrediction = null;
           this.clearCommitSelection();
           sendMessage({
             command: "interactiveRebase",
-            repo: this.currentRepo,
+            repo,
             base: payload.base,
             entries: payload.entries,
             rangeHashes: payload.rangeHashes,
-            ...(payload.autostash === undefined ? {} : { autostash: payload.autostash })
+            ...(payload.autostash === undefined ? {} : { autostash: payload.autostash }),
+            ...(proposalId === undefined ? {} : { proposal: { id: proposalId, edited } })
           });
           showActionRunningDialog(l10n.statusStartingInteractiveRebase);
         },
@@ -5903,8 +5949,8 @@ class GitGraphView {
           destroyActiveRebaseEditor();
           this.pendingRebasePrediction = null;
           hideDialog();
-          if (range.branch !== null && this.otherWorktreePath(range.branch) !== null) {
-            this.openWorktreeAction(range.branch);
+          if (branch !== null && this.otherWorktreePath(branch) !== null) {
+            this.openWorktreeAction(branch);
             return;
           }
           sendMessage({
@@ -5915,17 +5961,13 @@ class GitGraphView {
           });
         },
         onPredict: (request) => {
-          if (this.currentRepo === "") return;
+          if (repo === "") return;
           const requestId = this.createRequestId();
-          this.pendingRebasePrediction = {
-            requestId,
-            seq: request.seq,
-            repo: this.currentRepo
-          };
+          this.pendingRebasePrediction = { requestId, seq: request.seq, repo };
           sendMessage({
             command: "rebasePrediction",
             requestId,
-            repo: this.currentRepo,
+            repo,
             base: request.base,
             entries: request.entries
           });
@@ -11320,6 +11362,8 @@ const dialog = requireElement("dialog");
 const dialogBacking = requireElement("dialogBacking");
 const dialogFocus = createDialogFocus(dialog);
 let dialogMenuSource: HTMLElement | null = null;
+/** The agent's proposal that the rebase editor shows, until it is started or closed. */
+let shownProposalId: string | null = null;
 /**
  * Runs once when the dialog is dismissed without taking its action: the button,
  * Escape, or another dialog replacing it. For a dialog that holds the page in a
@@ -11662,6 +11706,8 @@ const responseHandlers: ResponseHandlerMap = {
   startHistorySearch: () => gitGraph.openDeepSearch(),
   subversionTrace: (msg) => gitGraph.loadSubversionTrace(msg),
   showPruneWorktrees: () => gitGraph.showPruneWorktrees(),
+  showRebaseProposal: (msg) => gitGraph.showRebaseProposal(msg.proposal),
+  closeRebaseProposal: (msg) => gitGraph.closeRebaseProposal(msg.id, msg.reason),
   showCommit: (msg) => gitGraph.showCommit(msg.repo, msg.commitHash, msg.enable),
   tagDetails: handleTagDetailsResponse,
   uncommittedDetails: handleUncommittedDetailsResponse,
@@ -12641,6 +12687,9 @@ function destroyActiveRebaseEditor() {
   if (activeRebaseEditor === null) return;
   activeRebaseEditor.destroy();
   activeRebaseEditor = null;
+  if (shownProposalId === null) return;
+  sendMessage({ command: "rebaseProposalState", id: shownProposalId, state: "closed" });
+  shownProposalId = null;
 }
 
 function showDialog(
@@ -12699,8 +12748,10 @@ function hideDialog() {
   dismissed?.();
 }
 
-function hideDialogAndContextMenu() {
-  if (dialog.classList.contains("active")) hideDialog();
+/** Also runs when the graph refreshes itself, which must not close a proposal unseen. */
+function hideDialogAndContextMenu(byPerson = false) {
+  const mayClose = byPerson || shownProposalId === null;
+  if (dialog.classList.contains("active") && mayClose) hideDialog();
   if (contextMenu.classList.contains("active")) hideContextMenu();
 }
 function confirmDialog() {
@@ -12709,7 +12760,7 @@ function confirmDialog() {
 
 /* Global Listeners */
 document.addEventListener("keyup", (e) => {
-  if (e.key === "Escape") hideDialogAndContextMenu();
+  if (e.key === "Escape") hideDialogAndContextMenu(true);
 });
 document.addEventListener("keydown", (e) => {
   if (dialog.classList.contains("rebaseEditorDialog") || !isDialogConfirmKey(e, dialog)) return;

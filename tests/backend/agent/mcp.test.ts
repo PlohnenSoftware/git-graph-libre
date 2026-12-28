@@ -17,6 +17,8 @@ isolate();
 
 type Tool = {
   name: string;
+  description: string;
+  annotations: { readOnlyHint: boolean };
   inputSchema: {
     required: string[];
     additionalProperties: boolean;
@@ -113,12 +115,21 @@ describe("the older lifecycle", () => {
       "why",
       "lost",
       "check",
-      "window"
+      "window",
+      "propose-rebase"
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.required).toContain("repo");
       expect(tool.inputSchema.additionalProperties).toBe(false);
+      expect(tool.annotations.readOnlyHint, tool.name).toBe(tool.name !== "propose-rebase");
     }
+    const proposal = tools[14];
+    expect(proposal.description).toMatch(/only they can start it.*never means that it ran/);
+    expect(proposal.inputSchema.required).toEqual(["repo", "entries"]);
+    expect(proposal.inputSchema.properties.entries).toMatchObject({
+      type: "array",
+      items: { additionalProperties: false }
+    });
     expect(tools[3].inputSchema.required).toEqual(["repo", "questions"]);
     expect(tools[3].inputSchema.properties.questions.type).toBe("array");
   });
@@ -144,7 +155,7 @@ describe("the 2026-07-28 lifecycle", () => {
     expect(found.ttlMs).toBeGreaterThan(0);
     const list = (await ask(line(2, "tools/list", { _meta: meta }))).result;
     expect(list).toMatchObject({ resultType: "complete", cacheScope: "public" });
-    expect(list.tools).toHaveLength(16);
+    expect(list.tools).toHaveLength(17);
   });
 
   it("refuses another version and a request without its fields", async () => {

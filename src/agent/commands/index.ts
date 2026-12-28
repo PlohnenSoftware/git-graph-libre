@@ -15,6 +15,7 @@ import { createInstructionsCommand } from "./instructions";
 import { lostCommand } from "./lost";
 import { overlapCommand } from "./overlap";
 import { policyCommand } from "./policy";
+import { proposeRebaseCommand } from "./proposeRebase";
 import { searchCommand } from "./search";
 import { showCommand } from "./show";
 import { trustCommand } from "./trust";
@@ -40,6 +41,7 @@ export const commands: readonly Command[] = [
   lostCommand,
   checkCommand,
   windowCommand,
+  proposeRebaseCommand,
   trustCommand,
   policyCommand,
   createInstructionsCommand(() => commands)

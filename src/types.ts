@@ -6,11 +6,14 @@ import type {
   CommitOrdering,
   GitFileChangeType,
   GitQueryError,
+  GitRebaseRangeResult,
   QueryRequest,
   QueryResponse
 } from "@/backend/types";
 import type { DeepSearchOpening } from "@/deepSearchTabTypes";
 import type { RefBadgeOverflowMode } from "@/refBadgeOverflowMode";
+
+import type { TodoEntry } from "./backend/rebase/todo";
 
 export type {
   GitOperationStateResult,
@@ -706,6 +709,40 @@ export type ResponseEnableRepoSetting = {
 };
 
 /**
+ * A rebase that an agent proposes (AT18). Only `entries` comes from the agent;
+ * the window has read everything else itself.
+ */
+export type ProposedRebase = {
+  id: string;
+  /** The worktree as this window names it, and its real folder. */
+  repo: string;
+  worktree: string;
+  /** Null for the whole history. */
+  base: string | null;
+  /** The full ref that named the base, if one did. */
+  baseRef: string | null;
+  entries: TodoEntry[];
+  range: GitRebaseRangeResult;
+};
+/** Opens the rebase editor with a proposal, unless a dialog is open. */
+export type ResponseShowRebaseProposal = {
+  command: "showRebaseProposal";
+  proposal: ProposedRebase;
+};
+/** Takes a proposal off the screen. An empty reason closes it without a word. */
+export type ResponseCloseRebaseProposal = {
+  command: "closeRebaseProposal";
+  id: string;
+  reason: string;
+};
+/** What became of a proposal on the page, apart from its start. */
+export type RequestRebaseProposalState = {
+  command: "rebaseProposalState";
+  id: string;
+  state: "shown" | "busy" | "closed";
+};
+
+/**
  * Sent to the graph when the Reflog or Deep Search tab runs "Show in Graph"
  * (F1-06): reveals `commitHash` in `repo`. `enable` names the setting the user
  * agreed to turn on for `repo` first, or is null when none is needed.
@@ -900,6 +937,7 @@ export type RequestMessage =
   | RequestShowTelemetryConsent
   | RequestPickFolder
   | RequestGraphReady
+  | RequestRebaseProposalState
   | RequestFileIcons;
 
 export type ResponseMessage =
@@ -932,6 +970,8 @@ export type ResponseMessage =
   | ResponseShowFileHistory
   | ResponseShowPruneWorktrees
   | ResponseShowCommit
+  | ResponseShowRebaseProposal
+  | ResponseCloseRebaseProposal
   | ResponseSubversionTrace
   | ResponseEnableRepoSetting
   | ResponsePickFolder

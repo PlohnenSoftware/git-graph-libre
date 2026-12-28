@@ -196,6 +196,11 @@ type ActionPayloads = {
      * `rebase.autoStash` is configured; omitted leaves Git's default.
      */
     autostash?: boolean;
+    /**
+     * Set when the editor showed an agent's proposal. The extension then takes
+     * `base` and `rangeHashes` from its own record and checks everything again.
+     */
+    proposal?: { id: string; edited: boolean };
   };
   /** `git rebase --continue` for the repository's in-progress rebase (F2-03). No payload. */
   continueRebase: unknown;

@@ -93,7 +93,9 @@ function initRepoWithThreeCommits(): {
   return { repo, c1, c2, c3 };
 }
 
-function createTestHarness(repo: string) {
+type HandlerDeps = Parameters<typeof registerMessageHandlers>[1];
+
+function createTestHarness(repo: string, more: Partial<HandlerDeps> = {}) {
   const handlers = new Map<string, (msg: RequestMessage) => Promise<void> | void>();
   const posts: ResponseMessage[] = [];
 
@@ -124,7 +126,8 @@ function createTestHarness(repo: string) {
       mute: vi.fn(),
       unmute: vi.fn(),
       start: vi.fn()
-    } as unknown as RepoFileWatcher
+    } as unknown as RepoFileWatcher,
+    ...more
   });
 
   const dispatch = async (msg: RequestMessage) => {
@@ -301,5 +304,41 @@ describe("rebaseEditor messageHandler integration", () => {
     expect(latestResponse("interactiveRebase").status).not.toBeNull();
     // Nothing was rewritten.
     expect(runGit(["rev-parse", "HEAD"], repo).trim()).toBe(c3);
+  });
+
+  it("leaves a proposed rebase to the window's own record, and never runs the message", async () => {
+    const { repo, c1, c2, c3 } = initRepoWithThreeCommits();
+    const before = runGit(["reflog"], repo);
+    const start = vi.fn(() => Promise.reject(new Error("HEAD has moved.")));
+    const pageSays = vi.fn();
+    const click = {
+      command: "interactiveRebase" as const,
+      repo,
+      base: c1,
+      rangeHashes: [c2, c3],
+      entries: [
+        { action: "drop" as const, hash: c2 },
+        { action: "pick" as const, hash: c3 }
+      ],
+      proposal: { id: "0123456789abcdef", edited: true }
+    };
+    const { dispatch, latestResponse } = createTestHarness(repo, {
+      proposals: { start, pageSays }
+    });
+    await dispatch(click);
+    expect(start).toHaveBeenCalledWith("0123456789abcdef", {
+      entries: click.entries,
+      edited: true,
+      autostash: false
+    });
+    expect(latestResponse("interactiveRebase").status).toBe("HEAD has moved.");
+    await dispatch({ command: "rebaseProposalState", id: "0123456789abcdef", state: "closed" });
+    expect(pageSays).toHaveBeenCalledWith("0123456789abcdef", "closed");
+
+    // Nor does it run where nothing can check it.
+    const bare = createTestHarness(repo);
+    await bare.dispatch(click);
+    expect(bare.latestResponse("interactiveRebase").status).not.toBeNull();
+    expect(runGit(["reflog"], repo)).toBe(before);
   });
 });

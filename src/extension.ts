@@ -8,10 +8,12 @@ import { AvatarManager } from "./avatarManager";
 import { closeAllEngineRepositories } from "./backend/engine/index";
 import { pruneInstalledEngineBinaries } from "./backend/engine/prune";
 import { gitClientFactory } from "./backend/gitClient";
+import { formatGitCommandRecord } from "./backend/utils/gitCommandLog";
 import { setOperationLog } from "./backend/utils/operationLog";
 import { config } from "./config";
 import { DiffDocProvider } from "./diffDocProvider";
 import { createWindowChannel } from "./extension/agentTools/channelServer";
+import { createProposals } from "./extension/agentTools/proposals";
 import { createAgentTools } from "./extension/agentTools/register";
 import { createCommandManager } from "./extension/commandManager";
 import { openDiffTab } from "./extension/diffTab/diffTabPanel";
@@ -140,17 +142,44 @@ export function activate(context: vscode.ExtensionContext) {
     log: logger.log
   });
   void agentTools.sync();
+  let currentPanel: WebviewPanel | undefined;
+  const proposals = createProposals({
+    enabled: config.agentToolsEnabled,
+    workspaceTrusted: () => vscode.workspace.isTrusted,
+    repositories: () => Object.keys(repoManager.getRepos()),
+    gitPath: config.gitPath,
+    record: (record) => logger.log(formatGitCommandRecord(record)),
+    log: logger.log,
+    view: {
+      show(proposal) {
+        if (currentPanel === undefined) openGraphView(undefined, undefined, true);
+        return currentPanel?.showProposal(proposal) ?? false;
+      },
+      reveal: () => currentPanel?.revealQuietly(),
+      close: (id, reason) => currentPanel?.closeProposal(id, reason),
+      focusRepository(repo) {
+        if (extensionState.getLastActiveRepo() === repo) return;
+        extensionState.setLastActiveRepo(repo);
+        repoManager.sendRepos();
+      }
+    }
+  });
   const windowChannel = createWindowChannel({
     extensionVersion: String(context.extension.packageJSON.version ?? "unknown"),
     enabled: config.agentToolsEnabled,
     workspaceTrusted: () => vscode.workspace.isTrusted,
     repositories: () => Object.keys(repoManager.getRepos()),
+    proposals,
     log: logger.log
   });
   void windowChannel.sync();
-  let currentPanel: WebviewPanel | undefined;
 
-  function openGraphView(targetRepo?: string, restoredPanel?: vscode.WebviewPanel) {
+  function openGraphView(
+    targetRepo?: string,
+    restoredPanel?: vscode.WebviewPanel,
+    /** Leaves the keyboard focus where the person has it. */
+    preserveFocus = false
+  ) {
     logger.log(`[panel] open target=${JSON.stringify(targetRepo ?? null)}`);
     void consentPrompt.promptIfUnset();
     void holidayGreeting.maybeShow();
@@ -169,7 +198,7 @@ export function activate(context: vscode.ExtensionContext) {
       vscode.window.createWebviewPanel(
         "git-graph-libre",
         l10n.t("outputChannel.text"),
-        column ?? vscode.ViewColumn.One,
+        { viewColumn: column ?? vscode.ViewColumn.One, preserveFocus },
         {
           enableScripts: true,
           retainContextWhenHidden: true,
@@ -215,7 +244,8 @@ export function activate(context: vscode.ExtensionContext) {
       getLanguage: () => currentPanel?.getLanguage(),
       outputChannel: logger,
       telemetry,
-      telemetryConsentPrompt: consentPrompt
+      telemetryConsentPrompt: consentPrompt,
+      proposals
     });
     currentPanel = createWebviewPanel({
       panel,
@@ -234,7 +264,8 @@ export function activate(context: vscode.ExtensionContext) {
         currentPanel = undefined;
         disposeHandlers();
       },
-      onPanelShown
+      onPanelShown,
+      onPageGone: proposals.pageGone
     });
   }
 
@@ -373,6 +404,7 @@ export function activate(context: vscode.ExtensionContext) {
       ) {
         void agentTools.sync();
         void windowChannel.sync();
+        proposals.sync();
       }
       if (e.affectsConfiguration("git.path")) {
         // The binary changed under us: known repositories were validated

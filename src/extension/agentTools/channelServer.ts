@@ -2,7 +2,8 @@
 
 /**
  * The window's side of the channel from `ggl`: a named pipe on Windows, a Unix
- * socket elsewhere. It answers `window status` and changes nothing. Whom it
+ * socket elsewhere. It answers `window status` and hands a proposed rebase to
+ * `proposals.ts`, which shows it to a person; it runs nothing itself. Whom it
  * protects against, and whom not, is on the page of slice AT17.
  */
 
@@ -13,30 +14,48 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import {
+  type ChannelRequest,
   CONNECTION_MS,
   channelAddress,
   channelDir,
+  encode,
   encodeStatus,
   folderProblem,
   greeting,
   hashToken,
   isClientGreeting,
   lineReader,
+  MAX_MESSAGE_BYTES,
+  MAX_REQUEST_BYTES,
+  type OutcomeAnswer,
+  type OutcomeRequest,
+  PROPOSAL_MS,
   PROTOCOL_VERSION,
   parseRequest,
   processState,
+  type Refusal,
+  type Refused,
   type Registration,
   readRegistrations,
+  type ShownAnswer,
   type StatusRequest
 } from "@/agent/channel/protocol";
+import type { RebaseProposal } from "@/agent/proposal";
 import { isTrusted } from "@/agent/trust";
-import { canonicalizePath } from "@/backend/utils/git";
-import { resolveGitDirs } from "@/backend/utils/gitDirs";
+
+import { foldersOf } from "./worktreeFolders";
 
 export const MAX_CONNECTIONS = 8;
 /** Requests taken in {@link REQUESTS_MS}; each one reads the file system. */
 export const MAX_REQUESTS = 20;
 export const REQUESTS_MS = 10_000;
+
+/** What takes the proposals; see `proposals.ts`. */
+export type ProposalDesk = {
+  /** Answers once the plan is on the screen, or won't be. `hungUp` says that nobody waits any more. */
+  propose: (proposal: RebaseProposal, hungUp: () => boolean) => Promise<ShownAnswer | Refused>;
+  outcome: (request: OutcomeRequest) => OutcomeAnswer | Refused;
+};
 
 export type WindowChannelDeps = {
   extensionVersion: string;
@@ -44,6 +63,7 @@ export type WindowChannelDeps = {
   workspaceTrusted: () => boolean;
   /** Folders of the repositories this window knows. */
   repositories: () => string[];
+  proposals: ProposalDesk;
   log: (line: string) => void;
   dir?: string;
   connectionMs?: number;
@@ -83,16 +103,6 @@ function listen(server: net.Server, address: string): Promise<void> {
   });
 }
 
-/** The common Git folder of a known repository, or null when its files contradict each other. */
-async function commonDirOf(repo: string): Promise<string | null> {
-  const found = resolveGitDirs(path.resolve(repo));
-  const gitDir = await canonicalizePath(found.gitDir);
-  const commonDir = await canonicalizePath(found.commonDir);
-  // As in `resolveRepo`: a folder can't borrow the trust of a repository it only names.
-  const belongs = gitDir === commonDir || path.posix.dirname(gitDir) === `${commonDir}/worktrees`;
-  return belongs ? commonDir : null;
-}
-
 /** What the connections of one listening window share. */
 type Service = {
   token: string;
@@ -103,8 +113,16 @@ type Service = {
   report: (reason: string) => void;
   /** Whether one more request fits into the rate. */
   hasTurn: () => boolean;
-  /** The answer's line, or null for a repository that must not be asked about. */
-  answer: (request: StatusRequest) => Promise<string | null>;
+  /** The answer's line, or why there is none. */
+  answer: (request: ChannelRequest, hungUp: () => boolean) => Promise<string | Refused>;
+};
+
+/** Refusals whose word says too little in the log. */
+const LOGGED_AS: Partial<Record<Refusal, string>> = {
+  request: "unknown request",
+  rate: "too many requests",
+  size: "message too long",
+  trust: "repository not trusted"
 };
 
 function createReporter(log: (line: string) => void): Service["report"] {
@@ -130,38 +148,57 @@ function createRate(): Service["hasTurn"] {
 
 /** Serves one connection: a greeting from each side, one request, one answer. */
 function serve(socket: net.Socket, service: Service): void {
-  let step: "greeting" | "request" | "done" = "greeting";
+  let step: "greeting" | "request" | "answer" | "over" = "greeting";
 
-  const refuse = (reason: string) => {
+  /** Without a word: for whoever has not shown the token, or breaks the rules after it. */
+  const close = (reason: string) => {
     if (socket.destroyed) return;
     service.report(reason);
     socket.destroy();
   };
 
+  const refuse = (refused: Refusal) => {
+    step = "over";
+    service.report(LOGGED_AS[refused] ?? refused);
+    if (!socket.destroyed) socket.end(encode({ refused } satisfies Refused));
+  };
+
   const answer = async (line: string) => {
     const request = parseRequest(line);
-    if (request === null) return refuse("unknown request");
-    if (!service.hasTurn()) return refuse("too many requests");
-    const message = await service.answer(request);
-    if (message === null) return refuse("repository not trusted");
+    if (request === null) return refuse("request");
+    if (!service.hasTurn()) return refuse("rate");
+    if (request.request === "propose-rebase") {
+      clearTimeout(timer);
+      timer = setTimeout(close, PROPOSAL_MS, "too slow");
+    }
+    const message = await service.answer(request, () => socket.destroyed);
+    if (typeof message !== "string") return refuse(message.refused);
     if (!socket.destroyed) socket.end(message);
   };
 
   const receive = (line: string) => {
-    if (socket.destroyed) return;
+    if (socket.destroyed || step === "over") return;
     if (step === "greeting") {
-      if (!isClientGreeting(line, service)) return refuse("no or wrong token");
+      if (!isClientGreeting(line, service)) return close("no or wrong token");
       step = "request";
       socket.write(greeting(service.windowToken));
       return;
     }
-    if (step === "done") return refuse("more than one request");
-    step = "done";
-    answer(line).catch(() => refuse("no answer"));
+    if (step === "answer") return close("more than one request");
+    step = "answer";
+    answer(line).catch(() => close("no answer"));
   };
 
-  const read = lineReader(receive, () => refuse("message too long"));
-  const timer = setTimeout(refuse, service.connectionMs, "too slow");
+  const tooLong = () => {
+    if (step === "request") refuse("size");
+    // What still arrives after a refusal is read and thrown away.
+    else if (step !== "over") close("message too long");
+  };
+
+  const read = lineReader(receive, tooLong, () =>
+    step === "greeting" ? MAX_MESSAGE_BYTES : MAX_REQUEST_BYTES
+  );
+  let timer = setTimeout(close, service.connectionMs, "too slow");
   socket.on("data", read);
   socket.on("error", () => socket.destroy());
   socket.on("close", () => clearTimeout(timer));
@@ -174,12 +211,23 @@ export function createWindowChannel(deps: WindowChannelDeps) {
 
   const allowed = () => !disposed && deps.enabled() && deps.workspaceTrusted();
 
-  async function answer({ commonDir }: StatusRequest): Promise<string | null> {
-    if (!allowed() || !isTrusted(commonDir)) return null;
+  async function status({ commonDir, worktree }: StatusRequest): Promise<string> {
     const known = deps.repositories();
-    const commonDirs = await Promise.all(known.map(commonDirOf));
-    const folders = known.filter((_repo, index) => commonDirs[index] === commonDir);
-    return encodeStatus(deps.extensionVersion, folders);
+    const found = await Promise.all(known.map(foldersOf));
+    const open = known.filter((_repo, index) => found[index]?.commonDir === commonDir);
+    const same = found.some((one) => one?.commonDir === commonDir && one.root === worktree);
+    return encodeStatus(deps.extensionVersion, open, same);
+  }
+
+  async function answer(request: ChannelRequest, hungUp: () => boolean): Promise<string | Refused> {
+    if (!allowed() || !isTrusted(request.commonDir)) return { refused: "trust" };
+    if (request.request === "status") return status(request);
+    const { request: kind, ...proposal } = request;
+    const found =
+      kind === "proposal"
+        ? deps.proposals.outcome(request)
+        : await deps.proposals.propose(proposal as RebaseProposal, hungUp);
+    return "refused" in found ? found : encode(found);
   }
 
   function stop(): void {

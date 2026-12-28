@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/**
+ * Sends a rebase plan to the one window that has the worktree open, where the
+ * rebase editor shows it. A person starts it there or closes it; this command
+ * starts nothing and does not wait for them.
+ */
+
+import { type TodoEntry, validateTodo } from "@/backend/rebase/todo";
+
+import { askWindows, type Survey, sendProposal } from "../channel/client";
+import type { StatusAnswer } from "../channel/protocol";
+import { openTrustedRepo, resolveCommit } from "../diffSummary";
+import { AgentError, type Answer, printable } from "../envelope";
+import { type AgentGit, readOptional } from "../git";
+import {
+  type Base,
+  MAX_ENTRIES,
+  parseEntries,
+  type RebaseProposal,
+  readPlace,
+  rejectionText
+} from "../proposal";
+import type { AgentRepo } from "../repo";
+import type { Command, CommandContext, CommandInput } from "./types";
+import { notFound, REFUSAL_TEXTS, unheard } from "./windowNotes";
+
+export type ProposalData = {
+  /** For `ggl window proposal --id`. */
+  proposal: string;
+  /** The person sees it. Nothing has been started. */
+  state: "shown";
+  worktree: string;
+  /** Full ref name, or null for a detached HEAD. */
+  branch: string | null;
+  head: string;
+  /** Null for the whole history. */
+  base: string | null;
+  commits: number;
+  uncommittedChanges: boolean;
+};
+
+function readEntries(input: CommandInput): TodoEntry[] {
+  let value: unknown;
+  try {
+    value = JSON.parse(String(input.entries));
+  } catch {
+    throw new AgentError("bad_input", "The entries are not valid JSON.");
+  }
+  const entries = parseEntries(value);
+  if (typeof entries === "string") throw new AgentError("bad_input", entries);
+  return entries;
+}
+
+async function readBase(git: AgentGit, revision: unknown): Promise<Base> {
+  if (typeof revision !== "string") return { commit: null, ref: null };
+  const commit = await resolveCommit(git, revision);
+  const named = await readOptional(git, [
+    "rev-parse",
+    "--symbolic-full-name",
+    "--verify",
+    "--quiet",
+    "--end-of-options",
+    revision
+  ]);
+  const ref = named?.trim() || null;
+  // A name that a branch and a tag share can stand for the other of the two.
+  const same = ref !== null && (await resolveCommit(git, ref)) === commit;
+  return { commit, ref: same ? ref : null };
+}
+
+type RangeCommit = { hash: string; parents: string[] };
+
+/** The commits the plan has to name, oldest first. */
+async function readRange(git: AgentGit, base: string | null, head: string): Promise<RangeCommit[]> {
+  const output = await git([
+    "rev-list",
+    "--topo-order",
+    "--reverse",
+    "--parents",
+    `--max-count=${MAX_ENTRIES + 1}`,
+    "--end-of-options",
+    base === null ? head : `${base}..${head}`,
+    "--"
+  ]);
+  const commits = output
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [hash, ...parents] = line.trim().split(" ");
+      return { hash, parents };
+    });
+  if (commits.length === 0) {
+    throw new AgentError("bad_input", "There are no commits after the base.");
+  }
+  if (commits.length > MAX_ENTRIES) {
+    throw new AgentError("bad_input", `A plan can have at most ${MAX_ENTRIES} commits.`);
+  }
+  return commits;
+}
+
+/** Whether it would only pick a straight line of commits onto where it already starts. */
+function changesNothing(
+  entries: readonly TodoEntry[],
+  range: readonly RangeCommit[],
+  base: string | null
+): boolean {
+  return entries.every(({ action, hash, message }, index) => {
+    const before = index === 0 ? base : range[index - 1].hash;
+    const commit = range[index];
+    const straight = commit.parents.join() === (before ?? "");
+    return action === "pick" && message === undefined && hash === commit.hash && straight;
+  });
+}
+
+async function buildProposal(
+  repo: AgentRepo,
+  git: AgentGit,
+  input: CommandInput
+): Promise<RebaseProposal> {
+  const entries = readEntries(input);
+  const base = await readBase(git, input.base);
+  const { head, branch } = await readPlace(git, base);
+  if (head === null) throw new AgentError("bad_input", "There is no commit yet.");
+  const range = await readRange(git, base.commit, head);
+  const hashes = range.map((commit) => commit.hash);
+  const checked = validateTodo(entries, hashes, base.commit ?? "");
+  if (!checked.ok) throw new AgentError("bad_input", rejectionText(checked.rejection));
+  if (changesNothing(entries, range, base.commit)) {
+    throw new AgentError("bad_input", "This plan changes nothing.");
+  }
+  const { commonDir, root: worktree } = repo;
+  return { commonDir, worktree, head, branch, base: base.commit, baseRef: base.ref, entries };
+}
+
+/** The only window that has this worktree open. It is never picked from several. */
+function pickWindow(found: Survey<StatusAnswer>, worktree: string): string {
+  const matching = found.answers.filter(({ answer }) => answer.worktree);
+  const notes = [
+    ...unheard(found),
+    ...(found.answers.some(({ answer }) => answer.total > 0)
+      ? ["another worktree of this repository is open in a window"]
+      : notFound(found.passedOver))
+  ];
+  if (matching.length === 0) {
+    throw new AgentError(
+      "failed",
+      `No open window shows this worktree: ${worktree}. Nothing was sent. (${notes.join("; ")})`
+    );
+  }
+  if (matching.length > 1) {
+    throw new AgentError(
+      "failed",
+      `${matching.length} open windows show this worktree: ${worktree}. Nothing was sent; the person has to close it in all but one.`
+    );
+  }
+  return matching[0].window;
+}
+
+async function propose(context: CommandContext, input: CommandInput): Promise<Answer> {
+  const { repo, git } = await openTrustedRepo(context, input.repo);
+  if (repo.bare) throw new AgentError("bad_input", "A bare repository has no worktree to rebase.");
+  const proposal = await buildProposal(repo, git, input);
+  const { commonDir, worktree, branch, head, base, entries } = proposal;
+  const found = await askWindows({ request: "status", commonDir, worktree });
+  const reply = await sendProposal(pickWindow(found, worktree), {
+    request: "propose-rebase",
+    ...proposal
+  });
+  if (reply === "silent" || reply === "nobody") {
+    throw new AgentError(
+      "failed",
+      "The window did not answer. The plan may still be on its screen; ask the person."
+    );
+  }
+  if ("refused" in reply) {
+    throw new AgentError(
+      "failed",
+      `The window did not show the plan: ${REFUSAL_TEXTS[reply.refused]}.`
+    );
+  }
+  const data: ProposalData = {
+    proposal: reply.id,
+    state: "shown",
+    worktree,
+    branch,
+    head,
+    base,
+    commits: entries.length,
+    uncommittedChanges: reply.uncommittedChanges
+  };
+  return { repo: { root: repo.root, commonDir }, data, limits: unheard(found) };
+}
+
+export const proposeRebaseCommand: Command = {
+  name: "propose-rebase",
+  summary:
+    "Show a rebase plan to the person in the open VS Code window with this worktree; only they can start it, so the answer never means that it ran",
+  input: {
+    repo: { type: "string", description: "A folder of the worktree (default: here)" },
+    base: { type: "string", description: "The commit or branch to rebase onto; not with root" },
+    root: { type: "boolean", description: "Rebase the whole history instead of naming a base" },
+    entries: {
+      type: "string",
+      description: `JSON list with every commit after the base, oldest first, such as [{"action":"reword","hash":"<full ID>","message":"New text"}]; actions: pick, reword, edit, squash, fixup, drop`
+    }
+  },
+  mcp: true,
+  asksPerson: true,
+  validate(input) {
+    if ((input.base === undefined) === (input.root !== true)) {
+      throw new AgentError("bad_input", "Give either base or root.");
+    }
+    if (input.entries === undefined) throw new AgentError("bad_input", "entries is required.");
+    readEntries(input);
+  },
+  run: propose,
+  text(value) {
+    const data = value as ProposalData;
+    return [
+      `proposal ${data.proposal}: shown to the person. Nothing has been started.`,
+      `worktree: ${printable(data.worktree)}`,
+      `branch: ${data.branch === null ? "detached HEAD" : printable(data.branch)}`,
+      `commits: ${data.commits}, after ${data.base ?? "the start of the history"}`,
+      ...(data.uncommittedChanges
+        ? ["uncommitted changes: the person has to choose to stash them before they can start"]
+        : []),
+      `What became of it: ggl window proposal --id ${data.proposal}`
+    ];
+  }
+};

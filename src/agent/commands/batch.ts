@@ -76,7 +76,7 @@ async function answerOne(
     name = asked.slice(0, 100);
     const command = registry.find(asked);
     // What an MCP client may not ask on its own, it may not ask here either.
-    if (!command.mcp || command.name === "batch") {
+    if (!command.mcp || command.asksPerson || command.name === "batch") {
       throw new AgentError("bad_input", `batch cannot run this command: ${command.name}`);
     }
     if (Object.hasOwn(fields, "repo")) {

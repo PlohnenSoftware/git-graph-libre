@@ -189,6 +189,6 @@
   "config.explorer.addToGitignore.title": "Explorer: Add to .gitignore",
   "command.setUpAgentTools": "Set Up Agent Tools",
   "command.writeAgentInstructions": "Write Agent Instructions",
-  "config.agentTools.enabled": "Let coding agents use `ggl`: put it on the path of VS Code's terminals and offer its read-only MCP server to VS Code's agents. Run **Git Graph Libre: Set Up Agent Tools** to choose the repositories it may read.",
+  "config.agentTools.enabled": "Let coding agents use `ggl`: put it on the path of VS Code's terminals and offer its MCP server to VS Code's agents. Run **Git Graph Libre: Set Up Agent Tools** to choose the repositories it may read. Open windows then also listen for `ggl` on this computer. It can ask whether such a repository is open and propose a rebase, which runs only after you click **Start Rebase**.",
   "config.agentTools.enabled.title": "Agent tools"
 }
