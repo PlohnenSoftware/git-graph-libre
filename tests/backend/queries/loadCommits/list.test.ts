@@ -335,17 +335,19 @@ describe("loadCommits", () => {
         })
         .trim();
 
-      // The fixture's precondition, checked against Git itself: without
-      // the fix's flag, fsck fails on the stale commit-graph.
+      // The fixture's precondition, checked against Git itself: an fsck that
+      // reads the stale commit-graph fails. Git 2.98 no longer reads it with
+      // `--connectivity-only`, so this runs a full fsck.
       const plainFsck = cp.spawnSync(
         "git",
-        ["fsck", "--unreachable", "--no-reflogs", "--no-progress", "--connectivity-only"],
+        ["fsck", "--unreachable", "--no-reflogs", "--no-progress"],
         { cwd: staleRepo, encoding: "utf8" }
       );
       expect(plainFsck.status).not.toBe(0);
       expect(plainFsck.stderr).toContain("commit-graph");
       expect(plainFsck.stdout).toContain(danglingHash);
 
+      const records: GitCommandRecord[] = [];
       const result = await loadCommits(simpleGit(staleRepo), {
         branchName: "",
         maxCommits: 300,
@@ -355,9 +357,13 @@ describe("loadCommits", () => {
         dateType: "Author Date",
         showUncommittedChanges: false,
         repo: staleRepo,
-        gitPath: "git"
+        gitPath: "git",
+        recordGitCommand: (record) => records.push(record)
       });
 
+      expect(records.find((record) => record.label === "loadCommits.unreachable")?.args).toEqual(
+        expect.arrayContaining(["-c", "core.commitGraph=false"])
+      );
       expect(result.error).toBeNull();
       expect(result.commits.some((commit) => commit.hash === danglingHash)).toBe(true);
     } finally {
