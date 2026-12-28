@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Worktrees with relative paths.** With Git's `worktree.useRelativePaths`
+  (Git 2.48 or newer), the built-in Rust engine now lists the worktrees itself
+  instead of handing every list to the Git CLI. The worktree commands, the
+  interactive rebase and the uncommitted changes of another worktree now ask the
+  engine for that list too.
 - **Reflogs with commits that are gone.** A reflog that names a commit Git has
   already cleaned up is now read by the built-in Rust engine, which leaves that
   entry out and keeps the numbers of the others. Before, one such commit sent

@@ -40,22 +40,19 @@ repository). Several real-world gaps remain around it:
 ## 2. Other recent feature surfaces
 
 ### Worktrees (`v1.10.0`, `worktrees.rs` and `worktreeStatus.ts`)
-- **Relative worktree `gitdir` paths decline (Git 2.48+, reproduced):**
-  `engine/native/core/src/worktrees.rs` requires `worktrees/<id>/gitdir` to be
-  an absolute path. With `worktree.useRelativePaths=true` (Git 2.48+ /
-  `extensions.relativeWorktrees`), Git writes a relative path such as
-  `../../../../<wt>/.git`, and `listWorktrees` declines with
-  `Unsupported: worktree list: worktrees/.../gitdir is not absolute`.
+- **Relative worktree `gitdir` paths are listed (RM4, `2026-12-28`):** with
+  `worktree.useRelativePaths=true` (Git 2.48+), `worktrees/<id>/gitdir` is
+  relative and counts from that folder. `worktrees.rs` declines such an entry
+  only where the existing part of the path is spelled another way on disk (a
+  symlink, a junction, another case), and Git says what it prints then.
 - **Other `list_worktrees` declines:** any single prunable (missing-folder)
   worktree, `--separate-git-dir` (common directory not named `.git`),
   submodules, or a worktree `HEAD` outside `refs/heads/` declines the entire
   worktree list to the CLI.
-- **Live callers still bypassing engine `readWorktrees`:**
-  `src/backend/queries/worktreeStatus.ts`,
-  `src/backend/queries/rebaseRange.ts`, and
-  `src/extension/commandManager.ts` (`listedWorktree`, used by Open/Add
-  Worktree commands) still call CLI `loadWorktrees` directly instead of
-  engine-first `readWorktrees`.
+- **Callers of `readWorktrees` (RM4, `2026-12-28`):** the graph load's CLI path,
+  the rebase range, another worktree's uncommitted changes and the worktree
+  commands take the engine-first reader. The forced Git reload and the checks
+  before a write (`actions/worktree.ts`, `actions/commit.ts`) stay on the CLI.
 - **Worktree dirty-status popup (`worktreeStatus.ts`) is 100% CLI-only:**
   opening the Worktrees popup runs `loadWorktrees` (CLI), then calls
   `worktreeChanges` per worktree — which runs `git worktree list` *again* per
