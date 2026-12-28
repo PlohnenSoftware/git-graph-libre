@@ -8,7 +8,7 @@ summary: >-
 
 # F2-03 — In-progress state and controls
 
-Status: done — awaiting integration
+Status: integrated `40fbf8f4` (`2026-11-23`)
 
 Needs: none (F2-01b for the end-to-end checks)
 

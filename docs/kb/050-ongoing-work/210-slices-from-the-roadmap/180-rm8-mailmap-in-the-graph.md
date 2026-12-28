@@ -7,7 +7,7 @@ summary: >-
 
 # RM8 — Names from the mailmap
 
-Status: done — awaiting integration
+Status: integrated `d079a362` (`2026-12-28`, pull request #167)
 
 Needs: —
 

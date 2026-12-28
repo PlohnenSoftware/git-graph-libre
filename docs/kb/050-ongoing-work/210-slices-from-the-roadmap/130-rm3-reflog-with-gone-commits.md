@@ -7,7 +7,7 @@ summary: >-
 
 # RM3 — A reflog with commits that are gone
 
-Status: done — awaiting integration
+Status: integrated `48ab8924` (`2026-12-27`, pull request #166)
 
 Needs: —
 

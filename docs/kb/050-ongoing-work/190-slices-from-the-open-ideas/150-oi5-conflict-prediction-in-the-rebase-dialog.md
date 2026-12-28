@@ -9,7 +9,7 @@ summary: >-
 
 # OI5 — Say before a rebase whether it will conflict
 
-Status: done — awaiting integration
+Status: integrated `77ecbf70` (`2026-12-28`, pull request #168)
 
 The maintainer allowed this half of the dropped F2-09 to come back on its own and
 asked what it would look like. On `2026-12-28` they asked for it to be built, with

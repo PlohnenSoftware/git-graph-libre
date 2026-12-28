@@ -9,7 +9,7 @@ summary: >-
 
 # PF1 — Start with any `git.path`, and without the last repository
 
-Status: done — awaiting integration
+Status: integrated `fe37dfa6` (`2026-12-25`, pull request #133)
 
 Needs: —
 

@@ -9,7 +9,7 @@ summary: >-
 
 # WT1 — Reading a file version must not move the Git client
 
-Status: done — awaiting integration
+Status: integrated `76dec6fd` (`2026-12-25`, pull request #126)
 
 Needs: —
 

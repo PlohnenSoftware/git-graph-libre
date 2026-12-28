@@ -8,7 +8,7 @@ summary: >-
 
 # F2-05 — Reword, squash, fixup and edit with messages
 
-Status: done — awaiting integration
+Status: integrated `4c62b924` (`2026-11-23`)
 
 Needs: F2-04; decision IQ4 settled by the F2-01b spike
 

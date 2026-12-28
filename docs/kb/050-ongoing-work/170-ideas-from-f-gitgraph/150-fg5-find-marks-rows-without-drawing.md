@@ -10,7 +10,7 @@ summary: >-
 
 # FG5 — Find marks rows without drawing
 
-Status: done — awaiting integration
+Status: integrated `76dec6fd` (`2026-12-25`, pull request #130)
 
 Needs: —
 

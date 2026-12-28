@@ -7,7 +7,7 @@ summary: >-
 
 # F3-02 — Statistics tab, webview
 
-Status: done — awaiting integration
+Status: integrated `8991c7eb` (`2026-11-23`)
 
 Needs: F3-01 integrated; TQ1 and TQ2 confirmed
 

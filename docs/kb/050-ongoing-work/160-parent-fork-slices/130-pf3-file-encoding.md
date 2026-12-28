@@ -9,7 +9,7 @@ summary: >-
 
 # PF3 — Show old file versions in the right encoding
 
-Status: done — awaiting integration
+Status: integrated `0cd31c71` (`2026-12-25`, pull request #139)
 
 Needs: —
 

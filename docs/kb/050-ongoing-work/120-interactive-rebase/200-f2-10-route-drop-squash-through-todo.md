@@ -8,7 +8,7 @@ summary: >-
 
 # F2-10 — Route drop and squash through the todo (optional, later)
 
-Status: done — awaiting integration
+Status: integrated `32217651` (`2026-11-23`)
 
 Needs: F2-05; decision IQ10 (yes, after F2-05, with its own release note) confirmed by the maintainer
 

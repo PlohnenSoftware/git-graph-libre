@@ -7,7 +7,7 @@ summary: >-
 
 # F2-06 — Autosquash and fixup creation
 
-Status: done — awaiting integration
+Status: integrated `94db854d` (`2026-11-23`)
 
 Needs: F2-04, F2-05; decision IQ11 settled by its spike
 

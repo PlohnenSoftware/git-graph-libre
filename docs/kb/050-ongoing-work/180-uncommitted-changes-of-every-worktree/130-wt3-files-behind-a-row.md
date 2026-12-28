@@ -8,7 +8,7 @@ summary: >-
 
 # WT3 — The files behind a row
 
-Status: done — awaiting integration
+Status: integrated `493459ba` (`2026-12-26`, pull request #147)
 
 Needs: WT1, because the diffs of another folder set off that bug each time; WT2
 

@@ -8,7 +8,7 @@ summary: >-
 
 # F3-05 — Mailmap parity in `author_stats`
 
-Status: done — awaiting integration
+Status: integrated `d094045d` (`2026-11-23`)
 
 Needs: F3-01 integrated; TQ5 confirmed
 

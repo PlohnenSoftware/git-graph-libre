@@ -8,7 +8,7 @@ summary: >-
 
 # PF4 — Keep in the reset dialogs
 
-Status: done — awaiting integration
+Status: integrated `76dec6fd` (`2026-12-25`, pull request #127)
 
 Needs: —
 

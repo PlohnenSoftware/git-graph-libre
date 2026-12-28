@@ -7,7 +7,7 @@ summary: >-
 
 # PF7 — A test for `\r` in commit messages
 
-Status: done — awaiting integration
+Status: integrated `76dec6fd` (`2026-12-25`, pull request #129)
 
 Needs: —
 

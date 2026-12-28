@@ -7,7 +7,7 @@ summary: >-
 
 # PF5 — `*` and `?` in the dropdown filter
 
-Status: done — awaiting integration
+Status: integrated `76dec6fd` (`2026-12-25`, pull request #128)
 
 Needs: —
 

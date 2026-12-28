@@ -9,7 +9,7 @@ summary: >-
 
 # WT2 — The rows in the graph
 
-Status: done — awaiting integration
+Status: integrated `aae5e274` (`2026-12-25`, pull request #140)
 
 Needs: —. WT3 adds what a click shows. Until then, a click opens the row's menu.
 

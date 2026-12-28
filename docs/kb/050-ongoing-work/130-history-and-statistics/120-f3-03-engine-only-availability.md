@@ -7,7 +7,7 @@ summary: >-
 
 # F3-03 — Engine-only availability
 
-Status: done — awaiting integration
+Status: integrated `549d27fb` (`2026-11-23`)
 
 Needs: F3-01 and F3-02 integrated; TQ2 confirmed
 

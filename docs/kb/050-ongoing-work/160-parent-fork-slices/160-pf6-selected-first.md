@@ -8,7 +8,7 @@ summary: >-
 
 # PF6 — Selected entries first in the dropdowns
 
-Status: done — awaiting integration
+Status: integrated `67cacf88` (`2026-12-25`, pull request #137)
 
 Needs: PF5, which changes the same file
 

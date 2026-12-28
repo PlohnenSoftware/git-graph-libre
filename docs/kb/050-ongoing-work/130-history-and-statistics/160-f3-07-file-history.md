@@ -7,7 +7,7 @@ summary: >-
 
 # F3-07 — File History
 
-Status: done — awaiting integration
+Status: integrated `7ab4df18` (`2026-11-23`)
 
 Needs: TQ1 selects File History; `--follow` and the result limit decided
 

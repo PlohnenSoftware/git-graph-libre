@@ -8,7 +8,7 @@ summary: >-
 
 # F2-08 — Conflict prediction for the planned todo
 
-Status: done — awaiting integration
+Status: integrated `9e04c8e5` (`2026-11-23`)
 
 Needs: F2-04, F2-05; decision IQ7 (follow-up release) confirmed by the maintainer
 

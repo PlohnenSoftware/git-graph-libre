@@ -8,7 +8,7 @@ summary: >-
 
 # FG2 — File icons from the user's icon theme
 
-Status: done — awaiting integration
+Status: integrated `fe37dfa6` (`2026-12-25`, pull request #134)
 
 Needs: —
 

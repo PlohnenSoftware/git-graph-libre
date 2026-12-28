@@ -8,7 +8,7 @@ summary: >-
 
 # F2-07 — Dirty tree, published history and worktree protections
 
-Status: done — awaiting integration
+Status: integrated `7257f2cf` (`2026-11-23`)
 
 Needs: F2-04; decision IQ5 confirmed by the maintainer
 

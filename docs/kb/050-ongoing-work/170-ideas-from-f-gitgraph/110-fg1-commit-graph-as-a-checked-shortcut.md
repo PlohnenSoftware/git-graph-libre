@@ -13,7 +13,7 @@ summary: >-
 
 # FG1 — The commit-graph file as a checked shortcut
 
-Status: done — awaiting integration
+Status: integrated `fe37dfa6` (`2026-12-25`, pull request #136)
 
 This page has two parts. All of it up to "Report" is part 1, topological order.
 "Part 2: author-date order" is at the end and comes after part 1 is merged.
@@ -404,7 +404,7 @@ belongs to the newer tips, and then the walk is as slow as today.
 
 ## Part 2: author-date order
 
-Status: done — awaiting integration
+Status: integrated `16f91119` (`2026-12-25`, pull request #142)
 
 Branch: `perf/fg1p2-engine-author-date-order`. A pull request of its own: `perf(engine):
 use Git's commit-graph file for author-date order`
