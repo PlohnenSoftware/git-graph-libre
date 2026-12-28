@@ -66,6 +66,21 @@ function readEntries(input: CommandInput): TodoEntry[] {
 }
 
 /**
+ * The text of a file or of standard input. Windows programs start one with a
+ * byte order mark, and Windows PowerShell 5.1 writes a file as UTF-16.
+ */
+function decodeEntries(bytes: Buffer): string {
+  const [first, second] = bytes;
+  try {
+    if (first === 0xfe && second === 0xff) return decodeEntries(Buffer.from(bytes).swap16());
+    const encoding = first === 0xff && second === 0xfe ? "utf-16le" : "utf-8";
+    return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+  } catch {
+    throw new AgentError("bad_input", "The entries are neither UTF-8 nor UTF-16 text.");
+  }
+}
+
+/**
  * The plan from wherever it was given. A long plan does not survive a
  * Windows command line: `ggl.cmd` from PowerShell loses the JSON quotes
  * and `cmd` limits the length, so a file or standard input (`-`) is the
@@ -78,20 +93,20 @@ async function resolveEntries(context: CommandContext, input: CommandInput): Pro
     if (context.readStdin === undefined) {
       throw new AgentError("bad_input", "Standard input is not available here.");
     }
-    return parseEntriesText(await context.readStdin());
+    return parseEntriesText(decodeEntries(await context.readStdin()));
   }
-  let text: string;
+  let bytes: Buffer;
   try {
     const full = path.resolve(context.cwd, String(file));
     if (fs.statSync(full).size > ENTRIES_LIMIT_BYTES) {
       throw new AgentError("bad_input", "The entries are too long.");
     }
-    text = fs.readFileSync(full, "utf8");
+    bytes = fs.readFileSync(full);
   } catch (error: unknown) {
     if (error instanceof AgentError) throw error;
     throw new AgentError("bad_input", "The entries file could not be read.");
   }
-  return parseEntriesText(text);
+  return parseEntriesText(decodeEntries(bytes));
 }
 
 async function readBase(git: AgentGit, revision: unknown): Promise<Base> {

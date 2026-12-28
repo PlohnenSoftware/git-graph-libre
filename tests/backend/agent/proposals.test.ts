@@ -477,10 +477,39 @@ describe("ggl propose-rebase", () => {
     const fromStdin = await gglJson(
       ["propose-rebase", "--entries", "-", "--base", made.base],
       made.repo,
-      { readStdin: () => Promise.resolve(JSON.stringify(planFor(made))) }
+      { readStdin: () => Promise.resolve(Buffer.from(JSON.stringify(planFor(made)))) }
     );
     expect(fromStdin.envelope.error).toBeNull();
     expect(page.shown).toHaveLength(2);
+  });
+
+  it("reads a plan in the encodings that Windows programs write", async () => {
+    const made = await trustedRepo();
+    const { proposals, page } = await openWindow([made.repo]);
+    const message = "Zażółć gęślą jaźń 你好";
+    const [first, ...rest] = planFor(made);
+    const plan = [{ ...first, action: "reword" as const, message }, ...rest];
+    const marked = `\ufeff${JSON.stringify(plan)}`;
+    const file = path.join(tempDir(), "plan.json");
+    const send = async (bytes: Buffer) => {
+      fs.writeFileSync(file, bytes);
+      return await ggl(["propose-rebase", "--entries-file", file, "--base", made.base], made.repo);
+    };
+    const utf16 = Buffer.from(marked, "utf16le");
+    const windows = [Buffer.from(marked, "utf8"), utf16, Buffer.from(utf16).swap16()];
+    for (const [index, bytes] of windows.entries()) {
+      const { code, err } = await send(bytes);
+      expect(err).toBe("");
+      expect(code).toBe(0);
+      expect(page.shown[index].entries).toEqual(plan);
+      proposals.pageSays(page.shown[index].id, "closed");
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PAUSE_MS });
+    }
+    // Text in an old code page would become other characters without a word.
+    const refused = await send(Buffer.from(JSON.stringify([{ message: "za\u00f3" }]), "latin1"));
+    expect(refused.code).toBe(2);
+    expect(refused.err).toContain("neither UTF-8 nor UTF-16");
+    expect(page.shown).toHaveLength(windows.length);
   });
 
   it("refuses two plan sources and a missing entries file", async () => {

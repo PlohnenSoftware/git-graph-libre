@@ -22,8 +22,8 @@ export type CliStreams = {
   err: (text: string) => void;
   isTerminal: boolean;
   ask: (question: string) => Promise<string>;
-  /** Standard input as text, for a command that asks for it (a plan from a pipe). */
-  readStdin?: () => Promise<string>;
+  /** All of standard input, for a command that asks for it (a plan from a pipe). */
+  readStdin?: () => Promise<Buffer>;
 };
 
 type Parsed = { json: boolean; git: string | undefined; input: Record<string, string | boolean> };
@@ -159,8 +159,8 @@ export async function runMcp(args: readonly string[], streams: McpStreams): Prom
   }
 }
 
-/** All of standard input as text, up to a size no plan can need. */
-function readStdinAll(): Promise<string> {
+/** All of standard input, up to a size no plan can need. */
+function readStdinAll(): Promise<Buffer> {
   const limit = 1024 * 1024;
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -174,7 +174,7 @@ function readStdinAll(): Promise<string> {
       }
       chunks.push(chunk);
     });
-    process.stdin.once("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    process.stdin.once("end", () => resolve(Buffer.concat(chunks)));
     process.stdin.once("error", reject);
   });
 }

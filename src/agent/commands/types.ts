@@ -10,8 +10,8 @@ export type CommandContext = {
   /** Whether a person can type an answer. */
   isTerminal: boolean;
   ask: (question: string) => Promise<string>;
-  /** The command line's standard input as text; the MCP server has none to give. */
-  readStdin?: () => Promise<string>;
+  /** All of the command line's standard input; the MCP server has none to give. */
+  readStdin?: () => Promise<Buffer>;
 };
 
 export type InputField = { type: "string" | "boolean"; description: string };

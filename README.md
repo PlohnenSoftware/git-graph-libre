@@ -489,8 +489,11 @@ node out/ggl.js window proposal --id <id from propose-rebase>
   list of every commit after `--base` (or of the whole history with `--root`);
   `--entries-file <file>` reads the same list from a file and `--entries -`
   or `--entries-file -` from standard input, which is how a long plan survives
-  a Windows command line. The list holds every commit after the base,
-  exactly once and oldest first, each with its full ID and one of `pick`,
+  a Windows command line. The file may be UTF-8 or UTF-16, as Windows
+  PowerShell 5.1 writes it. Prefer the file there: what that PowerShell sends
+  to a program's standard input is ASCII by default, so other characters of a
+  message are lost before `ggl` reads them. The list holds every commit after
+  the base, exactly once and oldest first, each with its full ID and one of `pick`,
   `reword`, `edit`, `squash`, `fixup` and `drop`; a new message belongs to a
   `reword` or to the `pick` that heads a squash group. Nothing else fits in a
   plan: no other verb, field, command, editor or Git option. The window reads
