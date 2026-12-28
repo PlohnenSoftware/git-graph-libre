@@ -51,7 +51,8 @@ describe("the command line", () => {
       "diff",
       "show",
       "batch",
-      "conflict-packet"
+      "conflict-packet",
+      "overlap"
     ]);
   });
 

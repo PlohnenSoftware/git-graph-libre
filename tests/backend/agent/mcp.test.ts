@@ -102,7 +102,8 @@ describe("the older lifecycle", () => {
       "diff",
       "show",
       "batch",
-      "conflict-packet"
+      "conflict-packet",
+      "overlap"
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.required).toContain("repo");
@@ -133,7 +134,7 @@ describe("the 2026-07-28 lifecycle", () => {
     expect(found.ttlMs).toBeGreaterThan(0);
     const list = (await ask(line(2, "tools/list", { _meta: meta }))).result;
     expect(list).toMatchObject({ resultType: "complete", cacheScope: "public" });
-    expect(list.tools).toHaveLength(5);
+    expect(list.tools).toHaveLength(6);
   });
 
   it("refuses another version and a request without its fields", async () => {

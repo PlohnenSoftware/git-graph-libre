@@ -6,6 +6,7 @@ import { briefCommand } from "./brief";
 import { conflictPacketCommand } from "./conflictPacket";
 import { diffCommand } from "./diff";
 import { createInstructionsCommand } from "./instructions";
+import { overlapCommand } from "./overlap";
 import { showCommand } from "./show";
 import { trustCommand } from "./trust";
 import type { Command, CommandInput } from "./types";
@@ -17,6 +18,7 @@ export const commands: readonly Command[] = [
   showCommand,
   createBatchCommand({ find: findCommand, check: checkInput }),
   conflictPacketCommand,
+  overlapCommand,
   trustCommand,
   createInstructionsCommand(() => commands)
 ];

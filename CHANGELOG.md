@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stopped merge, rebase, cherry-pick or revert: the conflicted files, both sides
   by branch and commit, the commits behind each, file contents on request and
   the commands that continue or abort. It only reads.
+- **Overlap warnings for coding agents.** `ggl overlap` tells which other
+  worktrees, and which branches you name, change the same files as this
+  worktree, uncommitted work included, and whether the changed lines likely
+  overlap. It only reads.
 
 ## [1.15.2] - 2026-12-31
 

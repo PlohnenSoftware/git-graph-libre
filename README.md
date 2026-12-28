@@ -256,6 +256,7 @@ node out/ggl.js brief --json     # or: brief --repo <folder>
 node out/ggl.js diff             # then: diff --path <file>
 node out/ggl.js show <commit>
 node out/ggl.js conflict-packet --contents
+node out/ggl.js overlap          # or: overlap --branches "topic origin/next"
 ```
 
 - **`brief`** reports the branch or detached HEAD, upstream with commits ahead
@@ -285,6 +286,15 @@ node out/ggl.js conflict-packet --contents
   abort. It runs none of them. `--contents` adds the text of the versions, and
   `--path <file>` with `--from-line <n>` reads the rest of a long one. It shows
   at most 50 files and 20 commits a side, and does not read versions over 1 MiB.
+- **`overlap`** tells which other worktrees change the same files as this one,
+  uncommitted and untracked work included, and with `--branches` which of the
+  named local or remote branches do. Each is compared from its merge base with
+  this HEAD. A shared file says how each side changes it, and whether the lines
+  likely overlap (with line numbers of the base version), are apart, or are
+  unknown, as for binary, untracked or conflicted files. A match through a
+  rename says "likely renamed". It compares at most 20 worktrees and branches,
+  lists 100 shared files for each and checks the lines of 200 files; a missing
+  worktree is named in `limits`, and a locked one is named and still compared.
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
   time, and gives each its own answer or error:
   `node out/ggl.js batch --questions '[{"command":"brief"}]'` (bash or
@@ -308,8 +318,8 @@ node out/ggl.js conflict-packet --contents
 
 ### MCP server
 
-`ggl mcp` offers `brief`, `diff`, `show`, `batch` and `conflict-packet` over stdin and
-stdout. Each call must name the repository in `repo`, and there is no tool that
+`ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet` and
+`overlap` over stdin and stdout. Each call must name the repository in `repo`, and there is no tool that
 gives trust, so trust the repository yourself first. The setup above shows the
 command with the launcher's path. From a checkout, for Claude Code:
 
