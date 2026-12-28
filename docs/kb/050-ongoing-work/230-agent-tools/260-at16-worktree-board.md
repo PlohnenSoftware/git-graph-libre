@@ -6,7 +6,7 @@ summary: >-
 
 # AT16 — Worktree board
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT08
 
