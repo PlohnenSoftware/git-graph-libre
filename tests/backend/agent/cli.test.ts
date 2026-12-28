@@ -54,6 +54,8 @@ describe("the command line", () => {
       "conflict-packet",
       "conflicts",
       "overlap",
+      "ancestry",
+      "contribution",
       "changes",
       "search",
       "why",

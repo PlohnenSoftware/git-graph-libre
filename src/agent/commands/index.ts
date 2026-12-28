@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { AgentError } from "../envelope";
+import { ancestryCommand } from "./ancestry";
 import { createBatchCommand } from "./batch";
 import { briefCommand } from "./brief";
 import { changesCommand } from "./changes";
 import { conflictPacketCommand } from "./conflictPacket";
 import { conflictsCommand } from "./conflicts";
+import { contributionCommand } from "./contribution";
 import { diffCommand } from "./diff";
 import { createInstructionsCommand } from "./instructions";
 import { lostCommand } from "./lost";
@@ -26,6 +28,8 @@ export const commands: readonly Command[] = [
   conflictPacketCommand,
   conflictsCommand,
   overlapCommand,
+  ancestryCommand,
+  contributionCommand,
   changesCommand,
   searchCommand,
   whyCommand,
