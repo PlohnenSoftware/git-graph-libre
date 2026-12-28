@@ -7,6 +7,9 @@
  * read on its own, so one that fails leaves the others answered.
  */
 
+import * as fs from "node:fs";
+import * as path from "node:path";
+
 import { redactText } from "@/backend/utils/gitRunner";
 
 import { openTrustedRepo, readFiles, readSettings } from "../diffSummary";
@@ -46,14 +49,21 @@ export const HANDOFF_CONFLICT_LIMIT = 100;
  * the others. The rest is for the purpose, the single values and `limits`.
  */
 const BYTES = {
-  files: 18 * 1024,
-  commits: 12 * 1024,
-  changes: 14 * 1024,
+  files: 14 * 1024,
+  commits: 10 * 1024,
+  changes: 12 * 1024,
   conflicts: 6 * 1024,
-  stashes: 4 * 1024
+  stashes: 4 * 1024,
+  autostash: 2 * 1024,
+  todo: 2 * 1024
 };
 
 const PURPOSE_NOTE = "the caller's words, not checked by ggl";
+const HISTORY_NOTE =
+  "by history only: copied or squashed commits are not detected; see ggl contribution";
+/** Where Git keeps what it put aside before a rebase or merge. */
+const AUTOSTASH_FILES = ["rebase-merge/autostash", "rebase-apply/autostash", "MERGE_AUTOSTASH"];
+const OBJECT_NAME = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const UNCOMMITTED_NOTE = "uncommitted work and stashes exist only on this machine";
 /** Columns of one line of the purpose in the text form. */
 const PURPOSE_COLUMNS = 100;
@@ -79,7 +89,8 @@ export type OnlyHere = {
 export type HandoffCommit = {
   oid: string;
   author: string;
-  time: number;
+  /** Null when the commit records no usable date. */
+  time: number | null;
   subject: string;
   merge: boolean;
   /** Whether no remote-tracking branch holds it; null if that was not read. */
@@ -106,7 +117,28 @@ export type HandoffFiles = {
   list: HandoffFile[];
 };
 
-export type HandoffStashes = { total: number; list: Stash[] };
+export type HandoffStashes = {
+  total: number;
+  list: (Omit<Stash, "time"> & { time: number | null })[];
+};
+
+/** A stopped rebase or bisect, during which HEAD is not the work itself. */
+export type Replay = {
+  operation: "rebase" | "bisect";
+  /** The branch that was being worked on; null for a detached HEAD. */
+  branch: string | null;
+  /** Where the work stood before it started; null if that was not found. */
+  tip: string | null;
+  /** Commits of `tip` that HEAD does not hold. */
+  notInHead: number | null;
+  /** Commits of `tip` on no remote-tracking branch. */
+  onlyHere: number | null;
+  /** Lines left in the rebase's todo list, or patches left; null for a bisect. */
+  left: number | null;
+  todo: string[];
+};
+
+export type Autostash = { from: string; oid: string; total: number; list: string[] };
 
 export type HandoffConflicts = {
   /** `unavailable` is not an answer: whether it conflicts stays unknown. */
@@ -126,6 +158,8 @@ export type HandoffData = {
     note: string;
     onlyHere: Section<OnlyHere>;
     operation: Section<Operation | null>;
+    replay: Section<Replay | null>;
+    autostash: Section<Autostash[]>;
     changes: Section<Changes>;
     stashes: Section<HandoffStashes>;
   };
@@ -136,6 +170,7 @@ export type HandoffSources = {
   readVersion?: ReadVersion;
   /** Stands in front of the Git of every part, for a test that makes one fail. */
   wrapGit?: (git: AgentGit) => AgentGit;
+  readLastFetch?: (commonDir: string) => string | null;
 };
 
 function failed<T>(section: Section<T>): section is { error: string } {
@@ -203,11 +238,18 @@ async function readRemoteRefs(git: AgentGit): Promise<RemoteRef[]> {
 }
 
 /** The default branch that a remote records, `origin`'s first; never a guess by name. */
-function defaultBase(refs: readonly RemoteRef[]): Base {
+async function defaultBase(git: AgentGit, refs: readonly RemoteRef[]): Promise<Base> {
   const heads = refs.filter((ref) => ref.name.endsWith("/HEAD") && ref.symref !== "");
   const origin = heads.find((ref) => ref.name === "refs/remotes/origin/HEAD");
   const head = origin ?? (heads.length === 1 ? heads[0] : undefined);
   if (head === undefined) {
+    // `for-each-ref` leaves out a symbolic ref whose target is gone.
+    const gone = await readOptional(git, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]);
+    if (gone !== null) {
+      throw new Error(
+        `no default base: refs/remotes/origin/HEAD points at ${gone.trim()}, which does not exist; give one with --base`
+      );
+    }
     const why =
       heads.length === 0
         ? "no remote records a default branch (refs/remotes/<remote>/HEAD)"
@@ -232,6 +274,7 @@ type Request = {
   shallow: boolean;
   /** An unknown answer counts as partial: that reads less, never more. */
   partial: boolean;
+  readLastFetch: (commonDir: string) => string | null;
 };
 
 /** The two commits that are compared, both there. */
@@ -245,9 +288,10 @@ function endsOf(head: Section<Head>, base: Section<Base>): Ends {
 }
 
 async function readOnlyHere(
-  { git, repo }: Request,
+  { git, repo, readLastFetch }: Request,
   head: Section<Head>,
-  refs: Promise<RemoteRef[]>
+  refs: Promise<RemoteRef[]>,
+  limits: string[]
 ): Promise<OnlyHere> {
   if (failed(head)) throw new Error("HEAD could not be read");
   const remoteTrackingBranches = (await refs).length > 0;
@@ -255,16 +299,23 @@ async function readOnlyHere(
     head.oid === null
       ? 0
       : Number(await git(["rev-list", "--count", head.oid, "--not", "--remotes", "--"]));
+  let fetched: string | null = null;
+  try {
+    fetched = readLastFetch(repo.commonDir);
+  } catch (error: unknown) {
+    limits.push(`last fetch: not read: ${describeFailure(error)}`);
+  }
   const note = remoteTrackingBranches
-    ? "as far as this repository knows; remote-tracking branches can be old"
+    ? "likely: as far as this repository knows; remote-tracking branches can be old"
     : "there is no remote-tracking branch, so no commit is known to be anywhere else";
-  return { commits, remoteTrackingBranches, lastFetch: lastFetch(repo.commonDir), note };
+  return { commits, remoteTrackingBranches, lastFetch: fetched, note };
 }
 
 async function readRange({ git }: Request, ends: Ends, limits: string[]): Promise<HandoffCommits> {
   const range = `${ends.base}...${ends.head}`;
   const counts = await git(["rev-list", "--left-right", "--count", range, "--"]);
   const [behind, ahead] = counts.trim().split(/\s+/).map(Number);
+  if (ahead > 0) limits.push(HISTORY_NOTE);
   const commits = await readCommits(git, ends.checkedOut, ends.base, HANDOFF_COMMIT_LIMIT);
   let local: Set<string> | null = null;
   try {
@@ -284,7 +335,7 @@ async function readRange({ git }: Request, ends: Ends, limits: string[]): Promis
   const all = commits.map(({ oid, parents, author, time, subject }) => ({
     oid,
     author,
-    time,
+    time: knownTime(time),
     subject,
     merge: parents.length > 1,
     onlyHere: local === null ? null : local.has(oid)
@@ -309,6 +360,10 @@ async function readRangeFiles(
 ): Promise<HandoffFiles> {
   const { git, repo } = request;
   const since = await mergeBaseOf(request, ends);
+  const bases = await git(["merge-base", "--all", ends.head, ends.base]);
+  if (bases.trim().includes("\n")) {
+    limits.push("several merge bases; the files are compared from one of them");
+  }
   const entries = await readFiles(
     git,
     repo.root,
@@ -365,9 +420,28 @@ function shareChanges(changes: Changes, limits: string[]): Changes {
   return kept;
 }
 
+/** `status` says nothing about files that the index is told to leave alone. */
+async function noteHiddenFiles({ git }: Request, limits: string[]): Promise<void> {
+  try {
+    const output = await git(["ls-files", "-v", "-z"]);
+    // A lower-case tag is assume-unchanged; `S` is skip-worktree.
+    const hidden = output.split("\0").filter((record) => /^[a-zS] /.test(record)).length;
+    if (hidden > 0) {
+      limits.push(
+        `${hidden} files are marked assume-unchanged or skip-worktree: changes to them are not shown`
+      );
+    }
+  } catch (error: unknown) {
+    limits.push(
+      `assume-unchanged and skip-worktree files: not looked for: ${describeFailure(error)}`
+    );
+  }
+}
+
 async function readWorkTree(request: Request, limits: string[]): Promise<Changes> {
   if (request.repo.bare) throw new Error("A bare repository has no work tree");
   const changes = await readChanges(request.git, request.partial);
+  await noteHiddenFiles(request, limits);
   if (changes.untracked.some((file) => file.path.endsWith("/"))) {
     limits.push("an untracked folder counts as one file; what it holds is not listed");
   }
@@ -381,9 +455,134 @@ async function readStashList({ git }: Request, limits: string[]): Promise<Handof
     stashes.length < STASH_LIMIT
       ? stashes.length
       : Number(await git(["rev-list", "--walk-reflogs", "--count", "refs/stash", "--"]));
-  const list = firstThatFit(stashes, STASH_LIMIT, BYTES.stashes);
+  const dated = stashes.map((stash) => ({ ...stash, time: knownTime(stash.time) }));
+  const list = firstThatFit(dated, STASH_LIMIT, BYTES.stashes);
   noteCut(limits, "stashes", list.length, total, "git stash list has the rest");
   return { total, list };
+}
+
+// ---- A stopped rebase, bisect or merge -------------------------------------------
+
+function readState(file: string): string | null {
+  try {
+    return fs.readFileSync(file, "utf8").trim() || null;
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/** The branch and tip a rebase or bisect started from, as its state files record them. */
+function startOf(gitDir: string, operation: Operation | null) {
+  if (operation?.kind === "rebase") {
+    const merge = fs.existsSync(path.join(gitDir, "rebase-merge"));
+    const dir = path.join(gitDir, merge ? "rebase-merge" : "rebase-apply");
+    const lines = merge
+      ? (readState(path.join(dir, "git-rebase-todo")) ?? "")
+          .split("\n")
+          .filter((line) => line !== "" && !line.startsWith("#"))
+      : [];
+    const patches =
+      Number(readState(path.join(dir, "last"))) - Number(readState(path.join(dir, "next")));
+    return {
+      operation: "rebase" as const,
+      branch: operation.branch ?? null,
+      tip: readState(path.join(dir, "orig-head")),
+      left: merge ? lines.length : patches + 1 || null,
+      lines
+    };
+  }
+  if (!fs.existsSync(path.join(gitDir, "BISECT_LOG"))) return null;
+  const start = readState(path.join(gitDir, "BISECT_START"));
+  const detached = start !== null && OBJECT_NAME.test(start);
+  return {
+    operation: "bisect" as const,
+    branch: detached ? null : start,
+    tip: detached ? start : null,
+    left: null,
+    lines: []
+  };
+}
+
+async function readReplay(
+  { git, repo }: Request,
+  head: Section<Head>,
+  limits: string[]
+): Promise<Replay | null> {
+  const start = startOf(repo.gitDir, readOperation(repo.gitDir));
+  if (start === null) return null;
+  const { operation, branch, left, lines } = start;
+  const name =
+    start.tip !== null && OBJECT_NAME.test(start.tip)
+      ? start.tip
+      : branch === null
+        ? null
+        : `refs/heads/${branch}`;
+  const tip =
+    name === null
+      ? null
+      : ((
+          await readOptional(git, [
+            "rev-parse",
+            "--verify",
+            "-q",
+            "--end-of-options",
+            `${name}^{commit}`
+          ])
+        )?.trim() ?? null);
+  const count = async (...args: string[]) =>
+    Number(await git(["rev-list", "--count", ...args, "--"]));
+  const notInHead =
+    tip === null || failed(head) || head.oid === null ? null : await count(tip, "--not", head.oid);
+  const onlyHere = tip === null ? null : await count(tip, "--not", "--remotes");
+  const named = branch === null ? "a detached HEAD" : `branch ${shown(redactText(branch))}`;
+  limits.push(
+    `a ${operation} is stopped: commits, files and commits only here are read from HEAD, which is not all of the work; it started from ${named}${tip === null ? "" : ` at ${tip}`}`
+  );
+  const todo = firstThatFit(lines, HANDOFF_COMMIT_LIMIT, BYTES.todo);
+  noteCut(limits, "todo", todo.length, lines.length, "git rebase --edit-todo has the rest");
+  return { operation, branch, tip, notInHead, onlyHere, left, todo };
+}
+
+/** What a rebase or merge put aside: uncommitted work that the work tree no longer shows. */
+async function readAutostash({ git, repo }: Request, limits: string[]): Promise<Autostash[]> {
+  const found: Autostash[] = [];
+  for (const from of AUTOSTASH_FILES) {
+    const oid = readState(path.join(repo.gitDir, from));
+    if (oid === null) continue;
+    if (!OBJECT_NAME.test(oid)) throw new Error(`${from} holds no object name`);
+    const names = async (to: string) =>
+      (await git(["diff-tree", "-r", "-z", "--name-only", "--no-renames", `${oid}^1`, to, "--"]))
+        .split("\0")
+        .filter(Boolean);
+    // The second parent holds what was staged.
+    const all = [...new Set([...(await names(oid)), ...(await names(`${oid}^2`))])].sort();
+    const list = firstThatFit(all, HANDOFF_FILE_LIMIT, BYTES.autostash);
+    noteCut(limits, "files", list.length, all.length, `git stash show ${oid} lists them`);
+    limits.push("uncommitted work was put aside and is not in the work tree or in `changes`");
+    found.push({ from, oid, total: all.length, list });
+  }
+  return found;
+}
+
+/** Whether a branch, tag or remote-tracking branch keeps the commit of a detached HEAD. */
+async function detachedNote({ git }: Request, oid: string): Promise<string> {
+  try {
+    const holder = await git([
+      "for-each-ref",
+      "--count=1",
+      `--contains=${oid}`,
+      "--format=%(refname)",
+      "refs/heads",
+      "refs/tags",
+      "refs/remotes"
+    ]);
+    return holder.trim() === ""
+      ? "head: detached, and no branch, tag or remote-tracking branch holds its commit"
+      : "head: detached";
+  } catch {
+    return "head: detached";
+  }
 }
 
 /** Would merging the base into HEAD conflict: what `ggl conflicts <base>` answers. */
@@ -456,36 +655,58 @@ async function handoff(
     git,
     readVersion: sources.readVersion ?? readGitVersion,
     shallow: shallow === true,
-    partial: partial !== false
+    partial: partial !== false,
+    readLastFetch: sources.readLastFetch ?? lastFetch
   };
+
+  const altered = await part("repository", limits, async () => {
+    const replaced = await git([
+      "for-each-ref",
+      "--count=1",
+      "--format=%(refname)",
+      "refs/replace"
+    ]);
+    return replaced.trim() !== "" || fs.existsSync(path.join(repo.commonDir, "info", "grafts"));
+  });
+  if (altered === true) notes.push("replace refs or grafts change the history that Git shows");
 
   const head = await part("head", limits, () => readHead(git));
   const refs = readRemoteRefs(git);
   // Its readers report a failure; this only keeps one nobody reached from ending the process.
   refs.catch(() => undefined);
-  const base = await part("base", limits, async () => asked ?? defaultBase(await refs));
-  if (!failed(head) && !failed(base)) {
-    if (head.detached) notes.push("head: detached, so no branch keeps these commits");
-    else if (base.ref === `refs/heads/${head.branch}`) {
-      notes.push("base: it is the checked-out branch itself, so nothing lies between them");
-    }
+  const base = await part("base", limits, async () => asked ?? defaultBase(git, await refs));
+  if (!failed(head) && head.detached && head.oid !== null) {
+    notes.push(await detachedNote(request, head.oid));
+  } else if (!failed(head) && !failed(base) && base.ref === `refs/heads/${head.branch}`) {
+    notes.push("base: it is the checked-out branch itself, so nothing lies between them");
   }
-  const [commits, files, onlyHere, operation, changes, stashes, conflicts] = await Promise.all([
-    part("commits", limits, (own) => readRange(request, endsOf(head, base), own)),
-    part("files", limits, (own) => readRangeFiles(request, endsOf(head, base), own)),
-    part("unfinished work (only here)", limits, () => readOnlyHere(request, head, refs)),
-    part("unfinished work (operation)", limits, () => readOperation(repo.gitDir)),
-    part("unfinished work (changes)", limits, (own) => readWorkTree(request, own)),
-    part("unfinished work (stashes)", limits, (own) => readStashList(request, own)),
-    part("conflicts", limits, (own) => readConflicts(request, endsOf(head, base), own))
-  ]);
+  const [commits, files, onlyHere, operation, replay, autostash, changes, stashes, conflicts] =
+    await Promise.all([
+      part("commits", limits, (own) => readRange(request, endsOf(head, base), own)),
+      part("files", limits, (own) => readRangeFiles(request, endsOf(head, base), own)),
+      part("unfinished work (only here)", limits, (own) => readOnlyHere(request, head, refs, own)),
+      part("unfinished work (operation)", limits, () => readOperation(repo.gitDir)),
+      part("unfinished work (replay)", limits, (own) => readReplay(request, head, own)),
+      part("unfinished work (autostash)", limits, (own) => readAutostash(request, own)),
+      part("unfinished work (changes)", limits, (own) => readWorkTree(request, own)),
+      part("unfinished work (stashes)", limits, (own) => readStashList(request, own)),
+      part("conflicts", limits, (own) => readConflicts(request, endsOf(head, base), own))
+    ]);
   const data: HandoffData = {
     purpose,
     head,
     base,
     commits,
     files,
-    unfinished: { note: UNCOMMITTED_NOTE, onlyHere, operation, changes, stashes },
+    unfinished: {
+      note: UNCOMMITTED_NOTE,
+      onlyHere,
+      operation,
+      replay,
+      autostash,
+      changes,
+      stashes
+    },
     conflicts
   };
   return {
@@ -525,10 +746,16 @@ function section<T>(value: Section<T>, lines: (value: T) => string[]): string[] 
   return failed(value) ? [`  not read: ${shown(value.error)}`] : lines(value);
 }
 
-/** A commit can record any number, also one that is past every date. */
-function time(seconds: number): string {
-  const date = new Date(seconds * 1000);
-  return Number.isNaN(date.getTime()) ? "unknown time" : date.toISOString();
+/**
+ * A commit can record any number, also one that is past every date. Git answers
+ * 0 or nothing for a date it can't read.
+ */
+function knownTime(seconds: number): number | null {
+  return seconds !== 0 && !Number.isNaN(new Date(seconds * 1000).getTime()) ? seconds : null;
+}
+
+function time(seconds: number | null): string {
+  return seconds === null ? "unknown time" : new Date(seconds * 1000).toISOString();
 }
 
 function baseLines(data: HandoffData): string[] {
@@ -549,7 +776,7 @@ function commitLines({ ahead, behind, list }: HandoffCommits): string[] {
   return [
     `  ${ahead} not in the base, ${behind} only in the base`,
     ...list.map((commit) => {
-      const marks = [commit.merge ? "merge" : null, commit.onlyHere ? "only here" : null]
+      const marks = [commit.merge ? "merge" : null, commit.onlyHere ? "likely only here" : null]
         .filter((mark) => mark !== null)
         .join(", ");
       const note = marks === "" ? "" : ` (${marks})`;
@@ -571,7 +798,7 @@ function fileLines(files: HandoffFiles): string[] {
 
 function onlyHereLines(only: OnlyHere): string[] {
   return [
-    `  commits of HEAD on no remote-tracking branch, so only here: ${only.commits}`,
+    `  commits of HEAD on no remote-tracking branch, so likely only here: ${only.commits}`,
     `  ${only.note}; last fetch: ${only.lastFetch ?? "unknown"}`
   ];
 }
@@ -584,6 +811,27 @@ function operationLines(operation: Operation | null): string[] {
     operation.onto === undefined ? "" : `onto ${operation.onto}`
   ].filter(Boolean);
   return [`  operation in progress: ${[operation.kind, ...parts].join(", ")}`];
+}
+
+function replayLines(replay: Replay | null): string[] {
+  if (replay === null) return [];
+  const branch = replay.branch === null ? "a detached HEAD" : `branch ${shown(replay.branch)}`;
+  const counts = [
+    replay.notInHead === null ? "" : `${replay.notInHead} commits not in HEAD`,
+    replay.onlyHere === null ? "" : `${replay.onlyHere} likely only here`,
+    replay.left === null ? "" : `${replay.left} left to do`
+  ].filter(Boolean);
+  return [
+    `  ${replay.operation} started from ${branch} at ${replay.tip ?? "unknown"}: ${counts.join(", ")}`,
+    ...replay.todo.map((line) => `  todo: ${shown(line)}`)
+  ];
+}
+
+function autostashLines(entries: Autostash[]): string[] {
+  return entries.flatMap(({ oid, total, list }) => [
+    `  put aside by autostash ${oid}: ${total} files`,
+    ...list.map((file) => `  autostash ${shown(file)}`)
+  ]);
 }
 
 function changeLines(changes: Changes): string[] {
@@ -639,6 +887,8 @@ function text(value: unknown): string[] {
     `  ${unfinished.note}`,
     ...section(unfinished.onlyHere, onlyHereLines),
     ...section(unfinished.operation, operationLines),
+    ...section(unfinished.replay, replayLines),
+    ...section(unfinished.autostash, autostashLines),
     ...section(unfinished.changes, changeLines),
     ...section(unfinished.stashes, stashLines),
     "== conflicts ==",

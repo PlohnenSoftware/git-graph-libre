@@ -408,7 +408,11 @@ node out/ggl.js window status
   that of the only remote that records one; with neither, the answer says so
   and guesses nothing. It says that uncommitted work and stashes exist only on
   this machine, and counts the commits on no remote-tracking branch, as far as
-  the repository knows. Each part is read on its own: one that fails shows its
+  the repository knows. During a stopped rebase or bisect it names the branch the
+  work started from and what is left to do, since `HEAD` is not all of the work
+  then, and it shows what an autostash put aside. It compares by history only:
+  work that the base already has as a squash or copy is still listed (ask
+  `contribution`). Each part is read on its own: one that fails shows its
   reason, and a conflict check that did not run is "unknown". The package holds
   names and counts, never file contents, and no uncommitted work of other
   worktrees. At most 800 characters of the purpose are kept, and it lists at

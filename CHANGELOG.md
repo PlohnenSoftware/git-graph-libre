@@ -55,7 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Handoff packages for coding agents.** `ggl handoff --purpose <text>` prints
   what the next agent or person needs: your purpose, the base, the commits and
   files since it, unfinished work and whether the base would conflict. It says
-  what exists only on this machine, and writes nothing.
+  what likely exists only on this machine, including a stopped rebase's branch
+  and work put aside by autostash, and writes nothing.
 - **Overlap warnings for coding agents.** `ggl overlap` tells which other
   worktrees, and which branches you name, change the same files as this
   worktree, uncommitted work included, and whether the changed lines likely

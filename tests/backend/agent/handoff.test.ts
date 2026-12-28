@@ -497,7 +497,7 @@ describe("handoff: what the repository holds is not trusted", () => {
     const { out, code } = await ggl(["handoff", "--purpose=p"], repo);
 
     expect(code).toBe(0);
-    expect(out).toContain(`${oid} unknown time T: late (only here)`);
+    expect(out).toContain(`${oid} unknown time T: late (likely only here)`);
   });
 
   it("keeps escapes of a rebase's state files out of the text", async () => {
@@ -511,5 +511,187 @@ describe("handoff: what the repository holds is not trusted", () => {
     expect(code).toBe(0);
     expect(out).toContain("operation in progress: rebase, step 1\ufffd[2J of 2");
     expect(out).not.toContain("\u001b");
+  });
+});
+
+/** Stops a rebase of `side` onto `main` in the middle: the second commit conflicts. */
+async function stoppedRebase(...options: string[]): Promise<string> {
+  const repo = await diverged();
+  git(["reset", "-q", "--hard", "main~1"], repo);
+  commit(repo, "one-more", "tracked\n");
+  commit(repo, "first", "1\n", "first of side");
+  commit(repo, "one", "side\n", "second of side");
+  commit(repo, "third", "3\n", "third of side");
+  for (const file of options) write(repo, file, "uncommitted\n");
+  expect(() => git(["rebase", "--autostash", "main"], repo)).toThrow();
+  return repo;
+}
+
+describe("handoff: work that HEAD does not show", () => {
+  it("says that no ref keeps a detached HEAD only when none does", async () => {
+    const repo = await repository();
+    git(["checkout", "-q", "--detach"], repo);
+    expect((await handoff(repo)).limits).toContain("head: detached");
+
+    commit(repo, "two", "2\n");
+    expect((await handoff(repo)).limits).toContain(
+      "head: detached, and no branch, tag or remote-tracking branch holds its commit"
+    );
+  });
+
+  it("names the branch and what is left of a stopped rebase", async () => {
+    const repo = await stoppedRebase();
+    const tip = read(repo, "rev-parse", "side");
+
+    const { data, limits } = await handoff(repo);
+
+    expect(data.unfinished.replay).toMatchObject({
+      operation: "rebase",
+      branch: "side",
+      tip,
+      notInHead: 4,
+      onlyHere: 4,
+      left: 1,
+      todo: [expect.stringContaining("third of side")]
+    });
+    expect(limits.join("\n")).toContain(`it started from branch side at ${tip}`);
+    const { out } = await ggl(["handoff", "--purpose=p"], repo);
+    expect(out).toContain(`rebase started from branch side at ${tip}: 4 commits not in HEAD`);
+  });
+
+  it("names the branch a bisect left", async () => {
+    const repo = await repository();
+    for (const name of ["two", "three", "four"]) commit(repo, name, "x\n");
+    const tip = read(repo, "rev-parse", "main");
+    git(["bisect", "start", "HEAD", "HEAD~3"], repo);
+
+    const { data, limits } = await handoff(repo);
+
+    expect(data.unfinished.replay).toMatchObject({ operation: "bisect", branch: "main", tip });
+    expect(limits.join("\n")).toContain(`it started from branch main at ${tip}`);
+  });
+
+  it("shows what a rebase put aside", async () => {
+    const repo = await stoppedRebase("one-more");
+    const oid = fs
+      .readFileSync(path.join(repo, ".git", "rebase-merge", "autostash"), "utf8")
+      .trim();
+    expect(oid).not.toBe("");
+
+    const { data, limits } = await handoff(repo);
+
+    expect(data.unfinished.autostash).toEqual([
+      { from: "rebase-merge/autostash", oid, total: 1, list: ["one-more"] }
+    ]);
+    expect(limits.join("\n")).toContain("uncommitted work was put aside");
+  });
+
+  it("shows what a merge put aside", async () => {
+    const repo = await diverged();
+    commit(repo, "kept", "k\n");
+    write(repo, "kept", "changed\n");
+    expect(() => git(["merge", "--autostash", "main"], repo)).toThrow();
+
+    const { data } = await handoff(repo);
+
+    expect(data.unfinished.autostash).toMatchObject([{ from: "MERGE_AUTOSTASH", list: ["kept"] }]);
+    const { out } = await ggl(["handoff", "--purpose=p"], repo);
+    expect(out).toContain("autostash kept");
+  });
+
+  it("names files whose changes status is told to leave out", async () => {
+    const repo = await repository();
+    commit(repo, "two", "2\n");
+    git(["update-index", "--assume-unchanged", "one"], repo);
+    git(["update-index", "--skip-worktree", "two"], repo);
+    write(repo, "one", "hidden\n");
+
+    const { limits } = await handoff(repo);
+
+    expect(limits.join("\n")).toContain("2 files are marked assume-unchanged or skip-worktree");
+  });
+});
+
+describe("handoff: what the history can't tell", () => {
+  const squashNote = "by history only: copied or squashed commits are not detected";
+
+  it("says that a squashed or copied commit is not detected", async () => {
+    const repo = await diverged();
+    git(["checkout", "-q", "main"], repo);
+    git(["merge", "-q", "--squash", "-X", "theirs", "side"], repo);
+    git(["commit", "-qm", "squashed"], repo);
+    remote(repo);
+    git(["checkout", "-q", "side"], repo);
+
+    const { data, limits } = await handoff(repo);
+
+    expect(data.commits).toMatchObject({ ahead: 1 });
+    expect(limits.join("\n")).toContain(squashNote);
+  });
+
+  it("notes replace refs and grafts", async () => {
+    const repo = await diverged();
+    const note = "replace refs or grafts change the history that Git shows";
+    expect((await handoff(repo)).limits).not.toContain(note);
+    git(["replace", "--graft", "HEAD"], repo);
+    expect((await handoff(repo)).limits).toContain(note);
+  });
+
+  it("notes several merge bases", async () => {
+    const repo = await repository();
+    git(["checkout", "-q", "-b", "side"], repo);
+    commit(repo, "a", "a\n");
+    git(["checkout", "-q", "main"], repo);
+    commit(repo, "b", "b\n");
+    git(["merge", "-q", "--no-ff", "-m", "m1", "side"], repo);
+    git(["checkout", "-q", "side"], repo);
+    git(["merge", "-q", "--no-ff", "-m", "m2", "main~1"], repo);
+    remote(repo);
+
+    const { limits } = await handoff(repo);
+
+    expect(limits).toContain("files: several merge bases; the files are compared from one of them");
+  });
+
+  it("says where a dangling origin/HEAD points", async () => {
+    const repo = await repository();
+    git(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gone"], repo);
+
+    const { data } = await handoff(repo);
+
+    expect(data.base).toEqual({
+      error: expect.stringContaining("points at refs/remotes/origin/gone, which does not exist")
+    });
+  });
+
+  it("keeps the count of commits only here when the last fetch's date can't be read", async () => {
+    const repo = await diverged();
+    const { data, limits } = await composed(repo, {
+      readLastFetch: () => new Date(Number.NaN).toISOString()
+    });
+    expect(data.unfinished.onlyHere).toMatchObject({ commits: 1, lastFetch: null });
+    expect(limits.join("\n")).toContain("last fetch: not read");
+  });
+
+  it("calls a date that Git can't read unknown, not 1970", async () => {
+    const repo = await repository();
+    remote(repo);
+    const tree = read(repo, "rev-parse", "HEAD^{tree}");
+    const parent = read(repo, "rev-parse", "HEAD");
+    const raw = `tree ${tree}\nparent ${parent}\nauthor T <t@example.com>\ncommitter T <t@example.com>\n\nundated\n`;
+    const oid = execFileSync(
+      "git",
+      ["hash-object", "-t", "commit", "-w", "--stdin", "--literally"],
+      {
+        cwd: repo,
+        encoding: "utf8",
+        input: raw
+      }
+    ).trim();
+    git(["update-ref", "refs/heads/main", oid], repo);
+
+    const { data } = await handoff(repo);
+
+    expect(data.commits).toMatchObject({ list: [{ subject: "undated", time: null }] });
   });
 });
