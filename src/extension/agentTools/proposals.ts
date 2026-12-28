@@ -110,6 +110,8 @@ type Plan = {
   rangeCommits: GitRebaseRangeCommit[];
   /** The merge commits of the range, which a plan may only drop. */
   mergeHashes: string[];
+  /** What started a comment line when the combined messages were shown. */
+  commentPrefix: string;
 };
 
 type Turn = {
@@ -319,10 +321,9 @@ export function createProposals(deps: ProposalDeps) {
       .filter((commit) => commit.isMerge)
       .map((commit) => commit.hash);
     if (keepsMerge(proposal.entries, mergeHashes)) return "plan";
-    return {
-      plan: { repo, folders, base, head, place, rangeHashes, rangeCommits, mergeHashes },
-      range
-    };
+    const { commentPrefix = "#" } = range;
+    const places = { repo, folders, base, head, place };
+    return { plan: { ...places, rangeHashes, rangeCommits, mergeHashes, commentPrefix }, range };
   }
 
   function show(mine: Turn, message: ProposedRebase): Promise<"shown" | Refusal> {
@@ -454,7 +455,7 @@ export function createProposals(deps: ProposalDeps) {
           base: plan.base.commit,
           entries,
           rangeHashes: plan.rangeHashes,
-          proposed: { head: plan.head },
+          proposed: { head: plan.head, commentPrefix: plan.commentPrefix },
           // Never left to `rebase.autoStash`: the person has been asked.
           autostash
         },

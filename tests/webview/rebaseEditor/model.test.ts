@@ -499,6 +499,29 @@ describe("rebaseEditor model", () => {
     );
   });
 
+  it("previews what Git leaves of a squash: no markers, no comments, single empty lines", () => {
+    const wrapped = "Subject A\nin two lines  \n\n\n#1 of the body\n; two";
+    const range = makeRange({
+      commits: [
+        makeCommit(HASH_1, "Subject A in two lines", { body: "", fullMessage: wrapped }),
+        makeCommit(HASH_2, "squash! Subject A", { body: "more" }),
+        makeCommit(HASH_3, "fixup! Subject A")
+      ],
+      commentPrefix: ";"
+    });
+    const initial = createRebaseEditorState(range, { base: BASE_HASH, baseLabel: "00000000" });
+    const squashed = setRebaseRowAction(setRebaseRowAction(initial, 1, "squash"), 2, "squash");
+    const texts = (prefix?: string) =>
+      messageEditorsFor(squashed.rows, prefix).map(({ text }) => text);
+    expect(texts(squashed.commentPrefix)).toEqual([
+      "Subject A\nin two lines\n\n#1 of the body\n\nmore"
+    ]);
+    expect(texts()).toEqual(["Subject A\nin two lines\n\n; two\n\nmore"]);
+    // Without a squash no editor opens, and the message stays as it is.
+    const fixed = setRebaseRowAction(setRebaseRowAction(initial, 1, "fixup"), 2, "fixup");
+    expect(messageEditorsFor(fixed.rows, ";")[0]?.text).toBe(wrapped);
+  });
+
   it("keeps a group's edited message on its target when rows are reordered around it", () => {
     const initial = createRebaseEditorState(makeRange(), {
       base: BASE_HASH,

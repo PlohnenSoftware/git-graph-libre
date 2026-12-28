@@ -297,7 +297,7 @@ function renderMessageRowHtml(
 
 function renderTableRowsHtml(state: RebaseEditorState, shortHashLength: number): string {
   const editorsAfter = new Map<number, RebaseMessageEditor>();
-  for (const editor of messageEditorsFor(state.rows)) {
+  for (const editor of messageEditorsFor(state.rows, state.commentPrefix)) {
     editorsAfter.set(editor.afterIndex, editor);
   }
   const members = groupMemberIndices(state.rows);

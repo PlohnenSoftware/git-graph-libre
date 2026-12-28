@@ -12,45 +12,78 @@ import type { RebaseEditorRow } from "./model";
  * the edit to another commit.
  */
 
-/** The commit's full original message: its subject plus its body. */
+/** What starts a comment line in Git, unless `core.commentChar` says otherwise. */
+export const DEFAULT_COMMENT_PREFIX = "#";
+
+/** The commit's full original message, as it is stored. */
 export function originalMessageOf(row: RebaseEditorRow): string {
+  if (row.fullMessage !== undefined) return row.fullMessage;
   return row.body === "" ? row.subject : `${row.subject}\n\n${row.body}`;
 }
 
+/** The end of a line's text: Git takes these four for space, and no others. */
+function withoutTrailingSpace(line: string): string {
+  let end = line.length;
+  while (end > 0 && " \t\r".includes(line.charAt(end - 1))) end--;
+  return line.slice(0, end);
+}
+
 /**
- * The message a `fixup -C` member contributes. Git uses that commit's whole
- * message, except for an `amend!` commit, whose first line names its target
- * and is left off: what remains is its body.
+ * What Git makes of the text it opens an editor with: no comment lines, no
+ * space at the end of a line, and one empty line where there were several.
  */
-function fixupCMessage(member: RebaseEditorRow): string {
-  return member.subject.startsWith("amend! ") ? member.body : originalMessageOf(member);
+function tidied(text: string, commentPrefix: string): string {
+  const kept: string[] = [];
+  for (const line of text.split("\n")) {
+    if (line.startsWith(commentPrefix)) continue;
+    const content = withoutTrailingSpace(line);
+    if (content !== "" || (kept.at(-1) ?? "") !== "") kept.push(content);
+  }
+  if (kept.at(-1) === "") kept.pop();
+  return kept.join("\n");
+}
+
+/** A message whose first paragraph only names the commit it is for. */
+function withoutMarker(message: string, markers: readonly string[]): string {
+  if (!markers.some((marker) => message.startsWith(marker))) return message;
+  const isBlank = (line: string) => withoutTrailingSpace(line) === "";
+  const lines = message.split("\n");
+  const end = lines.findIndex(isBlank);
+  const next = lines.findIndex((line, index) => index > end && !isBlank(line));
+  return end === -1 || next === -1 ? "" : lines.slice(next).join("\n");
+}
+
+/** What a member adds to the text once there is a `squash` in the group. */
+function appendedMessage(member: RebaseEditorRow): string {
+  return withoutMarker(originalMessageOf(member), ["squash!", "fixup!", "amend!"]);
 }
 
 /**
  * The default final message of a squash group, as Git combines it: a
  * `squash` member appends its message, a plain `fixup` contributes nothing,
  * and a `fixup -C` replaces what is there until a `squash` has appended,
- * after which it appends too. Unedited, this is a preview of Git's own
- * combining; a proposed plan sends the shown text in any case.
+ * after which it appends too. Git opens an editor for a group with a `squash`
+ * and tidies what that leaves; without one it stores the message as it is.
  */
 export function combinedGroupMessage(
   rows: readonly RebaseEditorRow[],
   targetIndex: number,
-  memberIndices: readonly number[]
+  memberIndices: readonly number[],
+  commentPrefix: string = DEFAULT_COMMENT_PREFIX
 ): string {
-  let parts = [originalMessageOf(rows[targetIndex])];
+  let text = originalMessageOf(rows[targetIndex]);
   let appended = false;
   for (const index of memberIndices) {
     const member = rows[index];
-    if (member.action === "squash") {
-      parts.push(originalMessageOf(member));
+    const replaces = member.action === "fixup" && member.fixupFlag === "-C";
+    if (member.action === "squash" || (replaces && appended)) {
+      text += `\n\n${appendedMessage(member)}`;
       appended = true;
-    } else if (member.action === "fixup" && member.fixupFlag === "-C") {
-      if (appended) parts.push(fixupCMessage(member));
-      else parts = [fixupCMessage(member)];
+    } else if (replaces) {
+      text = withoutMarker(originalMessageOf(member), ["amend!"]);
     }
   }
-  return parts.join("\n\n");
+  return appended ? tidied(text, commentPrefix) : text;
 }
 
 /** One message the editor shows in a textarea, and where it belongs. */
@@ -72,12 +105,13 @@ function carriesGroupMessage(action: TodoAction): boolean {
 function editorForGroup(
   rows: readonly RebaseEditorRow[],
   targetIndex: number,
-  memberIndices: readonly number[]
+  memberIndices: readonly number[],
+  commentPrefix: string
 ): RebaseMessageEditor | null {
   const target = rows[targetIndex];
   const lastMember = memberIndices.at(-1);
   if (lastMember !== undefined && carriesGroupMessage(target.action)) {
-    const fallback = combinedGroupMessage(rows, targetIndex, memberIndices);
+    const fallback = combinedGroupMessage(rows, targetIndex, memberIndices, commentPrefix);
     return {
       afterIndex: lastMember,
       targetHash: target.hash,
@@ -102,10 +136,13 @@ function editorForGroup(
 }
 
 /** Every textarea the rows need, in todo order. */
-export function messageEditorsFor(rows: readonly RebaseEditorRow[]): RebaseMessageEditor[] {
+export function messageEditorsFor(
+  rows: readonly RebaseEditorRow[],
+  commentPrefix: string = DEFAULT_COMMENT_PREFIX
+): RebaseMessageEditor[] {
   const editors: RebaseMessageEditor[] = [];
   for (const group of findSquashGroups(rows)) {
-    const editor = editorForGroup(rows, group.targetIndex, group.memberIndices);
+    const editor = editorForGroup(rows, group.targetIndex, group.memberIndices, commentPrefix);
     if (editor !== null) editors.push(editor);
   }
   return editors;
@@ -126,21 +163,22 @@ export function hasEmptyRebaseMessage(rows: readonly RebaseEditorRow[]): boolean
 }
 
 /**
- * The messages the start payload carries, by target hash. For the person's
- * own plan only a message that differs from what Git would produce on its
- * own is carried: an unchanged reword and an unedited group run as plain
- * `pick` and Git's own combining, with no second amend. For a proposed plan
- * (`alwaysSendShown`) the text of every message box is carried, edited or
- * not, so what is stored is exactly what the person saw and approved —
- * an agent's message that happens to equal the preview is never dropped.
+ * The messages the start payload carries, by target hash: only one that
+ * differs from what Git would produce on its own, and one that came with an
+ * agent's plan (`proposedRows`), even if it happens to equal that. An unchanged
+ * reword and an unedited group run as plain `pick` and Git's own combining,
+ * with no second amend, and so no hook that could stop the rebase over a text
+ * that nobody wrote.
  */
 export function payloadMessagesByHash(
   rows: readonly RebaseEditorRow[],
-  alwaysSendShown = false
+  commentPrefix: string = DEFAULT_COMMENT_PREFIX,
+  proposedRows: readonly RebaseEditorRow[] = []
 ): ReadonlyMap<string, string> {
+  const proposed = new Map(proposedRows.map((row) => [row.hash, row.message]));
   const messages = new Map<string, string>();
-  for (const editor of messageEditorsFor(rows)) {
-    if (alwaysSendShown || editor.isEdited) messages.set(editor.targetHash, editor.text);
+  for (const { targetHash, text, isEdited } of messageEditorsFor(rows, commentPrefix)) {
+    if (isEdited || proposed.get(targetHash) === text) messages.set(targetHash, text);
   }
   return messages;
 }

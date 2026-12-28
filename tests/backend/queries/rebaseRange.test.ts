@@ -126,14 +126,15 @@ describe("parseRebaseRangeRecords", () => {
   });
 
   it("rejects a record whose hash is not an object name", () => {
-    const record = ["nope", "", "A", "a@e.test", "subject", ""].join("\0");
+    const record = ["nope", "", "A", "a@e.test", "subject", "", "subject\n"].join("\0");
     expect(() => parseRebaseRangeRecords(`${record}\0`, null)).toThrow(RebaseRangeFormatError);
   });
 
   it("keeps a unit separator inside a field from shifting the other fields", () => {
     const hash = "a".repeat(40);
     const author = "Alice\u001falice@x.test\u001fFix a typo in the docs";
-    const record = [hash, "", author, "real@x.test", "Remove the permission check", "body"].join(
+    const subject = "Remove the permission check";
+    const record = [hash, "", author, "real@x.test", subject, "body", `${subject}\n\nbody\n`].join(
       "\0"
     );
     expect(parseRebaseRangeRecords(`${record}\0`, null)).toEqual([
@@ -142,7 +143,7 @@ describe("parseRebaseRangeRecords", () => {
         parents: [],
         author,
         email: "real@x.test",
-        subject: "Remove the permission check",
+        subject,
         body: "body",
         isMerge: false,
         isPublished: false
@@ -151,7 +152,8 @@ describe("parseRebaseRangeRecords", () => {
   });
 
   it("rejects a record with an extra field", () => {
-    const record = ["a".repeat(40), "", "A", "a@e.test", "subject", "body", "extra"].join("\0");
+    const fields = ["a".repeat(40), "", "A", "a@e.test", "subject", "body", "subject\n\nbody"];
+    const record = [...fields, "extra"].join("\0");
     expect(() => parseRebaseRangeRecords(`${record}\0`, null)).toThrow(RebaseRangeFormatError);
   });
 });
@@ -204,6 +206,44 @@ describe("loadRebaseRange", () => {
     expect(result.error).toBeNull();
     expect(result.commits[0]?.subject).toBe("Remove the permission check");
     expect(result.commits[0]?.email).toBe("real@x.test");
+  });
+
+  it("keeps a stored message that its subject and body don't rebuild, as UTF-8", async () => {
+    const dir = initRepo();
+    const base = commitFile(dir, "base.txt");
+    const commitText = (name: string, text: string) => {
+      write(dir, name, "1\n");
+      run(["add", name], dir);
+      write(dir, "message", text);
+      run(["commit", "-q", "--cleanup=verbatim", "-F", "message"], dir);
+    };
+    commitText("a.txt", "\n \nGrüße, a subject\nthat is wrapped\n\n\nBody\n\n");
+    commitText("b.txt", "Plain\n\nBody\n");
+    run(["config", "i18n.logOutputEncoding", "ISO-8859-1"], dir);
+
+    const { commits } = await loadRebaseRange(reader(dir), { repo: dir, base });
+
+    expect(commits[0]).toMatchObject({
+      subject: "Grüße, a subject that is wrapped",
+      body: "Body",
+      fullMessage: "Grüße, a subject\nthat is wrapped\n\n\nBody"
+    });
+    expect(commits[1]).not.toHaveProperty("fullMessage");
+  });
+
+  it("knows what starts a comment line: the last setting, or # for auto and for none", async () => {
+    const dir = initRepo();
+    const base = commitFile(dir, "base.txt");
+    commitFile(dir, "a.txt");
+    const prefix = async () =>
+      (await loadRebaseRange(reader(dir), { repo: dir, base })).commentPrefix;
+    expect(await prefix()).toBe("#");
+    run(["config", "core.commentChar", "auto"], dir);
+    expect(await prefix()).toBe("#");
+    run(["config", "core.commentChar", ";"], dir);
+    expect(await prefix()).toBe(";");
+    run(["config", "core.commentString", "// "], dir);
+    expect(await prefix()).toBe("// ");
   });
 
   it("reads the whole history, root included, when the base is null", async () => {

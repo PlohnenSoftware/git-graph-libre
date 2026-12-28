@@ -21,6 +21,7 @@ import {
   proposalBaseLabel,
   proposalSummaryHtml,
   setRebaseRowAction,
+  setRebaseRowMessage,
   toInteractiveRebasePayload
 } from "@/webview/rebaseEditor";
 
@@ -260,7 +261,7 @@ describe("the editor with a proposal", () => {
     expect(canStartInteractiveRebase(droppedState)).toBe(true);
   });
 
-  it("sends the text of every message box, so an agent message equal to the preview is kept", () => {
+  it("sends the agent's messages, even one equal to the preview, and the person's edits only", () => {
     const commits = [
       commit(HASH_A, "Subject A", { body: "Body A" }),
       commit(HASH_B, "SECRET subject B", { body: "Body B" }),
@@ -282,18 +283,20 @@ describe("the editor with a proposal", () => {
       hash: HASH_A,
       message: shownForFixupC
     });
-    // An unedited squash group of a proposal sends its shown combined text too.
+    // Nobody wrote the combined text of this group: Git makes it, and no hook judges it.
     const squashed: TodoEntry[] = [
       { action: "pick", hash: HASH_A },
       { action: "squash", hash: HASH_B },
       { action: "pick", hash: HASH_C }
     ];
     const squashState = createProposalState(proposed({ entries: squashed }, { commits }), "");
-    expect(toInteractiveRebasePayload(squashState).entries[0]).toEqual({
-      action: "pick",
-      hash: HASH_A,
-      message: "Subject A\n\nBody A\n\nSECRET subject B\n\nBody B"
-    });
+    const combined = "Subject A\n\nBody A\n\nSECRET subject B\n\nBody B";
+    expect(messageEditorsFor(squashState.rows)[0].text).toBe(combined);
+    expect(toInteractiveRebasePayload(squashState).entries).toEqual(squashed);
+    const edited = setRebaseRowMessage(squashState, HASH_A, "All of it");
+    expect(toInteractiveRebasePayload(edited).entries[0].message).toBe("All of it");
+    const undone = setRebaseRowMessage(edited, HASH_A, combined);
+    expect(toInteractiveRebasePayload(undone).entries).toEqual(squashed);
   });
 
   it("shows the agent's plan in its order, and nothing arranged by us", () => {

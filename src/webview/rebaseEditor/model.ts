@@ -10,6 +10,7 @@ import type {
   GitRebaseRangeResult
 } from "@/backend/types";
 import {
+  DEFAULT_COMMENT_PREFIX,
   guardSquashRows,
   hasEmptyRebaseMessage,
   messageAfterActionChange,
@@ -40,6 +41,8 @@ export type RebaseEditorRow = {
   readonly hash: string;
   readonly subject: string;
   readonly body: string;
+  /** The stored message, when subject and body don't rebuild it. */
+  readonly fullMessage?: string;
   readonly author: string;
   readonly email: string;
   readonly parents: readonly string[];
@@ -77,6 +80,8 @@ export type RebaseEditorState = {
   readonly hasAutosquashMarkers: boolean;
   /** Whether Git's autosquash arrangement is currently applied (F2-06). */
   readonly autosquashEnabled: boolean;
+  /** What starts a comment line, which Git leaves out of what a `squash` combines. */
+  readonly commentPrefix: string;
   /** Set when an agent proposed the plan and the person has yet to decide (AT18). */
   readonly proposal: RebaseProposalDetails | null;
 };
@@ -125,6 +130,7 @@ function toInitialRow(commit: GitRebaseRangeCommit): RebaseEditorRow {
     hash: commit.hash,
     subject: commit.subject,
     body: commit.body,
+    ...(commit.fullMessage === undefined ? {} : { fullMessage: commit.fullMessage }),
     author: commit.author,
     email: commit.email,
     parents: [...commit.parents],
@@ -180,6 +186,7 @@ export function createRebaseEditorState(
     longRangeConfirmPending: false,
     hasAutosquashMarkers: markersPresent,
     autosquashEnabled,
+    commentPrefix: range.commentPrefix ?? DEFAULT_COMMENT_PREFIX,
     proposal: null
   };
 }
@@ -390,7 +397,7 @@ export function canStartInteractiveRebase(state: RebaseEditorState): boolean {
 export function toInteractiveRebasePayload(
   state: RebaseEditorState
 ): InteractiveRebaseStartPayload {
-  const messages = payloadMessagesByHash(state.rows, state.proposal !== null);
+  const messages = payloadMessagesByHash(state.rows, state.commentPrefix, state.proposal?.rows);
   return {
     base: state.base,
     entries: state.rows.map((row) => ({

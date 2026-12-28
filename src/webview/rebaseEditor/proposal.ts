@@ -143,7 +143,7 @@ function isProposedMessage(state: RebaseEditorState, hash: string, text: string)
 export function proposalSummaryHtml(state: RebaseEditorState): string {
   // Counted over the message boxes there are, so a message whose group was
   // dissolved and which no box shows any more is not counted as the agent's.
-  const messages = messageEditorsFor(state.rows).filter((editor) =>
+  const messages = messageEditorsFor(state.rows, state.commentPrefix).filter((editor) =>
     isProposedMessage(state, editor.targetHash, editor.text)
   ).length;
   const lines = [

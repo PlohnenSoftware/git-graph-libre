@@ -23,6 +23,9 @@ import {
   SHOWN_MS
 } from "@/extension/agentTools/proposals";
 import type { ProposedRebase } from "@/types";
+import { messageEditorsFor } from "@/webview/rebaseEditor/groups";
+import { toInteractiveRebasePayload } from "@/webview/rebaseEditor/model";
+import { createProposalState } from "@/webview/rebaseEditor/proposal";
 
 import { git, gitPath } from "../helpers";
 import { commit, ggl, gglJson, isolate, newRepo, tempDir, trust, write } from "./fixture";
@@ -824,6 +827,139 @@ describe("the person's click", () => {
     const run = window.proposals.start(id, choice(changed));
     await expect(run.then((result) => Promise.reject(new Error(result.outcome)))).rejects.toThrow();
     expect(stateOf(repo)).toBe(before);
+  });
+
+  /** Commits a file under a message that Git stores as it is, and says which one it is. */
+  function commitVerbatim(repo: string, message: string): string {
+    const name = `file-${read(repo, "rev-list", "--count", "HEAD")}.txt`;
+    const text = path.join(tempDir(), "message");
+    fs.writeFileSync(text, message);
+    write(repo, name, name);
+    git(["add", "--", name], repo);
+    git(["commit", "-q", "--cleanup=verbatim", "-F", text], repo);
+    return headOf(repo);
+  }
+
+  /** The message boxes of the real page's model, and the plan it sends when nobody touches them. */
+  function pageOf(proposal: ProposedRebase) {
+    const state = createProposalState(proposal, "");
+    const boxes = messageEditorsFor(state.rows, state.commentPrefix);
+    return {
+      boxes: boxes.map(({ text }) => text),
+      entries: toInteractiveRebasePayload(state).entries
+    };
+  }
+
+  const storedMessage = (repo: string, revision: string) =>
+    cp
+      .execFileSync("git", ["log", "-1", "--encoding=UTF-8", "--format=%B", revision], {
+        cwd: repo,
+        encoding: "utf8"
+      })
+      .replace(/^\s*\n/, "")
+      .replace(/\n+$/, "");
+
+  /** Every kind of box whose text nobody wrote, with all that Git may do to a message. */
+  function untouchedPlan(repo: string) {
+    const make = (action: string, message: string, more: object = {}) => ({
+      action,
+      hash: commitVerbatim(repo, message),
+      ...more
+    });
+    const keepText = { fixupFlag: "-C" };
+    const messy =
+      "Café, a subject that  \nis wrapped\n\n\n\n#12 a line  \n; another\n\nThe end\n\n\n";
+    return [
+      make("pick", `\n \n${messy}`),
+      make("fixup", "not used"),
+
+      make("pick", messy),
+      make(
+        "squash",
+        "squash! Café, a subject that\nis wrapped\n \n\nmore für alle\n#9 of it\n;x\n"
+      ),
+      make("fixup", "amend! something\n\nand this\n\n\ntoo\n", keepText),
+      make("fixup", "not used either"),
+
+      make("pick", "replaced"),
+      make("fixup", "amend! replaced\nfor good\n\n\nNew  \n\n\n#subject\n", keepText),
+      make("fixup", "plain", {}),
+
+      make("pick", "replaced first"),
+      make("fixup", "fixup! no marker here\n\n\nbody", keepText),
+      make("squash", "Appended  \n\n\nbody\n"),
+
+      make("drop", "left out"),
+      make("reword", messy)
+    ];
+  }
+
+  it.each<[string, Record<string, string>]>([
+    ["no config", {}],
+    ["commit.cleanup=strip", { "commit.cleanup": "strip" }],
+    ["commit.cleanup=whitespace", { "commit.cleanup": "whitespace" }],
+    ["another comment character", { "core.commentChar": ";" }],
+    [
+      "core.commentChar=auto and commit.verbose",
+      { "core.commentChar": "auto", "commit.verbose": "true" }
+    ],
+    ["i18n.logOutputEncoding", { "i18n.logOutputEncoding": "ISO-8859-1" }],
+    ["i18n.commitEncoding", { "i18n.commitEncoding": "ISO-8859-1" }]
+  ])(
+    "stores the text of every untouched message box as it was shown: %s",
+    async (_name, config) => {
+      const repo = newRepo();
+      const base = headOf(repo);
+      const plan = untouchedPlan(repo);
+      await trust(repo);
+      for (const [name, value] of Object.entries(config)) git(["config", name, value], repo);
+      const { page, proposals } = await openWindow([repo]);
+      expect((await propose(repo, plan, "--base", base)).envelope.error).toBeNull();
+      const [shown] = page.shown;
+      const { boxes, entries } = pageOf(shown);
+      // Nothing but the plan is sent, as nobody wrote a message.
+      expect(entries).toEqual(plan);
+      expect(boxes).toHaveLength(5);
+      expect(boxes[0]).toMatch(/^Café, a subject that {2}\nis wrapped\n\n\n\n#12/);
+      expect(boxes[1]).toContain("more für alle");
+      expect(await proposals.start(shown.id, choice(entries))).toMatchObject({
+        outcome: "completed"
+      });
+      const stored = boxes.map((_box, index) =>
+        storedMessage(repo, `HEAD~${boxes.length - 1 - index}`)
+      );
+      expect(stored).toEqual(boxes);
+    }
+  );
+
+  it("asks no hook about a message that nobody wrote, and may leave a commit empty", async () => {
+    const repo = newRepo();
+    const base = headOf(repo);
+    const one = commitVerbatim(repo, "one\n");
+    const oops = commitVerbatim(repo, "oops\n");
+    git(["commit", "-q", "--allow-empty", "-m", "empty one"], repo);
+    const empty = headOf(repo);
+    git(["commit", "-q", "--allow-empty", "-m", "empty two"], repo);
+    const plan = [
+      { action: "pick", hash: one },
+      { action: "fixup", hash: oops },
+      { action: "pick", hash: empty },
+      { action: "fixup", hash: headOf(repo) }
+    ];
+    for (const hook of ["pre-commit", "commit-msg"]) {
+      const file = path.join(repo, ".git", "hooks", hook);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    }
+    await trust(repo);
+    const { page, proposals } = await openWindow([repo]);
+    await propose(repo, plan, "--base", base);
+    const [shown] = page.shown;
+    const { entries } = pageOf(shown);
+    expect(await proposals.start(shown.id, choice(entries))).toMatchObject({
+      outcome: "completed"
+    });
+    expect(messagesOf(repo)).toEqual(["empty one", "one", "init"]);
   });
 
   it("reports a rebase that stops on the way", async () => {

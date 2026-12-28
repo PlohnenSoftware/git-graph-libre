@@ -65,6 +65,8 @@ export type ProposedRun = {
    * {@link GUARDED_SEQUENCE_EDITOR_COMMAND}).
    */
   head: string;
+  /** What started a comment line when the combined messages were shown. */
+  commentPrefix: string;
 };
 
 export type InteractiveRebaseInput = Omit<ActionPayload<"interactiveRebase">, "proposal"> & {
@@ -178,6 +180,29 @@ const AMEND_COMMAND = "git commit --amend";
  * message file is UTF-8 whatever that says.
  */
 const VERBATIM_AMEND_COMMAND = "git -c i18n.commitEncoding=UTF-8 commit --amend --cleanup=verbatim";
+
+/**
+ * What the person would get who opened the text of a squash group in an editor
+ * and closed it: Git's own tidying, comment lines left out.
+ */
+const TIDY_EDITOR_COMMAND = `sh -c 'git stripspace --strip-comments <"$1" >"$1.ggl" && mv -f -- "$1.ggl" "$1"' ggl`;
+
+/**
+ * Makes Git store the messages nobody edited as the plan showed them: as they
+ * are, or combined and then tidied by {@link TIDY_EDITOR_COMMAND}. By itself
+ * Git would also apply `commit.cleanup` here: `strip` drops the `#` lines of
+ * commits that are only picked, and `whitespace` leaves the comments in that
+ * Git puts between the messages of a squash group.
+ */
+function proposedConfig({ commentPrefix }: ProposedRun): string[] {
+  return [
+    ...["-c", "commit.cleanup=verbatim"],
+    // Its diff would stay in a verbatim message.
+    ...["-c", "commit.verbose=false"],
+    // For `auto`. Before Git 2.45 only one character is a valid value.
+    ...(commentPrefix.length === 1 ? ["-c", `core.commentChar=${commentPrefix}`] : [])
+  ];
+}
 
 /** With the final newline that a `commit-msg` hook relies on when it appends a line. */
 function messageFileText(message: string): string {
@@ -331,7 +356,10 @@ export async function runInteractiveRebase(
     for (const file of planned.messageFiles) fs.writeFileSync(file.filePath, file.content, "utf8");
     fs.writeFileSync(todoFile, planned.text, "utf8");
 
-    const args = buildInteractiveRebaseArgs(input.base, input.autostash);
+    const args = [
+      ...(proposed === undefined ? [] : proposedConfig(proposed)),
+      ...buildInteractiveRebaseArgs(input.base, input.autostash)
+    ];
     let exitCode: number | null = 0;
     let stderr = "";
     try {
@@ -347,7 +375,7 @@ export async function runInteractiveRebase(
             (proposed === undefined ? SEQUENCE_EDITOR_COMMAND : GUARDED_SEQUENCE_EDITOR_COMMAND),
           GGL_TODO_FILE: todoFile,
           ...(proposed === undefined ? {} : { GGL_EXPECTED_HEAD: proposed.head }),
-          GIT_EDITOR: "true",
+          GIT_EDITOR: proposed === undefined ? "true" : TIDY_EDITOR_COMMAND,
           LC_ALL: "C",
           GIT_TERMINAL_PROMPT: "0"
         },

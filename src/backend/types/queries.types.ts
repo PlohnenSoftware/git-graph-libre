@@ -593,6 +593,12 @@ export type GitRebaseRangeCommit = {
   subject: string;
   /** The message body after the subject, with trailing newlines trimmed; "" when there is none. */
   body: string;
+  /**
+   * The message as it is stored, from its first line with text on and without
+   * the newlines at its end. Set only when `subject` and `body` don't rebuild
+   * it, as for a subject that is wrapped over two lines.
+   */
+  fullMessage?: string;
   /** True when the commit has more than one parent. */
   isMerge: boolean;
   /**
@@ -654,6 +660,11 @@ export type GitRebaseRangeResult = {
    * `null` when unset). Drives the editor's autosquash switch default (F2-06).
    */
   autoSquash?: boolean | null;
+  /**
+   * What starts a comment line, by `core.commentChar`; `#` when omitted. Git
+   * leaves such lines out of the text that a `squash` combines.
+   */
+  commentPrefix?: string;
   preflight: GitRebasePreflight;
   error: GitQueryError | null;
 };
