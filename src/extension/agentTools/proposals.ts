@@ -103,6 +103,7 @@ type Plan = {
   repo: string;
   folders: WorktreeFolders;
   base: Base;
+  head: string;
   place: Place;
   rangeHashes: string[];
   /** The range as it was shown, so a changed view of it at the click is noticed. */
@@ -318,7 +319,10 @@ export function createProposals(deps: ProposalDeps) {
       .filter((commit) => commit.isMerge)
       .map((commit) => commit.hash);
     if (keepsMerge(proposal.entries, mergeHashes)) return "plan";
-    return { plan: { repo, folders, base, place, rangeHashes, rangeCommits, mergeHashes }, range };
+    return {
+      plan: { repo, folders, base, head, place, rangeHashes, rangeCommits, mergeHashes },
+      range
+    };
   }
 
   function show(mine: Turn, message: ProposedRebase): Promise<"shown" | Refusal> {
@@ -450,7 +454,7 @@ export function createProposals(deps: ProposalDeps) {
           base: plan.base.commit,
           entries,
           rangeHashes: plan.rangeHashes,
-          expectedHead: plan.place.head,
+          proposed: { head: plan.head },
           // Never left to `rebase.autoStash`: the person has been asked.
           autostash
         },

@@ -96,6 +96,11 @@ function fullMessage(dir: string, ref: string): string {
   return git(["log", "-1", "--format=%B", ref], dir);
 }
 
+/** The message as the commit object holds it, blank lines and final newline included. */
+function storedMessage(dir: string, ref: string): string {
+  return git(["cat-file", "commit", ref], dir).split("\n\n").slice(1).join("\n\n");
+}
+
 function gitDirOf(dir: string): string {
   const out = git(["rev-parse", "--git-dir"], dir).trim();
   return path.isAbsolute(out) ? out : path.join(dir, out);
@@ -365,30 +370,70 @@ describe("runInteractiveRebase (real Git)", () => {
     expect(fullMessage(plain.dir, "HEAD~1").trim()).toBe("commit A");
   });
 
-  it("stores a shown message verbatim under commit.cleanup=strip", async () => {
+  it("stores the message of a proposed plan verbatim, whatever the repository's config says", async () => {
     const fixture = makeRepo();
     git(["config", "commit.cleanup", "strip"], fixture.dir);
+    git(["config", "i18n.commitEncoding", "ISO-8859-1"], fixture.dir);
     const [, a, b, c] = fixture.hashes as [string, string, string, string];
-    const message = "A, reworded\n\n# important line\nrest";
-    const result = await rebase(fixture, [
-      entry("reword", a, message),
-      entry("pick", b),
-      entry("pick", c)
-    ]);
+    const message = "A, umgebaut für 日本  \n\n\n# important line\nrest";
+    const result = await rebase(
+      fixture,
+      [entry("reword", a, message), entry("pick", b), entry("pick", c)],
+      { proposed: { head: c } }
+    );
     expect(result.outcome).toBe("completed");
-    expect(fullMessage(fixture.dir, "HEAD~2").trim()).toBe(message);
+    expect(storedMessage(fixture.dir, "HEAD~2")).toBe(`${message}\n`);
+    expect(git(["cat-file", "commit", "HEAD~2"], fixture.dir)).not.toMatch(/^encoding /m);
+  });
+
+  it("lets Git tidy the message of the person's own reword as commit.cleanup says", async () => {
+    const message = "\nA, reworded  \n\n\n# a comment\nrest";
+    for (const [cleanup, stored] of [
+      [null, "A, reworded\n\n# a comment\nrest\n"],
+      ["strip", "A, reworded\n\nrest\n"]
+    ]) {
+      const fixture = makeRepo();
+      if (cleanup) git(["config", "commit.cleanup", cleanup], fixture.dir);
+      const [, a, b, c] = fixture.hashes as [string, string, string, string];
+      const result = await rebase(fixture, [
+        entry("reword", a, message),
+        entry("pick", b),
+        entry("pick", c)
+      ]);
+      expect(result.outcome).toBe("completed");
+      expect(storedMessage(fixture.dir, "HEAD~2")).toBe(stored);
+    }
+  });
+
+  it("keeps the line a commit-msg hook appends on a line of its own", async () => {
+    for (const proposed of [true, false]) {
+      const fixture = makeRepo();
+      // Verbatim as the person's own setting too: nothing but the file ends the last line.
+      git(["config", "commit.cleanup", "verbatim"], fixture.dir);
+      const [, a, b, c] = fixture.hashes as [string, string, string, string];
+      const hook = path.join(gitDirOf(fixture.dir), "hooks", "commit-msg");
+      fs.mkdirSync(path.dirname(hook), { recursive: true });
+      fs.writeFileSync(hook, '#!/bin/sh\necho "Ticket: ABC-1" >> "$1"\n', { mode: 0o755 });
+      const result = await rebase(
+        fixture,
+        [entry("reword", a, "A, reworded"), entry("pick", b), entry("pick", c)],
+        proposed ? { proposed: { head: c } } : {}
+      );
+      expect(result.outcome).toBe("completed");
+      expect(storedMessage(fixture.dir, "HEAD~2")).toBe("A, reworded\nTicket: ABC-1\n");
+    }
   });
 
   it("starts nothing when HEAD is not the expected one, and runs when it is", async () => {
     const fixture = makeRepo();
     const [base, a, b, c] = fixture.hashes as [string, string, string, string];
     const entries = [entry("drop", a), entry("pick", b), entry("pick", c)];
-    const refused = await rebase(fixture, entries, { expectedHead: base });
+    const refused = await rebase(fixture, entries, { proposed: { head: base } });
     expect(refused.outcome).toBe("failed");
     expect(stateDir(fixture.dir)).toBeNull();
     expect(subjects(fixture.dir)).toEqual(["commit base", "commit A", "commit B", "commit C"]);
     expect(git(["rev-parse", "HEAD"], fixture.dir).trim()).toBe(c);
-    const result = await rebase(fixture, entries, { expectedHead: c });
+    const result = await rebase(fixture, entries, { proposed: { head: c } });
     expect(result.outcome).toBe("completed");
     expect(subjects(fixture.dir)).toEqual(["commit base", "commit B", "commit C"]);
   });

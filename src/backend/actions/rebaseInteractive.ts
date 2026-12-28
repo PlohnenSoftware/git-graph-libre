@@ -57,16 +57,22 @@ export const SEQUENCE_EDITOR_COMMAND = 'cp -- "$GGL_TODO_FILE"';
 export const GUARDED_SEQUENCE_EDITOR_COMMAND =
   'test "$(git rev-parse HEAD)" = "$GGL_EXPECTED_HEAD" && cp -- "$GGL_TODO_FILE"';
 
+/** What a plan that an agent proposed is held to, beyond the person's own. */
+export type ProposedRun = {
+  /**
+   * The HEAD the todo was prepared for. The sequence editor refuses to hand
+   * the todo to a rebase that would start from another one (see
+   * {@link GUARDED_SEQUENCE_EDITOR_COMMAND}).
+   */
+  head: string;
+};
+
 export type InteractiveRebaseInput = Omit<ActionPayload<"interactiveRebase">, "proposal"> & {
   repo?: string | null;
   /** Resolved git binary path for the dedicated spawn (`config.gitPath()`). */
   binary: string;
-  /**
-   * The HEAD the todo was prepared for. When set, the sequence editor
-   * refuses to hand the todo to a rebase that would start from another
-   * HEAD (see {@link GUARDED_SEQUENCE_EDITOR_COMMAND}).
-   */
-  expectedHead?: string | null;
+  /** Set for an agent's plan: its messages are stored exactly as they were shown. */
+  proposed?: ProposedRun;
   /**
    * Overrides the sequence editor command. A test seam for the
    * editor-failure case; production callers leave it unset.
@@ -160,15 +166,39 @@ type PlannedTodo = {
 };
 
 /**
+ * The amend of the person's own plan. Git tidies the text as it does for every
+ * `git commit -F`, by the repository's own `commit.cleanup`.
+ */
+const AMEND_COMMAND = "git commit --amend";
+
+/**
+ * The amend of a proposed plan: the text that was shown is the text that is
+ * stored. `commit.cleanup` does not rewrite it (`strip` drops lines that start
+ * with `#`), and `i18n.commitEncoding` does not label it as something else: the
+ * message file is UTF-8 whatever that says.
+ */
+const VERBATIM_AMEND_COMMAND = "git -c i18n.commitEncoding=UTF-8 commit --amend --cleanup=verbatim";
+
+/** With the final newline that a `commit-msg` hook relies on when it appends a line. */
+function messageFileText(message: string): string {
+  return message.endsWith("\n") ? message : `${message}\n`;
+}
+
+/**
  * Builds the todo text Git runs: {@link serializeTodo} line by line, with
- * one `exec git commit --amend -F '<file>'` after each squash group whose
+ * one `exec <amendCommand> -F '<file>'` after each squash group whose
  * target carries a message (see {@link amendAfterIndex}). A message on
  * any other entry (a member, an `edit`, a `drop`) is not applied: a
  * member's text is Git's to combine, and an `edit` stops for a manual
  * amend. A `reword` without a message is an unchanged reword and
  * serializes as plain `pick`, so no editor ever opens.
  */
-function planTodo(entries: readonly TodoEntry[], messageDir: string, runId: string): PlannedTodo {
+function planTodo(
+  entries: readonly TodoEntry[],
+  messageDir: string,
+  runId: string,
+  amendCommand: string
+): PlannedTodo {
   const messageFiles: { filePath: string; content: string }[] = [];
   const amends = amendAfterIndex(entries);
   let text = "";
@@ -180,11 +210,8 @@ function planTodo(entries: readonly TodoEntry[], messageDir: string, runId: stri
     const amendTarget = amends.get(index);
     if (amendTarget !== undefined) {
       const filePath = path.join(messageDir, `msg-${runId}-${messageFiles.length}`);
-      messageFiles.push({ filePath, content: amendTarget.message as string });
-      // Verbatim, so the text that was shown is the text that is stored:
-      // the repository's own `commit.cleanup` (for example `strip`, which
-      // drops lines starting with `#`) does not rewrite it.
-      text += `exec git commit --amend --cleanup=verbatim -F ${shellQuote(filePath)}\n`;
+      messageFiles.push({ filePath, content: messageFileText(amendTarget.message as string) });
+      text += `exec ${amendCommand} -F ${shellQuote(filePath)}\n`;
     }
   }
   return { text, messageFiles };
@@ -280,8 +307,8 @@ export async function runInteractiveRebase(
   const validation = validateTodo(input.entries, input.rangeHashes, input.base ?? "");
   if (!validation.ok) throw rejectionError(validation.rejection);
   if (input.base !== null) requireValue(input.base, "Rebase base");
-  const expectedHead = input.expectedHead ?? null;
-  if (expectedHead !== null) requireValue(expectedHead, "Expected HEAD");
+  const { proposed } = input;
+  if (proposed !== undefined) requireValue(proposed.head, "Expected HEAD");
 
   // Resolved to an absolute path: the todo file's path travels to Git's
   // sequence editor in `GGL_TODO_FILE`, whose working directory is Git's.
@@ -291,7 +318,12 @@ export async function runInteractiveRebase(
   const runId = crypto.randomUUID();
   const todoFile = path.join(gitDir, `ggl-rebase-todo-${runId}`);
   const messageDir = path.join(gitDir, "ggl-rebase");
-  const planned = planTodo(input.entries, messageDir, runId);
+  const planned = planTodo(
+    input.entries,
+    messageDir,
+    runId,
+    proposed === undefined ? AMEND_COMMAND : VERBATIM_AMEND_COMMAND
+  );
 
   let keepMessageFiles = false;
   try {
@@ -312,9 +344,9 @@ export async function runInteractiveRebase(
         env: {
           GIT_SEQUENCE_EDITOR:
             input.sequenceEditor ??
-            (expectedHead === null ? SEQUENCE_EDITOR_COMMAND : GUARDED_SEQUENCE_EDITOR_COMMAND),
+            (proposed === undefined ? SEQUENCE_EDITOR_COMMAND : GUARDED_SEQUENCE_EDITOR_COMMAND),
           GGL_TODO_FILE: todoFile,
-          ...(expectedHead === null ? {} : { GGL_EXPECTED_HEAD: expectedHead }),
+          ...(proposed === undefined ? {} : { GGL_EXPECTED_HEAD: proposed.head }),
           GIT_EDITOR: "true",
           LC_ALL: "C",
           GIT_TERMINAL_PROMPT: "0"
