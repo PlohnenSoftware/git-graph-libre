@@ -179,6 +179,7 @@
   "config.uncommittedChanges.fileViewMode.list": "以平面路徑清單顯示未提交變更",
   "command.showReflog": "顯示 reflog",
   "command.showStatistics": "顯示統計資訊",
+  "command.showWorktreeBoard": "顯示工作樹看板",
   "command.showFileHistory": "顯示檔案歷史",
   "command.showBlame": "顯示目前檔案的 blame",
   "command.showBlame.shortTitle": "顯示 blame",

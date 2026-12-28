@@ -72,7 +72,8 @@ async function main() {
       "reflogTab.min": "src/webview/reflogTab/main.ts",
       "deepSearchTab.min": "src/webview/deepSearchTab/main.ts",
       "statsTab.min": "src/webview/statsTab/main.ts",
-      "blameTab.min": "src/webview/blameTab/main.ts"
+      "blameTab.min": "src/webview/blameTab/main.ts",
+      "boardTab.min": "src/webview/boardTab/main.ts"
     },
     bundle: true,
     format: "iife",

@@ -33,6 +33,7 @@ import {
 } from "./addToGitignore";
 import { createBlameSource } from "./blameTab/blameData";
 import { openBlameTab as openBlamePanel } from "./blameTab/blameTabPanel";
+import { openBoardTab as openBoardPanel } from "./boardTab/boardTabPanel";
 import { buildComponentStatus } from "./componentStatus";
 import {
   buildDiagnosticsReport,
@@ -163,6 +164,8 @@ export type CommandManagerDeps = {
    * statistics panel fed by F3-01's engine-only source; tests replace it.
    */
   openStatsTab?: (repo: string) => void;
+  /** Opens the Worktree Board for a repository (AT16); tests replace it. */
+  openBoardTab?: (repo: string) => void;
   /** Whether the engine-only Statistics tab can be offered (F3-03); defaults to the engine check. */
   isStatsTabAvailable?: () => boolean;
   /**
@@ -836,6 +839,29 @@ export function createCommandManager(deps: CommandManagerDeps) {
     );
   }
 
+  function openBoard(repo: string) {
+    if (deps.openBoardTab !== undefined) {
+      deps.openBoardTab(repo);
+      return;
+    }
+    openBoardPanel(repo, {
+      extensionPath:
+        deps.extensionPath ??
+        vscode.extensions?.getExtension("PlohnenSoftware.git-graph-libre")?.extensionPath ??
+        process.cwd(),
+      outputChannel: deps.outputChannel
+    });
+  }
+
+  async function showWorktreeBoard(requested?: unknown) {
+    const repo = await pickRepoForTab(
+      requested,
+      "command.showWorktreeBoard.noRepo",
+      "command.showWorktreeBoard.placeholder"
+    );
+    if (repo !== undefined) openBoard(repo);
+  }
+
   /**
    * The repository a tab command ("Show Reflog", "Show Statistics")
    * acts on: the one named by the caller, else the graph's last active
@@ -1071,6 +1097,7 @@ export function createCommandManager(deps: CommandManagerDeps) {
     register("git-graph-libre.pruneStaleWorktrees", () => pruneStaleWorktrees());
     register("git-graph-libre.showReflog", (repo) => showReflog(repo));
     register("git-graph-libre.showStatistics", (repo) => showStatistics(repo));
+    register("git-graph-libre.showWorktreeBoard", (repo) => showWorktreeBoard(repo));
     register("git-graph-libre.showFileHistory", (target) => showFileHistory(target));
     register("git-graph-libre.showBlame", (target) => showBlame(target));
     for (const { id, handler } of createScmDiffTabHandlers({

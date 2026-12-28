@@ -208,6 +208,11 @@
       },
       {
         "category": "Git Graph Libre",
+        "command": "git-graph-libre.showWorktreeBoard",
+        "title": "%command.showWorktreeBoard%"
+      },
+      {
+        "category": "Git Graph Libre",
         "command": "git-graph-libre.showFileHistory",
         "title": "%command.showFileHistory%"
       },

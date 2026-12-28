@@ -78,6 +78,7 @@ describe("tabIconPaths", () => {
 const TAB_ICON_OWNERS: Readonly<Record<string, string>> = {
   "git-graph-libre": "src/extension/webviewPanel.ts",
   "git-graph-libre.blameTab": "src/extension/blameTab/blameTabPanel.ts",
+  "git-graph-libre.boardTab": "src/extension/boardTab/boardTabPanel.ts",
   "git-graph-libre.deepSearchTab": "src/extension/deepSearchTab/deepSearchTabPanel.ts",
   "git-graph-libre.diffTab": "src/extension/diffTab/diffTabPanel.ts",
   "git-graph-libre.reflogTab": "src/extension/reflogTab/reflogTabPanel.ts",
