@@ -85,9 +85,10 @@ and changes nothing; stale files from a crashed window are ignored.
     other accounts from sending.
   - The setting's description and the question that turns it on don't mention
     the channel yet. Those texts are in files that another slice was changing.
-  - Windows only, measured: while a window is frozen, a fifth `ggl` that asks
-    at the same time answers after 5 seconds, but its process ends only when the
-    window is back or gone (14 seconds in the test).
+  - Windows only, measured with stand-ins for both sides: while a window is
+    frozen, a fifth `ggl` that asks at the same time gives up after 5 seconds,
+    but its process ends only when the window is back or gone (14 seconds in the
+    test).
   - `gitPathRescan.test.ts` expects 25 commands and gets 26, 7 failures. Plain
     `agents` fails the same way; this slice adds no VS Code command.
 - **To try by hand,** since no test opens VS Code:
