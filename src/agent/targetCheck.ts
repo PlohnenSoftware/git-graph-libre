@@ -90,7 +90,7 @@ const lines = (output: string | null): string[] => output?.split("\n").filter(Bo
 // ---- The question -----------------------------------------------------------
 
 /** A tag and a branch of one name: Git would answer for the tag without a word. */
-async function refuseAmbiguous(git: AgentGit, name: string): Promise<void> {
+export async function refuseAmbiguous(git: AgentGit, name: string): Promise<void> {
   const bare = name.replace(/([~^:]|@\{)[\s\S]*$/, "");
   if (bare === "" || bare.startsWith("refs/")) return;
   const found = new Map<string, string>();

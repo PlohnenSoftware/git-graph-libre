@@ -54,17 +54,20 @@ export function readTrustList(dir: string = configDir()): TrustList {
   return { file, repositories: repositories ?? [], damaged: repositories === null };
 }
 
-/** Replaces the list in one step, readable by its owner only. */
-function writeTrustList(file: string, repositories: string[]): void {
+/** Replaces one of our own files in one step, readable by its owner only. */
+export function replaceOwnFile(file: string, content: string): void {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temporary = `${file}.${process.pid}.tmp`;
   try {
-    const content = `${JSON.stringify({ schema: 1, repositories }, null, 2)}\n`;
     fs.writeFileSync(temporary, content, { mode: 0o600, flag: "wx" });
     fs.renameSync(temporary, file);
   } finally {
     fs.rmSync(temporary, { force: true });
   }
+}
+
+function writeTrustList(file: string, repositories: string[]): void {
+  replaceOwnFile(file, `${JSON.stringify({ schema: 1, repositories }, null, 2)}\n`);
 }
 
 function writableList(dir: string): TrustList {

@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { afterAll, afterEach, beforeEach, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 
 import { type CliStreams, runCli } from "@/agent/cli";
 import type { Envelope } from "@/agent/envelope";
@@ -38,22 +38,38 @@ export function commit(dir: string, name: string, content: string, message = nam
   git(["commit", "-m", message], dir);
 }
 
+function stubHome(): void {
+  const home = tempDir("ggl-home-");
+  fs.writeFileSync(path.join(home, "gitconfig"), "");
+  vi.stubEnv("GGL_CONFIG_DIR", path.join(home, "config"));
+  vi.stubEnv("GIT_CONFIG_GLOBAL", path.join(home, "gitconfig"));
+  vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+}
+
 /**
  * Gives every test its own config folder and Git config, so none reads or
  * writes the user's. Call once at the top of a test file.
  */
 export function isolate(): void {
-  beforeEach(() => {
-    const home = tempDir("ggl-home-");
-    fs.writeFileSync(path.join(home, "gitconfig"), "");
-    vi.stubEnv("GGL_CONFIG_DIR", path.join(home, "config"));
-    vi.stubEnv("GIT_CONFIG_GLOBAL", path.join(home, "gitconfig"));
-    vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
-  });
+  beforeEach(stubHome);
   afterEach(() => {
     vi.unstubAllEnvs();
   });
   afterAll(() => {
+    for (const dir of made.splice(0)) removeDir(dir);
+  });
+}
+
+/**
+ * One config folder for a whole file whose tests run at the same time: they
+ * would otherwise take each other's variables away.
+ */
+export function isolateFile(): void {
+  beforeAll(() => {
+    stubHome();
+  });
+  afterAll(() => {
+    vi.unstubAllEnvs();
     for (const dir of made.splice(0)) removeDir(dir);
   });
 }

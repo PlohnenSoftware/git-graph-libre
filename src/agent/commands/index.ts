@@ -5,6 +5,7 @@ import { ancestryCommand } from "./ancestry";
 import { createBatchCommand } from "./batch";
 import { briefCommand } from "./brief";
 import { changesCommand } from "./changes";
+import { checkCommand } from "./check";
 import { conflictPacketCommand } from "./conflictPacket";
 import { conflictsCommand } from "./conflicts";
 import { contributionCommand } from "./contribution";
@@ -12,6 +13,7 @@ import { diffCommand } from "./diff";
 import { createInstructionsCommand } from "./instructions";
 import { lostCommand } from "./lost";
 import { overlapCommand } from "./overlap";
+import { policyCommand } from "./policy";
 import { searchCommand } from "./search";
 import { showCommand } from "./show";
 import { trustCommand } from "./trust";
@@ -34,8 +36,10 @@ export const commands: readonly Command[] = [
   searchCommand,
   whyCommand,
   lostCommand,
+  checkCommand,
   windowCommand,
   trustCommand,
+  policyCommand,
   createInstructionsCommand(() => commands)
 ];
 

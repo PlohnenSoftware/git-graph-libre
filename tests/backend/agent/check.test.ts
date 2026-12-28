@@ -1,0 +1,757 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import * as cp from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { resolveGitBinary } from "@/agent/git";
+import {
+  acceptedFile,
+  matchesBranch,
+  POLICY_FILE,
+  POLICY_LIMIT_BYTES,
+  readAccepted,
+  readPolicyFile,
+  storeAccepted
+} from "@/agent/policy";
+import { checkStep, type Step, type StepCheck } from "@/agent/policyCheck";
+import { resolveRepo } from "@/agent/repo";
+import { configDir } from "@/agent/trust";
+import { MARKED_LIMIT } from "@/agent/workTree";
+
+import { git, gitPath } from "../helpers";
+import { commit, ggl, gglJson, isolateFile, newRepo, tempDir, trust, write } from "./fixture";
+
+isolateFile();
+
+const gitBinary = resolveGitBinary(undefined);
+const windows = process.platform === "win32";
+
+/** `main` with two commits, tracked by `origin/main`; copied for each test that changes it. */
+let template: string;
+beforeAll(() => {
+  template = tempDir("ggl-check-");
+  const repo = gitPath(template, "work");
+  fs.cpSync(newRepo(), repo, { recursive: true });
+  commit(repo, "a", "one\ntwo\n");
+  git(["remote", "add", "origin", "../origin.git"], repo);
+  git(["update-ref", "refs/remotes/origin/main", "HEAD"], repo);
+  git(["config", "branch.main.remote", "origin"], repo);
+  git(["config", "branch.main.merge", "refs/heads/main"], repo);
+});
+
+function freshRepo(): string {
+  const dir = gitPath(tempDir(), "work");
+  fs.cpSync(gitPath(template, "work"), dir, { recursive: true });
+  return dir;
+}
+
+const policy = (rules: object) => JSON.stringify({ version: 1, ...rules });
+const PROTECT_MAIN = { protectedBranches: ["main"] };
+const EVERYTHING = {
+  protectedBranches: ["main"],
+  forbidOnProtected: ["commit", "push"],
+  forbidForce: ["push", "reset-hard"],
+  requireCleanTree: ["commit", "push", "reset", "rebase"]
+};
+
+async function check(dir: string, step: Step): Promise<StepCheck> {
+  return checkStep(gitBinary, await resolveRepo(dir, gitBinary), step);
+}
+
+/** Accepts the folder's file as `ggl policy accept` stores it, without the question. */
+async function accept(dir: string, rules: object): Promise<string> {
+  write(dir, POLICY_FILE, policy(rules));
+  const file = readPolicyFile(dir);
+  if (file.state !== "ok") throw new Error("the test's policy is not valid");
+  const { commonDir } = await resolveRepo(dir, gitBinary);
+  storeAccepted(commonDir, file);
+  return commonDir;
+}
+
+const rulesOf = (result: StepCheck) => result.reasons.map((reason) => reason.rule);
+
+describe("the policy file", () => {
+  const read = (content: string | Buffer) => {
+    const dir = tempDir();
+    fs.writeFileSync(path.join(dir, POLICY_FILE), content);
+    return readPolicyFile(dir);
+  };
+
+  it("is read with every key, with a byte order mark and CRLF", () => {
+    expect(read(policy(EVERYTHING))).toMatchObject({ state: "ok", rules: EVERYTHING });
+    const lf = read('{\n"version": 1}');
+    const crlf = read('\uFEFF{\r\n"version": 1}');
+    expect(crlf).toEqual(lf);
+    expect(readPolicyFile(tempDir())).toEqual({ state: "absent" });
+  });
+
+  it.each([
+    ['{"version":1,"protected":["main"]}', "unknown key"],
+    ['{"version":1,"__proto__":{}}', "unknown key"],
+    ['{"version":2}', "version must be 1"],
+    ['{"version":"1"}', "version must be 1"],
+    ["{}", "version must be 1"],
+    ["[]", "JSON object"],
+    ["null", "JSON object"],
+    ['{"version":1,"protectedBranches":"main"}', "must be a list"],
+    ['{"version":1,"protectedBranches":null}', "must be a list"],
+    ['{"version":1,"protectedBranches":[1]}', "holds only text"],
+    ['{"version":1,"forbidForce":["all"]}', "allows only"],
+    ['{"version":1,"forbidOnProtected":["merge"]}', "allows only"],
+    ['{"version":1,"requireCleanTree":[true]}', "holds only text"],
+    ['{"version":1,"protectedBranches":["refs/heads/main"]}', "without refs/"],
+    ['{"version":1,"protectedBranches":["main "]}', "can't hold"],
+    ['{"version":1,"protectedBranches":["ma\\u200bin"]}', "can't hold"],
+    ['{"version":1,"protectedBranches":[""]}', "characters"],
+    ['{"version":1,"protectedBranches":["main/"]}', "no branch"],
+    ['{"version":1,"forbidForce":["push"],"forbidForce":[]}', "more than once"],
+    ['{"version":1,"forbidForce":["push"],"forbid\\u0046orce":[]}', "more than once"],
+    ["{version:1}", "not valid JSON"],
+    ['{"version":1,}', "not valid JSON"],
+    ["", "not valid JSON"]
+  ])("refuses %s", (content, reason) => {
+    expect(read(content)).toEqual({ state: "refused", reason: expect.stringContaining(reason) });
+  });
+
+  it("refuses too many patterns, a large file and bytes that are not UTF-8", () => {
+    const many = Array.from({ length: 51 }, (_, i) => `b${i}`);
+    expect(read(policy({ protectedBranches: many }))).toMatchObject({ state: "refused" });
+    const large = `${policy({})}${" ".repeat(POLICY_LIMIT_BYTES)}`;
+    expect(read(large)).toMatchObject({ reason: expect.stringContaining("larger") });
+    const latin1 = Buffer.from('{"version":1,"protectedBranches":["\xe9"]}', "latin1");
+    expect(read(latin1)).toMatchObject({ reason: expect.stringContaining("UTF-8") });
+  });
+
+  it("refuses a folder and a link in its place", () => {
+    const folder = tempDir();
+    fs.mkdirSync(path.join(folder, POLICY_FILE));
+    expect(readPolicyFile(folder)).toMatchObject({ reason: expect.stringContaining("regular") });
+
+    // A junction needs no rights on Windows; elsewhere this is a link to a good file.
+    const linked = tempDir();
+    const target = path.join(tempDir(), "target");
+    if (windows) fs.mkdirSync(target);
+    else fs.writeFileSync(target, policy({}));
+    fs.symlinkSync(target, path.join(linked, POLICY_FILE), windows ? "junction" : "file");
+    expect(readPolicyFile(linked)).toMatchObject({ reason: expect.stringContaining("link") });
+  });
+
+  it.runIf(windows)("finds what was accepted under another spelling of the folder", () => {
+    const dir = gitPath(tempDir(), "Common");
+    fs.mkdirSync(dir);
+    storeAccepted(dir, { rules: { version: 1, ...EVERYTHING } as never, hash: "h" });
+    expect(readAccepted(dir.toUpperCase())).toMatchObject({ state: "ok" });
+    expect(readAccepted(dir.replaceAll("/", "\\"))).toMatchObject({ state: "ok" });
+  });
+
+  it("trusts no damaged record of what was accepted", () => {
+    const dir = configDir();
+    const rules = { version: 1 as const, ...EVERYTHING };
+    storeAccepted("/a", { rules: rules as never, hash: "h" });
+    expect(readAccepted("/a")).toMatchObject({ state: "ok", rules });
+    expect(readAccepted("/b")).toEqual({ state: "none" });
+    const good = fs.readFileSync(acceptedFile("/a", dir), "utf8");
+    // The record of one repository in the place of another's.
+    fs.writeFileSync(acceptedFile("/b", dir), good);
+    expect(readAccepted("/b")).toMatchObject({ state: "damaged" });
+    for (const bad of ["{", good.replace('"schema": 1', '"schema": 2'), good.replace("1,", "7,")]) {
+      fs.writeFileSync(acceptedFile("/a", dir), bad);
+      expect(readAccepted("/a")).toMatchObject({ state: "damaged" });
+    }
+  });
+});
+
+describe("protected branch patterns", () => {
+  it.each([
+    ["main", "main", true],
+    ["main", "Main", true],
+    ["MAIN", "main", true],
+    ["main", "mainline", false],
+    ["main", "origin/main", false],
+    ["origin/main", "origin/main", true],
+    ["release/*", "release/1", true],
+    ["release/*", "release/1/fix", false],
+    ["release/*", "release", false],
+    ["release/**", "release/1/fix", true],
+    ["*", "main", true],
+    ["*", "a/b", false],
+    ["**", "a/b", true],
+    ["a*b*c", "aXXbYYc", true],
+    ["a.c", "abc", false],
+    ["caf\u00e9", "cafe\u0301", true]
+  ])("%s and %s: %s", (pattern, name, expected) => {
+    expect(matchesBranch(pattern, name)).toBe(expected);
+  });
+
+  it("does not backtrack", () => {
+    const start = Date.now();
+    expect(matchesBranch(`${"*a".repeat(90)}b`, "a".repeat(2000))).toBe(false);
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
+});
+
+describe.concurrent("check against the accepted rules", () => {
+  it("finds no reason without a policy, and never says more than that", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    const { code, envelope, out } = await gglJson(["check", "push"], repo);
+    expect(code).toBe(0);
+    expect(envelope.data).toMatchObject({
+      verdict: "no reason found",
+      policyAllows: true,
+      reasons: [],
+      branches: ["main", "origin/main"],
+      policy: { file: "none" }
+    });
+    expect(envelope.limits.join("\n")).toMatch(/remote-tracking branches can be old/);
+    const text = (await ggl(["check", "push"], repo)).out;
+    expect(text).toContain("check push: no reason found");
+    expect(`${out}${text}`).not.toMatch(/\bsafe\b/i);
+  });
+
+  it("forbids a commit and an amend on a protected branch", async () => {
+    const repo = freshRepo();
+    await accept(repo, { ...PROTECT_MAIN, forbidOnProtected: ["commit"] });
+    const result = await check(repo, { operation: "commit", amend: true });
+    expect(result).toMatchObject({ verdict: "refused", policyAllows: false });
+    expect(result.reasons.filter((reason) => reason.level === "forbidden")).toEqual([
+      expect.objectContaining({ rule: "policy.forbidOnProtected", source: "accepted" }),
+      expect.objectContaining({
+        rule: "policy.protectedBranches",
+        message: expect.stringContaining("amend")
+      })
+    ]);
+    expect(rulesOf(result)).toContain("fact.published");
+    git(["switch", "-q", "-c", "topic"], repo);
+    expect(await check(repo, { operation: "commit" })).toMatchObject({ policyAllows: true });
+  });
+
+  it("holds protected names against every way of writing a push destination", async () => {
+    const repo = freshRepo();
+    await accept(repo, PROTECT_MAIN);
+    git(["switch", "-q", "-c", "topic"], repo);
+    for (const to of ["main", "refs/heads/main", "heads/main", "Main"]) {
+      const result = await check(repo, { operation: "push", to, force: "lease" });
+      expect(result.policyAllows).toBe(false);
+    }
+    // The same branch name is not the target; a delete of it is.
+    expect(await check(repo, { operation: "push", force: "plain" })).toMatchObject({
+      policyAllows: true,
+      branches: ["topic", "origin/topic"]
+    });
+    const deleting = await check(repo, { operation: "push", to: "main", delete: true });
+    expect(deleting.policyAllows).toBe(false);
+    expect(rulesOf(deleting)).toContain("fact.deletes-branch");
+    await expect(check(repo, { operation: "push", to: "refs/tags/v1" })).rejects.toThrow(
+      "branches only"
+    );
+    await expect(check(repo, { operation: "push", to: "+main" })).rejects.toThrow("Not a branch");
+    await expect(check(repo, { operation: "push", to: ":main" })).rejects.toThrow("Not a branch");
+  });
+
+  it("takes no HEAD, no plus sign, and follows a symbolic ref of this repository", async () => {
+    const repo = freshRepo();
+    await accept(repo, PROTECT_MAIN);
+    await expect(check(repo, { operation: "push", to: "HEAD" })).rejects.toThrow("not HEAD");
+    await expect(check(repo, { operation: "push", branch: "+main" })).rejects.toThrow("--force");
+    git(["symbolic-ref", "refs/heads/alias", "refs/heads/main"], repo);
+    const step: Step = { operation: "push", remote: ".", to: "alias", force: "plain" };
+    expect((await check(repo, step)).policyAllows).toBe(false);
+  });
+
+  it("matches a remote-tracking name", async () => {
+    const repo = freshRepo();
+    await accept(repo, { protectedBranches: ["origin/main"], forbidOnProtected: ["push"] });
+    expect((await check(repo, { operation: "push" })).policyAllows).toBe(false);
+    expect((await check(repo, { operation: "push", to: "other" })).policyAllows).toBe(true);
+  });
+
+  it("follows Git's configuration to a branch with another name", async () => {
+    const repo = freshRepo();
+    await accept(repo, { ...PROTECT_MAIN, forbidOnProtected: ["push"] });
+    git(["switch", "-q", "-c", "work", "--track", "origin/main"], repo);
+    // `simple`: Git would push `work` only under its own name, and refuses.
+    const simple = await check(repo, { operation: "push" });
+    expect(simple.branches).toEqual(["work", "origin/work"]);
+    expect(rulesOf(simple)).toContain("fact.upstream-name");
+    git(["config", "push.default", "upstream"], repo);
+    const upstream = await check(repo, { operation: "push" });
+    expect(upstream).toMatchObject({ policyAllows: false, branches: ["main", "origin/main"] });
+    expect((await check(repo, { operation: "push", branch: "work" })).policyAllows).toBe(false);
+  });
+
+  it.each([
+    ["push.default", "matching"],
+    ["remote.origin.push", "+refs/heads/*:refs/heads/*"],
+    ["remote.origin.mirror", "true"]
+  ])("does not allow a push whose target %s %s hides", async (key, value) => {
+    const repo = freshRepo();
+    await accept(repo, PROTECT_MAIN);
+    git(["switch", "-q", "-c", "topic"], repo);
+    git(["config", key, value], repo);
+    const result = await check(repo, { operation: "push" });
+    expect(result).toMatchObject({ verdict: "refused", policyAllows: false, branches: null });
+    expect(rulesOf(result)).toContain("fact.destination");
+  });
+
+  it("forbids forced pushes, apart from a lease when only that is allowed", async () => {
+    const repo = freshRepo();
+    await accept(repo, { forbidForce: ["push-without-lease"] });
+    expect((await check(repo, { operation: "push", force: "lease" })).policyAllows).toBe(true);
+    expect((await check(repo, { operation: "push", force: "plain" })).policyAllows).toBe(false);
+    await accept(repo, { forbidForce: ["push"] });
+    expect((await check(repo, { operation: "push", force: "lease" })).policyAllows).toBe(false);
+  });
+
+  it("forbids a hard reset, and a reset that drops commits of a protected branch", async () => {
+    const repo = freshRepo();
+    await accept(repo, { forbidForce: ["reset-hard"] });
+    write(repo, "a", "changed\n");
+    const hard = await check(repo, { operation: "reset", mode: "hard" });
+    expect(hard.policyAllows).toBe(false);
+    expect(hard.reasons).toContainEqual(
+      expect.objectContaining({ rule: "fact.loses-changes", files: ["a"] })
+    );
+    expect((await check(repo, { operation: "reset" })).policyAllows).toBe(true);
+
+    await accept(repo, PROTECT_MAIN);
+    expect((await check(repo, { operation: "reset" })).policyAllows).toBe(true);
+    const back = await check(repo, { operation: "reset", target: "HEAD~1", mode: "soft" });
+    expect(back.policyAllows).toBe(false);
+    expect(back.reasons).toContainEqual(
+      expect.objectContaining({
+        rule: "fact.drops-commits",
+        message: expect.stringContaining("1 commit")
+      })
+    );
+    // A replace ref that makes the old commit look like it holds HEAD changes nothing.
+    const made = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "x"];
+    const fake = cp.execFileSync("git", made, { cwd: repo, encoding: "utf8" }).trim();
+    git(["replace", "HEAD~1", fake], repo);
+    expect((await check(repo, { operation: "reset", target: "HEAD~1" })).policyAllows).toBe(false);
+  });
+
+  it("forbids a rebase that rewrites a protected branch, not a fast-forward", async () => {
+    const repo = freshRepo();
+    await accept(repo, PROTECT_MAIN);
+    expect((await check(repo, { operation: "rebase" })).policyAllows).toBe(true);
+    git(["update-ref", "refs/heads/base", "HEAD~1"], repo);
+    expect((await check(repo, { operation: "rebase", target: "base" })).policyAllows).toBe(true);
+    // `--onto` leaves the last commit out.
+    const onto = await check(repo, { operation: "rebase", target: "HEAD", onto: "base" });
+    expect(onto.policyAllows).toBe(false);
+    git(["switch", "-q", "-c", "side", "base"], repo);
+    commit(repo, "s", "s");
+    const other = await check(repo, { operation: "rebase", target: "side", branch: "main" });
+    expect(other.policyAllows).toBe(false);
+    expect(rulesOf(other)).toContain("fact.rewrites-commits");
+    // A fast-forward of the protected branch.
+    git(["branch", "-q", "ahead", "main"], repo);
+    git(["switch", "-q", "ahead"], repo);
+    commit(repo, "t", "t");
+    const forward = await check(repo, { operation: "rebase", target: "ahead", branch: "main" });
+    expect(forward.policyAllows).toBe(true);
+  });
+
+  it("judges the branches that rebase.updateRefs moves along", async () => {
+    const repo = freshRepo();
+    await accept(repo, { protectedBranches: ["release"] });
+    git(["switch", "-q", "-c", "release"], repo);
+    commit(repo, "r", "r");
+    git(["switch", "-q", "-c", "topic"], repo);
+    commit(repo, "t", "t");
+    git(["branch", "-q", "base", "main~1"], repo);
+    const step: Step = { operation: "rebase", target: "main", onto: "base" };
+    expect((await check(repo, step)).policyAllows).toBe(true);
+    git(["config", "rebase.updateRefs", "true"], repo);
+    const moved = await check(repo, step);
+    expect(moved.policyAllows).toBe(false);
+    expect(moved.reasons).toContainEqual(
+      expect.objectContaining({ message: expect.stringContaining("release is protected") })
+    );
+  });
+
+  it("judges the branch that is being rebased while HEAD is detached", async () => {
+    const repo = freshRepo();
+    await accept(repo, { ...PROTECT_MAIN, forbidOnProtected: ["commit"] });
+    git(["switch", "-q", "--detach"], repo);
+    const detached = await check(repo, { operation: "commit" });
+    expect(detached).toMatchObject({ policyAllows: true, branches: [] });
+    expect(rulesOf(detached)).toContain("fact.detached-head");
+    const push = await check(repo, { operation: "push" });
+    expect(push).toMatchObject({ policyAllows: false, branches: null });
+    expect(
+      (await check(repo, { operation: "push", to: "main", force: "plain" })).policyAllows
+    ).toBe(false);
+
+    git(["switch", "-q", "main"], repo);
+    cp.spawnSync("git", ["rebase", "-q", "--exec", "false", "HEAD~1"], { cwd: repo });
+    const stopped = await check(repo, { operation: "commit" });
+    expect(stopped).toMatchObject({ policyAllows: false, branches: ["main"] });
+    expect(rulesOf(stopped)).toContain("fact.operation-in-progress");
+  });
+
+  it("judges the branch a symbolic ref stands for, and a rename that only changes case", async () => {
+    const repo = freshRepo();
+    await accept(repo, { ...PROTECT_MAIN, forbidOnProtected: ["commit"] });
+    git(["symbolic-ref", "refs/heads/alias", "refs/heads/main"], repo);
+    const alias = await check(repo, {
+      operation: "rebase",
+      branch: "alias",
+      target: "HEAD~1",
+      onto: "HEAD~1"
+    });
+    expect(alias.branches).toContain("main");
+    git(["branch", "-M", "main", "Main"], repo);
+    expect((await check(repo, { operation: "commit" })).policyAllows).toBe(false);
+  });
+
+  it("asks for a clean work tree where the policy does", async () => {
+    const repo = freshRepo();
+    await accept(repo, { requireCleanTree: ["commit", "push"] });
+    // The policy file itself is an untracked change.
+    git(["add", POLICY_FILE], repo);
+    expect((await check(repo, { operation: "commit" })).policyAllows).toBe(true);
+    expect((await check(repo, { operation: "push" })).policyAllows).toBe(false);
+    expect((await check(repo, { operation: "reset" })).policyAllows).toBe(true);
+    write(repo, "new", "x");
+    expect((await check(repo, { operation: "commit" })).policyAllows).toBe(false);
+  });
+});
+
+describe.concurrent("what is not known", () => {
+  it("is never presented as no reason, and does not pass a rule", async () => {
+    const source = freshRepo();
+    const repo = gitPath(tempDir(), "shallow");
+    git(["clone", "-q", "--depth", "1", `file://${source}`, repo], tempDir());
+    await accept(repo, PROTECT_MAIN);
+    // Whether HEAD keeps the remote's commits: here it does, and that is certain.
+    expect((await check(repo, { operation: "push" })).policyAllows).toBe(true);
+    git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--amend", "-m", "x"], repo);
+    const push = await check(repo, { operation: "push" });
+    expect(push).toMatchObject({ verdict: "not known" });
+    expect(rulesOf(push)).toEqual(["fact.overwritten"]);
+    expect(push.limits.join()).toContain("shallow");
+    const reset = await check(repo, { operation: "reset", target: "origin/main" });
+    expect(reset).toMatchObject({ verdict: "refused", policyAllows: false });
+    expect(reset.reasons.map((reason) => reason.level)).toEqual(["unknown", "unknown"]);
+  });
+
+  it("covers a forced push without a remote-tracking branch, grafts and submodules", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    const forced = await check(repo, { operation: "push", to: "fresh", force: "lease" });
+    expect(rulesOf(forced)).toContain("fact.overwritten");
+
+    fs.mkdirSync(path.join(repo, ".git", "info"), { recursive: true });
+    fs.writeFileSync(path.join(repo, ".git", "info", "grafts"), "");
+    const grafted = await check(repo, { operation: "reset", target: "HEAD" });
+    expect(grafted.verdict).toBe("not known");
+
+    await accept(repo, { requireCleanTree: ["commit"] });
+    git(["add", POLICY_FILE], repo);
+    const sub = gitPath(repo, "sub");
+    fs.cpSync(newRepo(), sub, { recursive: true });
+    git(["add", "sub"], repo);
+    const committing = await check(repo, { operation: "commit" });
+    expect(committing.policyAllows).toBe(false);
+    expect(committing.reasons).toContainEqual(
+      expect.objectContaining({ level: "unknown", rule: "policy.requireCleanTree" })
+    );
+  });
+});
+
+describe.concurrent("staged lines and the disk", () => {
+  const files = (result: StepCheck, rule: string) =>
+    result.reasons.find((reason) => reason.rule === rule)?.files?.sort();
+
+  it("warns about partly staged, renamed, deleted and intent-to-add files", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    for (const name of ["part", "old", "kept", "same"]) write(repo, name, `${name}\n1\n2\n3\n`);
+    git(["add", "."], repo);
+    git(["commit", "-qm", "files"], repo);
+    write(repo, "part", "staged\n");
+    git(["add", "part"], repo);
+    write(repo, "part", "on disk\n");
+    git(["mv", "old", "new"], repo);
+    write(repo, "new", "old\n1\n2\n3\nmore\n");
+    git(["rm", "-q", "--cached", "kept"], repo);
+    write(repo, "same", "x\n");
+    git(["mv", "-f", "a", "A"], repo);
+    write(repo, "ita", "x\n");
+    git(["add", "-N", "ita"], repo);
+    const result = await check(repo, { operation: "commit" });
+    expect(files(result, "fact.staged-differs-from-disk")).toEqual(["kept", "new", "part"]);
+    expect(files(result, "fact.not-staged")).toEqual(["same"]);
+    expect(files(result, "fact.intent-to-add")).toEqual(["ita"]);
+    expect(result.verdict).toBe("reasons found");
+    const mixed = await check(repo, { operation: "reset" });
+    expect(files(mixed, "fact.loses-staged")).toEqual(["kept", "new", "part"]);
+  });
+
+  it("names few enough files in a reason to keep every reason in the answer", async () => {
+    const repo = freshRepo();
+    for (let i = 0; i < 25; i++) write(repo, `${"n".repeat(180)}${i}`, "x");
+    git(["add", "-N", "."], repo);
+    const result = await check(repo, { operation: "commit" });
+    const reason = result.reasons.find((found) => found.rule === "fact.intent-to-add");
+    expect(reason?.files?.join("").length).toBeLessThanOrEqual(2000);
+    expect((reason?.files?.length ?? 0) + (reason?.more ?? 0)).toBe(25);
+  });
+
+  it("sees the files that status is told to hide", async () => {
+    const repo = freshRepo();
+    git(["config", "core.autocrlf", "true"], repo);
+    for (const name of ["assumed", "skipped", "gone", "crlf", "sparse"])
+      write(repo, name, `${name}\n`);
+    git(["add", "."], repo);
+    git(["commit", "-qm", "files"], repo);
+    git(["update-index", "--assume-unchanged", "assumed", "gone", "crlf"], repo);
+    git(["update-index", "--skip-worktree", "skipped", "sparse"], repo);
+    write(repo, "assumed", "other\n");
+    write(repo, "skipped", "other\n");
+    write(repo, "crlf", "crlf\r\n");
+    fs.rmSync(path.join(repo, "gone"));
+    fs.rmSync(path.join(repo, "sparse"));
+    await accept(repo, { requireCleanTree: ["reset"] });
+    git(["add", POLICY_FILE], repo);
+    git(["commit", "-qm", "policy"], repo);
+    const result = await check(repo, { operation: "commit" });
+    expect(files(result, "fact.hidden-changes")).toEqual(["assumed", "gone", "skipped"]);
+    const hard = await check(repo, { operation: "reset", mode: "hard" });
+    expect(hard.policyAllows).toBe(false);
+  });
+
+  it("says so when there are too many marked files to compare", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    const names = Array.from({ length: MARKED_LIMIT + 1 }, (_, i) => `f${i}`);
+    for (const name of names) write(repo, name, "x");
+    git(["add", "."], repo);
+    git(["update-index", "--assume-unchanged", ...names], repo);
+    const result = await check(repo, { operation: "commit" });
+    expect(rulesOf(result)).toContain("fact.work-tree");
+  });
+});
+
+describe.concurrent("tampering with the file", () => {
+  const forced: Step = { operation: "push", to: "main", force: "plain" };
+
+  it("keeps the accepted rules when the file is loosened, removed or replaced", async () => {
+    const repo = freshRepo();
+    await accept(repo, PROTECT_MAIN);
+    expect((await check(repo, forced)).policy.file).toBe("accepted");
+
+    write(repo, POLICY_FILE, policy({}));
+    const loosened = await check(repo, forced);
+    expect(loosened).toMatchObject({ policyAllows: false, policy: { file: "differs" } });
+    expect(loosened.reasons).toContainEqual(expect.objectContaining({ source: "accepted" }));
+    expect(loosened.limits.join()).toContain("differs from the accepted one");
+
+    fs.rmSync(path.join(repo, POLICY_FILE));
+    const removed = await check(repo, forced);
+    expect(removed).toMatchObject({ policyAllows: false, policy: { file: "removed" } });
+
+    // Another branch with its own, weaker file.
+    git(["switch", "-q", "-c", "weak"], repo);
+    write(repo, POLICY_FILE, policy({ protectedBranches: ["other"] }));
+    git(["add", POLICY_FILE], repo);
+    git(["commit", "-qm", "weak"], repo);
+    expect((await check(repo, forced)).policyAllows).toBe(false);
+  });
+
+  it("applies a file nobody accepted, and what a changed file adds", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    write(repo, POLICY_FILE, policy(PROTECT_MAIN));
+    const unaccepted = await check(repo, forced);
+    expect(unaccepted).toMatchObject({ policyAllows: false, policy: { file: "not accepted" } });
+    expect(unaccepted.reasons).toContainEqual(expect.objectContaining({ source: "not accepted" }));
+    expect(unaccepted.limits.join()).toContain("is not accepted");
+
+    await accept(repo, { forbidForce: ["reset-hard"] });
+    write(repo, POLICY_FILE, policy(PROTECT_MAIN));
+    expect((await check(repo, forced)).policyAllows).toBe(false);
+    expect((await check(repo, { operation: "reset", mode: "hard" })).policyAllows).toBe(false);
+  });
+
+  it("refuses with a broken file or a damaged record, whatever else holds", async () => {
+    const repo = freshRepo();
+    const commonDir = await accept(repo, {});
+    write(repo, POLICY_FILE, "{");
+    const broken = await check(repo, { operation: "commit" });
+    expect(broken).toMatchObject({ verdict: "refused", policy: { file: "refused" } });
+    expect(rulesOf(broken)).toContain("policy.file");
+
+    fs.rmSync(path.join(repo, POLICY_FILE));
+    fs.writeFileSync(acceptedFile(commonDir), "{");
+    const damaged = await check(repo, { operation: "commit" });
+    expect(damaged.policyAllows).toBe(false);
+    expect(rulesOf(damaged)).toContain("policy.accepted");
+  });
+
+  it("shares the accepted rules with linked worktrees and a bare repository", async () => {
+    const repo = freshRepo();
+    await accept(repo, PROTECT_MAIN);
+    const linked = gitPath(tempDir(), "linked");
+    git(["worktree", "add", "-q", "-b", "other", linked], repo);
+    const inLinked = await check(linked, forced);
+    expect(inLinked).toMatchObject({ policyAllows: false, policy: { file: "removed" } });
+
+    const bare = gitPath(tempDir(), "bare.git");
+    git(["clone", "-q", "--bare", repo, bare], tempDir());
+    const tree = gitPath(tempDir(), "tree");
+    git(["worktree", "add", "-q", tree, "main"], bare);
+    await accept(tree, PROTECT_MAIN);
+    const inBare = await check(bare, { operation: "push", force: "plain" });
+    expect(inBare).toMatchObject({ policyAllows: false, policy: { file: "not read" } });
+    await expect(check(bare, { operation: "commit" })).rejects.toThrow("no work tree");
+    await expect(check(bare, { operation: "rebase" })).rejects.toThrow("no work tree");
+    await expect(check(bare, { operation: "reset" })).rejects.toThrow("no work tree");
+  });
+});
+
+describe.concurrent("ggl policy and check as commands", () => {
+  const terminal = (typed: string) => ({ isTerminal: true, ask: () => Promise.resolve(typed) });
+
+  it("accepts only a folder name typed on a terminal", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    write(repo, POLICY_FILE, policy(PROTECT_MAIN));
+    const piped = await ggl(["policy", "accept"], repo, { ask: () => Promise.resolve("work") });
+    expect(piped).toMatchObject({ code: 1, err: expect.stringContaining("terminal") });
+    expect((await ggl(["policy", "accept"], repo, terminal("yes"))).code).toBe(1);
+    for (const argv of [
+      ["policy", "accept", "--yes"],
+      ["policy", "forget"]
+    ]) {
+      expect((await ggl(argv, repo, terminal("work"))).code).toBe(2);
+    }
+    const { commonDir } = await resolveRepo(repo, gitBinary);
+    expect(readAccepted(commonDir)).toEqual({ state: "none" });
+  });
+
+  it("shows the rules with hidden characters visible and stores what it showed", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    write(repo, POLICY_FILE, policy({ protectedBranches: ["m\u0430in"] }));
+    let asked = "";
+    const result = await gglJson(["policy", "accept"], repo, {
+      isTerminal: true,
+      ask: (question) => {
+        asked = question;
+        // Changed while the person reads.
+        write(repo, POLICY_FILE, policy({}));
+        return Promise.resolve("work");
+      }
+    });
+    expect(asked).toContain(
+      "Protected branches: m\u0430in (holds characters outside ASCII: U+430)"
+    );
+    expect(result.envelope.data).toMatchObject({
+      action: "accepted",
+      accepted: { protectedBranches: ["m\u0430in"] },
+      differs: true
+    });
+    // The second time, what is replaced is shown too.
+    await ggl(["policy", "accept"], repo, {
+      isTerminal: true,
+      ask: (question) => {
+        asked = question;
+        return Promise.resolve("no");
+      }
+    });
+    expect(asked).toMatch(
+      /Accepted until now:\n {2}Protected branches: m.*\n.*\nRules of .*\n {2}No restrictions/
+    );
+    expect((await ggl(["policy"], repo)).out).toContain("differs from the accepted one");
+  });
+
+  it("accepts nothing from a broken or missing file", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    const ask = () => Promise.reject(new Error("must not ask"));
+    const missing = await ggl(["policy", "accept"], repo, { isTerminal: true, ask });
+    expect(missing.err).toContain("There is no");
+    write(repo, POLICY_FILE, '{"version":1,"x\u202e":1}');
+    const broken = await ggl(["policy", "accept"], repo, { isTerminal: true, ask });
+    expect(broken.err).toContain("unknown key");
+    expect(broken.err).not.toContain("\u202e");
+  });
+
+  it("can't be reached through a batch", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    const questions = [
+      { command: "policy", action: "accept" },
+      { command: "check", operation: "push" }
+    ];
+    const argv = ["batch", "--questions", JSON.stringify(questions)];
+    const { envelope } = await gglJson(argv, repo);
+    expect(envelope.data).toMatchObject({
+      answers: [
+        { ok: false, error: { code: "bad_input" } },
+        { ok: true, command: "check" }
+      ]
+    });
+  });
+
+  it("reads nothing of a repository that is not trusted", async () => {
+    const repo = freshRepo();
+    write(repo, POLICY_FILE, policy(PROTECT_MAIN));
+    for (const argv of [["check", "push"], ["policy"], ["policy", "accept"]]) {
+      expect((await ggl(argv, repo, terminal("work"))).code).toBe(3);
+    }
+  });
+
+  it("refuses options that the operation does not take", async () => {
+    for (const argv of [
+      ["check"],
+      ["check", "merge"],
+      ["check", "commit", "--force"],
+      ["check", "push", "--force", "--force-with-lease"],
+      ["check", "push", "--delete", "--force"],
+      ["check", "push", "--mirror"],
+      ["check", "reset", "--hard"],
+      ["check", "reset", "--mode", "harder"],
+      ["check", "reset", "--onto", "x"]
+    ]) {
+      expect((await ggl(argv, tempDir())).code).toBe(2);
+    }
+    const repo = freshRepo();
+    await trust(repo);
+    for (const argv of [
+      ["check", "reset", "--target=--hard"],
+      ["check", "rebase", "--branch", "nope"],
+      ["check", "push", "--remote", "nope"]
+    ]) {
+      expect((await ggl(argv, repo)).code).toBe(2);
+    }
+  });
+
+  it("changes nothing in the repository", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    git(["update-index", "--assume-unchanged", "f"], repo);
+    write(repo, "f", "changed");
+    // A stale time, which a plain `git status` would write into the index.
+    fs.utimesSync(path.join(repo, "a"), new Date(0), new Date(0));
+    const snapshot = () =>
+      fs
+        .readdirSync(repo, { recursive: true, encoding: "utf8" })
+        .sort()
+        .map((name) => {
+          const stat = fs.statSync(path.join(repo, name));
+          return `${name} ${stat.isFile() ? fs.readFileSync(path.join(repo, name), "base64") : ""}`;
+        });
+    const before = snapshot();
+    for (const argv of [["commit"], ["push", "--force"], ["reset", "--mode", "hard"], ["rebase"]]) {
+      expect((await ggl(["check", ...argv], repo)).code).toBe(0);
+    }
+    expect(snapshot()).toEqual(before);
+  });
+});

@@ -111,6 +111,7 @@ describe("the older lifecycle", () => {
       "search",
       "why",
       "lost",
+      "check",
       "window"
     ]);
     for (const tool of tools) {
@@ -142,7 +143,7 @@ describe("the 2026-07-28 lifecycle", () => {
     expect(found.ttlMs).toBeGreaterThan(0);
     const list = (await ask(line(2, "tools/list", { _meta: meta }))).result;
     expect(list).toMatchObject({ resultType: "complete", cacheScope: "public" });
-    expect(list.tools).toHaveLength(14);
+    expect(list.tools).toHaveLength(15);
   });
 
   it("refuses another version and a request without its fields", async () => {

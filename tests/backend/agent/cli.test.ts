@@ -45,7 +45,7 @@ describe("the command line", () => {
     expect(() => checkInput(brief, { repo: "a\0b" })).toThrow("Not a valid value");
   });
 
-  it("never offers trust to an MCP client", () => {
+  it("never offers trust or policy to an MCP client", () => {
     expect(commands.filter((command) => command.mcp).map((command) => command.name)).toEqual([
       "brief",
       "diff",
@@ -60,6 +60,7 @@ describe("the command line", () => {
       "search",
       "why",
       "lost",
+      "check",
       "window"
     ]);
   });
