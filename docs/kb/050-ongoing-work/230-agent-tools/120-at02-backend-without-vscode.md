@@ -7,7 +7,7 @@ summary: >-
 
 # AT02 — Backend without `vscode`
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: —
 

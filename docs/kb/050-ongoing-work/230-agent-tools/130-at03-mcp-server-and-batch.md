@@ -6,7 +6,7 @@ summary: >-
 
 # AT03 — MCP server and `batch`
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT01
 

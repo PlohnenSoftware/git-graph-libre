@@ -6,7 +6,7 @@ summary: >-
 
 # AT11 — Conflict packet
 
-Status: waiting on AT01, AT02
+Status: ready
 
 Needs: AT01, AT02
 

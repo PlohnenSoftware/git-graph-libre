@@ -6,7 +6,7 @@ summary: >-
 
 # AT04 — Set up in VS Code
 
-Status: waiting on AT03
+Status: ready
 
 Needs: AT03
 

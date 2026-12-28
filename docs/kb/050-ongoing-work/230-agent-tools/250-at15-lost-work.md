@@ -6,7 +6,7 @@ summary: >-
 
 # AT15 — Lost work finder
 
-Status: waiting on AT01, AT02
+Status: ready
 
 Needs: AT01, AT02
 

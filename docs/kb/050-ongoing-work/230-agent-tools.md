@@ -9,7 +9,8 @@ summary: >-
 
 # Agent tools (GGL4Agents)
 
-Status: planned (`2026-12-27`). Nothing is built. The maintainer asked for
+Status: in progress (`2026-12-28`). AT01, AT02 and AT03 are integrated on
+`agents`; AT04, AT05, AT11, AT14 and AT15 are ready. The maintainer asked for
 multi-agent implementation, which replaces "no slices for now" in the memorandum
 "Tools for AI coding agents (`2026-12-25`)" (Future work). That page stays the
 reference for what each idea can and can't do.

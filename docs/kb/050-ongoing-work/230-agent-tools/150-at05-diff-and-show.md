@@ -6,7 +6,7 @@ summary: >-
 
 # AT05 — Size-limited `diff` and `show`
 
-Status: waiting on AT01, AT02
+Status: ready
 
 Needs: AT01, AT02
 

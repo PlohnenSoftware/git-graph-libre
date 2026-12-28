@@ -6,7 +6,7 @@ summary: >-
 
 # AT01 — The core, `brief` and `trust`
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: —
 
