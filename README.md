@@ -55,6 +55,15 @@ lists every feature, setting and command, with a search.
   ranking with `.mailmap` parity (`git shortlog -sne --all --no-merges`) and a
   7 × 24 **Commits by weekday and hour** activity heatmap across all refs,
   cached per repository and updated when the repository changes.
+- **Worktree Board**: **Show Worktree Board** (from the Command Palette) opens a
+  tab with one row per worktree: its branch, its local changes, how far it is
+  ahead of and behind its upstream, its last commit or checkout, the operation
+  that is stopped in it, and which other worktrees change the same files, with a
+  note where the changed lines likely overlap. It only reads, and offers no
+  action that changes a repository. It updates on **Refresh** and on changes it
+  sees in the open folder, which may miss work in other worktrees. It shows up
+  to 50 worktrees, compares each with up to 20 others, and gives each one 30
+  seconds; a missing or slow worktree shows why in its row.
 - **File history**: **Show File History** (from the Command Palette and editor
   or Explorer file context menus) lists commits touching a file across all refs,
   following renames (`git log --follow`), in a results dialog to reveal any

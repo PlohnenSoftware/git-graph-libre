@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A Worktree Board.** **Show Worktree Board** opens a tab with one row per
+  worktree: branch, local changes, ahead and behind, last commit or checkout,
+  a stopped operation, and which worktrees change the same files or likely the
+  same lines. It only reads.
 - **A `ggl` command for coding agents (first step).** `ggl brief` reports a
   repository's branch, upstream, changed files, running operation, stashes,
   worktrees and last commits as text or JSON, without VS Code and without
