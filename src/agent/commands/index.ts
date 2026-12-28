@@ -3,12 +3,16 @@
 import { AgentError } from "../envelope";
 import { createBatchCommand } from "./batch";
 import { briefCommand } from "./brief";
+import { diffCommand } from "./diff";
+import { showCommand } from "./show";
 import { trustCommand } from "./trust";
 import type { Command, CommandInput } from "./types";
 
 /** The command line and the MCP tool list are both built from this list. */
 export const commands: readonly Command[] = [
   briefCommand,
+  diffCommand,
+  showCommand,
   createBatchCommand({ find: findCommand, check: checkInput }),
   trustCommand
 ];

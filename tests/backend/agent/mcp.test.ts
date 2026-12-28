@@ -97,13 +97,13 @@ describe("the older lifecycle", () => {
     written.length = 0;
     expect((await ask(line("p", "ping"))).result).toEqual({});
     const { tools } = (await ask(line(2, "tools/list"))).result;
-    expect(tools.map((tool) => tool.name)).toEqual(["brief", "batch"]);
+    expect(tools.map((tool) => tool.name)).toEqual(["brief", "diff", "show", "batch"]);
     for (const tool of tools) {
       expect(tool.inputSchema.required).toContain("repo");
       expect(tool.inputSchema.additionalProperties).toBe(false);
     }
-    expect(tools[1].inputSchema.required).toEqual(["repo", "questions"]);
-    expect(tools[1].inputSchema.properties.questions.type).toBe("array");
+    expect(tools[3].inputSchema.required).toEqual(["repo", "questions"]);
+    expect(tools[3].inputSchema.properties.questions.type).toBe("array");
   });
 
   it("answers an unknown version with its latest, and keeps a known older one", async () => {
@@ -127,7 +127,7 @@ describe("the 2026-07-28 lifecycle", () => {
     expect(found.ttlMs).toBeGreaterThan(0);
     const list = (await ask(line(2, "tools/list", { _meta: meta }))).result;
     expect(list).toMatchObject({ resultType: "complete", cacheScope: "public" });
-    expect(list.tools).toHaveLength(2);
+    expect(list.tools).toHaveLength(4);
   });
 
   it("refuses another version and a request without its fields", async () => {
