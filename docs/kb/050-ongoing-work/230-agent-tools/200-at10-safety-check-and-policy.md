@@ -37,11 +37,13 @@ Each rule and each tamper case is tested; a broken file refuses, not allows.
 ## Report
 
 - **Agent / date:** Claude Sonnet 5.6 (claim and first version, interrupted),
-  Claude Opus 5.6 (review, fixes, docs), 2026-12-28.
+  Claude Opus 5.6 (review, fixes, docs), 2026-12-28 and 2026-12-29.
 - **Branch and commits:** `agent/AT10` — `f4399473 G` claim, `7d359348 G` first
   version (committed unverified), `6542d843 G`, `f852dc6a G`, `41deaca3 G`,
-  `c281faa8 G` and `4d42613c G` fixes with tests, `8a85903f G` docs, then this
-  report.
+  `c281faa8 G` and `4d42613c G` fixes with tests, `8a85903f G` docs, `90091c0c G`
+  report. After the review: `7cfa4419 G`, `c385d34e G`, `d5f2cbed G` and
+  `4031ae3b G`, then this report. `7877c63b G` is an empty `amend!` commit for
+  the integrator's `--autosquash`.
 - **Pull request:** none; an `agents` target is integrated directly.
 - **Changelog and docs:** `[Unreleased]` entry; README, "Command line for coding
   agents", new "Safety policy" and the MCP tool list; the contract page names the
@@ -59,8 +61,8 @@ Each rule and each tamper case is tested; a broken file refuses, not allows.
 
 ### Wrong answers in the first version
 
-Each has a test that fails on `7d359348` (15 of the 93 tests do). The first two
-groups were first tried by hand with real Git.
+Each has a test that fails on `7d359348` (15 of the 93 tests of that time do). The
+first two groups were first tried by hand with real Git.
 
 - **Policy allowed it:** a commit on a protected branch that someone checked out
   in the middle of a rebase; a plain `git rebase` that leaves out commits the
@@ -73,25 +75,63 @@ groups were first tried by hand with real Git.
   where HEAD or the target has a file in place of their folder.
 - **Not mentioned:** conflicts without a stopped operation (`stash pop`), replace
   refs in a rebase, a push in the middle of a rebase, `submodule.recurse` (answered
-  as unknown; a loss was not reproduced).
+  as unknown; the review showed that a hard reset then loses changes in a
+  submodule).
 - **A URL as push remote** matched no rule for `origin/main`, and its password was
   printed in `limits`.
+
+### What the review found
+
+An independent review of `90091c0c` found these. 20 of the now 110 tests fail on
+its sources, and with each of 24 parts of the fixes taken out one at a time, a
+test failed.
+
+- **Policy allowed it:** a push of a local symbolic ref (`master` that stands for
+  `main`), which Git carries out on `main`; a commit or reset of `main` with a
+  protected `trunk` that stands for it. Now every name of the moved branch counts.
+- **No reason found although work is lost:** a file or folder at the path of a
+  submodule, in either direction; an ignored file that one replayed commit of a
+  rebase adds and a later one removes; a staged file that a sparse checkout keeps
+  off the disk. File names that are not UTF-8 are now answered with `not known`.
+- **Smaller ones, fixed:** remotes in the old files `.git/remotes` and
+  `.git/branches` (`not known`); a second remote with one of the same addresses;
+  a staged executable bit with `core.fileMode=false`; Git variables in the
+  environment, which `check` ignores, are named in `limits`; a delete says when no
+  other ref holds the commits; a damaged record is shown as one; the
+  `requireCleanTree` answer names the submodules; Enter alone accepts no policy at
+  the root of a drive.
+- **Files with rules that never apply are refused:** `forbidOnProtected` without
+  `protectedBranches`, and the patterns `remotes/…`, `HEAD` and `@`.
+- **Found while checking the fixes:** a file in the place of a submodule that the
+  index has, which `reset --merge` and `--keep` overwrite; an ignored file in the
+  way of a conflicted one, which `reset --merge` overwrites.
 
 ### Checks
 
 - **Acceptance:** met. Every rule, every tamper case (loosened, removed, other
-  branch, unaccepted, broken file, damaged record, linked worktree, bare) and 26
+  branch, unaccepted, broken file, damaged record, linked worktree, bare) and 29
   broken files are tested; a broken file refuses.
-- **Generated work trees** (a script outside the repository, Linux, Git 2.98.0):
-  check was compared with what Git then did. 4,507 resets and rebases in 600
-  work trees: every lost file, staged version and commit was named, and no step
-  that lost something got `no reason found`. 1,560 pushes in 260 repositories
-  with random configuration: none that moved a protected branch against its rule
-  was allowed. In one, a symbolic ref that points at the pushed branch was not
-  among `branches`.
-- **Linux,** Git 2.98.0, `tests/backend/agent` and `agentTools.test.ts`: 461
+- **The review's scripts,** run on the fixed code (Linux, Git 2.98.0): every loss
+  and every wrong `policyAllows` they show is now named, refused or `not known`,
+  apart from a push that Git variables in the environment redirect (only
+  `limits` names them).
+- **Generated repositories,** compared with what Git then did (scripts outside the
+  repository, Linux, Git 2.98.0, code of `4031ae3b`):
+  - The review's script, with submodules, other versions of them and sparse
+    checkouts: 2,650 resets and rebases in 530 work trees. Every loss was named,
+    apart from two steps that ended in an error, which counts as a refusal. The
+    machine was overloaded then; the same seed later ran 255 steps without one.
+  - The review's histories: 1,474 steps in 134 repositories, about half of them
+    rich in symbolic refs. No step was allowed that moved a protected branch
+    against its rule.
+  - My own, from before the review: 2,248 resets and rebases in 300 work trees and
+    1,200 pushes in 200 repositories, with nothing lost unnamed and nothing
+    wrongly allowed. They had found none of the above, because they made no
+    submodules, sparse checkouts or commits that are undone within a rebase.
+- **Linux,** Git 2.98.0, `tests/backend/agent` and `agentTools.test.ts`: 478
   passed, 1 skipped (Windows only).
-- **Windows,** Git 2.56.1, the same tests: 454 passed, 10 skipped.
+- **Windows,** Git 2.56.1, the same tests at `d5f2cbed`: 471 passed, 10 skipped;
+  `check.test.ts` at `4031ae3b`: 110 passed.
 - `tsc --noEmit` for `src` and `tests`, strict Biome on the touched files,
   `node esbuild.js` and `kb:check`: clean. The built command was run on the
   README's example. `l10n:check` not run (no extension string changed). Sonar:
@@ -104,8 +144,14 @@ groups were first tried by hand with real Git.
   real terminal (the tests answer the question themselves), very large work
   trees.
 - **Open questions / follow-ups:**
+  - `ggl trust` at the root of a drive takes Enter for the folder's name, which is
+    empty there. Not changed, as the review asked.
   - `requireCleanTree` can't be met with a checked-out submodule, because
     submodule work trees are not entered.
-  - A second remote with the same URL under another name is not seen as
-    `origin`; the README says that `main` covers every remote.
+  - In a rebase, a file that a conflict or a renamed folder puts under a new name
+    is not looked for; `limits` says so.
+  - A symbolic ref on the server itself can't be seen from here.
+  - With Git variables such as `GIT_CONFIG_COUNT` set, a Git command can do
+    something else than what `check` judged. AT18 to AT20 should start Git without
+    them, as `ggl` does.
   - A push or reset that Git itself refuses is not always predicted.
