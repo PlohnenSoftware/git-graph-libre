@@ -682,6 +682,7 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     rebaseDropNoticeMany: translate("rebase.dropNoticeMany"),
     rebaseMergeNoticeOne: translate("rebase.mergeNoticeOne"),
     rebaseMergeNoticeMany: translate("rebase.mergeNoticeMany"),
+    rebaseMergeProposalBlocked: translate("rebase.mergeProposalBlocked"),
     rebasePublishedWarningOne: translate("rebase.publishedWarningOne"),
     rebasePublishedWarningMany: translate("rebase.publishedWarningMany"),
     rebasePreflightInProgress: translate("rebase.preflightInProgress"),

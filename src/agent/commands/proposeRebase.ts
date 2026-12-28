@@ -126,6 +126,16 @@ async function buildProposal(
   const hashes = range.map((commit) => commit.hash);
   const checked = validateTodo(entries, hashes, base.commit ?? "");
   if (!checked.ok) throw new AgentError("bad_input", rejectionText(checked.rejection));
+  const parentsByHash = new Map(range.map((commit) => [commit.hash, commit.parents]));
+  const keptMerge = entries.find(
+    (entry) => entry.action !== "drop" && (parentsByHash.get(entry.hash)?.length ?? 0) > 1
+  );
+  if (keptMerge !== undefined) {
+    throw new AgentError(
+      "bad_input",
+      `A plan can only drop a merge commit: ${keptMerge.hash} is one, and is a ${keptMerge.action}.`
+    );
+  }
   if (changesNothing(entries, range, base.commit)) {
     throw new AgentError("bad_input", "This plan changes nothing.");
   }

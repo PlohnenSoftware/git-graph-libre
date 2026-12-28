@@ -63,6 +63,8 @@ const STATE_TEXTS: Readonly<Record<ProposalState, string>> = {
   refused: "the person wanted to start it, but the window refused; nothing was started",
   started: "the person started it, and it is running",
   completed: "the person started it, and it is done",
+  autostashConflict:
+    "the rebase is done, but the stashed uncommitted changes did not reapply cleanly and are still in the working tree as conflicts; look at the repository",
   stopped: "the person started it, and it has stopped on the way; look at the repository",
   failed: "the person started it, and it failed"
 };

@@ -169,6 +169,20 @@ function renderLongRangeNoticeHtml(state: RebaseEditorState): string {
 function renderMergeNoticeHtml(state: RebaseEditorState, shortHashLength: number): string {
   const merges = getMergeCommits(state);
   if (merges.length === 0) return "";
+  if (state.proposal !== null) {
+    const kept = merges.filter((row) => row.action !== "drop");
+    if (kept.length === 0) return "";
+    const blocked = l10n.rebaseMergeProposalBlocked.replace(
+      "{0}",
+      () => formatHashList(kept, shortHashLength)
+    );
+    return (
+      '<div class="rebaseEditorNotice rebaseEditorNotice-error" role="alert">' +
+      `<span class="rebaseEditorNoticeIcon">${octicon("alert")}</span>` +
+      `<span class="rebaseEditorNoticeText">${escapeHtml(blocked)}</span>` +
+      "</div>"
+    );
+  }
   const hashes = formatHashList(merges, shortHashLength);
   const text =
     merges.length === 1

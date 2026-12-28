@@ -8,6 +8,8 @@ import { DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY } from "@/contextMenuVisibility
 import { getWebviewLocalizedStrings } from "@/extension/webviewL10n";
 import type * as GGL from "@/types";
 import {
+  armProposal,
+  canStartInteractiveRebase,
   createProposalState,
   distinctHashLength,
   hasMisleadingCharacters,
@@ -196,6 +198,32 @@ describe("the editor with a proposal", () => {
     expect(notice).toContain(strings.rebaseProposalMessageOne);
     expect(find(".rebaseEditorTitle").textContent).toBe(strings.rebaseProposalTitle);
     expect(find(".rebaseEditorTarget").textContent).toBe(`Rebase feature onto main (${BASE})`);
+  });
+
+  it("cannot start while a merge commit is kept, and says so", () => {
+    const commits = [
+      commit(HASH_A, "Commit A"),
+      commit(HASH_B, "Merge side", { isMerge: true, parents: [HASH_A, SIDE_HASH] }),
+      commit(HASH_C, "Commit C")
+    ];
+    const kept: TodoEntry[] = [
+      { action: "pick", hash: HASH_A },
+      { action: "pick", hash: HASH_B },
+      { action: "pick", hash: HASH_C }
+    ];
+    const keptState = armProposal(createProposalState(proposed({ entries: kept }, { commits, mergeCount: 1 }), ""));
+    expect(canStartInteractiveRebase(keptState)).toBe(false);
+    open(proposed({ entries: kept }, { commits, mergeCount: 1 }));
+    expect(find(".rebaseEditorNotices").textContent).toContain("can only drop a merge commit");
+    const dropped: TodoEntry[] = [
+      { action: "pick", hash: HASH_A },
+      { action: "drop", hash: HASH_B },
+      { action: "pick", hash: HASH_C }
+    ];
+    const droppedState = armProposal(
+      createProposalState(proposed({ entries: dropped }, { commits, mergeCount: 1 }), "")
+    );
+    expect(canStartInteractiveRebase(droppedState)).toBe(true);
   });
 
   it("sends the text of every message box, so an agent message equal to the preview is kept", () => {

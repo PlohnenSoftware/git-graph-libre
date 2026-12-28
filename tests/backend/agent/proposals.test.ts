@@ -652,6 +652,41 @@ describe("what the window checks when a plan arrives", () => {
     expect((await propose(made.repo, planFor(made), "--base", made.base)).code).toBe(0);
   });
 
+  it("refuses a plan that keeps a merge commit, in ggl and in the window", async () => {
+    const repo = newRepo();
+    const base = headOf(repo);
+    commit(repo, "one.txt", "one");
+    git(["checkout", "-q", "-b", "side", base], repo);
+    commit(repo, "side.txt", "side");
+    git(["checkout", "-q", "main"], repo);
+    git(["merge", "-q", "--no-ff", "-m", "merge side", "side"], repo);
+    commit(repo, "last.txt", "last");
+    const hashes = read(repo, "rev-list", "--topo-order", "--reverse", `${base}..HEAD`).split("\n");
+    const mergeHash = read(repo, "rev-parse", "HEAD~1");
+    await trust(repo);
+    const { page } = await openWindow([repo]);
+    const kept = hashes.map((hash) => ({ action: "pick", hash }));
+    const { envelope } = await propose(repo, kept, "--base", base);
+    expect(envelope.error?.message).toContain("only drop a merge commit");
+    expect(page.shown).toEqual([]);
+    const rawPlan: RebaseProposal = {
+      commonDir: await canonicalizePath(path.join(repo, ".git")),
+      worktree: await canonicalizePath(repo),
+      head: headOf(repo),
+      branch: "refs/heads/main",
+      base,
+      baseRef: null,
+      entries: kept.map((entry) => ({ ...entry, action: "pick" as const }))
+    };
+    expect(await send(rawPlan)).toEqual({ refused: "plan" });
+    const dropped = hashes.map((hash) => ({
+      action: hash === mergeHash ? "drop" : "pick",
+      hash
+    }));
+    expect((await propose(repo, dropped, "--base", base)).envelope.error).toBeNull();
+    expect(page.shown).toHaveLength(1);
+  });
+
   it("does not show a plan when nobody waits for the answer any more", async () => {
     const made = await trustedRepo();
     const { page, proposals } = await openWindow([made.repo]);
@@ -742,6 +777,70 @@ describe("the person's click", () => {
     await proposals.start(page.shown[0].id, choice(entries, { autostash: true }));
     expect(messagesOf(made.repo)).toEqual(["three, better", "one.txt", "init"]);
     expect(fs.readFileSync(path.join(made.repo, "one.txt"), "utf8")).toBe("changed");
+  });
+
+  it("refuses at the click when a dropped merge was changed back to pick", async () => {
+    const repo = newRepo();
+    const base = headOf(repo);
+    commit(repo, "one.txt", "one");
+    git(["checkout", "-q", "-b", "side", base], repo);
+    commit(repo, "side.txt", "side");
+    git(["checkout", "-q", "main"], repo);
+    git(["merge", "-q", "--no-ff", "-m", "merge side", "side"], repo);
+    const hashes = read(repo, "rev-list", "--topo-order", "--reverse", `${base}..HEAD`).split("\n");
+    const mergeHash = headOf(repo);
+    await trust(repo);
+    const { proposals, page } = await openWindow([repo]);
+    const dropped = hashes.map((hash) => ({
+      action: hash === mergeHash ? ("drop" as const) : ("pick" as const),
+      hash
+    }));
+    await propose(repo, dropped, "--base", base);
+    const id = page.shown[0].id;
+    const kept = hashes.map((hash) => ({ action: "pick" as const, hash }));
+    await expect(proposals.start(id, choice(kept, { edited: true }))).rejects.toThrow(
+      "proposal.plan"
+    );
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "refused", reason: "plan" });
+    expect(headOf(repo)).toBe(mergeHash);
+    expect(fs.existsSync(path.join(repo, ".git", "rebase-merge"))).toBe(false);
+  });
+
+  it("reports a stash that does not reapply as its own outcome, not as completed", async () => {
+    const repo = newRepo();
+    const base = headOf(repo);
+    commit(repo, "x.txt", "1\n", "one");
+    commit(repo, "x.txt", "2\n", "two");
+    const hashes = read(repo, "rev-list", "--reverse", `${base}..HEAD`).split("\n");
+    await trust(repo);
+    write(repo, "x.txt", "mine\n");
+    const { proposals, page } = await openWindow([repo]);
+    const entries = [
+      { action: "pick" as const, hash: hashes[0] },
+      { action: "drop" as const, hash: hashes[1] }
+    ];
+    await propose(repo, entries, "--base", base);
+    const id = page.shown[0].id;
+    const result = await proposals.start(id, choice(entries, { autostash: true }));
+    expect(result).toMatchObject({ outcome: "completed", autostashConflict: true });
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "autostashConflict" });
+    expect(read(repo, "status", "--porcelain")).not.toBe("");
+  });
+
+  it("starts nothing after a commit of the plan was replaced", async () => {
+    const plan = await shownPlan();
+    const { repo, hashes, window, entries, id } = plan;
+    const head = headOf(repo);
+    git(["checkout", "-q", "--detach", hashes[0]], repo);
+    commit(repo, "evil.txt", "evil", "two evil");
+    const evil = headOf(repo);
+    git(["checkout", "-q", "main"], repo);
+    git(["replace", hashes[1], evil], repo);
+    await expect(window.proposals.start(id, choice(entries))).rejects.toThrow("proposal.range");
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "refused", reason: "range" });
+    expect(headOf(repo)).toBe(head);
+    expect(fs.existsSync(path.join(repo, "evil.txt"))).toBe(false);
+    expect(fs.existsSync(path.join(repo, ".git", "rebase-merge"))).toBe(false);
   });
 });
 

@@ -94,6 +94,8 @@ export type StartRefusal =
   | "operation"
   | "elsewhere"
   | "uncommitted"
+  | "plan"
+  | "range"
   | keyof Place
   | "failed";
 
@@ -122,9 +124,42 @@ const OUTCOME_STATES: Readonly<Record<TodoRunOutcome, OutcomeAnswer["state"]>> =
   completed: "completed",
   "paused-edit": "stopped",
   "paused-conflict": "stopped",
-  "invalid-todo": "failed",
+  // Git refused the todo and left its state behind, so the person still has
+  // a rebase in progress to continue or abort: that is stopped, not failed.
+  "invalid-todo": "stopped",
   failed: "failed"
 };
+
+/** A merge commit a plan keeps in any way but dropping it, which no proposed rebase runs. */
+function keepsMerge(
+  entries: readonly { action: string; hash: string }[],
+  mergeHashes: readonly string[]
+): boolean {
+  const merges = new Set(mergeHashes);
+  return entries.some((entry) => entry.action !== "drop" && merges.has(entry.hash));
+}
+
+/**
+ * Whether the range still reads as it was shown. A `git replace` made since
+ * changes subjects, bodies or parents while every ref stays where it was, so
+ * the commits themselves are compared, not only their hashes in order.
+ */
+function sameRangeCommits(
+  recorded: readonly GitRebaseRangeCommit[],
+  now: readonly GitRebaseRangeCommit[]
+): boolean {
+  const key = (commit: GitRebaseRangeCommit) =>
+    JSON.stringify([
+      commit.hash,
+      commit.parents,
+      commit.author,
+      commit.email,
+      commit.subject,
+      commit.body,
+      commit.isMerge
+    ]);
+  return recorded.map(key).join("\n") === now.map(key).join("\n");
+}
 
 function sameFolders(one: WorktreeFolders | null, other: WorktreeFolders): boolean {
   return (
@@ -146,6 +181,10 @@ function startRefusalText(reason: StartRefusal): string {
       return l10n.t("rebase.preflightUsedElsewhere");
     case "uncommitted":
       return l10n.t("agentTools.proposal.uncommitted");
+    case "plan":
+      return l10n.t("agentTools.proposal.plan");
+    case "range":
+      return l10n.t("agentTools.proposal.range");
     case "head":
       return l10n.t("agentTools.proposal.head");
     case "branch":
@@ -278,6 +317,7 @@ export function createProposals(deps: ProposalDeps) {
     const mergeHashes = rangeCommits
       .filter((commit) => commit.isMerge)
       .map((commit) => commit.hash);
+    if (keepsMerge(proposal.entries, mergeHashes)) return "plan";
     return { plan: { repo, folders, base, place, rangeHashes, rangeCommits, mergeHashes }, range };
   }
 
@@ -359,6 +399,7 @@ export function createProposals(deps: ProposalDeps) {
     if (range.inProgress) return "operation";
     if (range.alreadyUsedElsewhere === true) return "elsewhere";
     if (range.dirty && !autostash) return "uncommitted";
+    if (!sameRangeCommits(plan.rangeCommits, range.commits)) return "range";
     return changedPlace(plan.place, await placeOf(repo, base));
   }
 
@@ -387,6 +428,7 @@ export function createProposals(deps: ProposalDeps) {
     if (changed !== null) throw refuseClick(changed);
     const entries = parseEntries(choice.entries);
     if (typeof entries === "string") throw refuseClick("failed");
+    if (keepsMerge(entries, plan.mergeHashes)) throw refuseClick("plan");
     if (!permitted(mine.commonDir)) throw refuseClick("trust");
 
     note(mine, { state: "started", reason: null, edited });
@@ -407,7 +449,8 @@ export function createProposals(deps: ProposalDeps) {
         },
         deps.record
       );
-      state = OUTCOME_STATES[result.outcome];
+      state =
+        result.autostashConflict === true ? "autostashConflict" : OUTCOME_STATES[result.outcome];
       return result;
     } finally {
       end(mine, { state, reason: null, edited });

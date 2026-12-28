@@ -106,6 +106,7 @@ export const PROPOSAL_STATES = [
   "refused",
   "started",
   "completed",
+  "autostashConflict",
   "stopped",
   "failed"
 ] as const;

@@ -374,6 +374,11 @@ export function canStartInteractiveRebase(state: RebaseEditorState): boolean {
   if (state.rows.length === 0) return false;
   if (!canActionBeFirstEntry(state.rows[0].action)) return false;
   if (hasEmptyRebaseMessage(state.rows)) return false;
+  // A proposed rebase can only drop a merge commit; keeping one in any
+  // other way leaves Git stopped in the middle of the rebase.
+  if (state.proposal !== null && state.rows.some((row) => row.isMerge && row.action !== "drop")) {
+    return false;
+  }
   // The person's own plan has to do something; a proposed one is a change as it stands.
   if (state.proposal === null ? !isRebaseStateModified(state) : !state.proposal.armed) return false;
   if (state.requirePublishedAck && getPublishedCommits(state).length > 0 && !state.publishedAcked) {
