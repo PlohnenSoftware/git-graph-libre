@@ -57,7 +57,8 @@ describe("the command line", () => {
       "changes",
       "search",
       "why",
-      "lost"
+      "lost",
+      "window"
     ]);
   });
 

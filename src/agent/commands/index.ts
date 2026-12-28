@@ -15,6 +15,7 @@ import { showCommand } from "./show";
 import { trustCommand } from "./trust";
 import type { Command, CommandInput } from "./types";
 import { whyCommand } from "./why";
+import { windowCommand } from "./window";
 
 /** The command line and the MCP tool list are both built from this list. */
 export const commands: readonly Command[] = [
@@ -29,6 +30,7 @@ export const commands: readonly Command[] = [
   searchCommand,
   whyCommand,
   lostCommand,
+  windowCommand,
   trustCommand,
   createInstructionsCommand(() => commands)
 ];

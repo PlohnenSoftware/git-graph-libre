@@ -1,0 +1,660 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import * as cp from "node:child_process";
+import { once } from "node:events";
+import * as fs from "node:fs";
+import * as net from "node:net";
+import * as os from "node:os";
+import * as path from "node:path";
+
+import * as esbuild from "esbuild";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { askWindows, MAX_WINDOWS } from "@/agent/channel/client";
+import {
+  channelAddress,
+  channelDir,
+  encode,
+  greeting,
+  isGreeting,
+  lineReader,
+  MAX_FOLDERS,
+  MAX_MESSAGE_BYTES,
+  parseRequest,
+  parseStatusAnswer,
+  readRegistrations
+} from "@/agent/channel/protocol";
+import type { WindowData } from "@/agent/commands/window";
+import { canonicalizePath } from "@/backend/utils/git";
+import {
+  createWindowChannel,
+  MAX_CONNECTIONS,
+  MAX_REQUESTS,
+  type WindowChannelDeps
+} from "@/extension/agentTools/channelServer";
+
+import { git, gitPath } from "../helpers";
+import { ggl, gglJson, isolate, newRepo, tempDir, trust, write } from "./fixture";
+
+isolate();
+
+const posix = process.platform !== "win32";
+const SECRET = "ab".repeat(32);
+const OTHER = "cd".repeat(32);
+
+let dir = "";
+const running: { dispose: () => void }[] = [];
+
+beforeEach(() => {
+  // A short name: the path of a socket has a length limit.
+  const config = tempDir("g-");
+  vi.stubEnv("GGL_CONFIG_DIR", config);
+  dir = path.join(config, "channel");
+});
+
+afterEach(() => {
+  for (const item of running.splice(0)) item.dispose();
+});
+
+type Window = { log: string[]; sync: () => Promise<void>; dispose: () => void };
+
+async function openWindow(deps: Partial<WindowChannelDeps> = {}): Promise<Window> {
+  const log: string[] = [];
+  const channel = createWindowChannel({
+    extensionVersion: "9.8.7",
+    enabled: () => true,
+    workspaceTrusted: () => true,
+    repositories: () => [],
+    log: (line) => log.push(line),
+    ...deps
+  });
+  running.push(channel);
+  await channel.sync();
+  return { ...channel, log };
+}
+
+/** The one window in the folder: its file, its address and its secrets. */
+function registered() {
+  const [found, ...others] = readRegistrations(dir);
+  expect(others).toEqual([]);
+  if (found?.secrets === null || found === undefined) throw new Error("no window");
+  const address = channelAddress(dir, found.id);
+  if (address === null) throw new Error("no address");
+  return { ...found, secrets: found.secrets, address };
+}
+
+/** What a client that speaks for itself gets back, and that the window hung up. */
+function talk(address: string, ...messages: string[]): Promise<string> {
+  return new Promise((resolve) => {
+    let received = "";
+    const socket = net.createConnection(address, () => {
+      for (const message of messages) socket.write(message);
+    });
+    socket.on("data", (chunk) => {
+      received += String(chunk);
+    });
+    socket.on("error", () => undefined);
+    socket.on("close", () => resolve(received));
+  });
+}
+
+async function commonDirOf(repo: string): Promise<string> {
+  return canonicalizePath(path.join(repo, ".git"));
+}
+
+/** The number of a process that has ended. */
+async function deadPid(): Promise<number> {
+  const child = cp.spawn(process.execPath, ["-e", ""]);
+  await once(child, "exit");
+  return child.pid ?? 0;
+}
+
+function register(id: string, fields: object = {}): string {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = path.join(dir, `${id}.json`);
+  const registration = {
+    protocol: 1,
+    host: os.hostname(),
+    pid: process.pid,
+    token: SECRET,
+    windowToken: OTHER,
+    ...fields
+  };
+  fs.writeFileSync(file, JSON.stringify(registration));
+  return file;
+}
+
+/** Something else that listens where a window is said to be. */
+async function impostor(id: string, onConnection: (socket: net.Socket) => void): Promise<void> {
+  const address = channelAddress(dir, id);
+  const sockets: net.Socket[] = [];
+  const server = net.createServer((socket) => {
+    sockets.push(socket);
+    socket.on("error", () => undefined);
+    onConnection(socket);
+  });
+  server.listen(address);
+  await once(server, "listening");
+  running.push({
+    dispose() {
+      server.close();
+      for (const socket of sockets) socket.destroy();
+    }
+  });
+}
+
+const ID = "0123456789abcdef";
+const status = (commonDir: string) => ({ request: "status" as const, commonDir });
+
+describe("the messages", () => {
+  it("accepts only a complete greeting with the right token", () => {
+    expect(isGreeting(greeting(SECRET), SECRET)).toBe(true);
+    for (const wrong of [
+      greeting(OTHER),
+      "",
+      "null",
+      "[]",
+      "nonsense",
+      "{}",
+      `{"protocol":1}`,
+      `{"token":"${SECRET}"}`,
+      `{"protocol":2,"token":"${SECRET}"}`,
+      `{"protocol":"1","token":"${SECRET}"}`,
+      `{"protocol":1,"token":"${SECRET.slice(1)}"}`,
+      `{"protocol":1,"token":["${SECRET}"]}`,
+      `{"protocol":1,"token":"${SECRET}","env":{}}`,
+      `{"protocol":1,"token":"${SECRET}","__proto__":{}}`
+    ]) {
+      expect(isGreeting(wrong, SECRET), wrong).toBe(false);
+    }
+  });
+
+  it("accepts only the one request, without another field", () => {
+    expect(parseRequest(`{"request":"status","commonDir":"/r/.git"}`)).toEqual(status("/r/.git"));
+    for (const wrong of [
+      `{"request":"status"}`,
+      `{"request":"status","commonDir":""}`,
+      `{"request":"status","commonDir":7}`,
+      `{"request":"rebase","commonDir":"/r/.git"}`,
+      `{"request":"status","commonDir":"/r/.git","command":"calc"}`,
+      `{"request":"status","commonDir":"/r/.git","git":"/tmp/git"}`,
+      `{"request":"status","commonDir":"/r/.git","env":{"PATH":"/tmp"}}`
+    ]) {
+      expect(parseRequest(wrong), wrong).toBeNull();
+    }
+  });
+
+  it("refuses an answer of another shape", () => {
+    const answer = { version: "1", folders: ["/r"], total: 1 };
+    expect(parseStatusAnswer(JSON.stringify(answer))).toEqual(answer);
+    const folders = new Array(MAX_FOLDERS + 1).fill("/r");
+    for (const wrong of [
+      { ...answer, total: 0 },
+      { ...answer, folders: [1] },
+      { ...answer, folders, total: folders.length },
+      { ...answer, extra: true },
+      { version: "1" }
+    ]) {
+      expect(parseStatusAnswer(JSON.stringify(wrong))).toBeNull();
+    }
+  });
+
+  it("puts lines together from any pieces and stops at the limit", () => {
+    const lines: string[] = [];
+    let tooLong = 0;
+    const read = lineReader(
+      (line) => lines.push(line),
+      () => tooLong++
+    );
+    for (const piece of ["o", "ne\ntw", "o\n\n"]) read(Buffer.from(piece));
+    // One character that arrives in two pieces.
+    const [first, second] = Buffer.from("Ł");
+    read(Buffer.from([first]));
+    read(Buffer.from([second, 10]));
+    expect(lines).toEqual(["one", "two", "", "Ł"]);
+    for (let sent = 0; sent < MAX_MESSAGE_BYTES; sent += 1024) read(Buffer.alloc(1024, "x"));
+    expect(tooLong).toBe(1);
+    read(Buffer.from(`\n${"x".repeat(MAX_MESSAGE_BYTES)}\n`));
+    expect(tooLong).toBe(2);
+    expect(() => encode({ text: "x".repeat(MAX_MESSAGE_BYTES) })).toThrow("too long");
+  });
+});
+
+describe("where windows register", () => {
+  it("keeps to a folder of the user", () => {
+    expect(channelDir({ GGL_CONFIG_DIR: dir }, "win32", "h")).toBe(path.join(dir, "channel"));
+    expect(channelDir({ LOCALAPPDATA: "L", APPDATA: "R" }, "win32", "h")).toBe(
+      path.join("L", "git-graph-libre", "channel")
+    );
+    expect(channelDir({}, "win32", "h")).toBe(
+      path.join("h", "AppData", "Local", "git-graph-libre", "channel")
+    );
+    expect(channelDir({}, "linux", "h")).toBe(
+      path.join("h", ".config", "git-graph-libre", "channel")
+    );
+  });
+
+  it("knows how long the path of a socket may be", () => {
+    const longest = "/".padEnd(103 - `/${ID}.sock`.length, "d");
+    expect(channelAddress(longest, ID, "linux")).toHaveLength(103);
+    expect(channelAddress(`${longest}d`, ID, "linux")).toBeNull();
+    // The limit counts bytes.
+    expect(channelAddress(`${longest.slice(0, -1)}Ł`, ID, "linux")).toBeNull();
+    expect(channelAddress(`${longest}d`, ID, "win32")).toBe(`\\\\.\\pipe\\git-graph-libre-${ID}`);
+  });
+
+  it.runIf(posix)("stays off when the path is too long for a socket", async () => {
+    const window = await openWindow({ dir: path.join(dir, "d".repeat(100)) });
+    expect(window.log).toEqual([expect.stringContaining("too long for a socket")]);
+  });
+
+  it.runIf(posix)("lets nobody else at the folder, the file and the socket", async () => {
+    await openWindow();
+    const { id, address } = registered();
+    const mode = (file: string) => fs.statSync(file).mode & 0o777;
+    expect(mode(dir)).toBe(0o700);
+    expect(mode(path.join(dir, `${id}.json`))).toBe(0o600);
+    expect(mode(address)).toBe(0o600);
+  });
+
+  it.runIf(posix)("refuses a folder that others can open", async () => {
+    fs.mkdirSync(dir, { recursive: true });
+    for (const mode of [0o755, 0o710, 0o701]) {
+      fs.chmodSync(dir, mode);
+      const window = await openWindow();
+      expect(window.log).toEqual([expect.stringContaining("Others can open the folder")]);
+      expect(fs.readdirSync(dir)).toEqual([]);
+      await expect(askWindows(status("/r"))).rejects.toThrow("Others can open the folder");
+    }
+  });
+
+  it.runIf(posix)("refuses a folder of somebody else", async () => {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const uid = process.getuid?.() ?? 0;
+    vi.spyOn(process, "getuid").mockReturnValue(uid + 1);
+    try {
+      const window = await openWindow();
+      expect(window.log).toEqual([expect.stringContaining("belongs to somebody else")]);
+      await expect(askWindows(status("/r"))).rejects.toThrow("belongs to somebody else");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("refuses a link or a file in the folder's place", async () => {
+    const elsewhere = tempDir("g-");
+    fs.symlinkSync(elsewhere, dir, "junction");
+    expect((await openWindow()).log).toEqual([expect.stringContaining("Not a folder of its own")]);
+    expect(fs.readdirSync(elsewhere)).toEqual([]);
+    await expect(askWindows(status("/r"))).rejects.toThrow("Not a folder of its own");
+    fs.rmSync(dir);
+    fs.writeFileSync(dir, "");
+    expect((await openWindow()).log).toHaveLength(1);
+    await expect(askWindows(status("/r"))).rejects.toThrow("Not a folder of its own");
+  });
+});
+
+describe("a window that listens", () => {
+  it("says which of its folders belong to the repository", async () => {
+    const repo = newRepo();
+    const worktree = gitPath(tempDir(), "tree");
+    git(["worktree", "add", "-b", "side", worktree], repo);
+    await trust(repo);
+    await openWindow({ repositories: () => [newRepo(), repo, worktree] });
+    expect(await askWindows(status(await commonDirOf(repo)))).toEqual({
+      answers: [{ version: "9.8.7", folders: [repo, worktree], total: 2 }],
+      silent: 0,
+      otherVersion: 0,
+      notAsked: 0
+    });
+  });
+
+  it("names a limited number of folders and says how many there are", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    await openWindow({ repositories: () => new Array(MAX_FOLDERS + 3).fill(repo) });
+    const { answers } = await askWindows(status(await commonDirOf(repo)));
+    expect(answers[0].folders).toHaveLength(MAX_FOLDERS);
+    expect(answers[0].total).toBe(MAX_FOLDERS + 3);
+  });
+
+  it("does not take a folder for a repository that its files only name", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    const hostile = tempDir();
+    fs.mkdirSync(path.join(hostile, ".git"));
+    write(hostile, ".git/commondir", `${await commonDirOf(repo)}\n`);
+    await openWindow({ repositories: () => [hostile] });
+    const { answers } = await askWindows(status(await commonDirOf(repo)));
+    expect(answers).toEqual([{ version: "9.8.7", folders: [], total: 0 }]);
+  });
+
+  it("says nothing before it has seen the token, and closes a slow connection", async () => {
+    const window = await openWindow({ connectionMs: 300 });
+    const { address, secrets } = registered();
+    expect(await talk(address)).toBe("");
+    expect(await talk(address, greeting(secrets.token).slice(0, -1))).toBe("");
+    // The whole connection has one limit, so a request can't be dragged out either.
+    expect(await talk(address, greeting(secrets.token))).toBe(greeting(secrets.windowToken));
+    expect(window.log).toEqual([expect.stringContaining("too slow")]);
+  });
+
+  it("closes a connection without the token, or with another one", async () => {
+    const window = await openWindow();
+    const { address, secrets } = registered();
+    const request = encode(status("/r"));
+    for (const first of [
+      request,
+      greeting(OTHER),
+      greeting(secrets.windowToken),
+      `${secrets.token}\n`,
+      `{"token":"${secrets.token}`.concat("\n"),
+      "GET / HTTP/1.1\n"
+    ]) {
+      expect(await talk(address, first, request)).toBe("");
+    }
+    expect(window.log).toEqual([expect.stringContaining("no or wrong token")]);
+  });
+
+  it("closes a connection that sends too much or something unknown", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    const window = await openWindow({ repositories: () => [repo] });
+    const { address, secrets } = registered();
+    const hello = greeting(secrets.token);
+    const welcome = greeting(secrets.windowToken);
+    const request = encode(status(await commonDirOf(repo)));
+    const huge = "x".repeat(MAX_MESSAGE_BYTES);
+
+    expect(await talk(address, huge)).toBe("");
+    expect(await talk(address, hello, huge)).toBe(welcome);
+    expect(await talk(address, hello, `{"request":"run","commonDir":"/r"}\n`)).toBe(welcome);
+    expect(await talk(address, hello + request + request)).toBe(welcome);
+    expect(window.log.map((line) => line.split(": ")[1])).toEqual([
+      "message too long",
+      "unknown request",
+      "more than one request"
+    ]);
+  });
+
+  it("closes a request about a repository that is not on the trust list", async () => {
+    const repo = newRepo();
+    const window = await openWindow({ repositories: () => [repo] });
+    const { answers, silent } = await askWindows(status(await commonDirOf(repo)));
+    expect({ answers, silent }).toEqual({ answers: [], silent: 1 });
+    expect(window.log).toEqual([expect.stringContaining("repository not trusted")]);
+  });
+
+  it("limits the connections at a time", async () => {
+    const window = await openWindow();
+    const { address, secrets } = registered();
+    const held = await Promise.all(
+      Array.from({ length: MAX_CONNECTIONS }, async () => {
+        const socket = net.createConnection(address);
+        await once(socket, "connect");
+        socket.write(greeting(secrets.token));
+        await once(socket, "data");
+        return socket;
+      })
+    );
+    expect(await talk(address, greeting(secrets.token))).toBe("");
+    held[0].destroy();
+    await vi.waitFor(async () => {
+      expect(await talk(address, greeting(secrets.token), "?\n")).toBe(
+        greeting(secrets.windowToken)
+      );
+    });
+    window.dispose();
+    await Promise.all(held.slice(1).map((socket) => socket.closed || once(socket, "close")));
+  });
+
+  it("limits the requests in a period", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    const window = await openWindow({ repositories: () => [repo] });
+    const request = status(await commonDirOf(repo));
+    for (let i = 0; i < MAX_REQUESTS; i++) {
+      expect((await askWindows(request)).answers).toHaveLength(1);
+    }
+    expect(await askWindows(request)).toMatchObject({ answers: [], silent: 1 });
+    expect(window.log).toEqual([expect.stringContaining("too many requests")]);
+  });
+
+  it("never writes a token or what it was sent into the log", async () => {
+    const window = await openWindow({ connectionMs: 300 });
+    const { address, secrets } = registered();
+    await talk(address, `{"protocol":1,"token":"${secrets.token}"} my words\n`);
+    await talk(address, greeting(secrets.token), "my words\n");
+    await talk(address, greeting(secrets.token));
+    expect(window.log).toHaveLength(3);
+    for (const line of window.log) {
+      expect(line).not.toContain("my words");
+      expect(line).not.toMatch(/[0-9a-f]{8}/);
+    }
+  });
+
+  it("has a name nobody else can take while it listens", async () => {
+    await openWindow();
+    const second = net.createServer();
+    second.listen(registered().address);
+    const [error] = await once(second, "error");
+    expect(["EADDRINUSE", "EACCES"]).toContain((error as NodeJS.ErrnoException).code);
+  });
+});
+
+describe("the setting, the workspace's trust and the end of a window", () => {
+  it("opens nothing and writes nothing while it is not allowed to", async () => {
+    await openWindow({ enabled: () => false });
+    await openWindow({ workspaceTrusted: () => false });
+    expect(fs.existsSync(dir)).toBe(false);
+  });
+
+  it("stops when the setting is turned off, and starts with new secrets", async () => {
+    let enabled = true;
+    const window = await openWindow({ enabled: () => enabled });
+    const first = registered();
+    const open = net.createConnection(first.address);
+    await once(open, "connect");
+    enabled = false;
+    await Promise.all([window.sync(), once(open, "close")]);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    enabled = true;
+    await window.sync();
+    await window.sync();
+    const second = registered();
+    expect(second.id).not.toBe(first.id);
+    expect(second.secrets.token).not.toBe(first.secrets.token);
+    expect(second.secrets.token).not.toBe(second.secrets.windowToken);
+  });
+
+  it("leaves nothing behind when it is disposed, also while it starts", async () => {
+    const window = await openWindow();
+    window.dispose();
+    expect(fs.readdirSync(dir)).toEqual([]);
+    const other = await openWindow({ enabled: () => false });
+    const enabledLate = createWindowChannel({
+      extensionVersion: "1",
+      enabled: () => true,
+      workspaceTrusted: () => true,
+      repositories: () => [],
+      log: (line) => other.log.push(line)
+    });
+    const starting = enabledLate.sync();
+    await Promise.resolve();
+    enabledLate.dispose();
+    await starting;
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(other.log).toEqual([]);
+  });
+});
+
+describe("files and names a crashed window left behind", () => {
+  it("passes over them without connecting, and the next window removes them", async () => {
+    const file = register(ID, { pid: await deadPid() });
+    let connections = 0;
+    await impostor(ID, () => connections++);
+    expect(await askWindows(status("/r"))).toEqual({
+      answers: [],
+      silent: 0,
+      otherVersion: 0,
+      notAsked: 0
+    });
+    expect(connections).toBe(0);
+    expect(fs.existsSync(file)).toBe(true);
+    await openWindow();
+    expect(fs.existsSync(file)).toBe(false);
+    expect(registered().pid).toBe(process.pid);
+  });
+
+  it("leaves the files of other computers and of running windows alone", async () => {
+    const elsewhere = register("1".repeat(16), { pid: await deadPid(), host: "elsewhere" });
+    const alive = register("2".repeat(16));
+    await openWindow();
+    expect(fs.existsSync(elsewhere)).toBe(true);
+    expect(fs.existsSync(alive)).toBe(true);
+  });
+
+  it.runIf(posix)("removes the socket of a killed process", async () => {
+    register(ID);
+    const address = channelAddress(dir, ID) ?? "";
+    const script = `require("node:net").createServer().listen(process.argv[1], () => console.log("up"))`;
+    const child = cp.spawn(process.execPath, ["-e", script, address]);
+    await once(child.stdout, "data");
+    child.kill("SIGKILL");
+    await once(child, "exit");
+    register(ID, { pid: child.pid });
+    expect(fs.existsSync(address)).toBe(true);
+    await openWindow();
+    expect(fs.existsSync(address)).toBe(false);
+  });
+
+  it("counts a registered process that does not listen as silent", async () => {
+    register(ID);
+    expect(await askWindows(status("/r"))).toMatchObject({ answers: [], silent: 1 });
+  });
+
+  it("tells a process that took the name neither the repository nor believes it", async () => {
+    register(ID);
+    let received = "";
+    await impostor(ID, (socket) => {
+      socket.on("data", (chunk) => {
+        received += String(chunk);
+        // It has seen the token now, but not the window's own.
+        socket.write(greeting(SECRET));
+        socket.write(encode({ version: "1", folders: ["/fake"], total: 1 }));
+      });
+    });
+    expect(await askWindows(status("/private/repo/.git"))).toMatchObject({
+      answers: [],
+      silent: 1
+    });
+    expect(received).toBe(greeting(SECRET));
+  });
+
+  it("gives up on a window that sends without end, or nothing at all", async () => {
+    register("1".repeat(16));
+    register("2".repeat(16));
+    await impostor("1".repeat(16), (socket) => {
+      const more = () => {
+        while (!socket.destroyed && socket.write("x".repeat(4096)));
+      };
+      socket.on("drain", more);
+      more();
+    });
+    await impostor("2".repeat(16), () => undefined);
+    const before = Date.now();
+    expect(await askWindows(status("/r"), dir, 500)).toMatchObject({ answers: [], silent: 2 });
+    expect(Date.now() - before).toBeLessThan(4000);
+  });
+
+  it("passes over damaged files, and counts another version of the channel", async () => {
+    register("1".repeat(16), { address: "\\\\elsewhere\\pipe\\x" });
+    register("2".repeat(16), { token: "short" });
+    register("3".repeat(16), { pid: -1 });
+    register("4".repeat(16), { protocol: 2, token: undefined, key: "x" });
+    register("5".repeat(16), { protocol: 2, pid: await deadPid() });
+    fs.writeFileSync(path.join(dir, `${"6".repeat(16)}.json`), "{");
+    fs.writeFileSync(path.join(dir, `${"7".repeat(16)}.json`), "x".repeat(MAX_MESSAGE_BYTES + 1));
+    fs.writeFileSync(path.join(dir, "name.json"), "{}");
+    fs.mkdirSync(path.join(dir, `${"8".repeat(16)}.json`));
+    expect(await askWindows(status("/r"))).toEqual({
+      answers: [],
+      silent: 0,
+      otherVersion: 1,
+      notAsked: 0
+    });
+  });
+
+  it("asks a limited number of windows", async () => {
+    for (let i = 0; i < MAX_WINDOWS + 2; i++) register(i.toString(16).padStart(16, "0"));
+    expect(await askWindows(status("/r"))).toMatchObject({ silent: MAX_WINDOWS, notAsked: 2 });
+  });
+});
+
+describe("ggl window status", () => {
+  it("says that no window has the repository open, and changes nothing", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    const { code, envelope } = await gglJson(["window", "status"], repo);
+    expect(code).toBe(0);
+    expect(envelope).toMatchObject({
+      ok: true,
+      repo: { root: await canonicalizePath(repo) },
+      data: { windows: [], otherWindows: 0 },
+      limits: [expect.stringContaining("agentTools.enabled")]
+    });
+    expect(fs.existsSync(dir)).toBe(false);
+    expect((await ggl(["window"], repo)).out).toContain("window: none has this repository open");
+  });
+
+  it("names the window that has it open, and counts the others", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    await openWindow({ repositories: () => [repo] });
+    await openWindow();
+    const { envelope } = await gglJson(["window", "status"], repo);
+    const data: WindowData = {
+      windows: [{ version: "9.8.7", folders: [repo] }],
+      otherWindows: 1
+    };
+    expect(envelope).toMatchObject({ data, limits: [] });
+    const { out } = await ggl(["window", "status", "--repo", repo], tempDir());
+    expect(out).toContain(`window: Git Graph Libre 9.8.7\n  open: ${repo}`);
+    expect(out).toContain("windows without this repository: 1");
+  });
+
+  it("refuses another action, and a repository that is not trusted", async () => {
+    const repo = newRepo();
+    expect((await gglJson(["window", "close"], repo)).code).toBe(2);
+    expect((await gglJson(["window", "status", "--command", "x"], repo)).code).toBe(2);
+    await openWindow({ repositories: () => [repo] });
+    expect((await gglJson(["window", "status"], repo)).code).toBe(3);
+  });
+
+  it("reaches the window from the built command in its own process", async () => {
+    const bundle = path.join(tempDir(), "ggl.js");
+    await esbuild.build({
+      entryPoints: [path.resolve(__dirname, "../../../src/agent/cli.ts")],
+      bundle: true,
+      format: "cjs",
+      platform: "node",
+      target: "node20.18",
+      outfile: bundle,
+      logLevel: "silent"
+    });
+    const repo = newRepo();
+    await trust(repo);
+    await openWindow({ repositories: () => [repo] });
+    const child = cp.spawn(process.execPath, [bundle, "window", "status", "--json"], { cwd: repo });
+    let out = "";
+    child.stdout.on("data", (chunk) => {
+      out += String(chunk);
+    });
+    const [code] = await once(child, "close");
+    expect(code).toBe(0);
+    expect(JSON.parse(out).data.windows).toEqual([{ version: "9.8.7", folders: [repo] }]);
+    const { token, windowToken } = registered().secrets;
+    expect(out).not.toContain(token);
+    expect(out).not.toContain(windowToken);
+  });
+});

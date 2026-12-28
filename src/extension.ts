@@ -11,6 +11,7 @@ import { gitClientFactory } from "./backend/gitClient";
 import { setOperationLog } from "./backend/utils/operationLog";
 import { config } from "./config";
 import { DiffDocProvider } from "./diffDocProvider";
+import { createWindowChannel } from "./extension/agentTools/channelServer";
 import { createAgentTools } from "./extension/agentTools/register";
 import { createCommandManager } from "./extension/commandManager";
 import { openDiffTab } from "./extension/diffTab/diffTabPanel";
@@ -139,6 +140,14 @@ export function activate(context: vscode.ExtensionContext) {
     log: logger.log
   });
   void agentTools.sync();
+  const windowChannel = createWindowChannel({
+    extensionVersion: String(context.extension.packageJSON.version ?? "unknown"),
+    enabled: config.agentToolsEnabled,
+    workspaceTrusted: () => vscode.workspace.isTrusted,
+    repositories: () => Object.keys(repoManager.getRepos()),
+    log: logger.log
+  });
+  void windowChannel.sync();
   let currentPanel: WebviewPanel | undefined;
 
   function openGraphView(targetRepo?: string, restoredPanel?: vscode.WebviewPanel) {
@@ -363,6 +372,7 @@ export function activate(context: vscode.ExtensionContext) {
         e.affectsConfiguration("git.path")
       ) {
         void agentTools.sync();
+        void windowChannel.sync();
       }
       if (e.affectsConfiguration("git.path")) {
         // The binary changed under us: known repositories were validated
@@ -385,7 +395,8 @@ export function activate(context: vscode.ExtensionContext) {
     }),
     timelineRegistration,
     repoWatcher,
-    agentTools
+    agentTools,
+    windowChannel
   );
 
   logger.log("Extension activated successfully");
