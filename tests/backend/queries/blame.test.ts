@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -572,6 +574,35 @@ describe("loadBlame blame options", () => {
     expect(byFile.hunks.every((hunk) => hunk.commitHash === c1)).toBe(true);
     expect(byFile.ignoreRevsFileUsed).toBe("ignore-revs.txt");
     expect(plain.ignoreRevsFileUsed).toBeNull();
+  });
+
+  it("leaves out only the repository's own ignore list when asked to", async () => {
+    const dir = initRepo();
+    writeFile(dir, "f.txt", "one\ntwo\n");
+    const first = commitAll(dir, "first", { GIT_AUTHOR_DATE: T1, GIT_COMMITTER_DATE: T1 });
+    writeFile(dir, "f.txt", "one!\ntwo\n");
+    const second = commitAll(dir, "second", { GIT_AUTHOR_DATE: T2, GIT_COMMITTER_DATE: T2 });
+    writeFile(dir, "f.txt", "one!\ntwo!\n");
+    const third = commitAll(dir, "third", { GIT_AUTHOR_DATE: T3, GIT_COMMITTER_DATE: T3 });
+    writeFile(dir, ".git-blame-ignore-revs", `${second}\n`);
+    writeFile(dir, "other-revs", `${third}\n`);
+    // The empty value makes Git forget the missing file before it.
+    for (const file of ["missing-revs", "", ".git-blame-ignore-revs", "other-revs"]) {
+      run(["config", "--add", "blame.ignoreRevsFile", file], dir);
+    }
+    const request = { filePath: "f.txt", rev: "HEAD", skipRootIgnoreRevsFile: true };
+    const authorsOfLines = (result: GitBlameResult) =>
+      [1, 2].map((line) => hunkAt(result, line)?.commitHash);
+
+    expect(authorsOfLines(await blame(dir, request))).toEqual([second, first]);
+    expect(authorsOfLines(await blame(dir, { ...request, ignoreRevs: [second] }))).toEqual([
+      first,
+      first
+    ]);
+    run(["config", "--unset-all", "blame.ignoreRevsFile"], dir);
+    run(["config", "blame.ignoreRevsFile", "other-revs"], dir);
+    const both = { filePath: "f.txt", rev: "HEAD", ignoreRevsFile: ".git-blame-ignore-revs" };
+    expect(authorsOfLines(await blame(dir, both))).toEqual([first, first]);
   });
 
   it("runs normally with a comment-only ignore file and errors on a missing one", async () => {

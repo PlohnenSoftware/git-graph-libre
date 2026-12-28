@@ -23,6 +23,9 @@ import {
 import { toGitQueryError } from "@/backend/utils/queryError";
 import { hasControlCharacter } from "@/backend/utils/string";
 
+/** The repository's own ignore list, which Git 2.98 and newer apply without being asked. */
+export const ROOT_IGNORE_REVS_FILE = ".git-blame-ignore-revs";
+
 /** The largest file one blame read accepts: 2 MiB of text. */
 export const MAX_BLAME_FILE_BYTES = 2 * 1024 * 1024;
 /** The most lines one blame read accepts. */
@@ -86,6 +89,30 @@ function revisionProblem(rev: string, subject: string): string | null {
   if (rev.startsWith("-")) return `${subject} cannot start with a dash.`;
   if (hasControlCharacter(rev)) return `${subject} cannot contain control characters.`;
   return null;
+}
+
+/**
+ * The flags that leave out the repository's own ignore list and keep every
+ * other file the configuration names. Only `--no-ignore-revs-file` stops Git
+ * 2.98 from applying that list, and it forgets the configured files too.
+ */
+async function withoutRootListArgs(read: Reader, repo: string): Promise<string[]> {
+  let configured: string[] = [];
+  try {
+    const output = await read(
+      ["config", "--null", "--type=path", "--get-all", "blame.ignoreRevsFile"],
+      "blame.ignoreRevsConfig"
+    );
+    configured = output.split("\0").slice(0, -1);
+  } catch {
+    // Nothing is configured: Git exits with 1.
+  }
+  const rootList = path.resolve(repo, ROOT_IGNORE_REVS_FILE);
+  // An empty value makes Git forget the files named before it.
+  const others = configured
+    .slice(configured.lastIndexOf("") + 1)
+    .filter((file) => path.resolve(repo, file) !== rootList);
+  return ["--no-ignore-revs-file", ...others.map((file) => `--ignore-revs-file=${file}`)];
 }
 
 /** Why the request's revisions must not reach Git, or null when they may. */
@@ -526,13 +553,15 @@ async function pathInHeadTree(read: Reader, filePath: string): Promise<boolean> 
 function blameArgs(
   request: GitBlameRequest,
   filePath: string,
-  resolvedRev: string | null
+  resolvedRev: string | null,
+  ignoreListArgs: string[]
 ): string[] {
   const args = ["-c", "core.quotePath=false", "blame", "--porcelain", "--encoding=UTF-8"];
   if (request.ignoreWhitespace === true) args.push("-w");
   if (request.detectMoves === true) args.push("-M");
   if (request.detectCopies === true) args.push("-C");
   for (const rev of request.ignoreRevs ?? []) args.push(`--ignore-rev=${rev}`);
+  args.push(...ignoreListArgs);
   if (typeof request.ignoreRevsFile === "string") {
     args.push(`--ignore-revs-file=${request.ignoreRevsFile}`);
   }
@@ -735,7 +764,9 @@ export async function loadBlame(
       return stateResult(precheck.kind, resolvedRev, precheck.totalLines);
     }
 
-    const args = blameArgs(request, filePath, resolvedRev);
+    const ignoreListArgs =
+      request.skipRootIgnoreRevsFile === true ? await withoutRootListArgs(read, repo) : [];
+    const args = blameArgs(request, filePath, resolvedRev, ignoreListArgs);
     let stdout: Buffer;
     try {
       stdout =

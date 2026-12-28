@@ -122,6 +122,7 @@ type ServedBy =
   | "detectCopies"
   | "ignoreRevs"
   | "ignoreRevsFile"
+  | "rootIgnoreRevsFile"
   | "setting"
   | "unverified"
   | "invalidRequest";
@@ -193,6 +194,22 @@ function validEnginePayload(overrides: Record<string, unknown> = {}): string {
     ...overrides
   });
 }
+
+describe("a repository with its own ignore list", () => {
+  it("stays on the CLI unless the request leaves the list out", async () => {
+    const dir = initRepo();
+    writeFile(dir, "f.txt", "one\n");
+    commitAll(dir, "first");
+    writeFile(dir, "f.txt", "one!\n");
+    const second = commitAll(dir, "second");
+    writeFile(dir, ".git-blame-ignore-revs", `${second}\n`);
+    const request = { filePath: "f.txt", rev: "HEAD" };
+
+    await expectParity(dir, request, "rootIgnoreRevsFile");
+    const skipped = await expectParity(dir, { ...request, skipRootIgnoreRevsFile: true }, "engine");
+    expect(skipped.hunks[0]?.commitHash).toBe(second);
+  });
+});
 
 describe("parseEngineBlameResult", () => {
   it("maps valid lines and non-line states into GitBlameResult", () => {

@@ -19,8 +19,10 @@
  * handing those cleanly back to the CLI.
  */
 
+import { existsSync } from "node:fs";
+import * as path from "node:path";
 import type { SimpleGit } from "simple-git";
-import { loadBlame } from "@/backend/queries/blame";
+import { loadBlame, ROOT_IGNORE_REVS_FILE } from "@/backend/queries/blame";
 import type {
   GitBlameCommit,
   GitBlameHunk,
@@ -78,7 +80,7 @@ async function readFromEngine(
     logBackendRoute(OPERATION, `backend=cli reason=${reason}`);
     return null;
   };
-  const declineReason = requestDeclineReason(request);
+  const declineReason = requestDeclineReason(repo, request);
   if (declineReason !== null) return viaCli(declineReason);
   const backend = deps.backend ?? (() => "git-cli");
   if (backend() !== "auto") return viaCli("setting");
@@ -101,7 +103,7 @@ async function readFromEngine(
   return result;
 }
 
-function requestDeclineReason(request: GitBlameRequest): string | null {
+function requestDeclineReason(repo: string, request: GitBlameRequest): string | null {
   if (request.contents !== undefined) return "contents";
   if (request.rev === null || request.rev === undefined) return "workingTree";
   if (request.ignoreWhitespace === true) return "ignoreWhitespace";
@@ -109,6 +111,13 @@ function requestDeclineReason(request: GitBlameRequest): string | null {
   if (request.detectCopies === true) return "detectCopies";
   if (typeof request.ignoreRevsFile === "string") return "ignoreRevsFile";
   if ((request.ignoreRevs?.length ?? 0) > 0) return "ignoreRevs";
+  // Git 2.98 applies the repository's own list by default, and the engine does not.
+  if (
+    request.skipRootIgnoreRevsFile !== true &&
+    existsSync(path.join(repo, ROOT_IGNORE_REVS_FILE))
+  ) {
+    return "rootIgnoreRevsFile";
+  }
   return null;
 }
 

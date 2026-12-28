@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Blame with Git 2.98.** Git 2.98 applies a repository's
+  `.git-blame-ignore-revs` without being asked, so turning the file off in the
+  Blame tab changed nothing. Off now means off.
 - **Conflict prediction on Git 2.40 to 2.44.** The interactive rebase editor
   needs Git 2.45 for its prediction. On these older versions it now says so,
   where it used to try and fail.
