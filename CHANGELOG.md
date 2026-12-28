@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the new `batch` to agents that speak the Model Context Protocol. `batch` asks
   up to 10 questions about one repository at once, and one that fails leaves the
   others answered.
+- **Size-limited `diff` and `show` for coding agents.** `ggl diff` and
+  `ggl show` list changed files with their line counts first, then give one
+  file's hunks a page at a time, holding lock and generated files back and
+  marking blocks that likely only moved.
 
 ## [1.15.2] - 2026-12-31
 

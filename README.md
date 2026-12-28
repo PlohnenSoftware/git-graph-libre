@@ -240,6 +240,8 @@ Without the extension, build it with `node esbuild.js`, which writes
 ```bash
 node out/ggl.js trust            # once per repository, typed by you
 node out/ggl.js brief --json     # or: brief --repo <folder>
+node out/ggl.js diff             # then: diff --path <file>
+node out/ggl.js show <commit>
 ```
 
 - **`brief`** reports the branch or detached HEAD, upstream with commits ahead
@@ -248,6 +250,19 @@ node out/ggl.js brief --json     # or: brief --repo <folder>
   with lock reasons, and the last 10 commits. It shows at most 200 files, 50
   stashes and 50 worktrees in an answer of at most 64 KiB, gives each Git
   process 10 seconds, and lists under `limits` what was cut or not looked at.
+- **`diff`** lists the changed files of the work tree, of what is staged
+  (`--staged`) or between two revisions (`--from` and `--to`), with status and
+  the line counts of `git diff --numstat`. Untracked files are listed without
+  counts. `--path <file>` (from the repository's root) then gives that file's
+  hunks, or an untracked file's text up to 1 MiB.
+- **`show [commit]`** (default `HEAD`) reports a commit and its files in the same
+  way, compared with its first parent.
+- **Size limits of `diff` and `show`.** At most 200 files, or 400 hunk lines and
+  about 32 KiB, in one answer; `nextCursor` with `--cursor` gives the rest, and
+  a cursor is refused when the diff changed. A line is cut after 1,000
+  characters. Lock and generated files (judged by name) keep their hunks back
+  unless `--full` is given. A block of at least 3 lines that is removed in one
+  place and added in another is marked "likely moved".
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
   time, and gives each its own answer or error:
   `node out/ggl.js batch --questions '[{"command":"brief"}]'` (bash or
@@ -271,7 +286,7 @@ node out/ggl.js brief --json     # or: brief --repo <folder>
 
 ### MCP server
 
-`ggl mcp` offers `brief` and `batch` to an agent as tools over stdin and
+`ggl mcp` offers `brief`, `diff`, `show` and `batch` to an agent as tools over stdin and
 stdout. Each call must name the repository in `repo`, and there is no tool that
 gives trust, so trust the repository yourself first. The setup above shows the
 command with the launcher's path. From a checkout, for Claude Code:
