@@ -60,15 +60,6 @@ pub fn repo_info(
 /// the commits carry no remote labels — the caller sends this page straight away and follows up
 /// with a complete one.
 pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> {
-    // The engine does not read reflog entries yet. Decline this request instead of silently
-    // omitting reflog-only commits; the backend layer then serves the exact `git log --reflog`
-    // result through the CLI implementation.
-    if options.include_commits_mentioned_by_reflogs && options.branches.is_none() {
-        return Err(crate::error::Error::unsupported(
-            "Commits mentioned by reflogs are not read by the engine",
-        ));
-    }
-
     let ref_options = RefReadOptions {
         show_remote_branches: options.show_remote_branches && !options.defer_remote_refs,
         show_remote_heads: options.show_remote_heads,
@@ -218,6 +209,18 @@ fn resolve_tips(
             // `log::resolve_tips`, so both backends walk from the same set.
             revisions.extend(other_worktree_head_revisions(repo));
             revisions.push("HEAD".to_string());
+            let git = repo.borrow();
+            let mut hidden = Vec::new();
+            if options.include_commits_mentioned_by_reflogs {
+                hidden.extend(crate::hidden::reflog_tips(&git)?);
+            }
+            if options.include_unreachable_commits {
+                hidden.extend(crate::hidden::unreachable_commits(&git, false)?);
+            }
+            if options.include_other_refs {
+                hidden.extend(crate::hidden::other_ref_tips(&git)?);
+            }
+            revisions.extend(hidden.iter().map(ToString::to_string));
         }
     }
 

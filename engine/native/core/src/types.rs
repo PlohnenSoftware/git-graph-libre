@@ -439,6 +439,8 @@ pub struct LogOptions {
     /// scan time on repositories with many remote-tracking refs.
     pub defer_remote_refs: bool,
     pub include_commits_mentioned_by_reflogs: bool,
+    pub include_unreachable_commits: bool,
+    pub include_other_refs: bool,
     pub only_follow_first_parent: bool,
     pub commit_ordering: CommitOrdering,
     pub remotes: Vec<String>,

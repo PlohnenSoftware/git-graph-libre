@@ -94,6 +94,8 @@ impl GraphOptions {
             show_remote_heads: self.show_remote_branches,
             defer_remote_refs: false,
             include_commits_mentioned_by_reflogs: false,
+            include_unreachable_commits: false,
+            include_other_refs: false,
             only_follow_first_parent: self.first_parent_only,
             commit_ordering: self.ordering,
             remotes,
