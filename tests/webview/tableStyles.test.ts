@@ -476,6 +476,42 @@ describe("commit table styles", () => {
     expect(webviewCss).not.toMatch(/color-mix\(\s*in srgb/);
   });
 
+  it("draws +N like the badges it stands for, with a visible focus ring", () => {
+    const badge = css.match(/^\.gitRef \{[^}]+\}/m)?.[0] ?? "";
+    const more = css.match(/^\.refBadgeMore \{[^}]+\}/m)?.[0] ?? "";
+    for (const declaration of [
+      "height: 18px;",
+      "line-height: 18px;",
+      "background-color: var(--ngg-neutral-overlay-muted);",
+      "border: 1px solid var(--ngg-neutral-border-heavy);",
+      "border-radius: 5px;",
+      "vertical-align: top;",
+      "font-size: 12px;"
+    ]) {
+      expect(badge).toContain(declaration);
+      expect(more).toContain(declaration);
+    }
+    // A button is border-box by default, which would make it 2px lower.
+    expect(more).toContain("box-sizing: content-box;");
+    expect(css.match(/^\.refBadgeMore:focus-visible \{[^}]+\}/m)?.[0] ?? "").toContain(
+      "outline: 1px solid var(--vscode-focusBorder);"
+    );
+  });
+
+  it("takes a badge that doesn't fit out of the row, so it can't catch the clicks (#120)", () => {
+    expect(css.match(/^#commitTable \.refBadgeCollapsed \{[^}]+\}/m)?.[0] ?? "").toContain(
+      "display: none;"
+    );
+  });
+
+  it("keeps the list of ref badges in the window, above the table and below menus", () => {
+    const popover = css.match(/^\.refBadgePopover \{[^}]+\}/m)?.[0] ?? "";
+    expect(popover).toContain("position: fixed;");
+    expect(popover).toContain("overflow: auto;");
+    expect(popover).toContain("z-index: 60;");
+    expect(popover).toContain("var(--vscode-editorHoverWidget-background");
+  });
+
   it("keeps the uncommitted identity token equal to the graph's muted color", () => {
     const token = css.match(/--ngg-uncommitted:\s*([^;]+);/)?.[1]?.trim();
     const graph = readFileSync(join(process.cwd(), "src/webview/graph.ts"), "utf8");

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 import type { GitCommitDetails, GitCommitNode, GitRemote, GitStash } from "@/backend/types";
+import type { RefBadgeOverflowMode } from "@/refBadgeOverflowMode";
 import * as GGL from "@/types";
 
 declare global {
@@ -38,6 +39,7 @@ declare global {
     colorCommitTypes: boolean;
     fetchTagsByDefault: boolean;
     showTagRemotes: GGL.TagRemotesMode;
+    refBadgeOverflow: RefBadgeOverflowMode;
     worktreePathTemplate: string;
     addTagAutoIncrementName: boolean;
     addTagShowPushTargets: boolean;

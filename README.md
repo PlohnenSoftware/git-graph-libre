@@ -7,6 +7,9 @@
 ## Features
 
 - **Graph view**: See branches, tags, and uncommitted changes in one graph
+- **Badges that don't fit**: In a narrow Description column, extra branch and
+  tag badges collapse into **+N**, so the commit message stays readable. Click
+  **+N** for the others; `repository.refBadgeOverflow` changes what stays
 - **History recovery**: Keep detached HEAD visible and optionally discover unreachable commits
 - **Blame view**: **Show Blame for Current File** groups a file's lines by the
   commit that last changed them, like GitHub's blame view, with each commit's
@@ -297,6 +300,7 @@ All settings use the `git-graph-libre` prefix.
 | `repository.order`                             | `"path"`        | Order of the repository list: `"path"`, `"name"`, or `"lastUsed"` (the one opened last first, the others by path); worktrees and nested repositories stay below their repository |
 | `repository.muteMergeCommits`                  | `false`         | Mute merge commit messages (opt-in)              |
 | `repository.showTagRemotes`                    | `"origin"`      | Remotes checked for tag badges: `"off"`, `"origin"` or `"all"` |
+| `repository.refBadgeOverflow`                  | `"prioritized"` | Branch and tag badges that don't fit in the Description column: collapse them into `+N` and keep the most important (`"prioritized"`) or the first ones (`"inOrder"`), or leave them out without a button (`"off"`) |
 | `repository.hideBranches`                      | `[]`            | Branch names/globs the graph never shows (the checked-out branch stays) |
 | `repository.stashDisplay`                      | `"both"`        | Show stashes in the `"table"`, the `"graph"`, or `"both"` |
 | `repository.showWorktreeChanges`               | `false`         | Show each other worktree's uncommitted changes as a row in the graph (opt-in) |

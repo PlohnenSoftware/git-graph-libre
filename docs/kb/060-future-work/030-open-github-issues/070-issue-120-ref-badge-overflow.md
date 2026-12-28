@@ -10,7 +10,9 @@ summary: >-
   from both backends and the engine-version implication, `patchTagCells()` async
   re-measurement, `Off`-mode hybrid CSS reality, `ResizeObserver` and layout
   thrashing), proposed setting/UI/PR details, open decisions D1–D13 to settle
-  before implementation, and the review/verification checklist.
+  before implementation, and the review/verification checklist. Option B is
+  built on `fix/ref-badge-overflow` (`2026-12-28`, not merged) with the
+  recommended defaults; Option D is still to do.
 ---
 
 # Issue #120: ref badges that don't fit hide the commit message and block clicks
@@ -27,6 +29,41 @@ click-saving Workflow Shortcut).
 **Owner:** `sznorbert07` confirmed on `2026-12-24` that they will build it
 after the holidays, in either one pull request (B + D) or two smaller pull
 requests (B first, then D). No code has been changed on `main`.
+
+## Status (`2026-12-28`): Option B built, not merged
+
+`sznorbert07` started from `main` `dabf8987` on `fix/ref-badge-overflow`: the
+first of two pull requests (D13), which carries `Refs`. Option D follows in the
+second one, which carries `Closes`.
+
+**Where it is.** `src/refBadgeOverflowMode.ts` (the three modes and the parser
+that boot and the raw echo share), `src/webview/refBadgeFit.ts` (which badges
+fit; pure), `src/webview/refBadgeLayout.ts` (measuring, hiding, "+N" and "…"),
+`src/webview/refBadgePopover.ts` (the list), and the end of `media/refs.css`.
+
+**Open details, built with the recommended defaults.** All of them can still
+change in review; D3 and D7 are the ones to look at.
+
+- D1: `repository.refBadgeOverflow`, as proposed.
+- D3: both "+N" modes keep `min(140px, max(72px, 30% of the column))` for the
+  message, or its full width if that is less.
+- D4 and D5: worktree HEADs come before tags, and a group is one badge.
+- D7: the first badge may take the message's room. It collapses only when it
+  doesn't fit beside "+N". The first badge that doesn't fit ends the search, so
+  a short tag never stays while a longer branch is hidden; a branch wider than
+  the column therefore leaves only "+N".
+- D8 to D12: as recommended. D9's "…" has a tooltip and no listener.
+
+**What the browser showed.**
+
+- Rendered with the real bundle in headless Chromium at 250, 300 and 420px, in
+  dark, light and high contrast, in all three modes.
+- `getBoundingClientRect()` gives the full width of a message that
+  `text-overflow` cuts, so one measurement per render is enough. A resize reads
+  one cell and changes only rows whose badges change. At 2,000 rows a resize
+  step takes as long as without the feature (median 49 ms against 48 ms).
+- `ELLIPSIS` in `src/webview/utils/git.ts` is an HTML entity. It shows as
+  `&#8230;` when set through `textContent`.
 
 ## The problem
 

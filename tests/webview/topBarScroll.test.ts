@@ -447,7 +447,8 @@ describe("top bar sticky scroll offset", () => {
       });
 
       expect(observed).toContain(topBar);
-      expect(resizeCallbacks).toHaveLength(1);
+      // One for the top bar, one for the ref badges in the Description column.
+      expect(resizeCallbacks).toHaveLength(2);
       expect(topBar.style.top).toBe("-144px");
       expect(stickyTopVar()).toBe("40px");
 

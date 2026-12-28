@@ -88,6 +88,7 @@ const EXACT_GROUP_BY_CONFIG_KEY: Readonly<Record<string, ExtensionSettingGroupId
   "repository.includeUnreachableCommits": "repositoryBranchesWorktrees",
   "repository.fetchTagsByDefault": "repositoryBranchesWorktrees",
   "repository.showTagRemotes": "repositoryBranchesWorktrees",
+  "repository.refBadgeOverflow": "repositoryBranchesWorktrees",
   "repository.worktreePathTemplate": "repositoryBranchesWorktrees",
   "repository.worktreesOutsideWorkspace": "repositoryBranchesWorktrees",
   customBranchGlobPatterns: "repositoryBranchesWorktrees",

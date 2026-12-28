@@ -48,6 +48,7 @@ function makeConfig(): Config {
     colorCommitTypes: () => true,
     fetchTagsByDefault: () => false,
     showTagRemotes: () => "off",
+    refBadgeOverflow: () => "prioritized",
     worktreePathTemplate: () => "",
     worktreesOutsideWorkspace: () => true,
     addTagAutoIncrementName: () => true,
@@ -137,6 +138,7 @@ describe("webview HTML", () => {
     expect(viewState.colorCommitTypes).toBe(true);
     expect(viewState.fetchTagsByDefault).toBe(false);
     expect(viewState.showTagRemotes).toBe("off");
+    expect(viewState.refBadgeOverflow).toBe("prioritized");
     expect(viewState.addTagAutoIncrementName).toBe(true);
     expect(viewState.addTagShowPushTargets).toBe(true);
     expect(viewState.mergeNoFastForward).toBe(false);

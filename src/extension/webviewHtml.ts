@@ -83,6 +83,7 @@ export function buildWebviewHtml(opts: {
     colorCommitTypes: config.colorCommitTypes(),
     fetchTagsByDefault: config.fetchTagsByDefault(),
     showTagRemotes: config.showTagRemotes(),
+    refBadgeOverflow: config.refBadgeOverflow(),
     worktreePathTemplate: config.worktreePathTemplate(),
     addTagAutoIncrementName: config.addTagAutoIncrementName(),
     addTagShowPushTargets: config.addTagShowPushTargets(),

@@ -3,12 +3,16 @@ summary: >-
   Register of the open GitHub issues, updated `2026-12-25` with the detailed
   memorandum on `#120`. Two are open: `#120` (ref badges that don't fit hide
   the commit message and block clicks; accepted, design decided, `sznorbert07`
-  will build it; detailed memorandum in its subsection) and `#42` (lighter ref
+  is building it, Option B first; detailed memorandum in its subsection) and `#42` (lighter ref
   badge icons, on hold). `#110`, `#111` and `#114` closed with their pull
   requests and moved to History.
 ---
 
 # Open GitHub issues (`2026-11-04`)
+
+**Updated `2026-12-28`.** `sznorbert07` built the first part of `#120`, the "+N"
+collapse, on `fix/ref-badge-overflow`. It is not merged; the memorandum records
+the choices made. The second setting, for a remote's `HEAD`, follows.
 
 **Updated `2026-12-24`, after 1.13.0 was published.** The maintainer accepted
 `#120` and settled its design in the thread; see "Accepted: #120" below. The

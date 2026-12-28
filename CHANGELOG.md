@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Dropdown arrows in high contrast.** With a Windows contrast theme on, the
   arrows of the Branches, Authors and Tags dropdowns were solid boxes. They are
   arrows again.
+- **Branch and tag badges that don't fit.** When a commit had more badges than
+  the Description column has room for, its message disappeared and the empty
+  space beside the badges ignored clicks. The badges that don't fit now collapse
+  into **+N**, and the message keeps its place. Click **+N** to see the others,
+  with the same menus and double-click checkout. The checked-out branch stays
+  visible longest, then local branches, remote branches, worktree HEADs and
+  tags. Set `git-graph-libre.repository.refBadgeOverflow` to `inOrder` to keep
+  the first badges instead, or to `off` for a plain "…" without a button.
+  Thanks to @sznorbert07
+  ([#120](https://github.com/PlohnenSoftware/git-graph-libre/issues/120)).
 
 ## [1.15.0] - 2026-12-28
 

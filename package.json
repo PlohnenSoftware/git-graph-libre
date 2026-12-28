@@ -743,6 +743,21 @@
           "default": "origin",
           "description": "%config.repository.showTagRemotes%"
         },
+        "git-graph-libre.repository.refBadgeOverflow": {
+          "type": "string",
+          "enum": [
+            "prioritized",
+            "inOrder",
+            "off"
+          ],
+          "enumDescriptions": [
+            "%config.repository.refBadgeOverflow.prioritized%",
+            "%config.repository.refBadgeOverflow.inOrder%",
+            "%config.repository.refBadgeOverflow.off%"
+          ],
+          "default": "prioritized",
+          "description": "%config.repository.refBadgeOverflow%"
+        },
         "git-graph-libre.repository.worktreePathTemplate": {
           "type": "string",
           "default": "",

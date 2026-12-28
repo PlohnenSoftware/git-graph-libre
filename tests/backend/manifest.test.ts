@@ -4,8 +4,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { describe, expect, it } from "vitest";
-
 import { BLAME_HEAT_SCHEME_IDS, HEAT_SCHEMES } from "@/blameHeatSchemes";
+import { DEFAULT_REF_BADGE_OVERFLOW_MODE, REF_BADGE_OVERFLOW_MODES } from "@/refBadgeOverflowMode";
 
 type PackageManifest = {
   activationEvents: string[];
@@ -206,6 +206,21 @@ describe("extension manifest", () => {
       enum: ["off", "origin", "all"],
       default: "origin",
       description: "%config.repository.showTagRemotes%"
+    });
+    expect(setting.enumDescriptions).toHaveLength(3);
+  });
+
+  // The order and the default are the maintainer's decision on issue #120.
+  it("contributes refBadgeOverflow as prioritized, inOrder or off defaulting to prioritized", () => {
+    const manifest = readManifest();
+    const key = "git-graph-libre.repository.refBadgeOverflow";
+    const setting = manifest.contributes.configuration.properties[key];
+
+    expect(setting).toMatchObject({
+      type: "string",
+      enum: [...REF_BADGE_OVERFLOW_MODES],
+      default: DEFAULT_REF_BADGE_OVERFLOW_MODE,
+      description: "%config.repository.refBadgeOverflow%"
     });
     expect(setting.enumDescriptions).toHaveLength(3);
   });

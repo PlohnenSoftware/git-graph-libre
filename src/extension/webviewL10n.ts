@@ -471,6 +471,9 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     tagOnOrigin: translate("ref.tagOnOrigin"),
     tagNotOnOrigin: translate("ref.tagNotOnOrigin"),
     tagOriginUnavailable: translate("ref.tagOriginUnavailable"),
+    moreRefs: translate("ref.more"),
+    moreRefsOne: translate("ref.moreOne"),
+    moreRefsTitle: translate("ref.moreTitle"),
 
     typeCommitHash: translate("type.commitHash"),
     typeCommitSubject: translate("type.commitSubject"),

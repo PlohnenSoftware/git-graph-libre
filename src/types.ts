@@ -9,6 +9,7 @@ import type {
   QueryRequest,
   QueryResponse
 } from "@/backend/types";
+import type { RefBadgeOverflowMode } from "@/refBadgeOverflowMode";
 
 export type {
   GitOperationStateResult,
@@ -353,6 +354,7 @@ export type GitGraphViewState = {
   colorCommitTypes?: boolean;
   fetchTagsByDefault: boolean;
   showTagRemotes: TagRemotesMode;
+  refBadgeOverflow?: RefBadgeOverflowMode;
   addTagAutoIncrementName?: boolean;
   addTagShowPushTargets?: boolean;
   mergeNoFastForward: boolean;

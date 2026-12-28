@@ -16,6 +16,7 @@ import {
   DEFAULT_HEAT_SCHEME
 } from "./blameHeatSchemes";
 import { normalizeContextMenuActionsVisibility } from "./contextMenuVisibility";
+import { parseRefBadgeOverflowMode, type RefBadgeOverflowMode } from "./refBadgeOverflowMode";
 import type {
   CommitDetailsFileViewMode,
   ContextMenuActionsVisibility,
@@ -237,6 +238,8 @@ export const config = {
   fetchTagsByDefault: (): boolean => getConfig("repository.fetchTagsByDefault", true),
   showTagRemotes: (): TagRemotesMode =>
     getStringUnionConfig("repository.showTagRemotes", "origin", ["off", "origin", "all"]),
+  refBadgeOverflow: (): RefBadgeOverflowMode =>
+    parseRefBadgeOverflowMode(getConfig<unknown>("repository.refBadgeOverflow", null)),
   worktreePathTemplate: (): string =>
     normalizeWorktreePathTemplate(getConfig<unknown>("repository.worktreePathTemplate", "")),
   worktreesOutsideWorkspace: (): boolean => getConfig("repository.worktreesOutsideWorkspace", true),

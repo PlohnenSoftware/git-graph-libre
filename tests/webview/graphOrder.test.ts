@@ -50,6 +50,7 @@ function makeConfig(graphStyle: "rounded" | "angular" = "rounded"): Config {
     colorCommitTypes: false,
     fetchTagsByDefault: true,
     showTagRemotes: "all",
+    refBadgeOverflow: "prioritized",
     worktreePathTemplate: "",
     addTagAutoIncrementName: false,
     addTagShowPushTargets: false,

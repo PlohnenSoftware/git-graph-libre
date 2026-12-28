@@ -37,6 +37,7 @@ import { COMMIT_ORDERINGS, GIT_FIXUP_REFERENCES, GIT_PUSH_BRANCH_MODES } from "@
 import { abbrevCommit } from "@/backend/utils/string";
 import { normalizeContextMenuActionsVisibility } from "@/contextMenuVisibility";
 import { octicon } from "@/octicons";
+import { parseRefBadgeOverflowMode } from "@/refBadgeOverflowMode";
 import { branchesShownOnLoad, parseBranchNames } from "./branchesOnLoad";
 import {
   alterGitFileTree,
@@ -102,6 +103,8 @@ import {
   type RebaseEditorController,
   type RebasePredictionLine
 } from "./rebaseEditor";
+import { RefBadgeLayout } from "./refBadgeLayout";
+import { RefBadgePopover, refBadgePopoverCommit } from "./refBadgePopover";
 import { groupCommitRefs, parseRemoteBranchName } from "./refLabels";
 import {
   buildRemoteDropdownOptions,
@@ -807,6 +810,8 @@ class GitGraphView {
   private readonly settingsWidgetBackingElem: HTMLElement;
   private readonly settingsWidgetElem: HTMLElement;
   private readonly worktreePopup: WorktreePopup;
+  private readonly refBadgePopover: RefBadgePopover;
+  private readonly refBadgeLayout: RefBadgeLayout;
   private settingsWidgetOpen = false;
   private settingsWidgetTab: GGL.SettingsWidgetTab = "repository";
   private extensionSettings: GGL.ExtensionSetting[] | null = null;
@@ -1081,6 +1086,16 @@ class GitGraphView {
     this.settingsBtn = requireElement<HTMLButtonElement>("settingsBtn");
     this.settingsWidgetBackingElem = requireElement("settingsWidgetBacking");
     this.settingsWidgetElem = requireElement("settingsWidget");
+    this.refBadgePopover = new RefBadgePopover((root) => {
+      this.registerGitRefContextMenuListener(root);
+      this.registerGitRefActivationListeners(root);
+      this.registerWorktreeHeadContextMenuListener(root);
+    });
+    this.refBadgeLayout = new RefBadgeLayout(this.tableElem, {
+      mode: () => this.config.refBadgeOverflow,
+      onOpen: (marker, badges) => this.toggleRefBadgePopover(marker, badges),
+      onLayoutChange: () => this.refBadgePopover.close()
+    });
     this.worktreePopup = new WorktreePopup(
       requireElement("worktreesBtn"),
       () => buildWorktreeListLabels(l10n),
@@ -1939,6 +1954,7 @@ class GitGraphView {
    * graph are untouched by a remote tag reply.
    */
   private patchTagCells() {
+    const patchedCells: HTMLElement[] = [];
     this.commits.forEach((commit, index) => {
       if (commit.stash !== undefined || !commit.refs.some((ref) => ref.type === "tag")) return;
       const cell = this.tableElem.querySelector(`tr.commit[data-id="${index}"] > td:nth-child(2)`);
@@ -1955,7 +1971,11 @@ class GitGraphView {
       this.registerGitRefContextMenuListener(cell);
       this.registerGitRefActivationListeners(cell);
       this.registerWorktreeHeadContextMenuListener(cell);
+      patchedCells.push(cell);
     });
+    if (patchedCells.length === 0) return;
+    this.refBadgePopover.close();
+    this.refBadgeLayout.refreshCells(patchedCells);
   }
   /**
    * A freshly loaded page with the signatures already read for this
@@ -2843,6 +2863,17 @@ class GitGraphView {
     }
   }
   public handleGlobalKeyboardShortcut(event: KeyboardEvent) {
+    // A menu or dialog opened from the list is on top of it and closes first.
+    if (
+      event.key === "Escape" &&
+      this.refBadgePopover.isOpen() &&
+      !isDialogActive() &&
+      !isContextMenuActive()
+    ) {
+      event.preventDefault();
+      this.refBadgePopover.close(true);
+      return true;
+    }
     if (
       event.key === "Escape" &&
       this.worktreePopup.isOpen() &&
@@ -3199,6 +3230,11 @@ class GitGraphView {
     if (setting.configKey === "repository.showTagRemotes") {
       // Raw echo: anything but a known mode, a stale boolean included, is the default.
       this.config.showTagRemotes = parseTagRemotesMode(value);
+      return false;
+    }
+    if (setting.configKey === "repository.refBadgeOverflow") {
+      // Raw echo: anything but a known mode is the default.
+      this.config.refBadgeOverflow = parseRefBadgeOverflowMode(value);
       return false;
     }
     if (setting.configKey === "remotesControl") {
@@ -4705,6 +4741,7 @@ class GitGraphView {
     this.renderStashSection();
     this.renderLoadMoreFooter();
     this.makeTableResizable();
+    this.refBadgeLayout.refresh();
     this.restoreExpandedCommit();
     this.restoreUncommittedDetails();
 
@@ -6258,11 +6295,26 @@ class GitGraphView {
     return "commit";
   }
   private getCommitHashForElement(sourceElem: HTMLElement): string | null {
-    const row = closestHTMLElement(sourceElem, "tr.commit");
-    return row?.dataset.hash ?? null;
+    return this.getCommitRowForElement(sourceElem)?.dataset.hash ?? null;
+  }
+  private toggleRefBadgePopover(marker: HTMLElement, badges: readonly HTMLElement[]) {
+    hideDialogAndContextMenu();
+    const row = this.getCommitRowForElement(marker);
+    if (row === null) return;
+    this.refBadgePopover.toggle(marker, {
+      badges,
+      commitHash: row.dataset.hash ?? "",
+      color: row.dataset.color ?? ""
+    });
   }
   private getCommitRowForElement(sourceElem: HTMLElement): HTMLTableRowElement | null {
-    return closestHTMLElement(sourceElem, "tr.commit") as HTMLTableRowElement | null;
+    // A badge in the "+N" list is outside the table, but belongs to its commit's row.
+    const listedCommit = refBadgePopoverCommit(sourceElem);
+    const row =
+      listedCommit === null
+        ? closestHTMLElement(sourceElem, "tr.commit")
+        : this.findCommitRow(listedCommit);
+    return row as HTMLTableRowElement | null;
   }
   private buildTagContextMenu(refName: string): ContextMenuElement[] {
     return [
@@ -11200,6 +11252,7 @@ const gitGraph = new GitGraphView(
     colorCommitTypes: viewState.colorCommitTypes ?? false,
     fetchTagsByDefault: viewState.fetchTagsByDefault,
     showTagRemotes: parseTagRemotesMode(viewState.showTagRemotes),
+    refBadgeOverflow: parseRefBadgeOverflowMode(viewState.refBadgeOverflow),
     worktreePathTemplate: normalizeWorktreePathTemplate(viewState.worktreePathTemplate),
     addTagAutoIncrementName: viewState.addTagAutoIncrementName ?? false,
     addTagShowPushTargets: viewState.addTagShowPushTargets ?? false,

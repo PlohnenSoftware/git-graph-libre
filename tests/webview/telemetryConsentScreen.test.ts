@@ -168,6 +168,7 @@ function makeConfig(consent: TelemetryConsent): Config {
     colorCommitTypes: () => false,
     fetchTagsByDefault: () => false,
     showTagRemotes: () => "all",
+    refBadgeOverflow: () => "prioritized",
     worktreePathTemplate: () => "",
     addTagAutoIncrementName: () => false,
     addTagShowPushTargets: () => false,

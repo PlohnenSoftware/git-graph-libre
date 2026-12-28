@@ -106,6 +106,20 @@ describe("configuration", () => {
     }
   });
 
+  it("collapses ref badges by priority by default, honors inOrder and off, and rejects anything else", async () => {
+    const { config } = await import("@/config");
+    expect(config.refBadgeOverflow()).toBe("prioritized");
+
+    for (const mode of ["inOrder", "off", "prioritized"]) {
+      settings.set("git-graph-libre.repository.refBadgeOverflow", mode);
+      expect(config.refBadgeOverflow()).toBe(mode);
+    }
+    for (const stale of [true, false, "everything", 3, null]) {
+      settings.set("git-graph-libre.repository.refBadgeOverflow", stale);
+      expect(config.refBadgeOverflow()).toBe("prioritized");
+    }
+  });
+
   it("uses the default worktree folder unless the template is text, trimmed", async () => {
     const { config } = await import("@/config");
     expect(config.worktreePathTemplate()).toBe("");
@@ -465,6 +479,7 @@ describe("configuration", () => {
     { accessor: "colorCommitTypes", expected: false },
     { accessor: "fetchTagsByDefault", expected: true },
     { accessor: "showTagRemotes", expected: "origin" },
+    { accessor: "refBadgeOverflow", expected: "prioritized" },
     { accessor: "worktreesOutsideWorkspace", expected: true },
     { accessor: "addTagAutoIncrementName", expected: false },
     { accessor: "addTagShowPushTargets", expected: false },
