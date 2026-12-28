@@ -45,6 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a commit or branch is in a target, also when it was rebased, cherry-picked or
   squashed, and which branches and tags hold it. `ggl contribution` shows what
   it would still add. An answer that isn't certain says "likely" or "unknown".
+- **A safety check for coding agents.** `ggl check` says what speaks against a
+  commit, push, reset or rebase before it is run: work that would be lost,
+  staged lines that differ from the file on disk, or a rule of your own. Rules
+  come from a `.ggl-policy.json` in the repository, such as protected branches
+  and no forced pushes. You accept them with `ggl policy accept`, and after that
+  changing or removing the file doesn't loosen them. They bind only `ggl`, not
+  Git itself. See **Safety policy** in the README.
 - **Overlap warnings for coding agents.** `ggl overlap` tells which other
   worktrees, and which branches you name, change the same files as this
   worktree, uncommitted work included, and whether the changed lines likely

@@ -325,6 +325,8 @@ node out/ggl.js changes          # then: changes <token from the last answer>
 node out/ggl.js search "some text"   # or: search --path <file>
 node out/ggl.js why <file> --line 12-30
 node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
+node out/ggl.js check push --force-with-lease   # or: check commit, reset, rebase
+node out/ggl.js policy           # then: policy accept, typed by you
 node out/ggl.js window status
 ```
 
@@ -436,6 +438,19 @@ node out/ggl.js window status
   rest. The `fsck` scan is stopped after 30 seconds, and `limits` then says so.
   Only what Git still has can be found: contents that were staged but never
   committed are not searched.
+- **`check <commit|push|reset|rebase>`** says what speaks against a step before
+  it is run. It takes the step's own options, such as `--amend`, `--to <branch>`,
+  `--force`, `--mode hard` or `--target <rev>`. The answer is `refused` (the
+  policy forbids it, or can't be read), `reasons found`, `not known` or `no
+  reason found`, with each reason and its files. It never calls a step safe. It
+  warns, for example, when staged lines differ from the file on disk, when
+  commits, uncommitted changes, untracked or ignored files would be lost or
+  overwritten, and when a push goes to a branch that Git's configuration picks.
+  It asks no remote and runs no hook, and it judges the plain form of the
+  command; `limits` names what that leaves out. It is advice: it stops nothing, and it
+  exits `0` also when the answer is `refused`; read `policyAllows` in the JSON.
+- **`policy`** shows the rules that `check` applies; see
+  [Safety policy](#safety-policy).
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
   time, and gives each its own answer or error:
   `node out/ggl.js batch --questions '[{"command":"brief"}]'` (bash or
@@ -463,13 +478,53 @@ node out/ggl.js window status
 - Exit codes: `0` answered, `1` failed, `2` bad input, `3` not trusted. A
   `batch` in which single questions failed still exits `0`.
 
+### Safety policy
+
+A file `.ggl-policy.json` at the top of the repository adds rules. It can only
+restrict; every key but `version` is optional:
+
+```json
+{
+  "version": 1,
+  "protectedBranches": ["main", "release/*"],
+  "forbidOnProtected": ["commit", "push"],
+  "forbidForce": ["push-without-lease", "reset-hard"],
+  "requireCleanTree": ["reset", "rebase"]
+}
+```
+
+- **`protectedBranches`** are never force-pushed, deleted by a push, amended, or
+  reset or rebased so that commits drop out. `*` stands for any text without
+  `/`, `**` for any text, and case is ignored. For a push the name on the remote
+  counts, as `main` or `origin/main`. At most 50 names.
+- **`forbidOnProtected`** also forbids `commit` or `push` on them.
+- **`forbidForce`** forbids on every branch: `push` (any forced push),
+  `push-without-lease`, `reset-hard`.
+- **`requireCleanTree`** forbids `commit`, `push`, `reset` or `rebase` while
+  there are uncommitted or untracked files. For a commit, what is staged is
+  fine. Changes inside submodules are not looked at, so with a checked-out
+  submodule the rule can't be met.
+
+**Accept it.** Run `ggl policy accept` on a terminal. It shows the rules and asks
+you to type the folder's name. The accepted rules are kept beside the trust list,
+for all worktrees of the repository. If the file is changed or removed later,
+or another branch has a different one, the accepted rules still apply, those in
+the file apply too, and the answer says so. Loosening a rule therefore takes
+your confirmation. A file nobody accepted applies only as long as it is there. A
+file with an unknown key, a key twice or any other error refuses every step, and
+so does a damaged record of what was accepted.
+
+The policy binds only Git Graph Libre's own tools for agents. Git itself doesn't
+know it, and an agent with a raw shell can go around it. Use the branch
+protection of your Git server for rules that must hold.
+
 ### MCP server
 
 `ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
 `conflicts`, `overlap`, `ancestry`, `contribution`, `changes`, `search`, `why`,
-`lost` and `window` over stdin and stdout. Each call must name the repository in
-`repo`, and there is no tool that gives trust, so trust the repository yourself
-first. The setup above shows the command with the launcher's path. From a
+`lost`, `check` and `window` over stdin and stdout. Each call must name the
+repository in `repo`, and there is no tool that gives trust or accepts a policy,
+so do that yourself first. The setup above shows the command with the launcher's path. From a
 checkout, for Claude Code:
 
 ```bash

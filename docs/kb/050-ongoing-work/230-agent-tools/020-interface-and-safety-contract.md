@@ -65,8 +65,9 @@ is short text with the same facts.
    terminal escape characters. URL credentials are redacted (`redactText`).
    Ignored files are never read.
 7. **No agent write without the dialog (AD6).** The only files `ggl` writes are
-   its own: the trust list and, later, snapshots, in the user's own config or
-   cache folder with owner-only permissions, never inside a repository.
+   its own: the trust list, the accepted safety policies (AT10) and snapshots,
+   in the user's own config or cache folder with owner-only permissions, never
+   inside a repository.
 8. **MCP stdout carries protocol messages only.** Logs go to stderr.
 
 ## Terminals and VS Code
