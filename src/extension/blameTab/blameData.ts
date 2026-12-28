@@ -7,6 +7,7 @@ import * as vscode from "vscode";
 
 import { readBlame } from "@/backend/engine/blame";
 import type { BlameReadRequest } from "@/backend/queries/blame";
+import { ROOT_IGNORE_REVS_FILE } from "@/backend/queries/blame";
 import { fetchCommitInfo } from "@/backend/queries/commitInfo";
 import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
 import { type BlameHotspotMode, scoreBlameHunks } from "@/blameHotspot";
@@ -24,8 +25,7 @@ import type {
 import type { EngineBackend } from "@/types";
 import { isBareCommonDir } from "../repoLayout";
 
-/** The repository-root file GitHub and `BQ5` auto-detect for ignored revisions. */
-export const ROOT_IGNORE_REVS_FILE = ".git-blame-ignore-revs";
+export { ROOT_IGNORE_REVS_FILE };
 
 const zeroRevision = /^0+$/;
 
@@ -121,7 +121,8 @@ async function encodeBuffer(
  * keeps Git's own message, never an empty blame.
  *
  * When `.git-blame-ignore-revs` exists at the repository root, it is
- * passed automatically unless `options.useIgnoreRevsFile === false` (`BQ5`).
+ * passed automatically unless `options.useIgnoreRevsFile === false` (`BQ5`),
+ * which also keeps Git 2.98 and newer from applying it on their own.
  * When the file does not exist, `--ignore-revs-file` is never passed.
  */
 export function createBlameSource(deps: BlameSourceDeps): BlameSource {
@@ -169,6 +170,7 @@ export function createBlameSource(deps: BlameSourceDeps): BlameSource {
         detectMoves: options?.detectMoves === true,
         detectCopies: options?.detectCopies === true,
         ignoreRevsFile,
+        skipRootIgnoreRevsFile: hasIgnoreRevsFile && !useIgnoreRevsFile,
         ignoreRevs
       };
       if (request.contents !== undefined) {

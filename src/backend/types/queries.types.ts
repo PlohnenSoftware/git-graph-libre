@@ -495,6 +495,11 @@ export type GitBlameRequest = {
    * `blame.ignoreRevsFile` configuration then still applies.
    */
   ignoreRevsFile?: string | null;
+  /**
+   * Leave out the repository's `.git-blame-ignore-revs`, which Git 2.98 and
+   * newer apply without being asked. Other configured files still apply.
+   */
+  skipRootIgnoreRevsFile?: boolean;
   /** Revisions to skip, one `--ignore-rev` each. */
   ignoreRevs?: string[];
   /** The resolved Git binary path, required when `contents` is given. */
