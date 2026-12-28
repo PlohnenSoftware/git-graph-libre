@@ -222,6 +222,14 @@ async function reflogEntries(
   return newest;
 }
 
+/** What `fsck` says about a damaged object, which it prints on stdout. */
+function damage(stdout: string): string | undefined {
+  return stdout
+    .split("\n")
+    .find((line) => line.startsWith("missing "))
+    ?.trim();
+}
+
 /**
  * `git fsck`'s unreachable commits, which include those that only a reflog
  * holds. A scan that is cut keeps what it had already named and says so.
@@ -248,7 +256,10 @@ async function scanUnreachable(
   }
   const hashes = parseUnreachableCommitHashes(run.stdout);
   if (run.exitCode !== 0) {
-    const reason = summarizeFsckStderr(run.stderr).split("\n", 1)[0];
+    const reason =
+      summarizeFsckStderr(run.stderr).split("\n", 1)[0] ||
+      damage(run.stdout) ||
+      `exit code ${run.exitCode}`;
     if (hashes.length === 0) {
       limits.push(`unreachable objects: not searched, git fsck failed: ${reason}`);
     } else {

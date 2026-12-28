@@ -259,6 +259,19 @@ describe("ggl lost", () => {
     expect(missing()).toEqual(before);
   });
 
+  it("names what git fsck found wrong", async () => {
+    const repo = newRepo();
+    commit(repo, "gone", "content of the missing blob\n", "base");
+    const blob = oidOf(repo, "HEAD:gone");
+    const object = path.join(repo, ".git", "objects", blob.slice(0, 2), blob.slice(2));
+    fs.chmodSync(object, 0o600);
+    fs.rmSync(object);
+    await trust(repo);
+
+    const { limits } = await lost(repo);
+    expect(limits).toMatch(new RegExp(`git fsck .*: missing blob ${blob}`));
+  });
+
   it("refuses a time it cannot read, and prints text", async () => {
     const { repo, reset } = await work();
     const bad = await gglJson(["lost", "--since=yesterday"], repo);
