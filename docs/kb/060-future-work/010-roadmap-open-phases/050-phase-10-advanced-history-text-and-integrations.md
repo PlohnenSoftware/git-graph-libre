@@ -6,8 +6,8 @@ summary: >-
   the Components popup's two log links, each on its own line (`2026-11-29`),
   and old file versions in the user's own encoding in VS Code's editors
   (PF3, `2026-12-25`), and opt-in commit message formatting in commit details
-  (PF10). Open: emoji, inline body, code review, and encoding in
-  the GGL Diff and Blame tabs.
+  (PF10), and other encodings in the GGL Diff and Blame tabs (OI4,
+  `2026-12-26`). Open: emoji, inline body and code review.
 ---
 
 # Phase 10: Advanced History, Text, and Integrations
@@ -23,11 +23,11 @@ work). `DiffDocProvider` (`src/diffDocProvider.ts`) is now a read-only
 and decodes them with the user's own `files.encoding`, also a value set for one
 language only, so there is no encoding setting. The same change builds the
 address with `Uri.from`, which also fixes diffs of files whose path contains
-`#`, `?` or `%`. **Open rest: the GGL Diff tab and the Blame tab** still decode
-file text themselves as UTF-8 only and call a file in another encoding binary.
-`vscode.workspace.decode()` would decode for them, but it came with VS Code
-1.100 and this extension supported 1.98. Slice OI4 (Ongoing work) raised the minimum
-to 1.101; its parts 2 and 3 use the function here.
+`#`, `?` or `%`. **The GGL Diff tab and the Blame tab were the open rest.** They decoded file text
+themselves as UTF-8 only. `vscode.workspace.decode()` does it for them, but it came
+with VS Code 1.100 and this extension supported 1.98. Slice OI4 (Ongoing work) raised
+the minimum to 1.101, and OI4 (`7493ce40`, `2026-12-26`, pull request #154) made both
+tabs use the function.
 **Commit message formatting (PF10):** Turn on **Format Commit Messages**
 (`git-graph-libre.commitDetails.formatMessage`) under Settings → Extension →
 Commits, Staging & Diff. Open details update immediately. The formatter

@@ -1,9 +1,7 @@
 ---
 summary: >-
-  Paused `2026-12-25` and later mostly merged (`main` `d4a488d5`): PF1–PF7,
-  PF9, FG1 (parts 1 and 2), FG2, FG4, FG5, WT1, WT2, and OI1 are on `main`;
-  PF8 and WT3 are claimed with no code yet; PF10, OI2, and OI3 are unstarted.
-  Keeps the earlier paused-run record below.
+  Paused `2026-12-25`. By `2026-12-28` PF1–PF10, FG1, FG2, FG4, FG5, WT1–WT3, OI1 and OI2 are on
+  `main`; OI3 is not started. Keeps the earlier paused-run record below.
 ---
 
 # Progress of the slice agents (`2026-12-25`)
