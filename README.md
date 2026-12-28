@@ -242,6 +242,7 @@ node out/ggl.js trust            # once per repository, typed by you
 node out/ggl.js brief --json     # or: brief --repo <folder>
 node out/ggl.js diff             # then: diff --path <file>
 node out/ggl.js show <commit>
+node out/ggl.js conflict-packet --contents
 ```
 
 - **`brief`** reports the branch or detached HEAD, upstream with commits ahead
@@ -263,6 +264,14 @@ node out/ggl.js show <commit>
   characters. Lock and generated files (judged by name) keep their hunks back
   unless `--full` is given. A block of at least 3 lines that is removed in one
   place and added in another is marked "likely moved".
+- **`conflict-packet`** describes a stopped merge, rebase, cherry-pick, revert
+  or `git am`: each conflicted file with the object IDs of its base, current and
+  incoming versions, whether it is binary, and which side deleted it; both sides
+  by branch and commit (never "ours" or "theirs", which a rebase swaps) with
+  their commits since the base; and the Git commands that continue, skip or
+  abort. It runs none of them. `--contents` adds the text of the versions, and
+  `--path <file>` with `--from-line <n>` reads the rest of a long one. It shows
+  at most 50 files and 20 commits a side, and does not read versions over 1 MiB.
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
   time, and gives each its own answer or error:
   `node out/ggl.js batch --questions '[{"command":"brief"}]'` (bash or
@@ -286,7 +295,7 @@ node out/ggl.js show <commit>
 
 ### MCP server
 
-`ggl mcp` offers `brief`, `diff`, `show` and `batch` to an agent as tools over stdin and
+`ggl mcp` offers `brief`, `diff`, `show`, `batch` and `conflict-packet` over stdin and
 stdout. Each call must name the repository in `repo`, and there is no tool that
 gives trust, so trust the repository yourself first. The setup above shows the
 command with the launcher's path. From a checkout, for Claude Code:

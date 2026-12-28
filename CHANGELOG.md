@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ggl show` list changed files with their line counts first, then give one
   file's hunks a page at a time, holding lock and generated files back and
   marking blocks that likely only moved.
+- **Conflict details for coding agents.** `ggl conflict-packet` describes a
+  stopped merge, rebase, cherry-pick or revert: the conflicted files, both sides
+  by branch and commit, the commits behind each, file contents on request and
+  the commands that continue or abort. It only reads.
 
 ## [1.15.2] - 2026-12-31
 
