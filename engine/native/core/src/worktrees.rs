@@ -9,13 +9,14 @@
 //! opened sibling would inherit this handle's trust options.
 //!
 //! Git is the authority, so this module answers only what it can phrase exactly as Git does. Any
-//! entry it cannot (no `gitdir` file, a prunable worktree, a relative or odd `gitdir`, a `HEAD`
-//! outside `refs/heads/`, a non-UTF-8 name) makes the whole call `Unsupported`, and the caller
-//! lists with the CLI instead. This module only reads: worktree writes stay on the CLI.
+//! entry it cannot (no `gitdir` file, a prunable worktree, an odd `gitdir`, a relative one that
+//! leads through a link, a `HEAD` outside `refs/heads/`, a non-UTF-8 name) makes the whole call
+//! `Unsupported`, and the caller lists with the CLI instead. This module only reads: worktree
+//! writes stay on the CLI.
 
 use std::cmp::Ordering;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::config::strip_verbatim_prefix;
 use crate::error::{Error, Result};
@@ -148,23 +149,25 @@ fn linked_entry(git: &gix::Repository, admin: &Path) -> Result<Worktree> {
     let dot_git = std::str::from_utf8(&gitdir)
         .map_err(|_| decline(format!("worktrees/{id}/gitdir is not UTF-8")))?
         .trim_end_matches(is_git_space);
-    if !Path::new(dot_git).is_absolute() {
-        return Err(decline(format!("worktrees/{id}/gitdir is not absolute")));
-    }
     let path = dot_git
         .strip_suffix("/.git")
         .ok_or_else(|| decline(format!("worktrees/{id}/gitdir does not end in /.git")))?;
+    let path = if Path::new(path).is_absolute() {
+        path.to_string()
+    } else {
+        relative_worktree(admin, path).map_err(|why| decline(format!("worktrees/{id}: {why}")))?
+    };
 
     let locked = lock_reason(admin, id)?;
     // Not locked, and its `.git` is gone: Git calls it prunable, with a reason text that has
     // several wordings, so the CLI answers.
-    if locked.is_none() && fs::metadata(dot_git).is_err() {
+    if locked.is_none() && fs::metadata(format!("{path}/.git")).is_err() {
         return Err(decline(format!("worktrees/{id} is prunable")));
     }
 
     let head = read_head(git, &format!("worktrees/{id}/HEAD"))?;
     Ok(Worktree {
-        path: path.to_string(),
+        path,
         head: Some(head.id),
         branch: head.branch,
         detached: head.detached,
@@ -172,6 +175,52 @@ fn linked_entry(git: &gix::Repository, admin: &Path) -> Result<Worktree> {
         is_main: false,
         locked,
     })
+}
+
+/// The folder a relative `gitdir` names (Git 2.48, `worktree.useRelativePaths`), as Git prints
+/// it. It counts from the admin directory, `worktrees/<id>/`, which holds the file.
+///
+/// The `.` and `..` parts are applied to the spelling, and the result is answered only where the
+/// file system spells the existing part of it the same way. A symlink, a junction, or another
+/// case of a name therefore declines, and Git says what it prints for those.
+fn relative_worktree(admin: &Path, relative: &str) -> std::result::Result<String, &'static str> {
+    // On Windows Git also takes `/x` and `C:x` for absolute, which no join reproduces.
+    if cfg!(windows) && (relative.starts_with(['/', '\\']) || relative.contains(':')) {
+        return Err("gitdir is neither absolute nor relative");
+    }
+    let mut folder: PathBuf =
+        fs::canonicalize(admin).map_err(|_| "the admin directory cannot be resolved")?;
+    let separators: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
+    for part in relative.split(separators) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                folder.pop();
+            }
+            name => folder.push(name),
+        }
+    }
+    if !spelled_as_on_disk(&folder) {
+        return Err("a relative gitdir leads through a link or another spelling");
+    }
+    folder
+        .to_str()
+        .map(as_git_prints)
+        .ok_or("a path is not UTF-8")
+}
+
+/// Whether the part of `path` that exists is the real path of itself. A locked worktree may be
+/// missing, so the missing tail is allowed; a link that leads nowhere is not.
+fn spelled_as_on_disk(path: &Path) -> bool {
+    for ancestor in path.ancestors() {
+        match fs::canonicalize(ancestor) {
+            Ok(real) => return real.as_os_str() == ancestor.as_os_str(),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return false,
+            Err(_) if ancestor.symlink_metadata().is_ok() => return false,
+            Err(_) => {}
+        }
+    }
+    false
 }
 
 /// The reason in `worktrees/<id>/locked`, trimmed as Git trims it; `None` when there is no lock.

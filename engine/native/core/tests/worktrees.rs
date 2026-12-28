@@ -312,19 +312,183 @@ fn a_stray_file_in_the_admin_directory_declines() {
     assert!(declined(engine_list(repo.path())).contains("not a directory"));
 }
 
+/// `git worktree add --relative-paths` arrived in Git 2.48.
+fn git_writes_relative_paths() -> bool {
+    let output = std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .expect("could not run git");
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let mut numbers = text
+        .split_whitespace()
+        .nth(2)
+        .expect("a version")
+        .split('.')
+        .map(|part| part.parse::<u32>().unwrap_or(0));
+    let version = (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0));
+    version >= (2, 48)
+}
+
+macro_rules! require_relative_paths {
+    () => {
+        require_git!();
+        if !git_writes_relative_paths() {
+            eprintln!("skipped: this Git cannot write relative worktree paths");
+            return;
+        }
+    };
+}
+
+/// A main repository at `<parent>/<folder>/main`, so that the whole folder can be moved.
+fn movable_repo(parent: &Path) -> (TestRepo, std::path::PathBuf) {
+    let mut source = TestRepo::new();
+    source.commit_file("a.txt", "one\n", "first");
+    let main = parent.join("before").join("main");
+    source.git(&["clone", "--quiet", ".", &main.display().to_string()]);
+    (source, main)
+}
+
+fn add_from(repo: &TestRepo, main: &Path, path: &Path, relative: bool) {
+    let path = path.display().to_string();
+    let option = if relative {
+        "--relative-paths"
+    } else {
+        "--no-relative-paths"
+    };
+    repo.git_in(
+        main,
+        &["worktree", "add", "--quiet", "--detach", option, &path],
+        &[],
+    );
+}
+
+fn gitdir_of(main: &Path, id: &str) -> String {
+    fs::read_to_string(main.join(".git/worktrees").join(id).join("gitdir")).unwrap()
+}
+
 #[test]
-fn a_relative_gitdir_declines() {
-    require_git!();
+fn relative_and_absolute_worktrees_mixed_match_git() {
+    require_relative_paths!();
+    let parent = tempfile::tempdir().unwrap();
+    let (repo, main) = movable_repo(parent.path());
+    let folder = main.parent().unwrap();
+    add_from(&repo, &main, &folder.join("rel one"), true);
+    add_from(&repo, &main, &folder.join("r\u{e9}l-\u{fc}"), true);
+    add_from(&repo, &main, &folder.join("absolute"), false);
+    add_from(&repo, &main, &main.join("nested/inside"), true);
+    add_from(&repo, &main, &folder.join("kept"), true);
+    add_from(&repo, &main, &folder.join("away"), true);
+    assert!(!Path::new(gitdir_of(&main, "kept").trim_end()).is_absolute());
+    assert!(Path::new(gitdir_of(&main, "absolute").trim_end()).is_absolute());
+
+    // A locked worktree, once with its folder and once without it.
+    repo.git_in(
+        &main,
+        &["worktree", "lock", "--reason", "kept", "../kept"],
+        &[],
+    );
+    repo.git_in(
+        &main,
+        &["worktree", "lock", "--reason", "away", "../away"],
+        &[],
+    );
+    fs::remove_dir_all(folder.join("away")).unwrap();
+
+    assert_same(&repo, &main);
+    assert_same(&repo, &folder.join("rel one"));
+    assert_same(&repo, &folder.join("r\u{e9}l-\u{fc}"));
+    assert_same(&repo, &main.join("nested/inside"));
+    assert_eq!(engine_list(&main).unwrap().len(), 7);
+}
+
+#[test]
+fn a_moved_repository_lists_its_relative_worktrees_where_they_are_now() {
+    require_relative_paths!();
+    let parent = tempfile::tempdir().unwrap();
+    let (repo, main) = movable_repo(parent.path());
+    add_from(&repo, &main, &main.parent().unwrap().join("wt a"), true);
+    let after = parent.path().join("after the move");
+    fs::rename(parent.path().join("before"), &after).unwrap();
+
+    assert_same(&repo, &after.join("main"));
+    assert_same(&repo, &after.join("wt a"));
+    let list = engine_list(&after.join("main")).unwrap();
+    assert!(list[1].path.ends_with("/after the move/wt a"), "{list:?}");
+}
+
+#[test]
+fn a_moved_repository_with_an_absolute_worktree_declines() {
+    require_relative_paths!();
+    let parent = tempfile::tempdir().unwrap();
+    let (repo, main) = movable_repo(parent.path());
+    add_from(&repo, &main, &main.parent().unwrap().join("wt"), false);
+    let after = parent.path().join("after");
+    fs::rename(parent.path().join("before"), &after).unwrap();
+    assert!(declined(engine_list(&after.join("main"))).contains("prunable"));
+}
+
+/// A repository with one worktree `wt` whose `gitdir` is then rewritten by hand.
+fn with_gitdir(contents: &str) -> (TestRepo, tempfile::TempDir) {
     let mut repo = TestRepo::new();
     repo.commit_file("a.txt", "one\n", "first");
     let parent = tempfile::tempdir().unwrap();
     add(&repo, parent.path(), "wt", &["--detach"]);
-    fs::write(
-        repo.path().join(".git/worktrees/wt/gitdir"),
-        "../../../wt/.git\n",
-    )
-    .unwrap();
-    assert!(declined(engine_list(repo.path())).contains("not absolute"));
+    fs::write(repo.path().join(".git/worktrees/wt/gitdir"), contents).unwrap();
+    (repo, parent)
+}
+
+#[test]
+fn a_relative_gitdir_that_leads_nowhere_declines() {
+    require_git!();
+    let (repo, _parent) = with_gitdir("../../../gone/.git\n");
+    assert!(declined(engine_list(repo.path())).contains("prunable"));
+}
+
+#[test]
+fn a_relative_gitdir_in_another_case_declines() {
+    require_git!();
+    let (repo, _parent) = with_gitdir("../../../Folder/.git\n");
+    fs::create_dir(repo.path().join("folder")).unwrap();
+    fs::write(repo.path().join("folder/.git"), "gitdir: elsewhere\n").unwrap();
+    // A case-insensitive file system finds the folder and Git prints the written case, which
+    // this module leaves to Git; a case-sensitive one finds nothing.
+    let why = declined(engine_list(repo.path()));
+    assert!(
+        why.contains("another spelling") || why.contains("prunable"),
+        "{why}"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_rooted_gitdir_without_a_drive_declines() {
+    require_git!();
+    let (repo, _parent) = with_gitdir("/somewhere/wt/.git\n");
+    assert!(declined(engine_list(repo.path())).contains("neither absolute nor relative"));
+}
+
+/// A directory link: a symlink, or on Windows a junction, which needs no special right.
+fn link_dir(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    {
+        let status = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([link, target])
+            .stdout(std::process::Stdio::null())
+            .status()
+            .expect("could not run mklink");
+        assert!(status.success(), "mklink failed");
+    }
+}
+
+#[test]
+fn a_relative_gitdir_through_a_link_declines() {
+    require_git!();
+    let (repo, parent) = with_gitdir("../../../link/.git\n");
+    link_dir(&parent.path().join("wt"), &repo.path().join("link"));
+    assert!(declined(engine_list(repo.path())).contains("link"));
 }
 
 #[test]
