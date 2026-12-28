@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import type {
   BoardDataMessage,
   BoardLabels,
+  BoardRow,
   BoardSnapshot,
   BoardWebviewMessage
 } from "@/boardTabTypes";
@@ -40,6 +41,19 @@ export function openBoardTab(repo: string, deps: BoardTabDeps): void {
 
 function folderName(repo: string): string {
   return repo.split("/").at(-1) || repo;
+}
+
+/**
+ * A round starts from a bare list of worktrees. Until a row is read again, it
+ * shows what the last round read, so a refresh does not blank the board.
+ */
+function carryOver(rows: BoardRow[], before: readonly BoardRow[]): BoardRow[] {
+  return rows.map((row) => {
+    const old = before.find((candidate) => candidate.path === row.path);
+    if (old?.details === undefined || row.failure !== undefined || row.missing) return row;
+    const overlaps = row.overlapFailure === undefined ? (row.overlaps ?? old.overlaps) : undefined;
+    return { ...row, details: row.details ?? old.details, overlaps };
+  });
 }
 
 const DISPLAY_SETTINGS = ["git-graph-libre.shortHashLength", "git-graph-libre.dateFormat"];
@@ -108,7 +122,8 @@ function createBoardTab(deps: BoardTabDeps) {
       gitPath: config.gitPath(),
       cancelled,
       onUpdate: (partial) => {
-        if (!cancelled()) show(partial, id, true);
+        if (cancelled()) return;
+        show({ ...partial, rows: carryOver(partial.rows, before?.rows ?? []) }, id, true);
       }
     });
     running = false;

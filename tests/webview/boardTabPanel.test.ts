@@ -153,6 +153,21 @@ describe("Worktree Board panel", () => {
     expect(panel.posted.at(-1)).toMatchObject({ loading: false, requestId: 1, ...snapshot });
   });
 
+  it("keeps what the last round read until a row is read again", async () => {
+    const { open, round } = harness();
+    open();
+    const panel = onlyPanel();
+    panel.send({ command: "ready" });
+    await round(0).end();
+
+    panel.send({ command: "refresh" });
+    const unread = boardRow({ details: undefined, overlaps: undefined });
+    round(1).input.onUpdate({ rows: [unread], total: 1, failure: null });
+
+    expect(panel.posted.at(-1)).toMatchObject({ loading: true, rows: snapshot.rows });
+    await round(1).end();
+  });
+
   it("never runs a second round beside one that runs", async () => {
     const { open, rounds, round, watcher } = harness();
     open();
