@@ -266,6 +266,31 @@ export async function filesInTheWay(
   return [...found, ...(await untrackedIn(git, folders))];
 }
 
+/** The folders a path lies in, the nearest first. */
+function foldersOf(file: string): string[] {
+  const folders: string[] = [];
+  for (let at = path.posix.dirname(file); at !== "."; at = path.posix.dirname(at)) folders.push(at);
+  return folders;
+}
+
+/**
+ * Staged files whose place `target` needs for a folder, or that lie in a folder
+ * where it has a file. `reset --keep` deletes them without a word.
+ */
+export async function stagedInTheWay(
+  git: AgentGit,
+  staged: readonly string[],
+  target: string
+): Promise<string[]> {
+  if (staged.length === 0) return [];
+  const wanted = await missingFromIndex(git, target);
+  const files = new Set(wanted);
+  const folders = new Set(wanted.flatMap(foldersOf));
+  return staged.filter(
+    (file) => folders.has(file) || foldersOf(file).some((folder) => files.has(folder))
+  );
+}
+
 export async function readWorkTree(git: AgentGit, root: string): Promise<WorkTree> {
   // Finding renames reads file contents, which a partial clone may not have.
   const partial = await isPartialClone(git).catch(() => true);

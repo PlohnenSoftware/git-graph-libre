@@ -34,7 +34,13 @@ import {
 import type { AgentRepo } from "./repo";
 import { refuseAmbiguous } from "./targetCheck";
 import { configDir } from "./trust";
-import { filesInTheWay, readWorkTree, TARGET_FILE_LIMIT, type WorkTree } from "./workTree";
+import {
+  filesInTheWay,
+  readWorkTree,
+  stagedInTheWay,
+  TARGET_FILE_LIMIT,
+  type WorkTree
+} from "./workTree";
 
 /** Files named in one reason; `more` counts the others. */
 export const NAMED_FILES = 20;
@@ -576,6 +582,24 @@ const CONFLICTS_IN_RESET: Readonly<Record<ResetMode, string>> = {
   hard: "unresolved conflicts: the reset ends them and drops what was resolved"
 };
 
+/** Changes that would be gone from the index and the disk. */
+async function changesLost(
+  session: Session,
+  tree: WorkTree,
+  target: string,
+  mode: ResetMode
+): Promise<string[]> {
+  if (mode === "hard") return shownChanges(tree);
+  if (mode === "merge") return pathsOf(tree.staged);
+  if (mode !== "keep") return [];
+  try {
+    return await stagedInTheWay(session.git, pathsOf(tree.staged), target);
+  } catch (error: unknown) {
+    open(session, "staged", `whether staged changes stay is not known: ${describeFailure(error)}`);
+    return [];
+  }
+}
+
 async function resetLosses(
   session: Session,
   tree: WorkTree,
@@ -586,8 +610,8 @@ async function resetLosses(
     caution(session, "conflicts", CONFLICTS_IN_RESET[mode], tree.conflicted);
   }
   if (mode === "soft") return;
-  const lost = mode === "hard" ? shownChanges(tree) : pathsOf(tree.staged);
-  if ((mode === "hard" || mode === "merge") && lost.length > 0) {
+  const lost = await changesLost(session, tree, target, mode);
+  if (lost.length > 0) {
     const what = mode === "hard" ? "uncommitted" : "staged";
     caution(session, "loses-changes", `${what} changes would be lost`, lost);
   }

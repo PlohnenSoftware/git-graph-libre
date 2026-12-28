@@ -631,6 +631,22 @@ describe.concurrent("what a reset or rebase would destroy", () => {
     expect(files(staged, "fact.staged-differs-from-disk")).toEqual(["a"]);
   });
 
+  it("names staged files that reset --keep deletes for a file or folder of the target", async () => {
+    const repo = removedInHead();
+    git(["branch", "-q", "with", "HEAD~1"], repo);
+    writeIn(repo, "file", "mine", "mine");
+    write(repo, "folder", "mine");
+    write(repo, "elsewhere", "mine");
+    git(["add", "."], repo);
+    const keep = await check(repo, reset("keep", "with"));
+    expect(files(keep, "fact.loses-changes")).toEqual(["file/mine", "folder"]);
+    expect((await check(repo, reset("keep"))).verdict).toBe("no reason found");
+    git(["reset", "-q", "--keep", "with"], repo);
+    expect(fs.statSync(path.join(repo, "file")).isFile()).toBe(true);
+    expect(fs.statSync(path.join(repo, "folder")).isDirectory()).toBe(true);
+    expect(fs.existsSync(path.join(repo, "elsewhere"))).toBe(true);
+  });
+
   it("names conflicts that no stopped operation explains", async () => {
     const repo = freshRepo();
     write(repo, "a", "stashed\n");
