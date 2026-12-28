@@ -58,6 +58,18 @@ async function ask(cwd: string, argv: string[]) {
   return { data: envelope.data as ConflictsData, limits: envelope.limits.join("\n") };
 }
 
+/** Asks as if Git were 2.`minor`. */
+function run(repo: string, minor: number, operation: string) {
+  const command = createConflictsCommand(() => Promise.resolve({ major: 2, minor }));
+  const context = {
+    cwd: repo,
+    gitBinary: resolveGitBinary(undefined),
+    isTerminal: false,
+    ask: () => Promise.resolve("")
+  };
+  return command.run(context, { revision: "side", operation });
+}
+
 const oid = (repo: string, revision: string) =>
   execFileSync("git", ["rev-parse", revision], { cwd: repo, encoding: "utf8" }).trim();
 
@@ -194,6 +206,73 @@ describe("conflicts: merge", () => {
     const { code, envelope } = await gglJson(["conflicts", "main"], repo);
     expect(code).toBe(1);
     expect(envelope.error?.message).toContain("No common commit");
+  });
+});
+
+describe("conflicts: attributes", () => {
+  const union = "one merge=union\n";
+
+  it("takes none from the checked-out branch when it is not merged into", async () => {
+    const repo = await clash();
+    git(["checkout", "-q", "-b", "other", "main~1"], repo);
+    commit(repo, ".gitattributes", union);
+
+    const { data } = await ask(repo, ["side", "--head", "main"]);
+
+    expect(data.status).toBe("conflict");
+  });
+
+  it("takes none that are not committed", async () => {
+    const repo = await clash();
+    write(repo, ".gitattributes", union);
+    expect((await ask(repo, ["side"])).data.status).toBe("conflict");
+    expect((await ask(repo, ["side", "--operation", "cherry-pick"])).data.status).toBe("conflict");
+  });
+
+  it("takes those of the side that is merged into", async () => {
+    const repo = await diverged(
+      (dir) => commit(dir, "one", lines("side")),
+      (dir) => {
+        commit(dir, ".gitattributes", union);
+        commit(dir, "one", lines("main"));
+      }
+    );
+    git(["checkout", "-q", "side"], repo);
+
+    expect((await ask(repo, ["side", "--head", "main"])).data.status).toBe("clean");
+    expect(
+      (await ask(repo, ["side", "--head", "main", "--operation", "cherry-pick"])).data
+    ).toMatchObject({ status: "clean" });
+  });
+
+  // Real Git reads them from what is checked out, which is the result so far.
+  it("takes those of the step before in a rebase", async () => {
+    const added = await diverged(
+      (dir) => {
+        commit(dir, ".gitattributes", union);
+        commit(dir, "one", lines("side"));
+      },
+      (dir) => commit(dir, "one", lines("main"))
+    );
+    const dropped = await diverged(
+      (dir) => {
+        commit(dir, ".gitattributes", union);
+        git(["rm", "-q", ".gitattributes"], dir);
+        git(["commit", "-qm", "drop"], dir);
+        commit(dir, "one", lines("side"));
+      },
+      (dir) => commit(dir, "one", lines("main"))
+    );
+    const argv = ["main", "--operation", "rebase", "--head", "side"];
+
+    expect((await ask(added, argv)).data.status).toBe("clean");
+    expect((await ask(dropped, argv)).data.status).toBe("conflict");
+  });
+
+  it("says so where Git is too old to read them from a commit", async () => {
+    const repo = await clash();
+    expect((await run(repo, 43, "merge")).limits.join("\n")).not.toContain("attributes");
+    expect((await run(repo, 42, "merge")).limits.join("\n")).toContain("attributes");
   });
 });
 
@@ -339,33 +418,23 @@ describe("conflicts: rebase", () => {
 });
 
 describe("conflicts: refusals", () => {
-  const run = async (minor: number, operation: string) => {
-    const repo = await clash();
-    const command = createConflictsCommand(() => Promise.resolve({ major: 2, minor }));
-    const context = {
-      cwd: repo,
-      gitBinary: resolveGitBinary(undefined),
-      isTerminal: false,
-      ask: () => Promise.resolve("")
-    };
-    const answer = await command.run(context, { revision: "side", operation });
-    return answer.data as ConflictsData;
-  };
+  const ofAge = async (minor: number, operation: string) =>
+    (await run(await clash(), minor, operation)).data as ConflictsData;
 
   it.each([
     ["merge", 37, "2.38"],
     ["cherry-pick", 39, "2.40"],
     ["rebase", 44, "2.45"]
   ])("answers unavailable for a %s with Git 2.%i", async (operation, minor, needed) => {
-    const data = await run(minor, operation);
+    const data = await ofAge(minor, operation);
     expect(data.status).toBe("unavailable");
     expect(data.reason).toContain(needed);
   });
 
   it("answers from the minimum on", async () => {
-    expect((await run(38, "merge")).status).toBe("conflict");
-    expect((await run(40, "cherry-pick")).status).toBe("conflict");
-    expect((await run(45, "rebase")).status).toBe("conflict");
+    expect((await ofAge(38, "merge")).status).toBe("conflict");
+    expect((await ofAge(40, "cherry-pick")).status).toBe("conflict");
+    expect((await ofAge(45, "rebase")).status).toBe("conflict");
   });
 
   it("refuses an untrusted repository and bad input", async () => {

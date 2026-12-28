@@ -28,6 +28,8 @@ const MINIMUM_MINOR: Readonly<Record<Operation, number>> = {
 };
 /** Since this one, `merge-tree` accepts a tree where it wants a base or a side. */
 const TREES_MINOR = 45;
+/** Since this one, `merge-tree` can read attributes from a commit or tree. */
+const ATTRIBUTES_MINOR = 43;
 
 export type Named = { name: string; oid: string };
 
@@ -194,9 +196,19 @@ async function outcomeOf(
   if (renormalize?.trim() === "true") {
     limits.push("merge.renormalize: ignored, since it would run filter programs");
   }
+  const attributesOfHead = atLeast(version, ATTRIBUTES_MINOR);
+  if (!attributesOfHead) {
+    limits.push(
+      `attributes: read from the checked-out files, not from the side merged into (needs Git 2.${ATTRIBUTES_MINOR})`
+    );
+  }
   const objects = await git(["rev-parse", "--path-format=absolute", "--git-path", "objects"]);
-  return withScratchObjects(context.gitBinary, root, objects.replace(/\r?\n$/, ""), (merge) =>
-    TRIALS[operation]({ ...request, merge })
+  return withScratchObjects(
+    context.gitBinary,
+    root,
+    objects.replace(/\r?\n$/, ""),
+    attributesOfHead,
+    (merge) => TRIALS[operation]({ ...request, merge })
   );
 }
 

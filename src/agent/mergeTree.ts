@@ -77,11 +77,15 @@ function quoted(folder: string): string {
 /**
  * Runs `use` with a merge that writes its objects to a temporary folder only.
  * `merge.renormalize` is off, since it would run the repository's filters.
+ * With `attributesOfOurs`, `.gitattributes` are read from the side merged into,
+ * not from what happens to be checked out; `merge-tree` can do that since Git
+ * 2.43 (before, it lacks the option or crashes with it).
  */
 export async function withScratchObjects<T>(
   binary: string,
   repoRoot: string,
   objects: string,
+  attributesOfOurs: boolean,
   use: (merge: MergeTrial) => Promise<T>
 ): Promise<T> {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-merge-"));
@@ -92,6 +96,7 @@ export async function withScratchObjects<T>(
   };
   const merge: MergeTrial = async (ours, theirs, base) => {
     const args = hardenedArgs([
+      ...(attributesOfOurs ? [`--attr-source=${ours}`] : []),
       "-c",
       "merge.renormalize=false",
       "merge-tree",
