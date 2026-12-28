@@ -590,6 +590,8 @@ export type GitRebaseRangeCommit = {
   hash: string;
   /** Full parent hashes, in Git's order; empty for a root commit. */
   parents: string[];
+  /** Full hash of its tree, which `git replace` can change while every other field stays. */
+  tree: string;
   author: string;
   email: string;
   subject: string;

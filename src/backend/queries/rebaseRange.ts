@@ -28,7 +28,7 @@ export const REBASE_RANGE_LENGTH_LIMIT = 500;
  * a record is a fixed number of NUL-separated fields instead. The free text
  * comes last: the body, and the whole message as it is stored.
  */
-const RANGE_FIELDS = ["%H", "%P", "%an", "%ae", "%s", "%b", "%B"] as const;
+const RANGE_FIELDS = ["%H", "%P", "%T", "%an", "%ae", "%s", "%b", "%B"] as const;
 const RANGE_FORMAT = RANGE_FIELDS.join("%x00");
 
 const objectName = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -322,13 +322,14 @@ export function parseRebaseRangeRecords(
   }
   const commits: GitRebaseRangeCommit[] = [];
   for (let at = 0; at < fields.length; at += RANGE_FIELDS.length) {
-    const [hash, parentsField, author, email, subject = "", rawBody = "", stored = ""] =
+    const [hash, parentsField, tree = "", author, email, subject = "", rawBody = "", stored = ""] =
       fields.slice(at, at + RANGE_FIELDS.length);
     const parents =
       parentsField === undefined || parentsField === "" ? [] : parentsField.split(" ");
     if (
       hash === undefined ||
       !objectName.test(hash) ||
+      !objectName.test(tree) ||
       parents.some((parent) => !objectName.test(parent))
     ) {
       throw new RebaseRangeFormatError("Range record has an unexpected shape.");
@@ -338,6 +339,7 @@ export function parseRebaseRangeRecords(
     commits.push({
       hash,
       parents,
+      tree,
       author: author ?? "",
       email: email ?? "",
       subject,

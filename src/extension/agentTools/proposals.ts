@@ -154,7 +154,7 @@ function keepsMerge(
 
 /**
  * Whether the range still reads as it was shown. A `git replace` made since
- * changes subjects, bodies or parents while every ref stays where it was, so
+ * changes messages, parents or files while every ref stays where it was, so
  * the commits themselves are compared, not only their hashes in order.
  */
 function sameRangeCommits(
@@ -165,11 +165,12 @@ function sameRangeCommits(
     JSON.stringify([
       commit.hash,
       commit.parents,
+      commit.tree,
       commit.author,
       commit.email,
       commit.subject,
       commit.body,
-      commit.isMerge
+      commit.fullMessage
     ]);
   return recorded.map(key).join("\n") === now.map(key).join("\n");
 }

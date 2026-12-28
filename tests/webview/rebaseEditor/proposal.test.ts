@@ -51,6 +51,7 @@ function commit(
     author: "Alice",
     email: "alice@example.test",
     parents: [BASE],
+    tree: "7".repeat(40),
     isMerge: false,
     isPublished: false,
     ...fields

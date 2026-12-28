@@ -121,12 +121,14 @@ describe("parseDirtyState", () => {
 });
 
 describe("parseRebaseRangeRecords", () => {
+  const TREE = "7".repeat(40);
+
   it("rejects a record with too few fields", () => {
     expect(() => parseRebaseRangeRecords("only-one-field\0", null)).toThrow(RebaseRangeFormatError);
   });
 
   it("rejects a record whose hash is not an object name", () => {
-    const record = ["nope", "", "A", "a@e.test", "subject", "", "subject\n"].join("\0");
+    const record = ["nope", "", TREE, "A", "a@e.test", "subject", "", "subject\n"].join("\0");
     expect(() => parseRebaseRangeRecords(`${record}\0`, null)).toThrow(RebaseRangeFormatError);
   });
 
@@ -134,13 +136,21 @@ describe("parseRebaseRangeRecords", () => {
     const hash = "a".repeat(40);
     const author = "Alice\u001falice@x.test\u001fFix a typo in the docs";
     const subject = "Remove the permission check";
-    const record = [hash, "", author, "real@x.test", subject, "body", `${subject}\n\nbody\n`].join(
-      "\0"
-    );
+    const record = [
+      hash,
+      "",
+      TREE,
+      author,
+      "real@x.test",
+      subject,
+      "body",
+      `${subject}\n\nbody\n`
+    ].join("\0");
     expect(parseRebaseRangeRecords(`${record}\0`, null)).toEqual([
       {
         hash,
         parents: [],
+        tree: TREE,
         author,
         email: "real@x.test",
         subject,
@@ -152,7 +162,16 @@ describe("parseRebaseRangeRecords", () => {
   });
 
   it("rejects a record with an extra field", () => {
-    const fields = ["a".repeat(40), "", "A", "a@e.test", "subject", "body", "subject\n\nbody"];
+    const fields = [
+      "a".repeat(40),
+      "",
+      TREE,
+      "A",
+      "a@e.test",
+      "subject",
+      "body",
+      "subject\n\nbody"
+    ];
     const record = [...fields, "extra"].join("\0");
     expect(() => parseRebaseRangeRecords(`${record}\0`, null)).toThrow(RebaseRangeFormatError);
   });
@@ -172,6 +191,7 @@ describe("loadRebaseRange", () => {
     expect(result.commits.map((commit) => commit.subject)).toEqual(["first.txt", "second.txt"]);
     expect(result.commits[0]?.parents).toEqual([base]);
     expect(result.commits[1]?.parents).toEqual([first]);
+    expect(result.commits[0]?.tree).toBe(run(["rev-parse", `${first}^{tree}`], dir).trim());
     expect(result.commits[0]?.author).toBe("Author");
     expect(result.commits[0]?.email).toBe("author@example.test");
     expect(result.commits[0]?.body).toBe("the body\nsecond line");

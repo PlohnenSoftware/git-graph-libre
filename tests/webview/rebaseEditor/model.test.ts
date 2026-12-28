@@ -45,6 +45,7 @@ function makeCommit(
     author: "Alice",
     email: "alice@example.test",
     parents: [BASE_HASH],
+    tree: "7".repeat(40),
     isMerge: false,
     isPublished: false,
     ...overrides

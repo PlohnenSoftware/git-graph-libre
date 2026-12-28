@@ -1093,6 +1093,21 @@ describe("the person's click", () => {
     expect(fs.existsSync(path.join(repo, "evil.txt"))).toBe(false);
     expect(fs.existsSync(path.join(repo, ".git", "rebase-merge"))).toBe(false);
   });
+
+  it("starts nothing after a commit of the plan got other files and kept its message", async () => {
+    const { repo, hashes, window, entries, id } = await shownPlan();
+    const [, second] = hashes;
+    const stored = read(repo, "cat-file", "commit", second);
+    const emptied = stored.replace(
+      /^tree .*/,
+      `tree ${read(repo, "rev-parse", `${hashes[0]}^{tree}`)}`
+    );
+    const file = path.join(tempDir(), "commit");
+    fs.writeFileSync(file, `${emptied}\n`);
+    git(["replace", second, read(repo, "hash-object", "-w", "-t", "commit", file)], repo);
+    await expect(window.proposals.start(id, choice(entries))).rejects.toThrow("proposal.range");
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "refused", reason: "range" });
+  });
 });
 
 /** What can change between the plan and the click, and the reason the person then reads. */
