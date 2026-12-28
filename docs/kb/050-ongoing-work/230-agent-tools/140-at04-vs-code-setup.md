@@ -72,7 +72,7 @@ cmd and Git Bash. VS Code's agent lists the tools. A folder with spaces works.
   `commandManager.ts`; `package.json`, the `package.nls*` and `l10n`
   bundles; `README.md`, `CHANGELOG.md`
 - **Tests added or changed:** `tests/backend/extension/agentTools.test.ts`,
-  new, 17 test definitions. It runs the written launcher from cmd, Windows
+  new, 15 test definitions. It runs the written launcher from cmd, Windows
   PowerShell and Git Bash against the built bundle
 - **Gates:** `tsc` for `src`, `src/webview` and `tests`, passes; strict
   Biome on touched files, clean; `biome lint .`, clean; `l10n:check`,
@@ -87,7 +87,7 @@ cmd and Git Bash. VS Code's agent lists the tools. A folder with spaces works.
   coverage, the engine arm (no engine change). Sonar: integrator
 - **Acceptance:**
   - Off: nothing is written, set or registered: met (unit test). Off still
-    clears the terminals' path entry and deletes launchers left from earlier
+    clears the terminals' path entry and deletes launchers left from earlier.
   - On: `ggl brief` in a new terminal: **not tried** by hand in a VS Code
     terminal. In a VS Code Insiders 1.152 window with a throwaway profile,
     activation wrote both scripts and registered the command, turning the
