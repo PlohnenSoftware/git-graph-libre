@@ -15,24 +15,36 @@ import {
   readUpstream,
   WORKTREE_LIMIT
 } from "@/agent/commands/briefSections";
-import { type OverlapData, openWorktree, overlapOf } from "@/agent/commands/overlap";
+import {
+  MissingFolder,
+  type OverlapData,
+  openWorktree,
+  overlapOf,
+  type PathAnswer
+} from "@/agent/commands/overlap";
 import { type AgentGit, createAgentGit, describeFailure, resolveGitBinary } from "@/agent/git";
 import { type AgentRepo, resolveRepo } from "@/agent/repo";
 import { parseWorktreeList } from "@/backend/queries/worktrees";
 import type { GitWorktree } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
-import type {
-  BoardDetails,
-  BoardFailure,
-  BoardOverlaps,
-  BoardRow,
-  BoardSnapshot
+import { GitCommandError, GitTimeoutError } from "@/backend/utils/gitRunner";
+import {
+  BOARD_FILES_SHOWN,
+  type BoardDetails,
+  type BoardFailure,
+  type BoardOverlaps,
+  type BoardRow,
+  type BoardSnapshot
 } from "@/boardTabTypes";
 
 /** Worktrees read at the same time. */
 export const BOARD_CONCURRENCY = 4;
 /** How long one worktree may take, its overlaps included. */
 export const BOARD_ROW_TIMEOUT_MS = 30_000;
+/** How long a worktree's folder may take to answer before the round leaves it alone. */
+export const BOARD_PATH_TIMEOUT_MS = 2_000;
+/** When the process that looks at a folder is stopped; the round stopped waiting long ago. */
+const PROBE_KILL_MS = 60_000;
 
 export type BoardRead = {
   repo: string;
@@ -43,6 +55,7 @@ export type BoardRead = {
   /** Called with the rows so far, each time one has more to show. */
   onUpdate: (snapshot: BoardSnapshot) => void;
   rowTimeoutMs?: number;
+  pathTimeoutMs?: number;
   createGit?: (binary: string, root: string) => AgentGit;
 };
 
@@ -54,10 +67,18 @@ type Round = {
   /** Each command once per round and folder: rows compare the same worktrees. */
   gitFor: (root: string) => AgentGit;
   open: (worktree: GitWorktree) => Promise<AgentRepo>;
+  resolve: (path: string) => Promise<PathAnswer>;
 };
 
+function isTimeout(error: unknown): boolean {
+  if (error instanceof RowTimeout || error instanceof GitTimeoutError) return true;
+  if (error instanceof GitCommandError) return error.cause instanceof GitTimeoutError;
+  return error instanceof Error && error.cause !== undefined && isTimeout(error.cause);
+}
+
 function failureOf(error: unknown): BoardFailure {
-  if (error instanceof RowTimeout) return { kind: "timeout" };
+  if (isTimeout(error)) return { kind: "timeout" };
+  if (error instanceof MissingFolder) return { kind: "missing" };
   return { kind: "error", message: describeFailure(error) };
 }
 
@@ -73,22 +94,77 @@ function memoize<T>(read: (key: string) => Promise<T>): (key: string) => Promise
   };
 }
 
-function sharedGit(input: BoardRead, binary: string): (root: string) => AgentGit {
+/** Their answer is about commits only, so it is the same in every folder. */
+const ABOUT_COMMITS: readonly string[] = ["merge-base", "diff-tree", "ls-tree"];
+
+/**
+ * Git once per round: each command once per folder, and those about commits
+ * once for all folders, asked in `home`, the folder that is open.
+ */
+function sharedGit(input: BoardRead, binary: string, home: string): (root: string) => AgentGit {
   const create = input.createGit ?? createAgentGit;
   const perFolder = new Map<string, AgentGit>();
-  return (root) => {
+  const gitFor = (root: string): AgentGit => {
     let git = perFolder.get(root);
     if (git === undefined) {
       const run = create(binary, root);
       const once = memoize((key) => run(JSON.parse(key) as string[]));
       git = async (args) => {
         if (input.cancelled()) throw new Error("cancelled");
+        if (root !== home && ABOUT_COMMITS.includes(args[0] ?? "")) return gitFor(home)(args);
         return once(JSON.stringify(args));
       };
       perFolder.set(root, git);
     }
     return git;
   };
+  return gitFor;
+}
+
+/** Folders asked about and not answered yet: no round asks again while one hangs. */
+const asking = new Map<string, Promise<string>>();
+
+/**
+ * The canonical form of a worktree's path. Git looks at the folder first, in its
+ * own process: a file call on a share that does not answer would hold one of
+ * Node's four file threads, and a few of those stop every other file read.
+ */
+function askFolder(probe: AgentGit, folder: string): Promise<string> {
+  let answer = asking.get(folder);
+  if (answer === undefined) {
+    answer = probe(["-C", folder, "rev-parse", "--git-dir"])
+      // Any answer will do, an error too: opening the worktree checks it properly.
+      .catch((error: unknown) => {
+        if (isTimeout(error)) throw error;
+      })
+      .then(() => canonicalizePath(folder));
+    asking.set(folder, answer);
+    const forget = () => asking.delete(folder);
+    answer.then(forget, forget);
+  }
+  return answer;
+}
+
+/** Each folder once per round, each with its own time limit. */
+function pathResolver(input: BoardRead, binary: string, home: string): Round["resolve"] {
+  const probe = input.createGit?.(binary, home) ?? createAgentGit(binary, home, PROBE_KILL_MS);
+  return memoize(async (folder): Promise<PathAnswer> => {
+    if (input.cancelled()) return { kind: "timeout" };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<PathAnswer>((resolve) => {
+      const ms = input.pathTimeoutMs ?? BOARD_PATH_TIMEOUT_MS;
+      timer = setTimeout(() => resolve({ kind: "timeout" }), ms);
+    });
+    const answer = askFolder(probe, folder).then(
+      (path): PathAnswer => ({ kind: "path", path }),
+      (): PathAnswer => ({ kind: "timeout" })
+    );
+    try {
+      return await Promise.race([answer, limit]);
+    } finally {
+      clearTimeout(timer);
+    }
+  });
 }
 
 /** Git that is refused once `check` throws, so a row that gave up starts nothing more. */
@@ -161,7 +237,8 @@ async function readOverlaps(
       check();
       return round.open(worktree);
     },
-    gitFor
+    gitFor,
+    resolve: round.resolve
   });
   const { compared } = answer.data as OverlapData;
   return {
@@ -171,7 +248,10 @@ async function readOverlaps(
         path: one.name,
         shared: one.shared,
         likely: one.files.filter((file) => file.lines === "likely overlap").length,
-        files: one.files.map((file) => ({ path: file.path, lines: file.lines }))
+        // Only what the view names; `shared` counts them all.
+        files: one.files
+          .slice(0, BOARD_FILES_SHOWN)
+          .map((file) => ({ path: file.path, lines: file.lines }))
       })),
     notCompared: Math.max(0, others - compared.length)
   };
@@ -229,28 +309,41 @@ async function runPool(tasks: readonly (() => Promise<void>)[], size: number): P
 async function readRows(input: BoardRead, snapshot: BoardSnapshot, update: () => void) {
   const binary = resolveGitBinary(input.gitPath);
   const repo = await resolveRepo(input.repo, binary);
-  const gitFor = sharedGit(input, binary);
+  const gitFor = sharedGit(input, binary, repo.root);
   const git = gitFor(repo.root);
   const listed = parseWorktreeList(await git(["worktree", "list", "--porcelain", "-z"]));
   const byPath = new Map(listed.map((worktree) => [worktree.path, worktree]));
-  const opened = memoize((path) =>
-    openWorktree(repo.commonDir, binary, byPath.get(path) as GitWorktree)
-  );
+  const resolve = pathResolver(input, binary, repo.root);
+  const opened = memoize(async (path) => {
+    const answer = await resolve(path);
+    if (answer.kind === "timeout") throw new RowTimeout();
+    return openWorktree(repo.commonDir, binary, byPath.get(path) as GitWorktree, answer.path);
+  });
   const round: Round = {
     input,
     // An unknown answer counts as partial: that reads less, never more.
     partial: await isPartialClone(git).catch(() => true),
     gitFor,
-    open: (worktree) => opened(worktree.path)
+    open: (worktree) => opened(worktree.path),
+    resolve
   };
   snapshot.total = listed.length;
   const others = listed.filter((worktree) => !worktree.bare).length - 1;
   const tasks: (() => Promise<void>)[] = [];
-  for (const worktree of listed.slice(0, WORKTREE_LIMIT)) {
-    const isCurrent = (await canonicalizePath(worktree.path)) === repo.root;
-    const row = listedRow(worktree, isCurrent);
+  const shown = listed.slice(0, WORKTREE_LIMIT);
+  // All at once: a folder that does not answer must not hold up the others.
+  const answers = await Promise.all(
+    shown.map((worktree) => (worktree.prunable === null ? resolve(worktree.path) : null))
+  );
+  for (const [index, worktree] of shown.entries()) {
+    const answer = answers[index];
+    const row = listedRow(worktree, answer?.kind === "path" && answer.path === repo.root);
     snapshot.rows.push(row);
     if (row.bare || row.missing) continue;
+    if (answer?.kind === "timeout") {
+      row.failure = { kind: "timeout" };
+      continue;
+    }
     tasks.push(async () => {
       if (!input.cancelled()) await readRow(round, row, worktree, others, update);
     });

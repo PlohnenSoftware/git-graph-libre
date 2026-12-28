@@ -4,12 +4,17 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { type AgentGit, createAgentGit } from "@/agent/git";
 import { canonicalizePath } from "@/backend/utils/git";
-import type { BoardRow, BoardSnapshot } from "@/boardTabTypes";
-import { BOARD_CONCURRENCY, type BoardRead, readBoard } from "@/extension/boardTab/boardData";
+import { BOARD_FILES_SHOWN, type BoardRow, type BoardSnapshot } from "@/boardTabTypes";
+import {
+  BOARD_CONCURRENCY,
+  BOARD_ROW_TIMEOUT_MS,
+  type BoardRead,
+  readBoard
+} from "@/extension/boardTab/boardData";
 
 import { commit, isolate, newRepo, tempDir, write } from "../agent/fixture";
 import { git, gitPath, removeDir } from "../helpers";
@@ -136,7 +141,7 @@ describe("readBoard", () => {
       }
     });
 
-    expect(row("gone").failure).toEqual({ kind: "error", message: "its folder is missing" });
+    expect(row("gone").failure).toEqual({ kind: "missing" });
     expect(row("main").details).toBeDefined();
   });
 
@@ -156,7 +161,23 @@ describe("readBoard", () => {
       };
     };
 
-    const { row } = await read(repo, { createGit, rowTimeoutMs: 8000 });
+    // The clock of the row limit is moved by hand, once the other row is read,
+    // so the test does not depend on how fast Git is here.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let mainRead = () => {};
+    const main = new Promise<void>((resolve) => {
+      mainRead = resolve;
+    });
+    const pending = read(repo, {
+      createGit,
+      onUpdate: (snapshot) => {
+        if (snapshot.rows.some((one) => one.branch === "main" && one.overlaps)) mainRead();
+      }
+    });
+    await main;
+    await vi.advanceTimersByTimeAsync(BOARD_ROW_TIMEOUT_MS);
+    const { row } = await pending;
+    vi.useRealTimers();
     const after = calls.length;
 
     expect(row("slow").failure).toEqual({ kind: "timeout" });
@@ -164,6 +185,92 @@ describe("readBoard", () => {
     expect(row("main").overlaps?.notCompared).toBe(1);
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(calls).toHaveLength(after);
+  });
+
+  it("leaves a worktree whose folder does not answer alone, and reads the others", async () => {
+    const repo = repoWith("a.txt");
+    const stuck = addWorktree(repo, "stuck");
+    addWorktree(repo, "fine");
+    let asked = 0;
+    const opened: string[] = [];
+    const createGit = (binary: string, root: string): AgentGit => {
+      const run = createAgentGit(binary, root);
+      if (root.endsWith("/stuck")) opened.push(root);
+      return (args) => {
+        if (args[0] !== "-C" || !args[1]?.endsWith("/stuck")) return run(args);
+        asked++;
+        return new Promise<string>(() => {});
+      };
+    };
+
+    const { row } = await read(repo, { createGit, pathTimeoutMs: 1000 });
+
+    expect(row("stuck").failure).toEqual({ kind: "timeout" });
+    expect(row("fine").details?.changes).toBe(0);
+    expect(row("main").overlaps?.notCompared).toBe(1);
+    expect(opened).toEqual([]);
+    expect(asked).toBe(1);
+
+    // A later round does not ask again while the first call still hangs.
+    const second = await read(repo, { createGit, pathTimeoutMs: 1000 });
+
+    expect(second.row("stuck").failure).toEqual({ kind: "timeout" });
+    expect(asked).toBe(1);
+    expect(fs.existsSync(stuck)).toBe(true);
+  });
+
+  it("names a Git timeout as one, not in Git's words", async () => {
+    const repo = repoWith("a.txt");
+    const slow = await canonical(addWorktree(repo, "slow"));
+
+    const { row } = await read(repo, {
+      createGit: (binary, root) => {
+        const run = createAgentGit(binary, root);
+        if (root !== slow) return run;
+        return (args) => (args[0] === "status" ? createAgentGit(binary, root, 1)(args) : run(args));
+      }
+    });
+
+    expect(row("slow").failure).toEqual({ kind: "timeout" });
+  });
+
+  it("sends only the shared files that the view names, and counts them all", async () => {
+    const names = Array.from({ length: 25 }, (_, i) => `f${i}.txt`);
+    const repo = repoWith(...names);
+    const side = addWorktree(repo, "side");
+    for (const name of names) {
+      write(repo, name, numbered({ 1: "mine" }));
+      write(side, name, numbered({ 20: "theirs" }));
+    }
+
+    const { row } = await read(repo);
+
+    const [overlap] = row("main").overlaps?.with ?? [];
+    expect(overlap?.shared).toBe(25);
+    expect(overlap?.files).toHaveLength(BOARD_FILES_SHOWN);
+  });
+
+  it("asks about two commits once, not once per folder", async () => {
+    const repo = repoWith("a.txt");
+    const side = addWorktree(repo, "side");
+    commit(side, "a.txt", numbered({ 1: "theirs" }), "side change");
+    addWorktree(repo, "third");
+    const asked: string[] = [];
+
+    await read(repo, {
+      createGit: (binary, root) => {
+        const run = createAgentGit(binary, root);
+        return (args) => {
+          if (["merge-base", "diff-tree", "ls-tree"].includes(args[0] ?? "")) {
+            asked.push(args.join(" "));
+          }
+          return run(args);
+        };
+      }
+    });
+
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked).toHaveLength(new Set(asked).size);
   });
 
   it(`reads at most ${BOARD_CONCURRENCY} worktrees at a time`, async () => {

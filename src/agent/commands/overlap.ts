@@ -7,7 +7,7 @@
  * resolve to the same trusted repository before Git runs in it.
  */
 
-import * as fs from "node:fs";
+import * as fs from "node:fs/promises";
 
 import { parseWorktreeList } from "@/backend/queries/worktrees";
 import type { GitWorktree } from "@/backend/types";
@@ -83,6 +83,15 @@ export type OverlapData = {
   compared: Comparison[];
 };
 
+/** Where a worktree's folder leads, or that the file system did not say in time. */
+export type PathAnswer = { kind: "path"; path: string } | { kind: "timeout" };
+
+export class MissingFolder extends Error {
+  constructor() {
+    super("its folder is missing");
+  }
+}
+
 /** What a comparison reads through; the command and the Worktree Board give their own. */
 export type OverlapSource = {
   /** The worktree that is compared with the others. */
@@ -92,6 +101,11 @@ export type OverlapSource = {
   open: (worktree: GitWorktree) => Promise<AgentRepo>;
   /** Git in the folder of a worktree that `open` returned. */
   gitFor: (root: string) => AgentGit;
+  /**
+   * Resolves a listed worktree's path within a time limit. Without it, the path
+   * is resolved as long as the file system takes.
+   */
+  resolve?: (path: string) => Promise<PathAnswer>;
 };
 
 type Session = OverlapSource & {
@@ -114,18 +128,28 @@ async function branchHead(git: AgentGit, name: string): Promise<string> {
   throw new AgentError("bad_input", `Not a local or remote branch: ${name}`);
 }
 
-/** The worktree, if it can be read as part of the repository with this common folder. */
+/**
+ * The worktree, if it can be read as part of the repository with this common
+ * folder. `resolved` is its canonical path, if the caller has it already.
+ */
 export async function openWorktree(
   commonDir: string,
   gitBinary: string,
-  worktree: GitWorktree
+  worktree: GitWorktree,
+  resolved?: string
 ): Promise<AgentRepo> {
-  if (worktree.prunable !== null || !fs.existsSync(worktree.path)) {
-    throw new Error("its folder is missing");
-  }
+  const exists = () =>
+    fs.stat(worktree.path).then(
+      () => true,
+      () => false
+    );
+  if (worktree.prunable !== null || !(await exists())) throw new MissingFolder();
   const found = await resolveRepo(worktree.path, gitBinary);
   // A folder that lost its `.git` file would answer for the repository around it.
-  if (found.commonDir !== commonDir || found.root !== (await canonicalizePath(worktree.path))) {
+  if (
+    found.commonDir !== commonDir ||
+    found.root !== (resolved ?? (await canonicalizePath(worktree.path)))
+  ) {
     throw new Error("the folder is not this worktree of this repository");
   }
   return found;
@@ -135,8 +159,18 @@ async function worktreeTargets(session: Session, limits: string[]): Promise<Targ
   const output = await session.git(["worktree", "list", "--porcelain", "-z"]);
   const targets: Target[] = [];
   for (const worktree of parseWorktreeList(output)) {
-    if (worktree.bare || (await canonicalizePath(worktree.path)) === session.repo.root) continue;
+    if (worktree.bare) continue;
     const label = `worktree ${worktree.path}`;
+    const answer: PathAnswer =
+      session.resolve === undefined
+        ? { kind: "path", path: await canonicalizePath(worktree.path) }
+        : await session.resolve(worktree.path);
+    // Nothing is opened in a folder that did not answer.
+    if (answer.kind === "timeout") {
+      limits.push(`${label}: not compared: its folder did not answer`);
+      continue;
+    }
+    if (answer.path === session.repo.root) continue;
     try {
       const { root } = await session.open(worktree);
       if (worktree.locked !== null) {

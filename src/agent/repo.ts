@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import * as fs from "node:fs";
+import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
 import { canonicalizePath } from "@/backend/utils/git";
@@ -17,9 +17,11 @@ export type AgentRepo = {
   bare: boolean;
 };
 
-function isFolder(candidate: string): boolean {
+// Asynchronous: on a share that does not answer, a synchronous call would stop
+// the whole extension host, which reads worktrees through this.
+async function isFolder(candidate: string): Promise<boolean> {
   try {
-    return fs.statSync(candidate).isDirectory();
+    return (await fs.stat(candidate)).isDirectory();
   } catch {
     return false;
   }
@@ -40,7 +42,7 @@ function lines(output: string): string[] {
 /** Finds the one repository a request is about. Runs `rev-parse` and nothing else. */
 export async function resolveRepo(start: string, gitBinary: string): Promise<AgentRepo> {
   const folder = path.resolve(start);
-  if (!isFolder(folder)) throw new AgentError("bad_input", `Not a folder: ${folder}`);
+  if (!(await isFolder(folder))) throw new AgentError("bad_input", `Not a folder: ${folder}`);
   const git = createAgentGit(gitBinary, folder);
   let answers: string[];
   try {
@@ -58,7 +60,8 @@ export async function resolveRepo(start: string, gitBinary: string): Promise<Age
     const reason = describeFailure(error);
     // `LC_ALL=C` keeps this message in English.
     const code = reason.includes("not a git repository") ? "bad_input" : "failed";
-    throw new AgentError(code, reason);
+    // The cause says what failed, for example that Git timed out.
+    throw Object.assign(new AgentError(code, reason), { cause: error });
   }
   const [rawGitDir = "", rawCommonDir = "", bareAnswer, insideAnswer] = answers;
   const bare = bareAnswer === "true";

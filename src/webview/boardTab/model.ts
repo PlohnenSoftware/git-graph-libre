@@ -70,5 +70,6 @@ export function overlapText(overlap: BoardOverlap, name: string, labels: BoardLa
 }
 
 export function failureText(failure: BoardFailure, labels: BoardLabels): string {
-  return failure.kind === "timeout" ? labels.timedOut : failure.message;
+  if (failure.kind === "timeout") return labels.timedOut;
+  return failure.kind === "missing" ? labels.missing : failure.message;
 }

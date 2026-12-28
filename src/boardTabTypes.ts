@@ -54,8 +54,12 @@ export type BoardOverlaps = {
   notCompared: number;
 };
 
-/** Why a row has no data: Git's or the reader's own words, or the time limit. */
-export type BoardFailure = { kind: "timeout" } | { kind: "error"; message: string };
+/** Shared files named under one overlap; the rest are counted, and not sent. */
+export const BOARD_FILES_SHOWN = 20;
+
+/** Why a row has no data: the time limit, a folder that is gone, or Git's own words. */
+export type BoardFailure =
+  { kind: "timeout" } | { kind: "missing" } | { kind: "error"; message: string };
 
 export type BoardRow = BoardWorktree & {
   /** Undefined until read; a missing or bare worktree is never read. */
