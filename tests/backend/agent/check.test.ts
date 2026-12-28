@@ -999,6 +999,14 @@ describe.concurrent("what a reset or rebase would destroy", () => {
     for (const mode of ["soft", "mixed", "hard", "merge", "keep"] as const) {
       expect(files(await check(repo, reset(mode)), "fact.conflicts")).toEqual(["a"]);
     }
+    // Ending the conflict writes the file over whatever took its place.
+    fs.writeFileSync(path.join(repo, ".git", "info", "exclude"), "mine\n");
+    fs.rmSync(path.join(repo, "a"));
+    writeIn(repo, "a", "mine", "mine");
+    const merge = await check(repo, reset("merge"));
+    expect(files(merge, "fact.overwrites-untracked")).toEqual(["a/mine"]);
+    git(["reset", "-q", "--merge"], repo);
+    expect(fs.readFileSync(path.join(repo, "a"), "utf8")).toBe("other\n");
   });
 
   it("says so when it can't look for files in the way", async () => {

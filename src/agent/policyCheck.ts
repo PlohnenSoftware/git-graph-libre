@@ -317,7 +317,7 @@ async function inTheWay(
   session: Session,
   tree: WorkTree,
   written: readonly Written[],
-  what: string = IN_THE_WAY,
+  what = IN_THE_WAY,
   restored: readonly string[] = []
 ): Promise<void> {
   const { git, repo } = session;
@@ -735,16 +735,15 @@ async function resetLosses(
   // A mixed reset writes no file; the others write the target's.
   if (mode === "mixed") return;
   hiddenCaution(session, tree);
+  // The folder of a submodule stays as it is.
+  const files = (paths: string[]) => paths.filter((file) => !tree.submodules.includes(file));
   if (mode === "hard") {
     const deleted = tree.unstaged.filter((file) => file.status === "D");
-    const restored = [...pathsOf(deleted), ...tree.conflicted, ...tree.hidden].filter(
-      // The folder of a submodule stays as it is.
-      (file) => !tree.submodules.includes(file)
-    );
+    const restored = files([...pathsOf(deleted), ...tree.conflicted, ...tree.hidden]);
     const what = "files that Git does not track would be overwritten";
     await inTheWay(session, tree, [{ commit: target }], what, restored);
   } else {
-    await inTheWay(session, tree, [{ commit: target }]);
+    await inTheWay(session, tree, [{ commit: target }], IN_THE_WAY, files(tree.conflicted));
     session.limits.push(`whether other local changes stop reset --${mode} is not predicted`);
   }
   if (tree.submodules.length > 0 && (await isOn(session, "submodule.recurse"))) {
