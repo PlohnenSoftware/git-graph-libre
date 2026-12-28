@@ -470,6 +470,20 @@ describe("conflicts: rebase", () => {
 });
 
 describe("conflicts: refusals", () => {
+  it("refuses a revision that excludes commits, without naming a Git command", async () => {
+    const repo = await apart();
+
+    for (const argv of [
+      ["conflicts", "^side"],
+      ["conflicts", "side", "--head", "^main"],
+      ["show", "^side"]
+    ]) {
+      const { code, envelope } = await gglJson(argv, repo);
+      expect(code, argv.join(" ")).toBe(2);
+      expect(envelope.error?.message).toMatch(/^Not a commit: \^/);
+    }
+  });
+
   const ofAge = async (minor: number, operation: string) =>
     (await run(await clash(), minor, operation)).data as ConflictsData;
 

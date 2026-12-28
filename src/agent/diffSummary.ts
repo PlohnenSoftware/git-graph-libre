@@ -98,14 +98,15 @@ export async function openTrustedRepo(
   return { repo, git: createAgentGit(context.gitBinary, repo.root) };
 }
 
+const objectId = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+
 /** The full ID of the commit a revision names. */
 export async function resolveCommit(git: AgentGit, revision: string): Promise<string> {
-  try {
-    const args = ["rev-parse", "--verify", "-q", "--end-of-options", `${revision}^{commit}`];
-    return (await git(args)).trim();
-  } catch {
-    throw new AgentError("bad_input", `Not a commit: ${revision}`);
-  }
+  const args = ["rev-parse", "--verify", "-q", "--end-of-options", `${revision}^{commit}`];
+  const found = (await git(args).catch(() => "")).trim();
+  // `^name` excludes commits: Git accepts it and answers with the `^` kept.
+  if (!objectId.test(found)) throw new AgentError("bad_input", `Not a commit: ${revision}`);
+  return found;
 }
 
 /** The empty tree of each object format, which Git knows without storing it. */
