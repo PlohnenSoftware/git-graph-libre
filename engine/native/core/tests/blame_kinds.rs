@@ -67,6 +67,17 @@ fn merge(name: &'static str, first: Op, second: Op, result: Op) -> Case {
     }
 }
 
+/// The `git fast-import` command of one operation.
+fn command(op: &Op) -> String {
+    match op {
+        Delete(path) => format!("D {path}\n"),
+        Set(SUBMODULE, path, id) => format!("M {SUBMODULE} {id} {path}\n"),
+        Set(mode, path, data) => {
+            format!("M {mode} inline {path}\ndata {}\n{data}\n", data.len())
+        }
+    }
+}
+
 fn build(cases: &[Case]) -> TestRepo {
     let repo = TestRepo::new();
     let mut stream = String::new();
@@ -88,13 +99,7 @@ fn build(cases: &[Case]) -> TestRepo {
                 stream += &format!("{keyword} :{}\n", base + parent);
             }
             for op in ops {
-                match op {
-                    Delete(path) => stream += &format!("D {path}\n"),
-                    Set(SUBMODULE, path, id) => stream += &format!("M {SUBMODULE} {id} {path}\n"),
-                    Set(mode, path, data) => {
-                        stream += &format!("M {mode} inline {path}\ndata {}\n{data}\n", data.len());
-                    }
-                }
+                stream += &command(op);
             }
         }
     }

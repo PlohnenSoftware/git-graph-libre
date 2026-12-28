@@ -486,6 +486,42 @@ fn lose(repo: &Path, hash: &str) {
     fs::remove_file(path).expect("could not delete the loose object");
 }
 
+/// Write a commit-graph file that lists `lost`.
+fn write_commit_graph(repo: &Path, lost: &str) {
+    let list = repo.join("commits");
+    fs::write(&list, format!("{lost}\n")).unwrap();
+    let status = std::process::Command::new("git")
+        .args(["commit-graph", "write", "--stdin-commits"])
+        .current_dir(repo)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("HOME", repo)
+        .stdin(fs::File::open(&list).unwrap())
+        .status()
+        .expect("could not run git");
+    assert!(status.success());
+}
+
+/// Rewrite the log in `file` so that the only entry naming `lost` sits at `position`.
+fn add_lost_entry(file: &Path, lost: &str, position: &str) {
+    let contents = fs::read_to_string(file).unwrap();
+    let mut lines: Vec<String> = contents
+        .lines()
+        .filter(|line| line.split(' ').nth(1) != Some(lost))
+        .map(str::to_string)
+        .collect();
+    let at = match position {
+        "oldest" => 0,
+        "middle" => 1,
+        _ => lines.len(),
+    };
+    let line = format!(
+        "{} {lost} Test User <test@example.com> 1700000000 +0000\tfake: lost",
+        "0".repeat(40)
+    );
+    lines.insert(at, line);
+    fs::write(file, lines.join("\n") + "\n").unwrap();
+}
+
 #[test]
 fn a_missing_commit_is_skipped_wherever_it_sits_as_git_does() {
     require_git!();
@@ -501,37 +537,10 @@ fn a_missing_commit_is_skipped_wherever_it_sits_as_git_does() {
             repo.commit_file("b.txt", "two\n", "kept two");
             repo.commit_file("c.txt", "three\n", "kept three");
             if graph {
-                let list = repo.path().join("commits");
-                fs::write(&list, format!("{lost}\n")).unwrap();
-                let status = std::process::Command::new("git")
-                    .args(["commit-graph", "write", "--stdin-commits"])
-                    .current_dir(repo.path())
-                    .env("GIT_CONFIG_NOSYSTEM", "1")
-                    .env("HOME", repo.path())
-                    .stdin(fs::File::open(&list).unwrap())
-                    .status()
-                    .expect("could not run git");
-                assert!(status.success());
+                write_commit_graph(repo.path(), &lost);
             }
             for log in [".git/logs/HEAD", ".git/logs/refs/heads/kept"] {
-                let file = repo.path().join(log);
-                let contents = fs::read_to_string(&file).unwrap();
-                let mut lines: Vec<String> = contents
-                    .lines()
-                    .filter(|line| line.split(' ').nth(1) != Some(lost.as_str()))
-                    .map(str::to_string)
-                    .collect();
-                let at = match position {
-                    "oldest" => 0,
-                    "middle" => 1,
-                    _ => lines.len(),
-                };
-                let line = format!(
-                    "{} {lost} Test User <test@example.com> 1700000000 +0000\tfake: lost",
-                    "0".repeat(40)
-                );
-                lines.insert(at, line);
-                fs::write(&file, lines.join("\n") + "\n").unwrap();
+                add_lost_entry(&repo.path().join(log), &lost, position);
             }
             lose(repo.path(), &lost);
 

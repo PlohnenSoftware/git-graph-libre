@@ -108,6 +108,20 @@ fn merged(name: &'static str, merge: Entry, parents: Vec<(&str, Entry)>) -> Case
     }
 }
 
+/// Add the `git fast-import` command that puts `entry` at `path`.
+fn add_file(stream: &mut String, path: &str, entry: &Entry) {
+    let (mode, content) = match entry {
+        File(content) => ("100644", content.as_str()),
+        Link(target) => ("120000", *target),
+        Submodule => {
+            writeln!(stream, "M 160000 {} {path}", "1".repeat(40)).unwrap();
+            return;
+        }
+    };
+    let len = content.len();
+    write!(stream, "M {mode} inline {path}\ndata {len}\n{content}\n").unwrap();
+}
+
 /// Create the history of every case at `refs/heads/<index of the case>`, all in one process.
 fn import(cases: &[Case]) -> TestRepo {
     let mut stream = String::new();
@@ -129,16 +143,7 @@ fn import(cases: &[Case]) -> TestRepo {
             }
             stream.push_str("deleteall\n");
             for (path, entry) in files {
-                let (mode, content) = match entry {
-                    File(content) => ("100644", content.as_str()),
-                    Link(target) => ("120000", *target),
-                    Submodule => {
-                        writeln!(stream, "M 160000 {} {path}", "1".repeat(40)).unwrap();
-                        continue;
-                    }
-                };
-                let len = content.len();
-                write!(stream, "M {mode} inline {path}\ndata {len}\n{content}\n").unwrap();
+                add_file(&mut stream, path, entry);
             }
         }
     }
