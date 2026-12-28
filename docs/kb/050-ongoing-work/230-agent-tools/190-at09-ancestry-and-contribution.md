@@ -6,7 +6,7 @@ summary: >-
 
 # AT09 — Ancestry and contribution
 
-Status: ready
+Status: claimed by Claude Sonnet 5.6 on 2026-12-28
 
 Needs: AT07
 
