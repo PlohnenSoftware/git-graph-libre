@@ -137,6 +137,31 @@ describe("conflicts: merge", () => {
     expect(byPath.two).toContain("modify/delete");
   });
 
+  it("reports a directory split that leaves a new file without a place", async () => {
+    const repo = newRepo();
+    fs.mkdirSync(path.join(repo, "d"));
+    commit(repo, "d/one", "1\n2\n3\n");
+    commit(repo, "d/two", "4\n5\n6\n");
+    git(["checkout", "-q", "-b", "side"], repo);
+    for (const [folder, name] of [
+      ["A", "one"],
+      ["B", "two"]
+    ]) {
+      fs.mkdirSync(path.join(repo, folder));
+      git(["mv", `d/${name}`, `${folder}/${name}`], repo);
+    }
+    git(["commit", "-qm", "split"], repo);
+    git(["checkout", "-q", "main"], repo);
+    fs.mkdirSync(path.join(repo, "d"), { recursive: true });
+    commit(repo, "d/new", "new\n");
+    await trust(repo);
+
+    const { data } = await ask(repo, ["side"]);
+
+    expect(data.status).toBe("conflict");
+    expect(data.files).toEqual([{ path: "d", kinds: ["directory rename unclear split"] }]);
+  });
+
   it("merges into another revision than HEAD", async () => {
     const repo = await clash();
     git(["checkout", "-q", "-b", "other", "main~1"], repo);

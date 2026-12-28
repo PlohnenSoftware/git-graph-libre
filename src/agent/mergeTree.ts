@@ -32,7 +32,8 @@ export type TrialMerge = {
 /** Merges `theirs` into `ours`; without `base`, Git finds the merge base. */
 export type MergeTrial = (ours: string, theirs: string, base?: string) => Promise<TrialMerge>;
 
-const CONFLICT_TYPE = /^CONFLICT \((.+)\)$/;
+// Git leaves the space out of `CONFLICT(directory rename unclear split)`.
+const CONFLICT_TYPE = /^CONFLICT ?\((.+)\)$/;
 
 /**
  * The messages after the file list are records of a path count, the paths, a
