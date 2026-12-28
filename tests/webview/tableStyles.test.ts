@@ -504,6 +504,15 @@ describe("commit table styles", () => {
     );
   });
 
+  it("cuts the name of the first badge, and its remotes before that", () => {
+    expect(css.match(/^#commitTable \.refBadgeCut \{[^}]+\}/m)?.[0] ?? "").toContain(
+      "text-overflow: ellipsis;"
+    );
+    expect(
+      css.match(/^\.refBadgeCut > \.gitRef:not\(\.gitRefAlias\) \{[^}]+\}/m)?.[0] ?? ""
+    ).toContain("flex-shrink: 0;");
+  });
+
   it("keeps the list of ref badges in the window, above the table and below menus", () => {
     const popover = css.match(/^\.refBadgePopover \{[^}]+\}/m)?.[0] ?? "";
     expect(popover).toContain("position: fixed;");

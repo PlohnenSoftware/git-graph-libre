@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { fitRefBadges, type RefBadgeKind, reservedMessageWidth } from "@/webview/refBadgeFit";
+import {
+  fitRefBadges as fitWithCut,
+  type RefBadgeKind,
+  reservedMessageWidth
+} from "@/webview/refBadgeFit";
 
 const MARKER = 30;
 const ELLIPSIS_WIDTH = 15;
+
+/** The visible badges, where the cut isn't the point. */
+const fitRefBadges = (...args: Parameters<typeof fitWithCut>) => fitWithCut(...args).visible;
 
 function space(available: number, message = 400) {
   return { available, message, marker: MARKER, ellipsis: ELLIPSIS_WIDTH };
@@ -66,27 +73,41 @@ describe("which ref badges fit", () => {
     ]);
   });
 
-  it("never shows a less important badge in place of one that doesn't fit", () => {
-    expect(fitRefBadges(["tag", "local"], [20, 500], space(300), "prioritized")).toEqual([
-      false,
-      false
-    ]);
+  it("never shows a less important badge beside a first one that is cut", () => {
+    expect(fitWithCut(["tag", "local"], [20, 500], space(300), "prioritized")).toEqual({
+      visible: [false, true],
+      cut: { index: 1, width: 255 }
+    });
   });
 
-  it("gives the first badge the message's room before collapsing it", () => {
-    expect(fitRefBadges(["checkedOut", "tag"], [255, 50], space(300), "prioritized")).toEqual([
-      true,
-      false
-    ]);
-    expect(fitRefBadges(["checkedOut", "tag"], [256, 50], space(300), "prioritized")).toEqual([
-      false,
-      false
-    ]);
+  it("gives the first badge the message's room before cutting it", () => {
+    expect(fitWithCut(["checkedOut", "tag"], [255, 50], space(300), "prioritized")).toEqual({
+      visible: [true, false],
+      cut: null
+    });
+    expect(fitWithCut(["checkedOut", "tag"], [256, 50], space(300), "prioritized")).toEqual({
+      visible: [true, false],
+      cut: { index: 0, width: 255 }
+    });
   });
 
   it("reserves no room for +N beside a single badge", () => {
-    expect(fitRefBadges(["local"], [285], space(300), "prioritized")).toEqual([true]);
-    expect(fitRefBadges(["local"], [286], space(300), "prioritized")).toEqual([false]);
+    expect(fitWithCut(["local"], [285], space(300), "prioritized").cut).toBeNull();
+    expect(fitWithCut(["local"], [286], space(300), "prioritized").cut).toEqual({
+      index: 0,
+      width: 285
+    });
+  });
+
+  it.each(["inOrder", "off"] as const)("keeps the leading badge, cut, when %s", (mode) => {
+    const { visible, cut } = fitWithCut(["tag", "local"], [500, 20], space(300), mode);
+    expect(visible).toEqual([true, false]);
+    expect(cut).toEqual({ index: 0, width: mode === "off" ? 270 : 255 });
+  });
+
+  it("leaves the icon in the narrowest column", () => {
+    expect(fitWithCut(["local"], [200], space(20), "prioritized").cut?.width).toBe(25);
+    expect(fitWithCut(["local"], [25], space(20), "prioritized").cut).toBeNull();
   });
 
   it("leaves out only the badges past the edge when off", () => {

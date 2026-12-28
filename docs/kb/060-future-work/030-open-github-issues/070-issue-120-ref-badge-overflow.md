@@ -48,10 +48,13 @@ change in review; D3 and D7 are the ones to look at.
 - D3: both "+N" modes keep `min(140px, max(72px, 30% of the column))` for the
   message, or its full width if that is less.
 - D4 and D5: worktree HEADs come before tags, and a group is one badge.
-- D7: the first badge may take the message's room. It collapses only when it
-  doesn't fit beside "+N". The first badge that doesn't fit ends the search, so
-  a short tag never stays while a longer branch is hidden; a branch wider than
-  the column therefore leaves only "+N".
+- D7 (`sznorbert07`, `2026-12-28`): the first badge always stays, because it
+  says the most about the commit: the most important one in `prioritized`, the
+  leading one otherwise. It may take the message's room, and only when it is
+  wider than that too is its name cut with "…"; no other badge is ever cut. In a
+  group, the remotes give way before the name. The
+  first badge that doesn't fit ends the search, so a short tag never stays while
+  a longer branch is hidden.
 - D8 to D12: as recommended. D9's "…" has a tooltip and no listener.
 
 **What the browser showed.**

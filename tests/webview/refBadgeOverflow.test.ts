@@ -288,6 +288,23 @@ describe("ref badges that don't fit in the Description column (#120)", () => {
     expect(shown()).toEqual(["main", "v<1>", "+3"]);
   });
 
+  it("cuts the first badge in a column narrower than it, and restores it", async () => {
+    cellWidth = 120;
+    await boot();
+    const main = row().querySelector<HTMLElement>('.gitRef[data-name="main"]');
+    expect(shown()).toEqual(["main", "+4"]);
+    expect(main?.classList.contains("refBadgeCut")).toBe(true);
+    // 112px inside the cell, less "+N", the "…" of the message and the margin.
+    expect(main?.style.maxWidth).toBe("57px");
+
+    resizeTo(130);
+    expect(main?.style.maxWidth).toBe("67px");
+
+    resizeTo(300);
+    expect(main?.classList.contains("refBadgeCut")).toBe(false);
+    expect(main?.style.maxWidth).toBe("");
+  });
+
   it("collapses nothing where everything fits", async () => {
     cellWidth = 900;
     await boot();

@@ -18,6 +18,15 @@ export type RefBadgeSpace = {
   ellipsis: number;
 };
 
+export type RefBadgeFit = {
+  /** Whether each badge stays visible, by position. */
+  visible: boolean[];
+  /** The badge that is too wide even on its own, and the width it gets. */
+  cut: { index: number; width: number } | null;
+};
+
+/** The icon with its border and margin. */
+const MIN_CUT_BADGE_WIDTH = 25;
 const MIN_MESSAGE_WIDTH = 72;
 const MAX_MESSAGE_WIDTH = 140;
 const MESSAGE_SHARE = 0.3;
@@ -39,45 +48,41 @@ function placementOrder(kinds: readonly RefBadgeKind[], mode: RefBadgeOverflowMo
 }
 
 /**
- * Which badges stay visible, by position.
+ * Which badges stay visible.
  *
- * A badge is never cut. The first one that doesn't fit ends the search, so a
- * short tag never stays while a longer branch before it is hidden.
+ * The first badge that doesn't fit ends the search, so a short tag never stays
+ * while a longer branch before it is hidden. The very first one always stays,
+ * because it says the most about the commit; it alone may be cut.
  */
 export function fitRefBadges(
   kinds: readonly RefBadgeKind[],
   widths: readonly number[],
   space: RefBadgeSpace,
   mode: RefBadgeOverflowMode
-): boolean[] {
+): RefBadgeFit {
   const fits = (width: number) => width <= space.available + ROUNDING_TOLERANCE;
   const total = widths.reduce((sum, width) => sum + width, 0);
   const cutMessage = Math.min(space.message, space.ellipsis);
   const message =
     mode === "off" ? cutMessage : Math.min(space.message, reservedMessageWidth(space.available));
-  if (fits(total + message)) return widths.map(() => true);
+  if (fits(total + message)) return { visible: widths.map(() => true), cut: null };
 
-  const visible = widths.map(() => false);
-  let used = 0;
-  for (const [place, index] of placementOrder(kinds, mode).entries()) {
+  const [first, ...others] = placementOrder(kinds, mode);
+  const visible = widths.map((_, index) => index === first);
+  const marker = mode === "off" ? space.ellipsis : space.marker;
+  // The first badge may take the message's room. Alone, it needs no marker.
+  const besideFirst = (others.length > 0 ? marker : 0) + cutMessage;
+  if (!fits(widths[first] + besideFirst)) {
+    const width = Math.max(MIN_CUT_BADGE_WIDTH, space.available - besideFirst);
+    return { visible, cut: width < widths[first] ? { index: first, width } : null };
+  }
+
+  const reserved = mode === "off" ? marker : marker + message;
+  let used = widths[first];
+  for (const index of others) {
     used += widths[index];
-    if (!fits(used + reservedBeside(place, widths.length, message, cutMessage, space, mode))) break;
+    if (!fits(used + reserved)) break;
     visible[index] = true;
   }
-  return visible;
-}
-
-/** The width that has to stay free beside the badges placed so far. */
-function reservedBeside(
-  place: number,
-  count: number,
-  message: number,
-  cutMessage: number,
-  space: RefBadgeSpace,
-  mode: RefBadgeOverflowMode
-): number {
-  if (mode === "off") return space.ellipsis;
-  if (place > 0) return space.marker + message;
-  // The most important badge may take the message's room. Alone, it needs no "+N".
-  return (count > 1 ? space.marker : 0) + cutMessage;
+  return { visible, cut: null };
 }

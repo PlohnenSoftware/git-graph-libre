@@ -181,6 +181,24 @@
 #commitTable .refBadgeCollapsed {
   display: none;
 }
+/* The first badge always stays; wider than the column, its name is cut. */
+#commitTable .refBadgeCut {
+  box-sizing: border-box;
+  height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.refBadgeCut > .gitRef {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The remotes give way, up to the last pixel, before the name does. */
+.refBadgeCut > .gitRef:not(.gitRefAlias) {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  max-width: 100%;
+}
 .refBadgeMore {
   display: inline-block;
   box-sizing: content-box;

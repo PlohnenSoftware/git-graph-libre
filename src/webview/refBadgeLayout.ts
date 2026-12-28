@@ -3,7 +3,7 @@
 /**
  * Keeps the commit message readable when a commit's ref badges don't fit.
  *
- * The browser can't cut a badge, so a badge that didn't fit used to disappear
+ * The browser doesn't cut a badge by itself, so a badge that didn't fit used to disappear
  * together with everything after it, while its invisible box still took the
  * clicks. Badges that don't fit are taken out of the row instead, and a "+N"
  * button or a plain "…" before the message says so.
@@ -14,12 +14,13 @@
  */
 
 import type { RefBadgeOverflowMode } from "@/refBadgeOverflowMode";
-import { fitRefBadges, type RefBadgeKind } from "./refBadgeFit";
+import { fitRefBadges, type RefBadgeFit, type RefBadgeKind } from "./refBadgeFit";
 
 const BADGE_SELECTOR = ":scope > :is(.gitRef, .gitRefGroup, .worktreeHeadRef)";
 const DESCRIPTION_CELL_SELECTOR = "tr.commit > td:nth-child(2)";
 const ELLIPSIS = "…";
 const COLLAPSED_CLASS = "refBadgeCollapsed";
+const CUT_CLASS = "refBadgeCut";
 const MARKER_CLASS = "refBadgeMore";
 const ELLIPSIS_CLASS = "refBadgeEllipsis";
 
@@ -33,6 +34,7 @@ type MeasuredRow = {
   messageWidth: number;
   marker: HTMLElement | null;
   visible: boolean[];
+  cut: RefBadgeFit["cut"];
 };
 
 /** The widths of "…" and of "+N" by its number of digits. */
@@ -50,6 +52,7 @@ export class RefBadgeLayout {
   private rows = new Map<HTMLElement, MeasuredRow>();
   private markerWidths: MarkerWidths = { ellipsis: 0, byDigits: [] };
   private cellPadding = 0;
+  private badgeGap = 0;
   private cellWidth = 0;
   private readonly observer: ResizeObserver | null;
 
@@ -114,7 +117,7 @@ export class RefBadgeLayout {
       const cellStyle = getComputedStyle(firstCell);
       this.cellPadding =
         Number.parseFloat(cellStyle.paddingLeft) + Number.parseFloat(cellStyle.paddingRight);
-      const gap = Number.parseFloat(getComputedStyle(firstBadges[0]).marginRight);
+      this.badgeGap = Number.parseFloat(getComputedStyle(firstBadges[0]).marginRight);
       this.markerWidths = readMarkerProbe(probe);
       for (const { cell, badges, message } of candidates) {
         const firstLeft = badges[0].getBoundingClientRect().left;
@@ -122,14 +125,15 @@ export class RefBadgeLayout {
           message,
           badges,
           kinds: badges.map(refBadgeKind),
-          widths: badges.map((badge) => badge.getBoundingClientRect().width + gap),
+          widths: badges.map((badge) => badge.getBoundingClientRect().width + this.badgeGap),
           leadWidth:
             cell.firstElementChild === badges[0] || cell.firstElementChild === null
               ? 0
               : firstLeft - cell.firstElementChild.getBoundingClientRect().left,
           messageWidth: message.getBoundingClientRect().width,
           marker: null,
-          visible: badges.map(() => true)
+          visible: badges.map(() => true),
+          cut: null
         };
         this.rows.set(cell, row);
         measured.push(row);
@@ -142,7 +146,7 @@ export class RefBadgeLayout {
   private fit(row: MeasuredRow): void {
     const mode = this.host.mode();
     const digits = String(row.badges.length).length;
-    const visible = fitRefBadges(
+    const { visible, cut } = fitRefBadges(
       row.kinds,
       row.widths,
       {
@@ -153,6 +157,7 @@ export class RefBadgeLayout {
       },
       mode
     );
+    this.cutBadge(row, cut);
     if (visible.every((shown, index) => shown === row.visible[index])) return;
 
     row.visible = visible;
@@ -163,6 +168,22 @@ export class RefBadgeLayout {
     const hidden = row.badges.filter((_, index) => !visible[index]);
     row.marker = hidden.length === 0 ? null : this.createMarker(hidden, mode);
     if (row.marker !== null) row.message.before(row.marker);
+  }
+
+  /** Cuts a badge that is too wide on its own, and gives the one cut before its width back. */
+  private cutBadge(row: MeasuredRow, cut: RefBadgeFit["cut"]): void {
+    if (row.cut?.index === cut?.index && row.cut?.width === cut?.width) return;
+    if (row.cut !== null) {
+      const before = row.badges[row.cut.index];
+      before.classList.remove(CUT_CLASS);
+      before.style.removeProperty("max-width");
+    }
+    if (cut !== null) {
+      const badge = row.badges[cut.index];
+      badge.classList.add(CUT_CLASS);
+      badge.style.maxWidth = `${cut.width - this.badgeGap}px`;
+    }
+    row.cut = cut;
   }
 
   private createMarker(hidden: readonly HTMLElement[], mode: RefBadgeOverflowMode): HTMLElement {
