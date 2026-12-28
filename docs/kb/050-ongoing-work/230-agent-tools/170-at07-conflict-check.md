@@ -84,3 +84,34 @@ says commits only and that a real rebase can differ.
     would write again; contents don't change.
   - Attributes come from the work tree that is checked out, as Git reads them,
     not from the sides being merged.
+
+### Review fixes (2026-12-28)
+
+An independent review of the slice found these; each of the first, second and
+fourth had a test that failed before the fix.
+
+- **False "clean".** Attributes came from the checked-out files, so a
+  `merge=union` on another branch, or not committed, hid a conflict. Every
+  trial merge now passes `--attr-source` with the side merged into: `head`, and
+  in a rebase the tree of the step before, which is what a real rebase has
+  checked out (compared with real rebases on Git 2.56.1). Git has the option
+  since 2.41 and `merge-tree` crashed with it until 2.43 (both from the release
+  notes), so below 2.43 it is not passed and `limits` says where attributes
+  come from. This replaces the follow-up on attributes above.
+- **A conflict with no file.** `CONFLICT(directory rename unclear split)` has
+  no space; the type is now read with or without it.
+- **Flaky test.** Background maintenance could remove a lock file while the
+  test listed the repository; the fixture turns it off.
+- **Shallow clone.** Now named in `limits` and in the "No common commit" error.
+- **Up-to-date rebase** answered `capped`; it is now `clean` with 0 of 0 steps.
+- **`rebase.rebaseMerges`** is now named where merge commits are left out.
+- **README:** `conflicts` is listed among the MCP tools, and the object folder
+  sentence now says that Git may refresh the time of an existing object file.
+
+Left open: not run with Git 2.38 to 2.45 (old versions are injected), nor on
+macOS. A rebase with `rebase.rebaseMerges` set still replays without merges.
+
+Checks: Linux, Git 2.98.0, `tests/backend/agent` 212 passed, then
+`conflicts.test.ts` five times, 31 passed each. Windows, Git 2.56.1,
+`conflicts`, `cli` and `mcp` tests, 62 passed; `tsc --noEmit` for `src` and
+`tests`, strict Biome on the touched files and `kb:check`, clean.
