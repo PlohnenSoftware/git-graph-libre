@@ -5969,7 +5969,8 @@ class GitGraphView {
             requestId,
             repo,
             base: request.base,
-            entries: request.entries
+            entries: request.entries,
+            ...(proposalId === undefined ? {} : { proposalId })
           });
         }
       }

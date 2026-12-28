@@ -664,7 +664,11 @@ describe("a proposal in the graph", () => {
   it("asks for the prediction in the repository of the plan", async () => {
     show({ repo: OTHER_REPO });
     await vi.waitFor(() => latestRequest(sent, "rebasePrediction"), 3000);
-    expect(latestRequest(sent, "rebasePrediction").repo).toBe(OTHER_REPO);
+    // With its number, by which the extension knows to start no program for it.
+    expect(latestRequest(sent, "rebasePrediction")).toMatchObject({
+      repo: OTHER_REPO,
+      proposalId: ID
+    });
   });
 
   it("does not touch a dialog or a menu that is open", () => {

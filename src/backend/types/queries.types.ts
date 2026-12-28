@@ -329,6 +329,8 @@ type QueryPayloads = {
       repo: string;
       base: string | null;
       entries: GitRebasePredictionEntry[];
+      /** The proposal on the screen; the extension then takes the rest from its own record. */
+      proposalId?: string;
     };
     result: GitRebasePredictionResult;
     /** `repo` comes back so an answer for a repository no longer shown is dropped. */
@@ -829,13 +831,18 @@ export type GitRebasePredictionEntry = {
  * - `"conflict"`: first conflicting step (`conflictHash`) and conflicted paths
  *   (`conflictFiles`).
  * - `"unavailable"`: Git is older than 2.45 (`merge-tree --merge-base` does
- *   not accept trees).
+ *   not accept trees), or what `reason` says.
  * - `"error"`: invalid input or an unexpected Git failure (`error` is set).
  */
 export type GitRebasePredictionStatus = "clean" | "capped" | "conflict" | "unavailable" | "error";
 
 export type GitRebasePredictionResult = {
   status: GitRebasePredictionStatus;
+  /**
+   * Why it is `"unavailable"`, if not for the version of Git. `mergeDriver`: the
+   * repository has a merge driver, and a proposed plan runs no program unseen.
+   */
+  reason?: "mergeDriver";
   /** Full hash of the first conflicting commit when `status === "conflict"`; null otherwise. */
   conflictHash: string | null;
   /** Conflicted paths from `merge-tree -z` when `status === "conflict"`; empty otherwise. */

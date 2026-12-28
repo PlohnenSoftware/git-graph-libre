@@ -1138,6 +1138,7 @@
   "rebase.predictionConflictOne": "預測：{0} 處發生衝突：1 個檔案",
   "rebase.predictionConflictMany": "預測：{0} 處發生衝突：{1} 個檔案",
   "rebase.predictionUnavailable": "衝突預測無法使用（需要 Git 2.45 或更新版本）",
+  "rebase.predictionMergeDriver": "無衝突預測：此存放庫使用合併驅動程式，而提議的計畫不會執行該程式",
   "rebase.predictionFailed": "衝突預測無法使用",
   "rebase.predictionFilesTitle": "預計發生衝突的檔案",
   "rebase.autosquashToggle": "自動壓縮（autosquash）fixup!、squash! 與 amend! 提交",

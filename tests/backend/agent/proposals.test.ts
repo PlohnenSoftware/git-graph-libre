@@ -685,6 +685,33 @@ describe("what the window checks when a plan arrives", () => {
     expect(fs.existsSync(hookFlag)).toBe(false);
   });
 
+  it("predicts conflicts for the plan on the screen, from its own record and without a program", async () => {
+    const repo = newRepo();
+    const base = headOf(repo);
+    const hashes = ["one", "two"].map((content) => {
+      commit(repo, "same.txt", content);
+      return headOf(repo);
+    });
+    await trust(repo);
+    const { proposals, page } = await openWindow([repo]);
+    const entries = [...hashes].reverse().map((hash) => ({ action: "pick" as const, hash }));
+    await propose(repo, entries, "--base", base);
+    const [{ id }] = page.shown;
+    const before = read(repo, "count-objects", "-v");
+    expect(await proposals.predict(id, entries)).toMatchObject({
+      status: "conflict",
+      conflictHash: hashes[1],
+      conflictFiles: ["same.txt"]
+    });
+    expect(read(repo, "count-objects", "-v")).toBe(before);
+    git(["config", "merge.mine.driver", "false"], repo);
+    expect(await proposals.predict(id, entries)).toMatchObject({ reason: "mergeDriver" });
+    // Not for a number that is not on the screen.
+    expect(await proposals.predict("f".repeat(16), entries)).toMatchObject({ status: "error" });
+    proposals.pageSays(id, "closed");
+    expect(await proposals.predict(id, entries)).toMatchObject({ status: "error" });
+  });
+
   it("says when the graph can't show it", async () => {
     const made = await trustedRepo();
     const { page, log } = await openWindow([made.repo], { displayMs: 100 });

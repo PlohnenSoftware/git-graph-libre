@@ -232,6 +232,13 @@ describe("rebaseEditor conflict prediction", () => {
 
     controller.applyPrediction(
       seq,
+      makePrediction({ status: "unavailable", reason: "mergeDriver", probedCount: 0 })
+    );
+    const driverEl = dialog.querySelector<HTMLElement>(".rebasePredictionStatus");
+    expect(driverEl?.textContent).toBe(strings.rebasePredictionMergeDriver);
+
+    controller.applyPrediction(
+      seq,
       makePrediction({
         status: "error",
         probedCount: 0,
@@ -509,6 +516,7 @@ describe("rebaseEditor conflict prediction", () => {
     expect(predictReqs).toHaveLength(1);
     const predictReq = predictReqs[0];
     if (predictReq.command !== "rebasePrediction") return;
+    expect(predictReq).not.toHaveProperty("proposalId");
 
     // Reply for a wrong repository is ignored.
     receive({

@@ -1138,6 +1138,7 @@
   "rebase.predictionConflictOne": "预测：{0} 处存在冲突：1 个文件",
   "rebase.predictionConflictMany": "预测：{0} 处存在冲突：{1} 个文件",
   "rebase.predictionUnavailable": "冲突预测不可用（需要 Git 2.45 或更高版本）",
+  "rebase.predictionMergeDriver": "无冲突预测：此仓库使用合并驱动程序，而提议的计划不会运行该程序",
   "rebase.predictionFailed": "冲突预测不可用",
   "rebase.predictionFilesTitle": "预计发生冲突的文件",
   "rebase.autosquashToggle": "自动压缩（autosquash）fixup!、squash! 和 amend! 提交",

@@ -712,6 +712,7 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     rebasePredictionConflictOne: translate("rebase.predictionConflictOne"),
     rebasePredictionConflictMany: translate("rebase.predictionConflictMany"),
     rebasePredictionUnavailable: translate("rebase.predictionUnavailable"),
+    rebasePredictionMergeDriver: translate("rebase.predictionMergeDriver"),
     rebasePredictionFailed: translate("rebase.predictionFailed"),
     rebasePredictionFilesTitle: translate("rebase.predictionFilesTitle"),
     rebaseAutosquashToggle: translate("rebase.autosquashToggle"),

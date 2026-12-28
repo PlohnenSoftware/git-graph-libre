@@ -306,6 +306,46 @@ describe("rebaseEditor messageHandler integration", () => {
     expect(runGit(["rev-parse", "HEAD"], repo).trim()).toBe(c3);
   });
 
+  it("leaves the prediction for a proposed plan to the window's desk", async () => {
+    const { repo, c1, c2, c3 } = initRepoWithThreeCommits();
+    const result = {
+      status: "unavailable" as const,
+      reason: "mergeDriver" as const,
+      conflictHash: null,
+      conflictFiles: [],
+      probedCount: 0,
+      totalSteps: 2,
+      probeLimit: 20,
+      error: null
+    };
+    const predict = vi.fn(() => Promise.resolve(result));
+    const { dispatch, latestResponse } = createTestHarness(repo, {
+      proposals: { start: vi.fn(), pageSays: vi.fn(), predict }
+    });
+    const request = {
+      command: "rebasePrediction" as const,
+      requestId: 7,
+      repo,
+      base: c1,
+      entries: [
+        { action: "pick" as const, hash: c3 },
+        { action: "pick" as const, hash: c2 }
+      ]
+    };
+    await dispatch({ ...request, proposalId: "0123456789abcdef" });
+    expect(predict).toHaveBeenCalledWith("0123456789abcdef", request.entries);
+    expect(latestResponse("rebasePrediction")).toEqual({
+      command: "rebasePrediction",
+      requestId: 7,
+      repo,
+      ...result
+    });
+    // The person's own plan is no business of the desk.
+    await dispatch(request);
+    expect(predict).toHaveBeenCalledOnce();
+    expect(latestResponse("rebasePrediction").status).toBe("clean");
+  });
+
   it("leaves a proposed rebase to the window's own record, and never runs the message", async () => {
     const { repo, c1, c2, c3 } = initRepoWithThreeCommits();
     const before = runGit(["reflog"], repo);
@@ -323,7 +363,7 @@ describe("rebaseEditor messageHandler integration", () => {
       proposal: { id: "0123456789abcdef", edited: true }
     };
     const { dispatch, latestResponse } = createTestHarness(repo, {
-      proposals: { start, pageSays }
+      proposals: { start, pageSays, predict: vi.fn() }
     });
     await dispatch(click);
     expect(start).toHaveBeenCalledWith("0123456789abcdef", {

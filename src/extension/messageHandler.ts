@@ -808,7 +808,7 @@ export function registerMessageHandlers(
     /** Re-opens the consent notification for the screen's Set now button. */
     telemetryConsentPrompt?: { promptIfUnset: () => Promise<void> };
     /** The rebases that agents propose (AT18). Without it, none can be started. */
-    proposals?: Pick<Proposals, "start" | "pageSays">;
+    proposals?: Pick<Proposals, "start" | "pageSays" | "predict">;
     /**
      * Opens the GGL Diff tab for a commit-details file. Defaults to D44's
      * panel fed by D45's engine source, assembled from this handler's live
@@ -1924,11 +1924,20 @@ export function registerMessageHandlers(
     });
   });
 
-  /** A proposed rebase can be for another known worktree than the one the graph shows. */
-  function gitFor(repo: string) {
-    const shown = currentRepo === null || repo === currentRepo;
-    if (shown || repoManager.getRepos()[repo] === undefined) return gitClient.getInstance();
-    return createSimpleGit({ baseDir: repo, binary: config.gitPath(), trimmed: false });
+  /** For the person's own plan, or for an agent's, which starts no program before the click. */
+  function predictPlan({
+    repo,
+    base,
+    entries,
+    proposalId
+  }: Extract<RequestMessage, { command: "rebasePrediction" }>) {
+    if (proposalId !== undefined) {
+      if (deps.proposals === undefined) throw new Error("Unknown proposal.");
+      return deps.proposals.predict(proposalId, entries);
+    }
+    const binary = config.gitPath();
+    const input = { repo, base, entries, binary, recordGitCommand };
+    return predictRebaseConflicts(gitClient.getInstance(), input);
   }
 
   bridge.onMessage("rebasePrediction", async (msg) => {
@@ -1936,13 +1945,7 @@ export function registerMessageHandlers(
       command: "rebasePrediction",
       requestId: msg.requestId,
       repo: msg.repo,
-      ...(await predictRebaseConflicts(gitFor(msg.repo), {
-        repo: msg.repo,
-        base: msg.base,
-        entries: msg.entries,
-        binary: config.gitPath(),
-        recordGitCommand
-      }))
+      ...(await predictPlan(msg))
     });
   });
 

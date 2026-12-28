@@ -1138,6 +1138,7 @@
   "rebase.predictionConflictOne": "Voorspelling: conflict bij {0}: 1 bestand",
   "rebase.predictionConflictMany": "Voorspelling: conflict bij {0}: {1} bestanden",
   "rebase.predictionUnavailable": "Conflictvoorspelling niet beschikbaar (vereist Git 2.45 of nieuwer)",
+  "rebase.predictionMergeDriver": "Geen conflictvoorspelling: deze repository gebruikt een merge-driver, een programma dat een voorgesteld plan niet uitvoert",
   "rebase.predictionFailed": "Conflictvoorspelling niet beschikbaar",
   "rebase.predictionFilesTitle": "Voorspelde conflicterende bestanden",
   "rebase.autosquashToggle": "Autosquash voor fixup!-, squash!- en amend!-commits",

@@ -39,9 +39,19 @@ import {
   runInteractiveRebase
 } from "@/backend/actions/rebaseInteractive";
 import { createSimpleGit } from "@/backend/gitClient";
-import { loadRebaseRange, type RebaseRangeReader } from "@/backend/queries/rebaseRange";
+import {
+  DEFAULT_PREDICTION_PROBE_LIMIT,
+  type HardenedPredictionGit,
+  predictRebaseConflicts
+} from "@/backend/queries/rebasePrediction";
+import { loadRebaseRange } from "@/backend/queries/rebaseRange";
 import { type TodoRunOutcome, validateTodo } from "@/backend/rebase/todo";
-import type { GitRebaseRangeCommit, GitRebaseRangeResult } from "@/backend/types";
+import type {
+  GitRebasePredictionEntry,
+  GitRebasePredictionResult,
+  GitRebaseRangeCommit,
+  GitRebaseRangeResult
+} from "@/backend/types";
 import { type GitCommandRecorder, runGitWithTimeout } from "@/backend/utils/gitRunner";
 import * as l10n from "@/l10n";
 import type { ProposedRebase } from "@/types";
@@ -241,31 +251,65 @@ export function createProposals(deps: ProposalDeps) {
   }
 
   /**
-   * Reads the range with the agent reads' hardened, time-limited Git, so
-   * checking a plan that was merely shown writes nothing (no index refresh)
-   * and starts no program of the repository (no fsmonitor, no hooks). Only
-   * the worktree list still goes through the plain client, which reads no
-   * index and runs neither.
+   * The agent reads' hardened, time-limited Git, so that a plan that was merely
+   * shown writes nothing (no index refresh), starts no program of the
+   * repository (no fsmonitor, no hooks) and fetches nothing.
    */
-  function readRange(repo: string, base: Base): Promise<GitRebaseRangeResult> {
-    const binary = resolveGitBinary(deps.gitPath());
-    const runRead: RebaseRangeReader = (args, label) =>
+  function hardenedGit(repo: string): HardenedPredictionGit {
+    return (args, label, extraEnv = {}) =>
       runGitWithTimeout({
         label,
         kind: "query",
         args: hardenedArgs(args),
         repo,
-        binary,
+        binary: resolveGitBinary(deps.gitPath()),
         timeoutMs: GIT_TIMEOUT_MS,
-        extraEnv: hardenedEnvironment(),
+        extraEnv: { ...hardenedEnvironment(), ...extraEnv },
         record: deps.record
       });
-    const git = createSimpleGit({ baseDir: repo, binary: deps.gitPath(), trimmed: false });
-    return loadRebaseRange(git, {
+  }
+
+  const plainGit = (repo: string) =>
+    createSimpleGit({ baseDir: repo, binary: deps.gitPath(), trimmed: false });
+
+  /** Only the worktree list goes through the plain client, which runs no program for it. */
+  function readRange(repo: string, base: Base): Promise<GitRebaseRangeResult> {
+    return loadRebaseRange(plainGit(repo), {
       repo,
       base: base.commit,
       recordGitCommand: deps.record,
-      runRead
+      runRead: hardenedGit(repo)
+    });
+  }
+
+  /**
+   * Whether the plan on the screen would stop on a conflict. As for the click,
+   * worktree and base come from the desk's own record.
+   */
+  async function predict(
+    id: string,
+    entries: readonly GitRebasePredictionEntry[]
+  ): Promise<GitRebasePredictionResult> {
+    const plan = turn?.id === id ? turn.plan : undefined;
+    if (plan === undefined) {
+      const message = startRefusalText("gone");
+      return {
+        status: "error",
+        conflictHash: null,
+        conflictFiles: [],
+        probedCount: 0,
+        totalSteps: 0,
+        probeLimit: DEFAULT_PREDICTION_PROBE_LIMIT,
+        error: { message, stderr: null, exitCode: null, task: null }
+      };
+    }
+    const { repo, base } = plan;
+    return await predictRebaseConflicts(plainGit(repo), {
+      repo,
+      base: base.commit,
+      entries,
+      binary: deps.gitPath(),
+      hardenedGit: hardenedGit(repo)
     });
   }
 
@@ -481,6 +525,7 @@ export function createProposals(deps: ProposalDeps) {
   return {
     propose,
     start,
+    predict,
 
     outcome({ commonDir, id }: OutcomeRequest): OutcomeAnswer | Refused {
       const found = outcomes.get(id);
