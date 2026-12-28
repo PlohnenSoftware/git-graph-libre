@@ -83,10 +83,18 @@ export type OverlapData = {
   compared: Comparison[];
 };
 
-type Session = {
-  context: CommandContext;
+/** What a comparison reads through; the command and the Worktree Board give their own. */
+export type OverlapSource = {
+  /** The worktree that is compared with the others. */
   repo: AgentRepo;
   git: AgentGit;
+  /** Another worktree of the same repository, checked; see {@link openWorktree}. */
+  open: (worktree: GitWorktree) => Promise<AgentRepo>;
+  /** Git in the folder of a worktree that `open` returned. */
+  gitFor: (root: string) => AgentGit;
+};
+
+type Session = OverlapSource & {
   renames: boolean;
   head: { branch: string | null; oid: string | null };
   empty: string;
@@ -106,20 +114,21 @@ async function branchHead(git: AgentGit, name: string): Promise<string> {
   throw new AgentError("bad_input", `Not a local or remote branch: ${name}`);
 }
 
-/** The worktree's top folder if it can be read as part of this repository. */
-async function openWorktree(session: Session, worktree: GitWorktree): Promise<string> {
+/** The worktree, if it can be read as part of the repository with this common folder. */
+export async function openWorktree(
+  commonDir: string,
+  gitBinary: string,
+  worktree: GitWorktree
+): Promise<AgentRepo> {
   if (worktree.prunable !== null || !fs.existsSync(worktree.path)) {
     throw new Error("its folder is missing");
   }
-  const found = await resolveRepo(worktree.path, session.context.gitBinary);
+  const found = await resolveRepo(worktree.path, gitBinary);
   // A folder that lost its `.git` file would answer for the repository around it.
-  if (
-    found.commonDir !== session.repo.commonDir ||
-    found.root !== (await canonicalizePath(worktree.path))
-  ) {
+  if (found.commonDir !== commonDir || found.root !== (await canonicalizePath(worktree.path))) {
     throw new Error("the folder is not this worktree of this repository");
   }
-  return found.root;
+  return found;
 }
 
 async function worktreeTargets(session: Session, limits: string[]): Promise<Target[]> {
@@ -129,7 +138,7 @@ async function worktreeTargets(session: Session, limits: string[]): Promise<Targ
     if (worktree.bare || (await canonicalizePath(worktree.path)) === session.repo.root) continue;
     const label = `worktree ${worktree.path}`;
     try {
-      const root = await openWorktree(session, worktree);
+      const { root } = await session.open(worktree);
       if (worktree.locked !== null) {
         const reason = worktree.locked.reason === "" ? "" : `: ${worktree.locked.reason}`;
         limits.push(`${label}: locked${reason}; compared all the same`);
@@ -286,8 +295,7 @@ async function pathsInBase(
 
 async function compare(session: Session, target: Target, limits: string[]): Promise<Comparison> {
   const { git, renames, empty } = session;
-  const targetGit =
-    target.root === null ? git : createAgentGit(session.context.gitBinary, target.root);
+  const targetGit = target.root === null ? git : session.gitFor(target.root);
   const found = await baseWith(session, target, limits);
   if (found === null) {
     limits.push(`${target.name}: no common commit; only uncommitted changes are compared`);
@@ -348,8 +356,15 @@ export function branchNames(value: string | boolean | undefined): string[] {
   return typeof value === "string" ? [...new Set(value.split(/\s+/).filter(Boolean))] : [];
 }
 
-async function overlap(context: CommandContext, input: CommandInput): Promise<Answer> {
-  const { repo, git } = await openTrustedRepo(context, input.repo);
+/**
+ * The comparison itself. The caller decides that the repository may be read:
+ * the command by the trust list, VS Code by its workspace trust.
+ */
+export async function overlapOf(
+  source: OverlapSource,
+  branches: readonly string[] = []
+): Promise<Answer> {
+  const { repo, git } = source;
   if (repo.bare) throw new AgentError("bad_input", "A bare repository has no work tree.");
   const limits: string[] = [];
   // An unknown answer counts as partial: that reads less, never more.
@@ -359,9 +374,7 @@ async function overlap(context: CommandContext, input: CommandInput): Promise<An
   }
   const head = await readHead(git);
   const session: Session = {
-    context,
-    repo,
-    git,
+    ...source,
     renames: !partial,
     head,
     empty: await emptyTree(git),
@@ -369,7 +382,7 @@ async function overlap(context: CommandContext, input: CommandInput): Promise<An
     mine: new Map(),
     lineChecks: 0
   };
-  const targets = await chooseTargets(session, branchNames(input.branches), limits);
+  const targets = await chooseTargets(session, branches, limits);
   const compared = await compareAll(session, targets, limits);
   if (session.lineChecks > LINE_CHECK_LIMIT) {
     limits.push(`lines: compared in ${LINE_CHECK_LIMIT} shared files; the rest are unknown`);
@@ -379,6 +392,20 @@ async function overlap(context: CommandContext, input: CommandInput): Promise<An
   compared.sort((a, b) => b.shared - a.shared);
   const data: OverlapData = { head: { branch: head.branch, oid: head.oid }, compared };
   return { repo: { root: repo.root, commonDir: repo.commonDir }, data, limits };
+}
+
+function overlap(context: CommandContext, input: CommandInput): Promise<Answer> {
+  return openTrustedRepo(context, input.repo).then(({ repo, git }) =>
+    overlapOf(
+      {
+        repo,
+        git,
+        open: (worktree) => openWorktree(repo.commonDir, context.gitBinary, worktree),
+        gitFor: (root) => createAgentGit(context.gitBinary, root)
+      },
+      branchNames(input.branches)
+    )
+  );
 }
 
 function fileLines(file: OverlapFile): string[] {
