@@ -459,6 +459,52 @@ describe("ggl propose-rebase", () => {
     expect(page.shown).toEqual([]);
   });
 
+  it("takes the plan from a file and from standard input", async () => {
+    const made = await trustedRepo();
+    const { page, proposals } = await openWindow([made.repo]);
+    const file = path.join(tempDir(), "plan.json");
+    fs.writeFileSync(file, JSON.stringify(planFor(made)));
+    const fromFile = await gglJson(
+      ["propose-rebase", "--entries-file", file, "--base", made.base],
+      made.repo
+    );
+    expect(fromFile.envelope.error).toBeNull();
+    proposals.pageSays(page.shown[0].id, "closed");
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + PAUSE_MS });
+    const fromStdin = await gglJson(
+      ["propose-rebase", "--entries", "-", "--base", made.base],
+      made.repo,
+      { readStdin: () => Promise.resolve(JSON.stringify(planFor(made))) }
+    );
+    expect(fromStdin.envelope.error).toBeNull();
+    expect(page.shown).toHaveLength(2);
+  });
+
+  it("refuses two plan sources and a missing entries file", async () => {
+    const made = await trustedRepo();
+    const { page } = await openWindow([made.repo]);
+    const both = await ggl(
+      [
+        "propose-rebase",
+        "--entries",
+        JSON.stringify(planFor(made)),
+        "--entries-file",
+        "plan.json",
+        "--base",
+        made.base
+      ],
+      made.repo
+    );
+    expect(both.code).toBe(2);
+    const missing = await ggl(
+      ["propose-rebase", "--entries-file", "no-such-plan.json", "--base", made.base],
+      made.repo
+    );
+    expect(missing.code).toBe(2);
+    expect(missing.err).toContain("could not be read");
+    expect(page.shown).toEqual([]);
+  });
+
   it("has no option that confirms", async () => {
     const made = await trustedRepo();
     const { page } = await openWindow([made.repo]);

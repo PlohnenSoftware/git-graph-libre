@@ -6,6 +6,9 @@
  * starts nothing and does not wait for them.
  */
 
+import * as fs from "node:fs";
+import * as path from "node:path";
+
 import { type TodoEntry, validateTodo } from "@/backend/rebase/todo";
 
 import { askWindows, type Survey, sendProposal } from "../channel/client";
@@ -40,16 +43,55 @@ export type ProposalData = {
   uncommittedChanges: boolean;
 };
 
-function readEntries(input: CommandInput): TodoEntry[] {
+/** No plan needs more: the window's answer for one is far smaller than this. */
+const ENTRIES_LIMIT_BYTES = 1024 * 1024;
+
+function parseEntriesText(text: string): TodoEntry[] {
+  if (Buffer.byteLength(text, "utf8") > ENTRIES_LIMIT_BYTES) {
+    throw new AgentError("bad_input", "The entries are too long.");
+  }
   let value: unknown;
   try {
-    value = JSON.parse(String(input.entries));
+    value = JSON.parse(text);
   } catch {
     throw new AgentError("bad_input", "The entries are not valid JSON.");
   }
   const entries = parseEntries(value);
   if (typeof entries === "string") throw new AgentError("bad_input", entries);
   return entries;
+}
+
+function readEntries(input: CommandInput): TodoEntry[] {
+  return parseEntriesText(String(input.entries));
+}
+
+/**
+ * The plan from wherever it was given. A long plan does not survive a
+ * Windows command line: `ggl.cmd` from PowerShell loses the JSON quotes
+ * and `cmd` limits the length, so a file or standard input (`-`) is the
+ * way to hand one over there.
+ */
+async function resolveEntries(context: CommandContext, input: CommandInput): Promise<TodoEntry[]> {
+  if (input.entries !== undefined && input.entries !== "-") return readEntries(input);
+  const file = input.entries === "-" ? "-" : input["entries-file"];
+  if (file === "-") {
+    if (context.readStdin === undefined) {
+      throw new AgentError("bad_input", "Standard input is not available here.");
+    }
+    return parseEntriesText(await context.readStdin());
+  }
+  let text: string;
+  try {
+    const full = path.resolve(context.cwd, String(file));
+    if (fs.statSync(full).size > ENTRIES_LIMIT_BYTES) {
+      throw new AgentError("bad_input", "The entries are too long.");
+    }
+    text = fs.readFileSync(full, "utf8");
+  } catch (error: unknown) {
+    if (error instanceof AgentError) throw error;
+    throw new AgentError("bad_input", "The entries file could not be read.");
+  }
+  return parseEntriesText(text);
 }
 
 async function readBase(git: AgentGit, revision: unknown): Promise<Base> {
@@ -114,11 +156,12 @@ function changesNothing(
 }
 
 async function buildProposal(
+  context: CommandContext,
   repo: AgentRepo,
   git: AgentGit,
   input: CommandInput
 ): Promise<RebaseProposal> {
-  const entries = readEntries(input);
+  const entries = await resolveEntries(context, input);
   const base = await readBase(git, input.base);
   const { head, branch } = await readPlace(git, base);
   if (head === null) throw new AgentError("bad_input", "There is no commit yet.");
@@ -170,7 +213,7 @@ function pickWindow(found: Survey<StatusAnswer>, worktree: string): string {
 async function propose(context: CommandContext, input: CommandInput): Promise<Answer> {
   const { repo, git } = await openTrustedRepo(context, input.repo);
   if (repo.bare) throw new AgentError("bad_input", "A bare repository has no worktree to rebase.");
-  const proposal = await buildProposal(repo, git, input);
+  const proposal = await buildProposal(context, repo, git, input);
   const { commonDir, worktree, branch, head, base, entries } = proposal;
   const found = await askWindows({ request: "status", commonDir, worktree });
   const reply = await sendProposal(pickWindow(found, worktree), {
@@ -212,7 +255,12 @@ export const proposeRebaseCommand: Command = {
     root: { type: "boolean", description: "Rebase the whole history instead of naming a base" },
     entries: {
       type: "string",
-      description: `JSON list with every commit after the base, oldest first, such as [{"action":"reword","hash":"<full ID>","message":"New text"}]; actions: pick, reword, edit, squash, fixup, drop`
+      description: `JSON list with every commit after the base, oldest first, such as [{"action":"reword","hash":"<full ID>","message":"New text"}]; actions: pick, reword, edit, squash, fixup, drop; - reads the list from standard input`
+    },
+    "entries-file": {
+      type: "string",
+      description:
+        "Read the entries JSON list from this file instead of entries (- for standard input)"
     }
   },
   mcp: true,
@@ -221,8 +269,12 @@ export const proposeRebaseCommand: Command = {
     if ((input.base === undefined) === (input.root !== true)) {
       throw new AgentError("bad_input", "Give either base or root.");
     }
-    if (input.entries === undefined) throw new AgentError("bad_input", "entries is required.");
-    readEntries(input);
+    const sources =
+      (input.entries === undefined ? 0 : 1) + (input["entries-file"] === undefined ? 0 : 1);
+    if (sources !== 1) {
+      throw new AgentError("bad_input", "Give entries, or entries-file for a file or -.");
+    }
+    if (input.entries !== undefined && input.entries !== "-") readEntries(input);
   },
   run: propose,
   text(value) {

@@ -22,6 +22,8 @@ export type CliStreams = {
   err: (text: string) => void;
   isTerminal: boolean;
   ask: (question: string) => Promise<string>;
+  /** Standard input as text, for a command that asks for it (a plan from a pipe). */
+  readStdin?: () => Promise<string>;
 };
 
 type Parsed = { json: boolean; git: string | undefined; input: Record<string, string | boolean> };
@@ -114,7 +116,8 @@ export async function runCli(argv: readonly string[], streams: CliStreams): Prom
       cwd: streams.cwd,
       gitBinary: resolveGitBinary(parsed.git),
       isTerminal: streams.isTerminal,
-      ask: streams.ask
+      ask: streams.ask,
+      readStdin: streams.readStdin
     };
     const answer = await command.run(context, checkInput(command, parsed.input));
     const envelope = answerEnvelope(command.name, answer);
@@ -156,6 +159,26 @@ export async function runMcp(args: readonly string[], streams: McpStreams): Prom
   }
 }
 
+/** All of standard input as text, up to a size no plan can need. */
+function readStdinAll(): Promise<string> {
+  const limit = 1024 * 1024;
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    process.stdin.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new AgentError("bad_input", "Standard input is too long."));
+        process.stdin.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    process.stdin.once("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    process.stdin.once("error", reject);
+  });
+}
+
 /** One line typed by the person, or nothing when the input ends first. */
 function askOnTerminal(question: string): Promise<string> {
   const terminal = readline.createInterface({ input: process.stdin, output: process.stderr });
@@ -189,7 +212,8 @@ if (typeof module !== "undefined" && require.main === module) {
     answered = runCli(argv, {
       ...streams,
       isTerminal: process.stdin.isTTY === true,
-      ask: askOnTerminal
+      ask: askOnTerminal,
+      readStdin: readStdinAll
     });
   }
   void answered.then((code) => {

@@ -337,7 +337,7 @@ node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
 node out/ggl.js check push --force-with-lease   # or: check commit, reset, rebase
 node out/ggl.js policy           # then: policy accept, typed by you
 node out/ggl.js window status
-node out/ggl.js propose-rebase --base <rev> --entries '<JSON list>'
+node out/ggl.js propose-rebase --base <rev> --entries '<JSON list>'   # or: --entries-file <file>, or --entries - for stdin
 node out/ggl.js window proposal --id <id from propose-rebase>
 ```
 
@@ -486,7 +486,10 @@ node out/ggl.js window proposal --id <id from propose-rebase>
 - **`propose-rebase`** shows a rebase plan in the one open window that has
   this worktree open, in the Interactive Rebase editor, under a heading that
   says an agent proposed it and for which worktree. `--entries` is a JSON
-  list of every commit after `--base` (or of the whole history with `--root`),
+  list of every commit after `--base` (or of the whole history with `--root`);
+  `--entries-file <file>` reads the same list from a file and `--entries -`
+  or `--entries-file -` from standard input, which is how a long plan survives
+  a Windows command line. The list holds every commit after the base,
   exactly once and oldest first, each with its full ID and one of `pick`,
   `reword`, `edit`, `squash`, `fixup` and `drop`; a new message belongs to a
   `reword` or to the `pick` that heads a squash group. Nothing else fits in a

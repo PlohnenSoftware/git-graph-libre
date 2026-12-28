@@ -81,12 +81,17 @@ function tools(): Command[] {
   return commands.filter((command) => command.mcp);
 }
 
+/** Fields only the command line takes: an MCP caller sends the plan itself, not a path. */
+const CLI_ONLY_FIELDS: ReadonlySet<string> = new Set(["entries-file"]);
+
 function describeTool(command: Command): Json {
   const properties = Object.fromEntries(
-    Object.entries(command.input).map(([name, field]) => [
-      name,
-      jsonArguments[name] ?? { type: field.type, description: field.description }
-    ])
+    Object.entries(command.input)
+      .filter(([name]) => !CLI_ONLY_FIELDS.has(name))
+      .map(([name, field]) => [
+        name,
+        jsonArguments[name] ?? { type: field.type, description: field.description }
+      ])
   );
   return {
     name: command.name,
@@ -104,6 +109,9 @@ function describeTool(command: Command): Json {
 /** The arguments as the command's input: `repo` is required, JSON values become text. */
 function commandInput(command: Command, raw: unknown): unknown {
   if (!isObject(raw)) throw new AgentError("bad_input", "The arguments must be an object.");
+  if (Object.keys(raw).some((name) => CLI_ONLY_FIELDS.has(name))) {
+    throw new AgentError("bad_input", "entries-file belongs to the command line; send entries.");
+  }
   if (raw.repo === undefined) throw new AgentError("bad_input", "repo is required.");
   return Object.fromEntries(
     Object.entries(raw).map(([name, value]) => {
