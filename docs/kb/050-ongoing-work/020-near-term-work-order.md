@@ -1,16 +1,46 @@
 ---
 summary: >-
-  Now (`2026-12-26`): release 1.14.0, with Rust engine `2.0.3` on gitoxide
-  `3dbdcc6e`. It holds PF1 to PF10, FG1, FG2, FG4, FG5, WT1 to WT3, OI1, OI2,
-  OI4, OI6, RM5 and F3-08, and needs VS Code 1.101. Next: RM1 to RM4 and RM6 to RM8 from "Slices from the roadmap". OI5 is a
-  proposal, OI3 comes last. Open issues: `#120` (detailed memo in Future work,
-  `sznorbert07` will build it) and `#42` (on hold). Earlier (`2026-12-24`):
-  1.13.0 published as `v1.13.0`, with Rust engine `2.0.2` on gitoxide
-  `3f41593f`. Earlier records follow, newest first.
+  Now (`2026-12-28`): `main` has 70 commits after release 1.14.0 (`v1.14.0`),
+  unreleased: extension `1.14.1`, engine `2.0.4`. Merged since: RM1 to RM3, RM5
+  to RM8, OI5, and the blame and Git 2.98 fixes. Next: RM4 (in progress), then the
+  release, then OI3, which comes last. Open issues: `#120` (detailed memo in Future
+  work, `sznorbert07` will build it) and `#42` (on hold). Earlier (`2026-12-26`):
+  release 1.14.0, with Rust engine `2.0.3` on gitoxide `3dbdcc6e`, and
+  before that (`2026-12-24`) 1.13.0 published as `v1.13.0`. Earlier records follow,
+  newest first.
 always_read: true
 ---
 
 # Near-Term Work Order
+
+**Since 1.14.0 (`2026-12-28`, `main`, unreleased).** Extension `1.14.1`, engine `2.0.4`.
+70 commits on `main` after `v1.14.0`. Checked on `2026-12-28` against the merged
+pull requests and the commits on `main`.
+
+- **Merged:** RM1 (SHA-256 repositories in the engine, #162), RM2 (blame through
+  two names, #163), RM3 (a reflog with gone commits, #166), RM6 (repository order,
+  #161), RM7 (branches shown on load, #164), RM8 (mailmap setting, #167), OI5 (the
+  Rebase dialog says whether conflicts are likely, #168), and the blame ignore toggle
+  on Git 2.98 (#169). RM5 was merged on `2026-12-26` (#153).
+- **Next:** RM4 (worktrees with relative paths), in progress on branch
+  `perf/worktree-list`. Then the release. OI3 comes last and needs a server.
+- **Release notes:** `main` was rewritten after #167 and #169 merged, so their merge
+  commits are no longer on `main`. The next release's generated notes will probably
+  miss these two lines, and whoever publishes must add them by hand:
+  "feat(graph): add a setting that uses the repository's mailmap" (#167) and
+  "fix(blame): honor ignore-revisions toggle on Git 2.98" (#169).
+- **Not proven yet:** the combined result of the 70 commits has no full gate and
+  no SonarQube run on record. Both are needed before the release.
+- **Agent tools:** they continue on the `agents` branch.
+
+**Known bugs without a slice (`2026-12-28`):**
+
+- The Staged folder tree still shows list bullets. The reset in
+  `media/commit-details.css` names only `#commitDetailsFilesBody`, the Unstaged pane.
+- With `repository.useMailmap` off, filtering by an author whom a mailmap renames
+  finds nothing on the Git CLI (reported in RM8).
+- In bare repositories with Git 2.98, the engine and Git can blame differently
+  ("Linux test-suite findings", Ongoing work).
 
 **After 1.14.0 (`2026-12-27`, `main`, unreleased).** Extension `1.14.1`, engine `2.0.4`:
 
