@@ -5,7 +5,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { simpleGit } from "simple-git";
+import { type SimpleGit, simpleGit } from "simple-git";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -407,6 +407,30 @@ describe("predictRebaseConflicts (real Git)", () => {
       error: null
     });
     expect(records).toHaveLength(0);
+  });
+
+  it.each([
+    ["2.44.0", "unavailable"],
+    ["2.45.0", "clean"]
+  ])("with Git %s the default check answers %s", async (version, status) => {
+    const hash = "a".repeat(40);
+    const calls: string[] = [];
+    const git = {
+      raw: (args: string[]) => {
+        calls.push(args[0]);
+        return Promise.resolve(`git version ${version}\n`);
+      }
+    } as unknown as SimpleGit;
+
+    const result = await predictRebaseConflicts(git, {
+      repo: os.tmpdir(),
+      base: null,
+      entries: [{ action: "drop", hash }],
+      binary: "git"
+    });
+
+    expect(result.status).toBe(status);
+    expect(calls).toEqual(["--version"]);
   });
 
   it("handles --root rebases (base === null) and all-dropped todos", async () => {

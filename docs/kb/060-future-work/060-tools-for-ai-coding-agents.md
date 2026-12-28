@@ -12,8 +12,8 @@ summary: >-
 
 Status: planned (`2026-12-27`). The maintainer asked for multi-agent
 implementation, so the slices are in "Agent tools (GGL4Agents)" (Ongoing work).
-Build from the slice pages, not from this one. Nothing is built yet. Of the two
-problems below, the push mode is fixed (RM5); the Git minimum is slice AT00.
+Build from the slice pages, not from this one. Of the two problems below, the
+push mode is fixed (RM5) and the Git minimum is fixed (AT00).
 
 The extension is made for a person who looks at a graph. These 25 ideas would make
 it useful to coding agents too: agents inside the editor, agents in a terminal,
@@ -243,13 +243,13 @@ restore yet:
 
 ## Two problems in today's code
 
-Found on the way, and neither is fixed yet:
+Found on the way. Both are fixed since (AT00 and RM5):
 
 1. **The rebase prediction needs Git 2.45, not 2.40.** `rebasePrediction.ts` allows it
    from 2.40 because `--merge-base` arrived there. But from its first step on it hands
    over a tree (`base^{tree}`), and `merge-tree` accepts trees only since 2.45. So it
    can't work with 2.40 to 2.44. Read in Git's release notes and source, not tried with
-   an old Git. To fix it, raise the minimum.
+   an old Git. AT00 raised the minimum to 2.45.
 2. **An unknown push mode becomes `--force`.** `pushModeArg()` in
    `actions/branchRemote.ts` returns `--force` for everything that isn't `normal` or
    `force-with-lease`. Our dialogs only send known modes, so nobody runs into it today.
