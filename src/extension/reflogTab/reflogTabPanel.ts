@@ -325,7 +325,10 @@ function createReflogTab(deps: ReflogTabDeps) {
 }
 
 /** The graph's display settings for one load, and whether the graph shows reflog-only commits. */
-function readDisplay(activeRepo: string, deps: ReflogTabDeps): ReflogDisplay {
+export function readDisplay(
+  activeRepo: string,
+  deps: Pick<ReflogTabDeps, "repoManager">
+): ReflogDisplay {
   return {
     ...readCommitDisplay(),
     // "Show all hidden commits" draws the reflog's commits too.
