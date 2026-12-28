@@ -5,7 +5,13 @@
  * names, reasons) reaches the page as `textContent` and `title` only.
  */
 
-import type { BoardDataMessage, BoardLabels, BoardOverlap, BoardRow } from "@/boardTabTypes";
+import {
+  BOARD_FILES_SHOWN,
+  type BoardDataMessage,
+  type BoardLabels,
+  type BoardOverlap,
+  type BoardRow
+} from "@/boardTabTypes";
 import { type OcticonName, octicon } from "@/octicons";
 
 import { entryDate } from "../reflogTab/rowModel";
@@ -22,8 +28,7 @@ import {
   upstreamText
 } from "./model";
 
-/** Shared files named under one overlap; the rest are counted. */
-export const FILES_SHOWN = 20;
+export const FILES_SHOWN = BOARD_FILES_SHOWN;
 
 export type BoardViewCallbacks = { onRefresh: () => void };
 
@@ -261,7 +266,10 @@ export function createBoardView(root: HTMLElement, callbacks: BoardViewCallbacks
   status.setAttribute("role", "status");
   const refresh = element("button", "board-refresh");
   refresh.type = "button";
-  refresh.addEventListener("click", callbacks.onRefresh);
+  // Not `disabled`, which would take the focus away from a keyboard user.
+  refresh.addEventListener("click", () => {
+    if (refresh.getAttribute("aria-disabled") !== "true") callbacks.onRefresh();
+  });
   bar.append(title, status, refresh);
   // Kept between drawings, so the scroll position is too.
   const main = element("main", "board-main");
@@ -275,9 +283,11 @@ export function createBoardView(root: HTMLElement, callbacks: BoardViewCallbacks
       const { labels } = state;
       title.textContent = fill(labels.title, worktreeFolderName(state.repo));
       title.title = state.repo;
-      status.textContent = state.loading ? labels.loading : "";
+      // Only a change is written, so a screen reader hears it once.
+      const progress = state.loading ? labels.loading : "";
+      if (status.textContent !== progress) status.textContent = progress;
       refresh.textContent = labels.refresh;
-      refresh.disabled = state.loading;
+      refresh.setAttribute("aria-disabled", String(state.loading));
       refresh.setAttribute("aria-busy", String(state.loading));
       const focused = document.activeElement;
       const key = focused instanceof HTMLElement ? focused.dataset.key : undefined;
@@ -285,7 +295,9 @@ export function createBoardView(root: HTMLElement, callbacks: BoardViewCallbacks
       if (bar.parentElement !== root) root.replaceChildren(bar, main);
       if (key !== undefined) {
         const summaries = [...main.querySelectorAll<HTMLElement>("summary")];
-        summaries.find((summary) => summary.dataset.key === key)?.focus();
+        const again = summaries.find((summary) => summary.dataset.key === key);
+        // Without this, each update scrolls back to the opened overlap.
+        again?.focus({ preventScroll: true });
       }
     }
   };

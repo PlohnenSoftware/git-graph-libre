@@ -146,12 +146,62 @@ describe("board view", () => {
 
   it("offers Refresh, and nothing else to press, only between rounds", () => {
     view.render(boardMessage({ loading: true }));
-    expect(button().disabled).toBe(true);
+    expect(button().getAttribute("aria-disabled")).toBe("true");
+    button().click();
+    expect(onRefresh).not.toHaveBeenCalled();
     view.render(boardMessage());
     button().click();
 
     expect(onRefresh).toHaveBeenCalledTimes(1);
     expect(root.querySelectorAll("button, a, input")).toHaveLength(1);
+  });
+
+  it("keeps the focus on Refresh while a round runs", () => {
+    view.render(boardMessage());
+    button().focus();
+    view.render(boardMessage({ loading: true }));
+
+    expect(button().disabled).toBe(false);
+    expect(document.activeElement).toBe(button());
+  });
+
+  it("writes the status only when it changes", async () => {
+    view.render(boardMessage({ loading: true }));
+    const changes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => changes.push(...records));
+    const status = root.querySelector(".board-status") as HTMLElement;
+    observer.observe(status, { childList: true, characterData: true, subtree: true });
+
+    view.render(boardMessage({ loading: true }));
+    await Promise.resolve();
+    expect(changes).toEqual([]);
+    view.render(boardMessage());
+    await Promise.resolve();
+    expect(changes).not.toEqual([]);
+    observer.disconnect();
+  });
+
+  it("gives the focus back to an opened overlap without scrolling to it", () => {
+    const overlaps = {
+      with: [{ path: "/repos/two", shared: 1, likely: 0, files: [] }],
+      notCompared: 0
+    };
+    const message = boardMessage({ rows: [boardRow({ overlaps })] });
+    view.render(message);
+    root.querySelector("summary")?.focus();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+    view.render(message);
+
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    focus.mockRestore();
+  });
+
+  it("names a missing folder in the reader's language", () => {
+    const missing = { details: undefined, failure: { kind: "missing" as const } };
+    view.render(boardMessage({ rows: [boardRow(missing)] }));
+
+    expect(cells()[0]?.at(-1)).toBe(labels.missing);
   });
 
   it("says loading, empty and failed in their own words", () => {
