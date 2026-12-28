@@ -254,15 +254,18 @@ the same text and writes nothing.
 open, with its folders and the version of the extension. It is the only thing
 `ggl` can ask a window, and it changes nothing. If no window has it open, the
 answer says so. Only windows on the same system can be found: one in WSL, in a
-container or behind SSH is reached by the `ggl` that is installed there.
+container or behind SSH is reached by the `ggl` that is installed there. A `ggl`
+in a sandbox that hides other processes can't see that a window is running. It
+passes over the window and says so under `limits`.
 
 **How it works.** While the setting is on and the workspace is trusted, each
 window listens on a named pipe (Windows) or a Unix socket, never on a network
-port. It writes two random secrets into a file of its own in
-`%LOCALAPPDATA%\git-graph-libre\channel`, or in `channel` beside the trust list
-elsewhere. `ggl` has to show the first one before the window says anything, and
-the window has to show the second one before `ggl` names a repository. The
-secrets change each time a window starts, and the file is deleted when it closes.
+port. It makes two random secrets. The first is written into a file of the
+window's own in `%LOCALAPPDATA%\git-graph-libre\channel`, or in `channel` beside
+the trust list elsewhere, and `ggl` has to show it before the window says
+anything. The second is not written down: the file holds only its SHA-256 hash,
+by which `ggl` checks the window before it names a repository. The secrets change
+each time a window starts, and the file is deleted when it closes.
 The window answers only about repositories on your trust list. What it receives is
 compared, never run or opened, and there are limits on size, time and number.
 
@@ -275,18 +278,20 @@ compared, never run or opened, and there are limits on size, time and number.
 - *Web pages*, which can't open a pipe or a socket.
 - *Hostile repositories.* Nothing about the channel is read from a repository.
 - *Somebody who takes the name of a crashed window.* `ggl` passes over windows
-  whose process is gone, and without the file nobody can show the second secret.
+  whose process is gone, and nobody can show the second secret, not even with the
+  window's file.
 
 **What it does not protect against.**
 
-- *Other programs that you run.* They can read the file with the secrets, just as
-  they could run Git or `ggl`. A sandbox helps only if it hides that folder.
+- *Other programs that you run.* They can read the first secret in the file and
+  ask the window, just as they could run Git or `ggl`. A sandbox helps only if it
+  hides that folder.
 - *Administrators*, root, and the Windows system account.
 - *Wide rights on your Windows profile.* Windows has no counterpart to the modes
   used elsewhere, so the file is as private as your profile. If a program gave
-  another account the right to read all of it, that account can read the secrets
-  too. It still can't write to a window's pipe, but it could pose as a window
-  that crashed.
+  another account the right to read all of it, that account can read the first
+  secret too. It still can't send it to a window, because the pipe doesn't let it
+  write, and it can't pose as a window.
 - *Being kept busy.* Another user on Windows can hold all connections open, and
   `ggl` then says that the window did not answer.
 
