@@ -232,6 +232,19 @@ Turning the setting off takes back the path entry and the registration and
 deletes the launcher. The trust list stays; `ggl trust --remove` takes a
 repository off it. Workspaces can't turn the setting on.
 
+### Instructions for agents
+
+Run **Git Graph Libre: Write Agent Instructions** to add a short section about
+`ggl` to `AGENTS.md` or to `.claude/skills/ggl/SKILL.md` in a workspace folder.
+It shows the change in a diff editor and writes only after you press **Write**.
+The section sits between `<!-- ggl:start -->` and `<!-- ggl:end -->`; running
+the command again replaces only that part and keeps the rest of the file byte
+for byte, with its line endings. Nothing is written when the markers are broken,
+the file has unsaved changes or is not UTF-8 text of at most 1 MiB, or a link
+leads out of the folder. The section names no path of your computer, so it can
+be committed. `ggl instructions` (with `--skill` for the skill header) prints
+the same text and writes nothing.
+
 ### Run it from source
 
 Without the extension, build it with `node esbuild.js`, which writes

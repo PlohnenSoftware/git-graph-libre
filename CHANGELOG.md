@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Code's agents are offered its read-only MCP server. **Set Up Agent Tools**
   lets you tick the repositories of your workspace that `ggl` may read, and
   shows what to copy for agents in other terminals.
+- **Ready-made instructions for coding agents.** **Write Agent Instructions**
+  adds a short section about `ggl` to `AGENTS.md` or a skill file, after showing
+  you the change. `ggl instructions` prints the same text.
 - **An MCP server and batches for coding agents.** `ggl mcp` offers `brief` and
   the new `batch` to agents that speak the Model Context Protocol. `batch` asks
   up to 10 questions about one repository at once, and one that fails leaves the
