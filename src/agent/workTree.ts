@@ -39,7 +39,7 @@ export type WorkTree = {
   unknown: string[];
   /** Submodules with something in their folder, which is not looked into. */
   submodules: string[];
-  /** Every path in the index. */
+  /** Every file in the index. What lies at the path of a submodule is not one of them. */
   tracked: string[];
 };
 
@@ -252,7 +252,7 @@ async function hiddenChanges(
 }
 
 /** A path that is written: a file, or the folder of a submodule. */
-type Wanted = { path: string; submodule: boolean };
+type Wanted = { path: string; submodule: boolean; status: string };
 
 /** The paths of `--raw -z`, with the mode before (0) or after (1) the change. */
 function rawPaths(output: string, side: 0 | 1): Wanted[] {
@@ -260,13 +260,16 @@ function rawPaths(output: string, side: 0 | 1): Wanted[] {
   const wanted: Wanted[] = [];
   for (let i = 0; i + 1 < fields.length; i++) {
     if (!fields[i].startsWith(":")) continue;
-    const mode = fields[i].slice(1).split(" ")[side];
-    wanted.push({ path: fields[++i], submodule: mode === SUBMODULE });
+    const record = fields[i].slice(1).split(" ");
+    wanted.push({ path: fields[++i], submodule: record[side] === SUBMODULE, status: record[4] });
   }
   return wanted;
 }
 
-/** Files and submodules of a commit that the index lacks, or holds as something else. */
+/**
+ * Files and submodules of a commit that the index lacks, or holds as something
+ * else. A changed submodule is one more: Git writes it over a file in its place.
+ */
 async function missingFromIndex(git: AgentGit, target: string): Promise<Wanted[]> {
   const output = await git([
     "diff-index",
@@ -276,13 +279,13 @@ async function missingFromIndex(git: AgentGit, target: string): Promise<Wanted[]
     "--no-renames",
     // The configuration can leave submodules out.
     "--ignore-submodules=none",
-    "--diff-filter=DT",
+    "--diff-filter=DMT",
     "--raw",
     "-z",
     target,
     "--"
   ]);
-  return rawPaths(output, 0);
+  return rawPaths(output, 0).filter(({ status, submodule }) => status !== "M" || submodule);
 }
 
 /** Whatever one of the commits adds or changes, also if a later one removes it again. */
@@ -469,6 +472,6 @@ export async function readWorkTree(git: AgentGit, root: string): Promise<WorkTre
       .filter((entry) => entry.mode === SUBMODULE)
       .map((entry) => entry.path)
       .filter((file) => isFilled(root, file)),
-    tracked: entries.map((entry) => entry.path)
+    tracked: entries.filter((entry) => entry.mode !== SUBMODULE).map((entry) => entry.path)
   };
 }

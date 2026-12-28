@@ -497,15 +497,17 @@ restrict; every key but `version` is optional:
 - **`protectedBranches`** are never force-pushed, deleted by a push, amended, or
   reset or rebased so that commits drop out. `*` stands for any text without
   `/`, `**` for any text, and case is ignored. For a push the name on the remote
-  counts: `main` covers every remote, `origin/main` only `origin`. At most 50
-  names.
-- **`forbidOnProtected`** also forbids `commit` or `push` on them.
+  counts. Write plain `main`, which covers every remote: `origin/main` covers
+  only `origin`, and remotes with one of its addresses. A symbolic ref and its
+  branch are one: protecting either protects both. At most 50 names.
+- **`forbidOnProtected`** also forbids `commit` or `push` on them, and needs
+  `protectedBranches`.
 - **`forbidForce`** forbids on every branch: `push` (any forced push),
   `push-without-lease`, `reset-hard`.
 - **`requireCleanTree`** forbids `commit`, `push`, `reset` or `rebase` while
   there are uncommitted or untracked files. For a commit, what is staged is
-  fine. Changes inside submodules are not looked at, so with a checked-out
-  submodule the rule can't be met.
+  fine. Changes inside submodules are not looked at, so the rule can't be met
+  while the folder of one holds files.
 
 **Accept it.** Run `ggl policy accept` on a terminal. It shows the rules and asks
 you to type the folder's name. The accepted rules are kept beside the trust list,

@@ -840,9 +840,24 @@ describe.concurrent("what a reset or rebase would destroy", () => {
     expect((await check(repo, reset("hard", target))).verdict).toBe("no reason found");
     git(["reset", "-q", "--hard", target], repo);
     expect(fs.existsSync(path.join(repo, "lib", "mine"))).toBe(true);
-    // Neither the target nor `git status` shows a marked submodule that a file replaced.
+    // Git writes another version of the submodule over a file in its place.
+    const oid = output(repo, ["rev-parse", "HEAD"]);
+    git(["update-index", "--cacheinfo", `160000,${oid},lib`], repo);
+    const newer = output(repo, [
+      "commit-tree",
+      output(repo, ["write-tree"]),
+      "-p",
+      "HEAD",
+      "-m",
+      "x"
+    ]);
+    git(["read-tree", "HEAD"], repo);
     fs.rmSync(path.join(repo, "lib"), { recursive: true });
     write(repo, "lib", "mine");
+    const keep = await check(repo, reset("keep", newer));
+    expect(files(keep, "fact.overwrites-untracked")).toEqual(["lib"]);
+    expect((await check(repo, reset("keep"))).verdict).toBe("no reason found");
+    // Neither the target nor `git status` shows a marked one that a file replaced.
     git(["update-index", "--assume-unchanged", "lib"], repo);
     expect(files(await check(repo, reset("hard")), "fact.hidden-changes")).toEqual(["lib"]);
   });
@@ -868,6 +883,14 @@ describe.concurrent("what a reset or rebase would destroy", () => {
     expect(files(keep, "fact.overwrites-untracked")).toEqual(["lib/"]);
     git(["reset", "-q", "--keep", "file"], repo);
     expect(fs.statSync(path.join(repo, "lib")).isFile()).toBe(true);
+    // A file that took its place is overwritten too.
+    git(["reset", "-q", "--hard", "HEAD@{1}"], repo);
+    fs.rmSync(path.join(repo, "lib"), { recursive: true });
+    write(repo, "lib", "mine");
+    const replaced = await check(repo, reset("keep", "file"));
+    expect(files(replaced, "fact.overwrites-untracked")).toEqual(["lib"]);
+    git(["reset", "-q", "--keep", "file"], repo);
+    expect(fs.readFileSync(path.join(repo, "lib"), "utf8")).toBe("a file\n");
   });
 
   it("names a staged version that is not on disk, or that the disk can't show", async () => {
