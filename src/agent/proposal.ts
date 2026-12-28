@@ -52,11 +52,15 @@ export function isFullHash(value: unknown): value is string {
   return typeof value === "string" && FULL_HASH.test(value);
 }
 
-/** A full ref name and nothing that Git would read as more than a name. */
+/**
+ * A full ref name and nothing that Git would read as more than a name. Only
+ * the ASCII space is refused as a blank: Git allows other spaces, such as a
+ * no-break space, in a branch name, and `\s` would refuse those branches.
+ */
 export function isFullRef(value: unknown): value is string {
   return (
     typeof value === "string" &&
-    /^refs\/[^\s~^:?*[\\\p{Cc}]+$/u.test(value) &&
+    /^refs\/[^ ~^:?*[\\\p{Cc}]+$/u.test(value) &&
     !value.includes("..") &&
     !value.includes("@{")
   );

@@ -687,6 +687,27 @@ describe("what the window checks when a plan arrives", () => {
     expect(page.shown).toHaveLength(1);
   });
 
+  it("counts a graph that could not show the plan toward the limit", async () => {
+    const made = await trustedRepo();
+    const { page } = await openWindow([made.repo]);
+    page.answer = "startup screen";
+    for (let attempt = 0; attempt < MAX_SHOWN; attempt++) {
+      const { envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+      expect(envelope.error?.message).toContain("could not show the plan");
+    }
+    const { envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+    expect(envelope.error?.message).toContain("has seen many of them");
+  });
+
+  it("shows a plan for a branch whose name holds a no-break space", async () => {
+    const made = await trustedRepo();
+    git(["checkout", "-q", "-b", "caf\u00a0e"], made.repo);
+    const { page } = await openWindow([made.repo]);
+    const { envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+    expect(envelope.error).toBeNull();
+    expect(page.shown).toHaveLength(1);
+  });
+
   it("does not show a plan when nobody waits for the answer any more", async () => {
     const made = await trustedRepo();
     const { page, proposals } = await openWindow([made.repo]);
@@ -825,6 +846,27 @@ describe("the person's click", () => {
     expect(result).toMatchObject({ outcome: "completed", autostashConflict: true });
     expect(await outcomeOf(repo, id)).toMatchObject({ state: "autostashConflict" });
     expect(read(repo, "status", "--porcelain")).not.toBe("");
+  });
+
+  it("does not lose a commit made between the last check and the start", async () => {
+    let armed = false;
+    let repoRef = "";
+    const plan = await shownPlan({
+      enabled: () => {
+        if (armed) {
+          armed = false;
+          commit(repoRef, "late.txt", "late", "late work");
+        }
+        return true;
+      }
+    });
+    repoRef = plan.repo;
+    armed = true;
+    const result = await plan.window.proposals.start(plan.id, choice(plan.entries));
+    expect(result.outcome).toBe("failed");
+    expect(await outcomeOf(plan.repo, plan.id)).toMatchObject({ state: "failed" });
+    expect(messagesOf(plan.repo)).toContain("late work");
+    expect(fs.existsSync(path.join(plan.repo, "late.txt"))).toBe(true);
   });
 
   it("starts nothing after a commit of the plan was replaced", async () => {

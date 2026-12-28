@@ -359,7 +359,12 @@ export function createProposals(deps: ProposalDeps) {
       entries: proposal.entries,
       range
     });
-    return result === "shown" ? { id: mine.id, uncommittedChanges: range.dirty } : refuse(result);
+    if (result === "shown") return { id: mine.id, uncommittedChanges: range.dirty };
+    // Opening the graph counts toward the limit even when the plan never
+    // came up, so repeated proposals cannot keep reopening a tab that the
+    // person keeps closing.
+    if (result === "display") shownAt.push(Date.now());
+    return refuse(result);
   }
 
   async function propose(
@@ -445,6 +450,7 @@ export function createProposals(deps: ProposalDeps) {
           base: plan.base.commit,
           entries,
           rangeHashes: plan.rangeHashes,
+          expectedHead: plan.place.head,
           // Never left to `rebase.autoStash`: the person has been asked.
           autostash
         },

@@ -22,6 +22,7 @@ import {
   type RebaseEditorRow,
   type RebaseEditorState
 } from "./model";
+import { plainTextHtml } from "./proposal";
 
 const MAX_LISTED_PUBLISHED_COMMITS = 12;
 
@@ -105,8 +106,10 @@ function renderBlockerNoticeHtml(
 
 function renderPublishedListHtml(
   published: readonly RebaseEditorRow[],
-  shortHashLength: number
+  shortHashLength: number,
+  isProposal: boolean
 ): string {
+  const subjectHtml = isProposal ? plainTextHtml : escapeHtml;
   const visible = published.slice(0, MAX_LISTED_PUBLISHED_COMMITS);
   const items = visible
     .map((row) => {
@@ -114,7 +117,7 @@ function renderPublishedListHtml(
       return (
         '<li class="rebaseEditorPublishedItem">' +
         `<code class="rebaseEditorHash">${escapeHtml(shortHash)}</code> ` +
-        `<span class="rebaseEditorPublishedSubject">${escapeHtml(row.subject)}</span>` +
+        `<span class="rebaseEditorPublishedSubject">${subjectHtml(row.subject)}</span>` +
         "</li>"
       );
     })
@@ -150,7 +153,7 @@ function renderPublishedNoticeHtml(state: RebaseEditorState, shortHashLength: nu
     `<span class="rebaseEditorNoticeIcon">${octicon("alert")}</span>` +
     '<div class="rebaseEditorNoticeBody">' +
     `<div class="rebaseEditorNoticeText">${escapeHtml(text)}</div>` +
-    `${renderPublishedListHtml(published, shortHashLength)}${ackHtml}</div>` +
+    `${renderPublishedListHtml(published, shortHashLength, state.proposal !== null)}${ackHtml}</div>` +
     "</div>"
   );
 }

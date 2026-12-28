@@ -65,6 +65,8 @@ const VALID_ACTIONS: ReadonlySet<string> = new Set<TodoAction>([
   "drop"
 ]);
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+/** How long one trial merge may run before it is stopped and reported as an error. */
+const DEFAULT_MERGE_TREE_TIMEOUT_MS = 10_000;
 const NUL = "\0";
 
 export type GitMajorMinorVersion = {
@@ -90,6 +92,8 @@ export type RebasePredictionInput = {
   readonly probeLimit?: number;
   /** Injectable capability check (defaults to `git --version` >= 2.45). */
   readonly checkMergeTreeSupport?: MergeTreeSupportCheck;
+  /** How long one trial merge may run; a test seam for the hung-Git case. */
+  readonly mergeTreeTimeoutMs?: number;
   readonly recordGitCommand?: GitCommandRecorder;
 };
 
@@ -220,7 +224,8 @@ function spawnMergeTree(
   binary: string,
   args: string[],
   cwd: string,
-  extraEnv: Readonly<Record<string, string>>
+  extraEnv: Readonly<Record<string, string>>,
+  timeoutMs: number
 ): Promise<MergeTreeRun> {
   return new Promise((resolve, reject) => {
     const child = spawn(binary, args, {
@@ -233,6 +238,10 @@ function spawnMergeTree(
     const stderr: Buffer[] = [];
     let totalBytes = 0;
     let limitError: Error | null = null;
+    const timer = setTimeout(() => {
+      limitError ??= new Error(`git merge-tree did not answer within ${timeoutMs} ms`);
+      child.kill("SIGKILL");
+    }, timeoutMs);
 
     const collect = (target: Buffer[]) => (chunk: Buffer) => {
       totalBytes += chunk.length;
@@ -246,8 +255,12 @@ function spawnMergeTree(
 
     child.stdout.on("data", collect(stdout));
     child.stderr.on("data", collect(stderr));
-    child.on("error", (error) => reject(limitError ?? error));
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(limitError ?? error);
+    });
     child.on("close", (code) => {
+      clearTimeout(timer);
       if (limitError !== null) {
         reject(limitError);
         return;
@@ -404,7 +417,15 @@ async function probeSingleStep(
     accumulatedTree,
     entryHash
   ];
-  const run = await runGitCommand(() => spawnMergeTree(input.binary, args, input.repo, scratchEnv), {
+  const timeoutMs =
+    input.mergeTreeTimeoutMs !== undefined &&
+    Number.isFinite(input.mergeTreeTimeoutMs) &&
+    input.mergeTreeTimeoutMs > 0
+      ? input.mergeTreeTimeoutMs
+      : DEFAULT_MERGE_TREE_TIMEOUT_MS;
+  const run = await runGitCommand(
+    () => spawnMergeTree(input.binary, args, input.repo, scratchEnv, timeoutMs),
+    {
     label: "rebasePrediction.mergeTree",
     kind: "query",
     args,

@@ -19,6 +19,8 @@ import {
   openRebaseEditorDialog,
   plainTextHtml,
   proposalBaseLabel,
+  proposalSummaryHtml,
+  setRebaseRowAction,
   toInteractiveRebasePayload
 } from "@/webview/rebaseEditor";
 
@@ -143,13 +145,15 @@ describe("text that a person decides by", () => {
     ["a blank that is no space", "a\u3164b\u2800", "aU+3164bU+2800"],
     ["a tag character", "a\u{e0041}", "aU+E0041"],
     ["a private character", "a\ue000", "aU+E000"],
-    ["a joiner without an emoji", "a\u200db", "aU+200Db"]
+    ["a joiner without an emoji", "a\u200db", "aU+200Db"],
+    ["a picture sign after a digit", "port 80\ufe0f80", "port 80U+FE0F80"],
+    ["a picture sign after a hash sign", "#\ufe0f", "#U+FE0F"]
   ])("writes out %s", (_name, text, shown) => {
     expect(seen(text)).toBe(shown);
     expect(hasMisleadingCharacters(text)).toBe(true);
   });
 
-  it.each(["Plain text, ünïcode, 提交, עברית", "two\n\tlines", "👩‍💻 ❤️ 👨‍👩‍👧", "<b>&amp;</b>"])(
+  it.each(["Plain text, ünïcode, 提交, עברית", "two\n\tlines", "👩‍💻 ❤️ 👨‍👩‍👧", "1\ufe0f\u20e3", "<b>&amp;</b>"])(
     "leaves %j as it is",
     (text) => {
       expect(seen(text)).toBe(text);
@@ -198,6 +202,31 @@ describe("the editor with a proposal", () => {
     expect(notice).toContain(strings.rebaseProposalMessageOne);
     expect(find(".rebaseEditorTitle").textContent).toBe(strings.rebaseProposalTitle);
     expect(find(".rebaseEditorTarget").textContent).toBe(`Rebase feature onto main (${BASE})`);
+  });
+
+  it("writes out hidden characters in the published list and keeps a braced branch name", () => {
+    const commits = [
+      commit(HASH_A, `safe${RLO}hidden text`, { isPublished: true }),
+      commit(HASH_B, "Commit B"),
+      commit(HASH_C, "Commit C")
+    ];
+    open(proposed({}, { commits, upstream: "origin/x", branch: "topic{1}" }));
+    expect(find(".rebaseEditorPublishedSubject").innerHTML).toContain("U+202E");
+    expect(find(".rebaseEditorPublishedSubject").textContent).not.toContain(RLO);
+    expect(find(".rebaseEditorTarget").textContent).toBe(`Rebase topic{1} onto ${BASE}`);
+  });
+
+  it("does not count an agent message whose group was dissolved", () => {
+    (globalThis as unknown as { l10n: typeof strings }).l10n = strings;
+    const entries: TodoEntry[] = [
+      { action: "pick", hash: HASH_A, message: "agent text" },
+      { action: "squash", hash: HASH_B },
+      { action: "pick", hash: HASH_C }
+    ];
+    const state = createProposalState(proposed({ entries }), "");
+    expect(proposalSummaryHtml(state)).toContain(strings.rebaseProposalMessageOne);
+    const dissolved = setRebaseRowAction(state, 1, "pick");
+    expect(proposalSummaryHtml(dissolved)).not.toContain(strings.rebaseProposalMessageOne);
   });
 
   it("cannot start while a merge commit is kept, and says so", () => {

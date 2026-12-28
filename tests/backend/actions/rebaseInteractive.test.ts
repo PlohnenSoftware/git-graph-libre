@@ -379,6 +379,20 @@ describe("runInteractiveRebase (real Git)", () => {
     expect(fullMessage(fixture.dir, "HEAD~2").trim()).toBe(message);
   });
 
+  it("starts nothing when HEAD is not the expected one, and runs when it is", async () => {
+    const fixture = makeRepo();
+    const [base, a, b, c] = fixture.hashes as [string, string, string, string];
+    const entries = [entry("drop", a), entry("pick", b), entry("pick", c)];
+    const refused = await rebase(fixture, entries, { expectedHead: base });
+    expect(refused.outcome).toBe("failed");
+    expect(stateDir(fixture.dir)).toBeNull();
+    expect(subjects(fixture.dir)).toEqual(["commit base", "commit A", "commit B", "commit C"]);
+    expect(git(["rev-parse", "HEAD"], fixture.dir).trim()).toBe(c);
+    const result = await rebase(fixture, entries, { expectedHead: c });
+    expect(result.outcome).toBe("completed");
+    expect(subjects(fixture.dir)).toEqual(["commit base", "commit B", "commit C"]);
+  });
+
   it("runs an unchanged reword as a plain pick, with no amend and no message files", async () => {
     const fixture = makeRepo();
     const [, a, b, c] = fixture.hashes as [string, string, string, string];

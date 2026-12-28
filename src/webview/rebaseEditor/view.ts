@@ -115,12 +115,13 @@ function renderSubheaderHtml(state: RebaseEditorState): string {
     state.base === null
       ? `<b><i>${escapeHtml(l10n.rebaseEditorRoot)}</i></b>`
       : `<b><i>${nameHtml(state.baseLabel)}</i></b>`;
+  // One pass, so a branch or base that itself holds `{1}` is not filled in.
   const targetLine =
     state.detached || state.branch === null
       ? l10n.rebaseEditorDetachedOnto.replace("{0}", () => baseText)
-      : l10n.rebaseEditorBranchOnto
-          .replace("{0}", () => `<b><i>${nameHtml(state.branch ?? "")}</i></b>`)
-          .replace("{1}", () => baseText);
+      : l10n.rebaseEditorBranchOnto.replace(/\{0\}|\{1\}/g, (token) =>
+          token === "{0}" ? `<b><i>${nameHtml(state.branch ?? "")}</i></b>` : baseText
+        );
   const count = state.rows.length;
   const countText =
     count === 1

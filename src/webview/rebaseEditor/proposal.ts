@@ -11,6 +11,7 @@ import { octicon } from "@/octicons";
 import type { ProposedRebase } from "@/types";
 import { escapeHtml } from "@/webview/utils/html";
 
+import { messageEditorsFor } from "./groups";
 import { createRebaseEditorState, type RebaseEditorRow, type RebaseEditorState } from "./model";
 
 /** The plan as it came, kept beside what the person makes of it. */
@@ -28,9 +29,13 @@ export type RebaseProposalDetails = {
  */
 const MISLEADING =
   /(?![\n\t])[\p{Cc}\p{Cf}\p{Cn}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u;
-/** The joiner and the picture sign inside one emoji. */
+/**
+ * The joiner and the picture sign inside one emoji. A digit, `#` or `*` is
+ * an emoji only as a keycap, which takes U+20E3 after the picture sign; a
+ * picture sign after one of them without it is written out like the rest.
+ */
 const EMOJI_JOINT =
-  /(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}]\uFE0F?)\u200D(?=\p{Extended_Pictographic})|(?<=\p{Emoji})\uFE0F/u;
+  /(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}]\uFE0F?)\u200D(?=\p{Extended_Pictographic})|(?<=\p{Emoji})\uFE0F(?=\u20E3)|(?<=\p{Emoji})(?<![0-9#*])\uFE0F/u;
 const MARKED = new RegExp(`(${EMOJI_JOINT.source})|(${MISLEADING.source})`, "gu");
 
 function marker(character: string): string {
@@ -136,8 +141,10 @@ function isProposedMessage(state: RebaseEditorState, hash: string, text: string)
 
 /** What a list of commits doesn't show at a glance. Drops and squashes have notices of their own. */
 export function proposalSummaryHtml(state: RebaseEditorState): string {
-  const messages = state.rows.filter(
-    ({ hash, message }) => message !== undefined && isProposedMessage(state, hash, message)
+  // Counted over the message boxes there are, so a message whose group was
+  // dissolved and which no box shows any more is not counted as the agent's.
+  const messages = messageEditorsFor(state.rows).filter((editor) =>
+    isProposedMessage(state, editor.targetHash, editor.text)
   ).length;
   const lines = [
     ...counted(movedHashes(state).size, l10n.rebaseProposalMovedOne, l10n.rebaseProposalMovedMany),

@@ -47,10 +47,26 @@ import { GitCommandError, type GitCommandRecorder, runGitWithEnv } from "@/backe
  */
 export const SEQUENCE_EDITOR_COMMAND = 'cp -- "$GGL_TODO_FILE"';
 
+/**
+ * The guarded editor: it copies the prepared todo only when HEAD is still
+ * the commit the plan was checked against, so a commit made in the gap
+ * between that check and the start is not silently left out of the todo
+ * and lost. A moved HEAD fails the editor, and Git aborts before it has
+ * changed anything.
+ */
+export const GUARDED_SEQUENCE_EDITOR_COMMAND =
+  'test "$(git rev-parse HEAD)" = "$GGL_EXPECTED_HEAD" && cp -- "$GGL_TODO_FILE"';
+
 export type InteractiveRebaseInput = Omit<ActionPayload<"interactiveRebase">, "proposal"> & {
   repo?: string | null;
   /** Resolved git binary path for the dedicated spawn (`config.gitPath()`). */
   binary: string;
+  /**
+   * The HEAD the todo was prepared for. When set, the sequence editor
+   * refuses to hand the todo to a rebase that would start from another
+   * HEAD (see {@link GUARDED_SEQUENCE_EDITOR_COMMAND}).
+   */
+  expectedHead?: string | null;
   /**
    * Overrides the sequence editor command. A test seam for the
    * editor-failure case; production callers leave it unset.
@@ -264,6 +280,8 @@ export async function runInteractiveRebase(
   const validation = validateTodo(input.entries, input.rangeHashes, input.base ?? "");
   if (!validation.ok) throw rejectionError(validation.rejection);
   if (input.base !== null) requireValue(input.base, "Rebase base");
+  const expectedHead = input.expectedHead ?? null;
+  if (expectedHead !== null) requireValue(expectedHead, "Expected HEAD");
 
   // Resolved to an absolute path: the todo file's path travels to Git's
   // sequence editor in `GGL_TODO_FILE`, whose working directory is Git's.
@@ -292,8 +310,11 @@ export async function runInteractiveRebase(
         repo,
         binary: input.binary,
         env: {
-          GIT_SEQUENCE_EDITOR: input.sequenceEditor ?? SEQUENCE_EDITOR_COMMAND,
+          GIT_SEQUENCE_EDITOR:
+            input.sequenceEditor ??
+            (expectedHead === null ? SEQUENCE_EDITOR_COMMAND : GUARDED_SEQUENCE_EDITOR_COMMAND),
           GGL_TODO_FILE: todoFile,
+          ...(expectedHead === null ? {} : { GGL_EXPECTED_HEAD: expectedHead }),
           GIT_EDITOR: "true",
           LC_ALL: "C",
           GIT_TERMINAL_PROMPT: "0"
