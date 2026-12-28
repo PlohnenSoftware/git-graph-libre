@@ -10,6 +10,7 @@ import { conflictPacketCommand } from "./conflictPacket";
 import { conflictsCommand } from "./conflicts";
 import { contributionCommand } from "./contribution";
 import { diffCommand } from "./diff";
+import { handoffCommand } from "./handoff";
 import { createInstructionsCommand } from "./instructions";
 import { lostCommand } from "./lost";
 import { overlapCommand } from "./overlap";
@@ -32,6 +33,7 @@ export const commands: readonly Command[] = [
   overlapCommand,
   ancestryCommand,
   contributionCommand,
+  handoffCommand,
   changesCommand,
   searchCommand,
   whyCommand,

@@ -107,6 +107,7 @@ describe("the older lifecycle", () => {
       "overlap",
       "ancestry",
       "contribution",
+      "handoff",
       "changes",
       "search",
       "why",

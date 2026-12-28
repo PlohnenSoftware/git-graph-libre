@@ -267,16 +267,22 @@ export async function readWorktrees(
   );
 }
 
-export async function readCommits(git: AgentGit, head: Head): Promise<Commit[]> {
+/** The newest commits of HEAD, or with `since` those it has and `since` lacks. */
+export async function readCommits(
+  git: AgentGit,
+  head: Head,
+  since?: string,
+  limit: number = COMMIT_LIMIT
+): Promise<Commit[]> {
   if (head.oid === null) return [];
   const output = await git([
     "log",
     "-z",
-    `--max-count=${COMMIT_LIMIT}`,
+    `--max-count=${limit}`,
     "--encoding=UTF-8",
     "--format=%H%x00%P%x00%an%x00%ct%x00%s",
     "--end-of-options",
-    head.oid
+    since === undefined ? head.oid : `${since}..${head.oid}`
   ]);
   const fields = output.split("\0");
   const commits: Commit[] = [];

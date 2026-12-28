@@ -109,7 +109,7 @@ export async function refuseAmbiguous(git: AgentGit, name: string): Promise<void
   }
 }
 
-async function sideOf(git: AgentGit, name: string): Promise<Side> {
+export async function sideOf(git: AgentGit, name: string): Promise<Side> {
   await refuseAmbiguous(git, name);
   const oid = await resolveCommit(git, name);
   const full = await readOptional(

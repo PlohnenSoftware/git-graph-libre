@@ -56,6 +56,7 @@ describe("the command line", () => {
       "overlap",
       "ancestry",
       "contribution",
+      "handoff",
       "changes",
       "search",
       "why",

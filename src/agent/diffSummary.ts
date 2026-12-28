@@ -154,7 +154,7 @@ function patchArgs(source: DiffSource, settings: Settings): string[] {
   return diffArgs(source, settings, ["-p", "--unified=3", "--inter-hunk-context=0", ...combined]);
 }
 
-async function readSettings(git: AgentGit, limits: string[]): Promise<Settings> {
+export async function readSettings(git: AgentGit, limits: string[]): Promise<Settings> {
   // An unknown answer counts as partial: that reads less, never more.
   const partial = await isPartialClone(git).catch(() => true);
   if (partial) {
@@ -259,7 +259,7 @@ function entry(
 }
 
 /** Every file of the comparison: tracked ones as Git orders them, then untracked. */
-async function readFiles(
+export async function readFiles(
   git: AgentGit,
   root: string,
   source: DiffSource,

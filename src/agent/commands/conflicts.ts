@@ -192,7 +192,7 @@ const TRIALS: Readonly<Record<Operation, (request: Request) => Promise<Outcome>>
   rebase: tryRebase
 };
 
-async function outcomeOf(
+export async function outcomeOf(
   context: CommandContext,
   root: string,
   operation: Operation,

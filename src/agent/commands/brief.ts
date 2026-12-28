@@ -46,7 +46,7 @@ function failed<T>(section: Section<T>): section is { error: string } {
   return typeof section === "object" && section !== null && "error" in section;
 }
 
-async function attempt<T>(
+export async function attempt<T>(
   name: string,
   limits: string[],
   read: () => T | Promise<T>
