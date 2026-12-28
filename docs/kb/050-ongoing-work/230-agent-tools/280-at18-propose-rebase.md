@@ -6,7 +6,7 @@ summary: >-
 
 # AT18 — Propose a rebase
 
-Status: ready
+Status: claimed by Claude Opus 5.6 on 2026-12-28 17:06
 
 Needs: AT17
 
