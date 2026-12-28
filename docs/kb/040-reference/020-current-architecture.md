@@ -43,6 +43,10 @@ The extension is already split into clean layers:
   `ggl` reach the window: a named pipe or a Unix socket whose messages, folder
   and file format are in `src/agent/channel/protocol.ts`, with `client.ts` as
   the other side. Its threat model is on the page of slice AT17 (Ongoing work).
+  `proposals.ts` in the same folder takes a rebase plan sent over that channel
+  (`src/agent/proposal.ts` parses it, strictly, on both sides), checks it
+  against the window's own Git reads, shows it in the rebase editor, and runs
+  it only for the person's click, after checking again (slice AT18).
 - Message contracts: `src/types.ts` and `src/backend/types/*` define typed request
   and response payloads.
 - Webview bridge: `src/extension/webviewBridge.ts` maps messages between the
