@@ -1086,25 +1086,48 @@ describe("the person's click", () => {
     expect(read(repo, "status", "--porcelain")).not.toBe("");
   });
 
-  it("does not lose a commit made between the last check and the start", async () => {
+  /** A plan whose click is followed by `change`, right after the window's last check. */
+  async function changedInTheGap(change: (repo: string) => void) {
     let armed = false;
     let repoRef = "";
     const plan = await shownPlan({
       enabled: () => {
         if (armed) {
           armed = false;
-          commit(repoRef, "late.txt", "late", "late work");
+          change(repoRef);
         }
         return true;
       }
     });
     repoRef = plan.repo;
     armed = true;
-    const result = await plan.window.proposals.start(plan.id, choice(plan.entries));
-    expect(result.outcome).toBe("failed");
-    expect(await outcomeOf(plan.repo, plan.id)).toMatchObject({ state: "failed" });
-    expect(messagesOf(plan.repo)).toContain("late work");
-    expect(fs.existsSync(path.join(plan.repo, "late.txt"))).toBe(true);
+    return plan;
+  }
+
+  it("does not lose a commit made between the last check and the start", async () => {
+    const { repo, id, window, entries } = await changedInTheGap((at) =>
+      commit(at, "late.txt", "late", "late work")
+    );
+    await expect(window.proposals.start(id, choice(entries))).rejects.toThrow("proposal.head");
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "refused", reason: "head" });
+    const { out } = await ggl(["window", "proposal", "--id", id], repo);
+    expect(out).toContain("nothing was started");
+    expect(out).toContain("reason: head (HEAD has moved since the plan was made; make a new plan)");
+    expect(messagesOf(repo)).toContain("late work");
+    expect(fs.existsSync(path.join(repo, "late.txt"))).toBe(true);
+  });
+
+  it("rebases no other branch that was checked out on the same commit after the last check", async () => {
+    const { repo, id, window, entries } = await changedInTheGap((at) =>
+      git(["checkout", "-q", "-b", "other"], at)
+    );
+    const head = headOf(repo);
+    await expect(window.proposals.start(id, choice(entries))).rejects.toThrow("proposal.branch");
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "refused", reason: "branch" });
+    expect([read(repo, "rev-parse", "main"), read(repo, "rev-parse", "other")]).toEqual([
+      head,
+      head
+    ]);
   });
 
   it("starts nothing after a commit of the plan was replaced", async () => {

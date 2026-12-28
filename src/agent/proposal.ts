@@ -180,6 +180,19 @@ export type Place = {
   upstream: string | null;
 };
 
+/** Why a click starts nothing. `gone`: closed, withdrawn, started before, or never shown here. */
+export type StartRefusal =
+  | "gone"
+  | "trust"
+  | "worktree"
+  | "operation"
+  | "elsewhere"
+  | "uncommitted"
+  | "plan"
+  | "range"
+  | keyof Place
+  | "failed";
+
 export async function readPlace(git: AgentGit, base: Base): Promise<Place> {
   const read = async (...args: string[]) => (await readOptional(git, args))?.trim() || null;
   const commitOf = (revision: string) =>

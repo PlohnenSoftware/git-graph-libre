@@ -379,7 +379,7 @@ describe("runInteractiveRebase (real Git)", () => {
     const result = await rebase(
       fixture,
       [entry("reword", a, message), entry("pick", b), entry("pick", c)],
-      { proposed: { head: c, commentPrefix: "#" } }
+      { proposed: { head: c, branch: "refs/heads/main", commentPrefix: "#" } }
     );
     expect(result.outcome).toBe("completed");
     expect(storedMessage(fixture.dir, "HEAD~2")).toBe(`${message}\n`);
@@ -417,25 +417,34 @@ describe("runInteractiveRebase (real Git)", () => {
       const result = await rebase(
         fixture,
         [entry("reword", a, "A, reworded"), entry("pick", b), entry("pick", c)],
-        proposed ? { proposed: { head: c, commentPrefix: "#" } } : {}
+        proposed ? { proposed: { head: c, branch: "refs/heads/main", commentPrefix: "#" } } : {}
       );
       expect(result.outcome).toBe("completed");
       expect(storedMessage(fixture.dir, "HEAD~2")).toBe("A, reworded\nTicket: ABC-1\n");
     }
   });
 
-  it("starts nothing when HEAD is not the expected one, and runs when it is", async () => {
+  it("starts nothing when HEAD or its branch is not the expected one, and runs when they are", async () => {
     const fixture = makeRepo();
     const [base, a, b, c] = fixture.hashes as [string, string, string, string];
     const entries = [entry("drop", a), entry("pick", b), entry("pick", c)];
-    const refused = await rebase(fixture, entries, {
-      proposed: { head: base, commentPrefix: "#" }
-    });
-    expect(refused.outcome).toBe("failed");
+    const wrong = [
+      { head: base, branch: "refs/heads/main" },
+      { head: c, branch: "refs/heads/other" },
+      { head: c, branch: null }
+    ];
+    for (const place of wrong) {
+      const refused = await rebase(fixture, entries, {
+        proposed: { ...place, commentPrefix: "#" }
+      });
+      expect(refused.outcome).toBe("failed");
+    }
     expect(stateDir(fixture.dir)).toBeNull();
     expect(subjects(fixture.dir)).toEqual(["commit base", "commit A", "commit B", "commit C"]);
     expect(git(["rev-parse", "HEAD"], fixture.dir).trim()).toBe(c);
-    const result = await rebase(fixture, entries, { proposed: { head: c, commentPrefix: "#" } });
+    const result = await rebase(fixture, entries, {
+      proposed: { head: c, branch: "refs/heads/main", commentPrefix: "#" }
+    });
     expect(result.outcome).toBe("completed");
     expect(subjects(fixture.dir)).toEqual(["commit base", "commit B", "commit C"]);
   });

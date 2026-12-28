@@ -31,7 +31,8 @@ import {
   type Place,
   parseEntries,
   type RebaseProposal,
-  readPlace
+  readPlace,
+  type StartRefusal
 } from "@/agent/proposal";
 import { isTrusted } from "@/agent/trust";
 import {
@@ -95,19 +96,6 @@ export type ProposalDeps = {
 
 /** What the page sends with the person's click. The rest comes from the desk's own record. */
 export type StartChoice = { entries: unknown; edited: boolean; autostash: boolean };
-
-/** Why a click starts nothing. `gone`: closed, withdrawn, started before, or never shown here. */
-export type StartRefusal =
-  | "gone"
-  | "trust"
-  | "worktree"
-  | "operation"
-  | "elsewhere"
-  | "uncommitted"
-  | "plan"
-  | "range"
-  | keyof Place
-  | "failed";
 
 type Plan = {
   repo: string;
@@ -488,7 +476,7 @@ export function createProposals(deps: ProposalDeps) {
     if (!permitted(mine.commonDir)) throw refuseClick("trust");
 
     note(mine, { state: "started", reason: null, edited });
-    let state: OutcomeAnswer["state"] = "failed";
+    let outcome: OutcomeAnswer = { state: "failed", reason: null, edited };
     try {
       deps.view.focusRepository(plan.repo);
       const binary = deps.gitPath();
@@ -500,17 +488,29 @@ export function createProposals(deps: ProposalDeps) {
           base: plan.base.commit,
           entries,
           rangeHashes: plan.rangeHashes,
-          proposed: { head: plan.head, commentPrefix: plan.commentPrefix },
+          proposed: {
+            head: plan.head,
+            branch: plan.place.branch,
+            commentPrefix: plan.commentPrefix
+          },
           // Never left to `rebase.autoStash`: the person has been asked.
           autostash
         },
         deps.record
       );
-      state =
+      const state =
         result.autostashConflict === true ? "autostashConflict" : OUTCOME_STATES[result.outcome];
+      outcome = { ...outcome, state };
+      // Something moved after the last check, and Git was kept from starting.
+      const moved =
+        state === "failed" ? changedPlace(plan.place, await placeOf(plan.repo, plan.base)) : null;
+      if (moved === "head" || moved === "branch") {
+        outcome = { state: "refused", reason: moved, edited };
+        throw new Error(startRefusalText(moved));
+      }
       return result;
     } finally {
-      end(mine, { state, reason: null, edited });
+      end(mine, outcome);
     }
   }
 

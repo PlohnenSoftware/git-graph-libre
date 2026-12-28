@@ -49,13 +49,16 @@ export const SEQUENCE_EDITOR_COMMAND = 'cp -- "$GGL_TODO_FILE"';
 
 /**
  * The guarded editor: it copies the prepared todo only when HEAD is still
- * the commit the plan was checked against, so a commit made in the gap
- * between that check and the start is not silently left out of the todo
- * and lost. A moved HEAD fails the editor, and Git aborts before it has
- * changed anything.
+ * the commit and the branch the plan was checked against. So a commit made in
+ * the gap between that check and the start is not silently left out of the
+ * todo and lost, and no other branch is rebased. Otherwise the editor fails,
+ * and Git aborts before it has changed anything.
  */
-export const GUARDED_SEQUENCE_EDITOR_COMMAND =
-  'test "$(git rev-parse HEAD)" = "$GGL_EXPECTED_HEAD" && cp -- "$GGL_TODO_FILE"';
+export const GUARDED_SEQUENCE_EDITOR_COMMAND = [
+  'test "$(git rev-parse HEAD)" = "$GGL_EXPECTED_HEAD"',
+  'test "$(git symbolic-ref -q HEAD)" = "$GGL_EXPECTED_BRANCH"',
+  'cp -- "$GGL_TODO_FILE"'
+].join(" && ");
 
 /** What a plan that an agent proposed is held to, beyond the person's own. */
 export type ProposedRun = {
@@ -65,6 +68,8 @@ export type ProposedRun = {
    * {@link GUARDED_SEQUENCE_EDITOR_COMMAND}).
    */
   head: string;
+  /** The full name of the branch that is checked out then, or null for a detached HEAD. */
+  branch: string | null;
   /** What started a comment line when the combined messages were shown. */
   commentPrefix: string;
 };
@@ -374,7 +379,9 @@ export async function runInteractiveRebase(
             input.sequenceEditor ??
             (proposed === undefined ? SEQUENCE_EDITOR_COMMAND : GUARDED_SEQUENCE_EDITOR_COMMAND),
           GGL_TODO_FILE: todoFile,
-          ...(proposed === undefined ? {} : { GGL_EXPECTED_HEAD: proposed.head }),
+          ...(proposed === undefined
+            ? {}
+            : { GGL_EXPECTED_HEAD: proposed.head, GGL_EXPECTED_BRANCH: proposed.branch ?? "" }),
           GIT_EDITOR: proposed === undefined ? "true" : TIDY_EDITOR_COMMAND,
           LC_ALL: "C",
           GIT_TERMINAL_PROMPT: "0"

@@ -5,7 +5,7 @@ import { isProposalId, type OutcomeAnswer, type ProposalState } from "../channel
 import { openTrustedRepo } from "../diffSummary";
 import { AgentError, type Answer, printable } from "../envelope";
 import type { Command, CommandContext, CommandInput } from "./types";
-import { notFound, unheard } from "./windowNotes";
+import { notFound, startRefusalNote, unheard } from "./windowNotes";
 
 export type WindowData = {
   /** The windows that have the repository open. */
@@ -99,7 +99,7 @@ export const windowCommand: Command = {
       const { proposal, state, reason, edited } = value as OutcomeData;
       return [
         `proposal ${proposal}: ${STATE_TEXTS[state]}`,
-        ...(reason === null ? [] : [`reason: ${reason}`]),
+        ...(reason === null ? [] : [`reason: ${startRefusalNote(reason)}`]),
         ...(edited ? ["the person changed the plan first"] : [])
       ];
     }

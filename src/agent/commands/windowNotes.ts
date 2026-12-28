@@ -4,6 +4,7 @@
 
 import type { Survey } from "../channel/client";
 import type { Refusal } from "../channel/protocol";
+import type { StartRefusal } from "../proposal";
 
 function counted(count: number, one: string, many: string): string[] {
   if (count === 0) return [];
@@ -54,3 +55,26 @@ export const REFUSAL_TEXTS: Readonly<Record<Refusal, string>> = {
     "the graph could not show the plan; the person may have to open Git Graph Libre in that window once",
   unknown: "it knows no such proposal"
 };
+
+/** Why the person's click started nothing. */
+const START_REFUSAL_TEXTS: Readonly<Record<StartRefusal, string>> = {
+  gone: "the plan was not waiting any more",
+  trust: "agents may not propose changes to this repository any more",
+  worktree: "the worktree is not open there any more, or has changed",
+  operation: REFUSAL_TEXTS.operation,
+  elsewhere: REFUSAL_TEXTS.elsewhere,
+  uncommitted: "there were new uncommitted changes, which the person was not asked about",
+  plan: "the plan keeps a merge commit, which a proposed rebase cannot do",
+  range: "the commits of the plan read differently than when it was shown",
+  head: "HEAD has moved since the plan was made; make a new plan",
+  branch: "another branch is checked out than when the plan was made; make a new plan",
+  base: "the branch or tag to rebase onto has moved since the plan was made; make a new plan",
+  upstream: "the upstream branch has changed, so other commits may now count as published",
+  failed: "the window could not check the plan again"
+};
+
+/** The reason a window gave. Another version of the extension may give one that is not known here. */
+export function startRefusalNote(reason: string): string {
+  const known = Object.hasOwn(START_REFUSAL_TEXTS, reason);
+  return known ? `${reason} (${START_REFUSAL_TEXTS[reason as StartRefusal]})` : reason;
+}
