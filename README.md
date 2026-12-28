@@ -321,6 +321,7 @@ node out/ggl.js conflicts <rev>  # or: conflicts <rev> --operation rebase
 node out/ggl.js overlap          # or: overlap --branches "topic origin/next"
 node out/ggl.js ancestry <rev>    # or: ancestry <rev> --target origin/main
 node out/ggl.js contribution <rev>
+node out/ggl.js handoff --purpose "what the work is for"   # or with --base <rev>
 node out/ggl.js changes          # then: changes <token from the last answer>
 node out/ggl.js search "some text"   # or: search --path <file>
 node out/ggl.js why <file> --line 12-30
@@ -398,6 +399,22 @@ node out/ggl.js window status
   or `unavailable`, and the commits the target's history lacks. It shows at most
   50 commits and 200 files. Like `conflicts`, both commands leave the
   repository as it is, need Git 2.38 for the trial merge and run no merge driver.
+- **`handoff --purpose <text>`** prints one package for the next agent or
+  person, and writes nothing to the repository: your purpose, marked as your
+  words; the base; the commits and files since it; unfinished work (staged,
+  unstaged, untracked and conflicted files, a stopped operation, stashes); and
+  whether merging the base into `HEAD` would conflict. Without `--base` the base
+  is the default branch that `origin` records (`refs/remotes/origin/HEAD`), or
+  that of the only remote that records one; with neither, the answer says so
+  and guesses nothing. It says that uncommitted work and stashes exist only on
+  this machine, and counts the commits on no remote-tracking branch, as far as
+  the repository knows. Each part is read on its own: one that fails shows its
+  reason, and a conflict check that did not run is "unknown". The package holds
+  names and counts, never file contents, and no uncommitted work of other
+  worktrees. At most 800 characters of the purpose are kept, and it lists at
+  most 50 commits, 200 files, 200 uncommitted files, 50 stashes and 100
+  conflicted files, each within its share of 64 KiB; `limits` names each cut
+  with the real total.
 - **`changes [token]`** tells what changed since your last call. Every answer
   carries a new token; pass it next time. It lists moved, new, gone and
   rewritten refs, new commits, the files that differ between the old and the
@@ -528,10 +545,11 @@ protection of your Git server for rules that must hold.
 ### MCP server
 
 `ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
-`conflicts`, `overlap`, `ancestry`, `contribution`, `changes`, `search`, `why`,
-`lost`, `check` and `window` over stdin and stdout. Each call must name the
-repository in `repo`, and there is no tool that gives trust or accepts a policy,
-so do that yourself first. The setup above shows the command with the launcher's path. From a
+`conflicts`, `overlap`, `ancestry`, `contribution`, `handoff`, `changes`,
+`search`, `why`, `lost`, `check` and `window` over stdin and stdout. Each call must
+name the repository in `repo`, and there is no tool that gives trust or accepts a
+policy, so do that yourself first. The setup above shows the command with the
+launcher's path. From a
 checkout, for Claude Code:
 
 ```bash

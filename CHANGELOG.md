@@ -52,6 +52,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and no forced pushes. You accept them with `ggl policy accept`, and after that
   changing or removing the file doesn't loosen them. They bind only `ggl`, not
   Git itself. See **Safety policy** in the README.
+- **Handoff packages for coding agents.** `ggl handoff --purpose <text>` prints
+  what the next agent or person needs: your purpose, the base, the commits and
+  files since it, unfinished work and whether the base would conflict. It says
+  what exists only on this machine, and writes nothing.
 - **Overlap warnings for coding agents.** `ggl overlap` tells which other
   worktrees, and which branches you name, change the same files as this
   worktree, uncommitted work included, and whether the changed lines likely
