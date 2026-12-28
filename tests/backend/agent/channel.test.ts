@@ -98,6 +98,23 @@ function talk(address: string, ...messages: string[]): Promise<string> {
   });
 }
 
+/** Whether anything still listens there. */
+function answersAt(address: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.createConnection(address, () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.on("error", () => resolve(false));
+  });
+}
+
+/** A folder in a file's place: deleting it as a file fails on every system. */
+function makeUndeletable(file: string): void {
+  fs.rmSync(file, { force: true });
+  fs.mkdirSync(file);
+}
+
 async function commonDirOf(repo: string): Promise<string> {
   return canonicalizePath(path.join(repo, ".git"));
 }
@@ -467,6 +484,24 @@ describe("the setting, the workspace's trust and the end of a window", () => {
     expect(second.secrets.token).not.toBe(second.secrets.windowToken);
   });
 
+  it("stops listening even when its file can't be deleted", async () => {
+    let enabled = true;
+    const window = await openWindow({ enabled: () => enabled });
+    const first = registered();
+    makeUndeletable(path.join(dir, `${first.id}.json`));
+    enabled = false;
+    await window.sync();
+    expect(await answersAt(first.address)).toBe(false);
+    expect(window.log).toEqual([expect.stringContaining("could not delete")]);
+
+    enabled = true;
+    await window.sync();
+    const second = registered();
+    makeUndeletable(path.join(dir, `${second.id}.json`));
+    window.dispose();
+    expect(await answersAt(second.address)).toBe(false);
+  });
+
   it("leaves nothing behind when it is disposed, also while it starts", async () => {
     const window = await openWindow();
     window.dispose();
@@ -504,6 +539,20 @@ describe("files and names a crashed window left behind", () => {
     await openWindow();
     expect(fs.existsSync(file)).toBe(false);
     expect(registered().pid).toBe(process.pid);
+  });
+
+  it("starts when a leftover can't be deleted, and still removes the others", async () => {
+    const pid = await deadPid();
+    const stuck = "1".repeat(16);
+    register(stuck, { pid });
+    makeUndeletable(path.join(dir, `${stuck}.sock`));
+    const other = register("2".repeat(16), { pid });
+    const window = await openWindow();
+    expect(window.log).toEqual([]);
+    expect(fs.existsSync(other)).toBe(false);
+    // The file stays with the socket, so that the next window tries again.
+    const found = readRegistrations(dir).map((entry) => entry.pid);
+    expect(found.toSorted((a, b) => a - b)).toEqual([pid, process.pid].toSorted((a, b) => a - b));
   });
 
   it("leaves the files of other computers and of running windows alone", async () => {

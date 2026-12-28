@@ -64,8 +64,13 @@ function prepareFolder(dir: string): void {
 function removeLeftovers(dir: string): void {
   for (const { id, host, pid } of readRegistrations(dir)) {
     if (host !== os.hostname() || isRunning(pid)) continue;
-    fs.rmSync(path.join(dir, `${id}.json`), { force: true });
-    fs.rmSync(path.join(dir, `${id}.sock`), { force: true });
+    try {
+      fs.rmSync(path.join(dir, `${id}.sock`), { force: true });
+      fs.rmSync(path.join(dir, `${id}.json`), { force: true });
+    } catch {
+      // Another window is removing it too, or a program holds it open. What is
+      // left is tried again by the next window, and must not stop this one.
+    }
   }
 }
 
@@ -185,10 +190,15 @@ export function createWindowChannel(deps: WindowChannelDeps) {
     if (listening === undefined) return;
     const { server, sockets, file } = listening;
     listening = undefined;
-    fs.rmSync(file, { force: true });
-    // Closing also removes the socket's file.
+    // First of all nothing listens any more. This also removes the socket's file.
     server.close();
     for (const socket of sockets) socket.destroy();
+    try {
+      fs.rmSync(file, { force: true });
+    } catch (error: unknown) {
+      // Without a listener the file leads nowhere.
+      deps.log(`[agentTools] window channel could not delete its file: ${String(error)}`);
+    }
   }
 
   async function start(): Promise<void> {
