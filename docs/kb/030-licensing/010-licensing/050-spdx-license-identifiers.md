@@ -46,6 +46,8 @@ requiring a git-history lookup.
 | `engine/native/diff/src/v8_math.rs` (V8 BSD-3-Clause + fdlibm + GGL translation) | `AGPL-3.0-or-later AND BSD-3-Clause` |
 | Files derived from `gix-blame` (`engine/native/blame` files based on upstream `gix-blame`) | `AGPL-3.0-or-later AND (MIT OR Apache-2.0)` |
 | New clean-room files inside `engine/native/blame` written from scratch (e.g. `bloom.rs`, `file/arena.rs`, `file/tests.rs`) | `AGPL-3.0-or-later` |
+| Files derived from `gix-fsck` (`engine/native/fsck`) | `AGPL-3.0-or-later AND (MIT OR Apache-2.0)` |
+| `engine/native/fsck/src/hidden.rs`, written here | `AGPL-3.0-or-later` |
 
 When touching an existing file that does not yet carry an SPDX line, check its
 origin before choosing between `AGPL-3.0-or-later` and a mixed expression:

@@ -255,6 +255,18 @@ progression, directory caching, `previous`/`boundary` tracking, and the
 pure-Rust `BIDX`/`BDAT` changed-path Bloom filter reader) are
 `AGPL-3.0-or-later`.
 
+### Fsck library (`engine/native/fsck/`, `ggl-fsck`)
+
+The library in `engine/native/fsck` (`ggl-fsck`) is derived from `gix-fsck`
+`0.28.0` in [GitoxideLabs/gitoxide](https://github.com/GitoxideLabs/gitoxide)
+at commit `5ead4faade3c943e502dd6b61a30fb5b1c90949d`, dual-licensed
+`MIT OR Apache-2.0` (authored by Cameron Esfahani and Sebastian Thiel). Its
+original license texts are preserved in `engine/native/fsck/LICENSE-MIT` and
+`engine/native/fsck/LICENSE-APACHE`. The MIT notice ships in
+[LICENSE.mit](LICENSE.mit) and is described in
+[engine/NOTICE.md](engine/NOTICE.md). The addition made here (the search for
+unreachable commits, `src/hidden.rs`) is `AGPL-3.0-or-later`.
+
 The upstream projects above remain available under the MIT license from their
 own repositories. The modifications and additions made in this fork are
 available only under the AGPL-3.0-or-later.

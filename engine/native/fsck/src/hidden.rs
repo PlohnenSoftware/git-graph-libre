@@ -4,9 +4,14 @@
 use std::collections::HashSet;
 
 use gix::ObjectId;
+use gix_error::{Result, bail, message};
 
-use crate::error::{Result, ResultExt};
-use crate::repository::Shallow;
+fn context<T, E: std::fmt::Display>(result: std::result::Result<T, E>, what: &str) -> Result<T> {
+    match result {
+        Ok(value) => Ok(value),
+        Err(error) => bail!(message!("{what}: {error}")),
+    }
+}
 
 fn is_commit(git: &gix::Repository, id: ObjectId) -> bool {
     git.find_header(id)
@@ -30,11 +35,9 @@ fn worktree_views(git: &gix::Repository) -> Vec<gix::Repository> {
 }
 
 fn peeled_refs(git: &gix::Repository, skip: &[&str], tips: &mut Vec<ObjectId>) -> Result<()> {
-    let platform = git.references().git_ctx("Could not read references")?;
-    for mut reference in platform
-        .all()
-        .git_ctx("Could not read references")?
-        .filter_map(std::result::Result::ok)
+    let platform = context(git.references(), "Could not read references")?;
+    for mut reference in
+        context(platform.all(), "Could not read references")?.filter_map(std::result::Result::ok)
     {
         let name = reference.name().as_bstr();
         if skip
@@ -99,10 +102,8 @@ pub fn reflog_tips(git: &gix::Repository) -> Result<Vec<ObjectId>> {
         if let Ok(head) = view.find_reference("HEAD") {
             take_log(&view, &head, &mut seen, &mut tips);
         }
-        let platform = view.references().git_ctx("Could not read references")?;
-        for reference in platform
-            .all()
-            .git_ctx("Could not read references")?
+        let platform = context(view.references(), "Could not read references")?;
+        for reference in context(platform.all(), "Could not read references")?
             .filter_map(std::result::Result::ok)
         {
             take_log(&view, &reference, &mut seen, &mut tips);
@@ -125,22 +126,28 @@ pub fn unreachable_commits(git: &gix::Repository, count_reflogs: bool) -> Result
         roots.extend(reflog_tips(git)?);
     }
 
-    let shallow = Shallow::of(git);
+    // A commit on the shallow boundary has no parents here, as Git reports it.
+    let shallow: HashSet<ObjectId> = match git.shallow_commits() {
+        Ok(Some(commits)) => commits.iter().copied().collect(),
+        _ => HashSet::new(),
+    };
     let mut reached = HashSet::new();
     while let Some(id) = roots.pop() {
         if !reached.insert(id) {
             continue;
         }
         if let Ok(commit) = git.find_commit(id) {
-            roots.extend(shallow.parents(&commit));
+            if !shallow.contains(&id) {
+                roots.extend(commit.parent_ids().map(gix::Id::detach));
+            }
         }
     }
 
     let mut seen = HashSet::new();
     let mut lost = Vec::new();
-    let all = git.objects.iter().git_ctx("Could not list the objects")?;
+    let all = context(git.objects.iter(), "Could not list the objects")?;
     for id in all {
-        let id = id.git_ctx("Could not list the objects")?;
+        let id = context(id, "Could not list the objects")?;
         if !reached.contains(&id) && seen.insert(id) && is_commit(git, id) {
             lost.push(id);
         }

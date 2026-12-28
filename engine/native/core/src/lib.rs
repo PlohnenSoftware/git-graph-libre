@@ -22,7 +22,6 @@ pub mod diff;
 pub mod error;
 pub mod file_read;
 pub mod graph;
-pub mod hidden;
 pub mod log;
 pub mod merged;
 pub mod reachable;

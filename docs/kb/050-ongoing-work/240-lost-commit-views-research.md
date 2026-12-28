@@ -126,9 +126,11 @@ Phase 16 non-goals, so the maintainer decides.
 
 Yes. The prototype is on branch `proto/engine-hidden-commits` (the
 maintainer's `origin`, not GitHub), for review and not for release; run it with
-`cargo run --release -p ggl-core --example hidden -- <repository> 250` from
+`cargo run --release -p ggl-fsck --features sha1,sha256 --example hidden --
+<repository>` for the search and `cargo run --release -p ggl-core --example
+hidden_graph -- <repository> 250` for the graph, from
 `engine/`. One engine test fails there by design,
-`declines_graphs_that_include_reflog_commits`. It adds one module of about 140
+`declines_graphs_that_include_reflog_commits`. It adds one module (now in `native/fsck`) of about 140
 lines (other refs, reflog commits, and a search of the object database for
 unreachable commits), fed into Show All. It matched `git` and `fsck` on six
 repositories: the test ones, a shallow clone, a clone with alternates, this one

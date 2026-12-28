@@ -7,7 +7,7 @@ directly and in process, through [gix], and exposes them to a Node host as a
 Node-API addon. It never shells out to `git`, and it knows nothing about
 Visual Studio Code.
 
-Three crates plus the blame library:
+Three crates plus the blame and fsck libraries:
 
 - `native/core` (`ggl-core`) — the engine. `native/core/src/api.rs` is
   its contract; the per-topic modules behind it are the implementation.
@@ -15,6 +15,8 @@ Three crates plus the blame library:
 - `native/diff` (`ggl-diff`) — the Phase 17 diff crate.
 - `native/blame` (`ggl-blame`) — the in-process blame library derived from
   `gix-blame`.
+- `native/fsck` (`ggl-fsck`) — connectivity checks derived from `gix-fsck`,
+  and the search for unreachable commits.
 
 ## Provenance
 
@@ -391,3 +393,16 @@ That inventory is not in this repository yet, because no binary is
 distributed from it yet. It must exist before one is.
 
 [gix]: https://github.com/GitoxideLabs/gitoxide
+
+## Fsck library (`native/fsck`, `ggl-fsck`)
+
+`native/fsck` (`ggl-fsck`) is derived from `gix-fsck` `0.28.0` in
+[GitoxideLabs/gitoxide](https://github.com/GitoxideLabs/gitoxide) at commit
+`5ead4faade3c943e502dd6b61a30fb5b1c90949d`, dual-licensed `MIT OR Apache-2.0`,
+authored by Cameron Esfahani and Sebastian Thiel. Its MIT and Apache-2.0 license
+texts are preserved in `native/fsck/LICENSE-MIT` and
+`native/fsck/LICENSE-APACHE`; the MIT notice ships in the root `LICENSE.mit`.
+
+Git Graph Libre's addition, the search for commits that nothing leads to
+(`src/hidden.rs`), is licensed under `AGPL-3.0-or-later`. Accordingly, the crate
+declares `license = "AGPL-3.0-or-later AND (MIT OR Apache-2.0)"`.

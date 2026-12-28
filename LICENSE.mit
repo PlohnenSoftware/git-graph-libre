@@ -97,7 +97,11 @@ The blame library `ggl-blame` (`engine/native/blame/`) is derived from
 compiled engine also links gitoxide's other crates (`gix` and its `gix-*`
 sub-crates). gitoxide is dual-licensed MIT OR Apache-2.0; this project takes it
 under MIT. Git Graph Libre's changes to `ggl-blame` are AGPL-3.0-or-later (see
-NOTICE.md and engine/NOTICE.md). gitoxide's license files carry no copyright
+NOTICE.md and engine/NOTICE.md). The library `ggl-fsck`
+(`engine/native/fsck/`) is derived in the same way from `gix-fsck` 0.28.0 at
+commit 5ead4faade3c943e502dd6b61a30fb5b1c90949d, by Cameron
+Esfahani, Sebastian Thiel and the gitoxide contributors, under the same
+permission notice. gitoxide's license files carry no copyright
 line of their own, so the notice below names the authors `gix-blame` declares
 in its Cargo.toml, followed by gitoxide's permission notice, preserved
 verbatim:

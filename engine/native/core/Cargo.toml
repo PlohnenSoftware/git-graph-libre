@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 ggl-blame = { path = "../blame", features = ["sha1", "sha256"] }
+ggl-fsck = { path = "../fsck", features = ["sha1", "sha256"] }
 gix = { workspace = true, features = [
     "revision",
     "blob-diff",

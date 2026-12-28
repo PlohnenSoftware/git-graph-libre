@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later AND (MIT OR Apache-2.0)
+
+[package]
+name = "ggl-fsck"
+description = "Connectivity checks derived from gix-fsck, with a search for unreachable commits"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+license = "AGPL-3.0-or-later AND (MIT OR Apache-2.0)"
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[features]
+sha1 = ["gix-hash/sha1", "gix/sha1"]
+sha256 = ["gix-hash/sha256", "gix/sha256"]
+
+[dependencies]
+gix = { workspace = true, features = ["parallel"] }
+gix-error.workspace = true
+gix-hash.workspace = true
+gix-hashtable.workspace = true
+gix-object.workspace = true
+
+[dev-dependencies]
+gix-odb = { workspace = true, features = ["sha1", "sha256"] }
+gix-testtools.workspace = true
+
+[lints]
+workspace = true

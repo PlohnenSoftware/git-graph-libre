@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 
-use crate::error::Result;
+use crate::error::{Result, ResultExt};
 use crate::log::{self, WalkOptions};
 use crate::refs::read_refs;
 use crate::repository::Repo;
@@ -212,13 +212,21 @@ fn resolve_tips(
             let git = repo.borrow();
             let mut hidden = Vec::new();
             if options.include_commits_mentioned_by_reflogs {
-                hidden.extend(crate::hidden::reflog_tips(&git)?);
+                hidden.extend(
+                    ggl_fsck::reflog_tips(&git).git_ctx("Could not search for hidden commits")?,
+                );
             }
             if options.include_unreachable_commits {
-                hidden.extend(crate::hidden::unreachable_commits(&git, false)?);
+                hidden.extend(
+                    ggl_fsck::unreachable_commits(&git, false)
+                        .git_ctx("Could not search for hidden commits")?,
+                );
             }
             if options.include_other_refs {
-                hidden.extend(crate::hidden::other_ref_tips(&git)?);
+                hidden.extend(
+                    ggl_fsck::other_ref_tips(&git)
+                        .git_ctx("Could not search for hidden commits")?,
+                );
             }
             revisions.extend(hidden.iter().map(ToString::to_string));
         }
