@@ -6,7 +6,7 @@ summary: >-
 
 # AT14 — Search history, and why a line is here
 
-Status: ready
+Status: claimed by Claude Sonnet 5.6 on 2026-12-28 04:04
 
 Needs: AT01, AT02
 
