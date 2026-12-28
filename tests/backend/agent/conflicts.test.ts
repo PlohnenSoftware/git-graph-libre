@@ -425,6 +425,33 @@ describe("conflicts: rebase", () => {
     expect(limits).toContain("merge commits: 1 left out");
   });
 
+  it("replays nothing when the branch is already up to date", async () => {
+    const repo = await diverged(
+      (dir) => {
+        for (let i = 0; i <= REBASE_STEP_LIMIT; i++) commit(dir, "three", `${i}\n`);
+      },
+      () => {}
+    );
+    const { data } = await rebase(repo);
+    expect(data).toMatchObject({ status: "clean", steps: { checked: 0, total: 0 } });
+  });
+
+  it("says that rebase.rebaseMerges would keep the merges", async () => {
+    const repo = await diverged(
+      (dir) => {
+        git(["checkout", "-q", "-b", "topic"], dir);
+        commit(dir, "three", "topic\n");
+        git(["checkout", "-q", "side"], dir);
+        git(["merge", "-q", "--no-ff", "-m", "topic", "topic"], dir);
+      },
+      (dir) => commit(dir, "four", "main\n")
+    );
+    git(["config", "rebase.rebaseMerges", "true"], repo);
+    const { limits } = await rebase(repo);
+    expect(limits).toContain("rebase.rebaseMerges");
+    expect(limits).not.toContain("as a plain rebase does");
+  });
+
   it(`checks ${REBASE_STEP_LIMIT} commits at most`, async () => {
     const repo = await diverged(
       (dir) => {

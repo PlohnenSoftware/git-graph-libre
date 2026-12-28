@@ -154,11 +154,21 @@ async function rebasePicks(git: AgentGit, onto: string, head: string): Promise<s
 }
 
 async function tryRebase({ git, merge, head, revision, limits }: Request): Promise<Outcome> {
-  const picks = await rebasePicks(git, revision, head);
   const merges = Number(
     await git(["rev-list", "--count", "--merges", `${revision}..${head}`, "--"])
   );
-  if (merges > 0) limits.push(`merge commits: ${merges} left out, as a plain rebase does`);
+  // Git replays nothing where `head` already sits on `revision` in a straight line.
+  const upToDate =
+    merges === 0 && (await readOptional(git, ["merge-base", revision, head]))?.trim() === revision;
+  const picks = upToDate ? [] : await rebasePicks(git, revision, head);
+  if (merges > 0) {
+    const setting = await readOptional(git, ["config", "--get", "rebase.rebaseMerges"]);
+    const recreated = setting !== null && !/^(false|no|off|0)?$/i.test(setting.trim());
+    const why = recreated
+      ? ", although rebase.rebaseMerges is set and a real rebase would recreate them"
+      : ", as a plain rebase does";
+    limits.push(`merge commits: ${merges} left out${why}`);
+  }
   let tree = (await git(["rev-parse", "--verify", `${revision}^{tree}`])).trim();
   const empty = await emptyTree(git);
   const steps = { checked: 0, total: picks.length };
