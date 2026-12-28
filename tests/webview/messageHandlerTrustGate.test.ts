@@ -329,7 +329,8 @@ describe("the worktree reads behind the handler's gate", () => {
     const linked = path.join(root, "linked wt");
     const lines: string[] = [];
     const log = setOperationLog((line) => {
-      if (line.includes("operation=listWorktrees backend=")) lines.push(line.replace(/^.* backend=/, ""));
+      if (line.includes("operation=listWorktrees backend="))
+        lines.push(line.replace(/^.* backend=/, ""));
     });
     try {
       await send({
