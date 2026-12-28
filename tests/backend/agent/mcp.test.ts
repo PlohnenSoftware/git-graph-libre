@@ -97,7 +97,13 @@ describe("the older lifecycle", () => {
     written.length = 0;
     expect((await ask(line("p", "ping"))).result).toEqual({});
     const { tools } = (await ask(line(2, "tools/list"))).result;
-    expect(tools.map((tool) => tool.name)).toEqual(["brief", "diff", "show", "batch", "conflict-packet"]);
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "brief",
+      "diff",
+      "show",
+      "batch",
+      "conflict-packet"
+    ]);
     for (const tool of tools) {
       expect(tool.inputSchema.required).toContain("repo");
       expect(tool.inputSchema.additionalProperties).toBe(false);
