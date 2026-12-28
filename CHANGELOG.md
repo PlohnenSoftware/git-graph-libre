@@ -201,6 +201,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   engine-only Statistics tab works there too. A repository whose format the
   engine cannot read is now handed to Git as unsupported instead of being
   reported as no repository at all.
+- **Lost work finder for coding agents.** `ggl lost` lists stashes, dropped
+  ones too, and commits that no branch or tag holds any more, such as
+  reset-away and amended ones, filtered by path, message or time, each with the
+  command that brings it back. It only reads.
 
 ### Changed
 

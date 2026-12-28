@@ -260,6 +260,7 @@ node out/ggl.js conflicts <rev>  # or: conflicts <rev> --operation rebase
 node out/ggl.js overlap          # or: overlap --branches "topic origin/next"
 node out/ggl.js search "some text"   # or: search --path <file>
 node out/ggl.js why <file> --line 12-30
+node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
 ```
 
 - **`brief`** reports the branch or detached HEAD, upstream with commits ahead
@@ -328,6 +329,16 @@ node out/ggl.js why <file> --line 12-30
   version before it, and the file and line it came from. A line that Git follows
   from elsewhere is marked "likely moved". It answers at most 50 lines, and
   `nextLine` says where to go on.
+- **`lost`** finds work that no branch or tag holds: the stash list, commits
+  that only a reflog keeps, and the unreachable commits that `git fsck` names,
+  such as dropped stashes. The old versions of amended and rebased commits are
+  among them. `--path`, `--message`, `--since` and `--until` (commit time, dates
+  in UTC) narrow the answer. Each commit comes with its files, the newest reflog
+  entry that names it, and the command that would bring it back, which `ggl`
+  never runs. A page holds at most 30 commits and `nextCursor` gives the rest.
+  The `fsck` scan is stopped after 30 seconds, and `limits` then says so. Only
+  what Git still has can be found: contents that were staged but never
+  committed are not searched.
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
   time, and gives each its own answer or error:
   `node out/ggl.js batch --questions '[{"command":"brief"}]'` (bash or
@@ -352,9 +363,10 @@ node out/ggl.js why <file> --line 12-30
 ### MCP server
 
 `ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
-`conflicts`, `overlap`, `search` and `why` over stdin and stdout. Each call must name the repository in `repo`, and there is no tool that
-gives trust, so trust the repository yourself first. The setup above shows the
-command with the launcher's path. From a checkout, for Claude Code:
+`conflicts`, `overlap`, `search`, `why` and `lost` over stdin and stdout. Each
+call must name the repository in `repo`, and there is no tool that gives trust,
+so trust the repository yourself first. The setup above shows the command with
+the launcher's path. From a checkout, for Claude Code:
 
 ```bash
 claude mcp add ggl -- node /path/to/git-graph-libre/out/ggl.js mcp
