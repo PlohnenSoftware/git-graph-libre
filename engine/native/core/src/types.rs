@@ -28,6 +28,10 @@ pub struct GitCommit {
     pub tags: Vec<GitCommitTag>,
     pub remotes: Vec<GitCommitRemote>,
     pub stash: Option<GitCommitStash>,
+    /// The refs outside heads, tags and remotes that point here, without their leading `refs/`.
+    /// Named only when unreachable commits are shown.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -438,9 +442,13 @@ pub struct LogOptions {
     /// tags) only, and the caller follows up with a complete load. The remote pass dominates the
     /// scan time on repositories with many remote-tracking refs.
     pub defer_remote_refs: bool,
+    /// Also start from every commit a reflog mentions (`git log --reflog`). Ignored when
+    /// `branches` is set.
     pub include_commits_mentioned_by_reflogs: bool,
+    /// Also start from the commits that branches, tags and remotes do not lead to: the
+    /// unreachable ones and the ones only another ref holds, which are then named on their
+    /// commits. Ignored when `branches` is set.
     pub include_unreachable_commits: bool,
-    pub include_other_refs: bool,
     pub only_follow_first_parent: bool,
     pub commit_ordering: CommitOrdering,
     pub remotes: Vec<String>,

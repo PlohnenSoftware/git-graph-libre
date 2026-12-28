@@ -21,7 +21,9 @@ fn main() {
         (
             'O',
             "other-refs",
-            Box::new(|| ggl_fsck::other_ref_tips(&git)),
+            Box::new(|| {
+                ggl_fsck::other_refs(&git).map(|refs| refs.into_iter().map(|(_, id)| id).collect())
+            }),
         ),
     ] {
         let start = Instant::now();

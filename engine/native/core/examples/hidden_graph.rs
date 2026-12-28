@@ -18,7 +18,6 @@ fn main() {
         show_remote_heads: true,
         include_commits_mentioned_by_reflogs: true,
         include_unreachable_commits: true,
-        include_other_refs: true,
         use_author_date: true,
         ..Default::default()
     };

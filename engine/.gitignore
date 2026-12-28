@@ -14,3 +14,6 @@ native/*/
 # The pinned zig `build-all.mjs` installs. Outside target/ so a cache action
 # can own that directory without evicting this.
 /.toolchain/
+
+# Fixture repositories that the ggl-fsck tests generate.
+**/tests/fixtures/generated-do-not-edit/

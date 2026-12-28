@@ -152,6 +152,43 @@ so moving the Reflog tab's scan needs that for its Cancel button. The CLI code
 stays as the fallback. Searching with reflogs counted as roots matched `fsck` without
 `--no-reflogs`, which is the fix for finding 1.
 
+## Building it: paused (`2026-12-29`)
+
+The maintainer approved the build. Paused to let the usage quota reset.
+
+**Done, compiles, not yet tested:** `ggl-fsck/src/hidden.rs` hardened and wired
+into `graph.rs`: one `include_unreachable_commits` option covers unreachable
+commits and other refs (named in the new `GitCommit.others`), and the reflog
+refusal is gone. On the maintainer's commit `625379ab`, before this, 497 engine
+tests passed and 1 failed (the refusal test, expected).
+
+**Found while reading the code, to be proven by tests:**
+
+- The walk stops at the first missing object, so a hidden commit with a missing
+  parent would silently cut the graph short. The engine now hands that load, and
+  a failed search, to the CLI.
+- `objects.iter()` does not look for new pack files on a repository kept open.
+  A lookup that misses makes `gix` look again.
+- A stash reached by a hidden tip is marked in place and TypeScript strips the
+  mark, losing its row. Stash commits are now left out of the hidden tips. The
+  CLI path draws the same stash twice and needs the same rule.
+
+**Next, in order:**
+
+1. `ggl-core/tests/hidden_commits.rs`: reflog, unreachable against `fsck`, other
+   ref labels, one row per stash, worktree, `git replace --graft`, missing
+   parent, shallow clone, and the pack written after opening. Replace
+   `declines_graphs_that_include_reflog_commits`.
+2. TypeScript: drop both declines (`commits.ts`, `GraphLoadDecline`, their route
+   texts in five bundles), send `includeUnreachableCommits`, map `others` to a
+   `GitRef` type `"other"`; on the CLI path add other refs and the stash rule.
+3. Page: the label (icon `bookmark`, add it to `generate-octicons.js`), menu with
+   create branch, compare and copy name, CSS, `package.nls` description.
+4. Engine `2.0.5` and extension `1.15.1` (gitoxide moved to `5ead4faa`), the
+   Phase 16 non-goals page, changelog, README, then the full gate.
+
+Left alone: hidden remotes on the CLI path, history search, the Reflog tab.
+
 ## How to repeat it
 
 The scripts were in a session scratch folder and are not kept. Node 26 can load

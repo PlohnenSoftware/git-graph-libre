@@ -10,9 +10,9 @@
 //! deliberately stays in the webview. It is a rendering decision that depends on the viewport, and
 //! the engine's job ends at producing the commits and their parent relationships.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use crate::error::{Result, ResultExt};
+use crate::error::{Error, Result};
 use crate::log::{self, WalkOptions};
 use crate::refs::read_refs;
 use crate::repository::Repo;
@@ -77,7 +77,13 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
         Vec::new()
     };
 
-    let tips = resolve_tips(repo, options, &snapshot.ref_data, &stashes)?;
+    // A load of chosen branches walks from those alone.
+    let hidden = if options.branches.is_none() {
+        hidden_commits(repo, options, &stashes)?
+    } else {
+        Hidden::default()
+    };
+    let tips = resolve_tips(repo, options, &snapshot.ref_data, &stashes, &hidden.tips)?;
     if tips.is_empty() {
         // A repository with no commits yet renders an empty graph rather than an error.
         return Ok(GitCommitData {
@@ -129,9 +135,12 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
             tags: Vec::new(),
             remotes: Vec::new(),
             stash: None,
+            others: Vec::new(),
         })
         .collect();
 
+    // Before the stash rows: those carry no ref labels.
+    name_other_refs(&hidden.others, &mut commits);
     insert_uncommitted_row(repo, options, &snapshot.ref_data, &mut commits)?;
     insert_stashes(&stashes, &mut commits);
     annotate_refs(&snapshot.ref_data, options, &mut commits);
@@ -170,6 +179,7 @@ fn resolve_tips(
     options: &LogOptions,
     ref_data: &GitRefData,
     stashes: &[GitStash],
+    hidden: &[gix::ObjectId],
 ) -> Result<Vec<gix::ObjectId>> {
     let mut revisions: Vec<String> = Vec::new();
 
@@ -209,30 +219,90 @@ fn resolve_tips(
             // `log::resolve_tips`, so both backends walk from the same set.
             revisions.extend(other_worktree_head_revisions(repo));
             revisions.push("HEAD".to_string());
-            let git = repo.borrow();
-            let mut hidden = Vec::new();
-            if options.include_commits_mentioned_by_reflogs {
-                hidden.extend(
-                    ggl_fsck::reflog_tips(&git).git_ctx("Could not search for hidden commits")?,
-                );
-            }
-            if options.include_unreachable_commits {
-                hidden.extend(
-                    ggl_fsck::unreachable_commits(&git, false)
-                        .git_ctx("Could not search for hidden commits")?,
-                );
-            }
-            if options.include_other_refs {
-                hidden.extend(
-                    ggl_fsck::other_ref_tips(&git)
-                        .git_ctx("Could not search for hidden commits")?,
-                );
-            }
-            revisions.extend(hidden.iter().map(ToString::to_string));
         }
     }
 
-    log::resolve_tips(repo, &revisions)
+    let mut tips = log::resolve_tips(repo, &revisions)?;
+    let mut seen: HashSet<gix::ObjectId> = tips.iter().copied().collect();
+    tips.extend(hidden.iter().copied().filter(|id| seen.insert(*id)));
+    Ok(tips)
+}
+
+/// What a load of all refs starts from besides those refs, when asked to.
+#[derive(Default)]
+struct Hidden {
+    tips: Vec<gix::ObjectId>,
+    /// The full name and commit of every ref outside heads, tags and remotes.
+    others: Vec<(String, gix::ObjectId)>,
+}
+
+/// Search for the commits no branch, tag or remote leads to.
+///
+/// Any doubt is Git's to answer (`Unsupported`): the command line shows the graph without what it
+/// could not search, and the walk here would stop short at a parent that is not there.
+fn hidden_commits(repo: &Repo, options: &LogOptions, stashes: &[GitStash]) -> Result<Hidden> {
+    let mut hidden = Hidden::default();
+    if !options.include_commits_mentioned_by_reflogs && !options.include_unreachable_commits {
+        return Ok(hidden);
+    }
+
+    let git = repo.borrow();
+    let failed =
+        |error| Error::unsupported(format!("Could not search for hidden commits: {error}"));
+    if options.include_commits_mentioned_by_reflogs {
+        hidden
+            .tips
+            .extend(ggl_fsck::reflog_tips(&git).map_err(failed)?);
+    }
+    if options.include_unreachable_commits {
+        hidden
+            .tips
+            .extend(ggl_fsck::unreachable_commits(&git, false).map_err(failed)?);
+        hidden.others = ggl_fsck::other_refs(&git).map_err(failed)?;
+        hidden.tips.extend(hidden.others.iter().map(|(_, id)| *id));
+    }
+    if ggl_fsck::has_missing_parent(&git, &hidden.tips) {
+        return Err(Error::unsupported("A hidden commit has a missing parent"));
+    }
+
+    // A stash has a row of its own. Walked as commits, it and the two commits Git keeps behind it
+    // (the index and the untracked files) would be drawn a second time.
+    let stashed = stash_commits(&git, stashes);
+    hidden.tips.retain(|id| !stashed.contains(id));
+    Ok(hidden)
+}
+
+/// Every stash commit, with the commits behind it other than the one it was taken from.
+fn stash_commits(git: &gix::Repository, stashes: &[GitStash]) -> HashSet<gix::ObjectId> {
+    let mut stashed = HashSet::new();
+    for stash in stashes {
+        let Ok(id) = gix::ObjectId::from_hex(stash.hash.as_bytes()) else {
+            continue;
+        };
+        stashed.insert(id);
+        if let Ok(commit) = git.find_commit(id) {
+            stashed.extend(commit.parent_ids().skip(1).map(gix::Id::detach));
+        }
+    }
+    stashed
+}
+
+/// Name each ref of `others` on the commit it points at.
+fn name_other_refs(others: &[(String, gix::ObjectId)], commits: &mut [GitCommit]) {
+    if others.is_empty() {
+        return;
+    }
+    let lookup: HashMap<String, usize> = commits
+        .iter()
+        .enumerate()
+        .map(|(index, commit)| (commit.hash.clone(), index))
+        .collect();
+    for (name, id) in others {
+        if let Some(&index) = lookup.get(&id.to_string()) {
+            let short = name.strip_prefix("refs/").unwrap_or(name);
+            commits[index].others.push(short.to_string());
+        }
+    }
 }
 
 /// Every other worktree's HEAD, named as a revision: `worktrees/<id>/HEAD` for each
@@ -300,6 +370,7 @@ fn insert_uncommitted_row(
             tags: Vec::new(),
             remotes: Vec::new(),
             stash: None,
+            others: Vec::new(),
         },
     );
     Ok(())
@@ -351,6 +422,7 @@ fn insert_stashes(stashes: &[GitStash], commits: &mut Vec<GitCommit>) {
                     base_hash: stash.base_hash.clone(),
                     untracked_files_hash: stash.untracked_files_hash.clone(),
                 }),
+                others: Vec::new(),
             },
         );
     }

@@ -1,10 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! PROTOTYPE: the commits that branches, tags and remotes do not lead to.
+//! The commits that branches, tags and remotes do not lead to: the ones only a reflog or another
+//! ref still names, and the ones nothing names at all.
 
 use std::collections::HashSet;
 
 use gix::ObjectId;
+use gix::object::Kind;
 use gix_error::{Result, bail, message};
+
+/// Namespaces whose refs are not "other": heads, tags and remotes are drawn anyway, and the rest
+/// are Git's own bookkeeping (notes, background fetches and replacement objects).
+const NOT_OTHER: [&str; 6] = [
+    "refs/heads/",
+    "refs/tags/",
+    "refs/remotes/",
+    "refs/notes/",
+    "refs/prefetch/",
+    "refs/replace/",
+];
+/// The newest stash. It is not "other" either: stashes have rows of their own.
+const STASH_REF: &str = "refs/stash";
+/// Namespaces each worktree keeps for itself; every other ref is shared between them.
+const PER_WORKTREE: [&str; 3] = ["refs/bisect/", "refs/rewritten/", "refs/worktree/"];
 
 fn context<T, E: std::fmt::Display>(result: std::result::Result<T, E>, what: &str) -> Result<T> {
     match result {
@@ -13,144 +30,212 @@ fn context<T, E: std::fmt::Display>(result: std::result::Result<T, E>, what: &st
     }
 }
 
-fn is_commit(git: &gix::Repository, id: ObjectId) -> bool {
-    git.find_header(id)
-        .is_ok_and(|header| header.kind() == gix::object::Kind::Commit)
+fn kind_of(git: &gix::Repository, id: ObjectId) -> Option<Kind> {
+    git.find_header(id).ok().map(|header| header.kind())
 }
 
-/// The repository itself, plus every other worktree, for their `HEAD`s and private refs.
-fn worktree_views(git: &gix::Repository) -> Vec<gix::Repository> {
-    let mut views = vec![git.clone()];
+/// The commit `id` stands for: itself, or what an annotated tag points at.
+fn commit_of(git: &gix::Repository, id: ObjectId) -> Option<ObjectId> {
+    match kind_of(git, id)? {
+        Kind::Commit => Some(id),
+        Kind::Tag => {
+            let target = git.find_object(id).ok()?.peel_tags_to_end().ok()?;
+            (target.kind == Kind::Commit).then_some(target.id)
+        }
+        _ => None,
+    }
+}
+
+/// The other worktrees of this repository, the main one included. Their `HEAD`s, their private
+/// refs and the reflogs of both are not visible from here.
+fn other_worktrees(git: &gix::Repository) -> Vec<gix::Repository> {
+    let mut others = Vec::new();
     if let Ok(main) = git.main_repo() {
-        views.push(main);
+        others.push(main);
     }
     if let Ok(worktrees) = git.worktrees() {
         for proxy in worktrees {
             if let Ok(repo) = proxy.into_repo_with_possibly_inaccessible_worktree() {
-                views.push(repo);
+                others.push(repo);
             }
         }
     }
-    views
+    others.retain(|other| other.git_dir() != git.git_dir());
+    others
 }
 
-fn peeled_refs(git: &gix::Repository, skip: &[&str], tips: &mut Vec<ObjectId>) -> Result<()> {
+fn is_private_to_a_worktree(name: &[u8]) -> bool {
+    PER_WORKTREE
+        .iter()
+        .any(|prefix| name.starts_with(prefix.as_bytes()))
+}
+
+/// Every ref whose name `keep` accepts, with the commit it leads to.
+fn commit_refs(
+    git: &gix::Repository,
+    keep: impl Fn(&[u8]) -> bool,
+) -> Result<Vec<(String, ObjectId)>> {
     let platform = context(git.references(), "Could not read references")?;
+    let mut found = Vec::new();
     for mut reference in
         context(platform.all(), "Could not read references")?.filter_map(std::result::Result::ok)
     {
         let name = reference.name().as_bstr();
-        if skip
-            .iter()
-            .any(|prefix| name.starts_with(prefix.as_bytes()))
-        {
+        if !keep(name) {
             continue;
         }
+        let name = name.to_string();
+        // A ref may name a tree or a blob, which no history starts from.
         if let Ok(id) = reference.peel_to_id() {
             let id = id.detach();
-            if is_commit(git, id) {
-                tips.push(id);
+            if kind_of(git, id) == Some(Kind::Commit) {
+                found.push((name, id));
             }
         }
     }
-    Ok(())
+    Ok(found)
 }
 
-/// Commits named by refs outside heads, tags, remotes and Git's own bookkeeping.
-pub fn other_ref_tips(git: &gix::Repository) -> Result<Vec<ObjectId>> {
-    let mut tips = Vec::new();
-    peeled_refs(
-        git,
-        &[
-            "refs/heads/",
-            "refs/tags/",
-            "refs/remotes/",
-            "refs/stash",
-            "refs/notes/",
-            "refs/prefetch/",
-            "refs/replace/",
-        ],
-        &mut tips,
-    )?;
-    Ok(tips)
+/// The refs outside heads, tags, remotes, the stash and Git's own bookkeeping, each with its full
+/// name and its commit. A tool's backup under `refs/original/` is one.
+pub fn other_refs(git: &gix::Repository) -> Result<Vec<(String, ObjectId)>> {
+    commit_refs(git, |name| {
+        name != STASH_REF.as_bytes()
+            && !NOT_OTHER
+                .iter()
+                .any(|prefix| name.starts_with(prefix.as_bytes()))
+    })
 }
 
-fn take_log(
-    git: &gix::Repository,
-    reference: &gix::Reference<'_>,
-    seen: &mut HashSet<ObjectId>,
-    tips: &mut Vec<ObjectId>,
-) {
-    let mut platform = reference.log_iter();
-    let Ok(Some(lines)) = platform.all() else {
-        return;
-    };
-    for line in lines.filter_map(std::result::Result::ok) {
-        for id in [line.previous_oid(), line.new_oid()] {
-            if !id.is_null() && seen.insert(id) && is_commit(git, id) {
-                tips.push(id);
+#[derive(Default)]
+struct Logged {
+    seen: HashSet<ObjectId>,
+    commits: Vec<ObjectId>,
+}
+
+impl Logged {
+    /// Both ends of every line: the value a ref had and the one it got.
+    fn read(&mut self, git: &gix::Repository, reference: &gix::Reference<'_>) {
+        let mut platform = reference.log_iter();
+        let Ok(Some(lines)) = platform.all() else {
+            return;
+        };
+        for line in lines.filter_map(std::result::Result::ok) {
+            for id in [line.previous_oid(), line.new_oid()] {
+                if !id.is_null()
+                    && self.seen.insert(id)
+                    && let Some(commit) = commit_of(git, id)
+                {
+                    self.commits.push(commit);
+                }
             }
         }
     }
-}
 
-/// Every commit any reflog mentions.
-pub fn reflog_tips(git: &gix::Repository) -> Result<Vec<ObjectId>> {
-    let mut seen = HashSet::new();
-    let mut tips = Vec::new();
-    for view in worktree_views(git) {
-        if let Ok(head) = view.find_reference("HEAD") {
-            take_log(&view, &head, &mut seen, &mut tips);
+    fn read_all(&mut self, git: &gix::Repository, keep: impl Fn(&[u8]) -> bool) -> Result<()> {
+        if let Ok(head) = git.find_reference("HEAD") {
+            self.read(git, &head);
         }
-        let platform = context(view.references(), "Could not read references")?;
+        let platform = context(git.references(), "Could not read references")?;
         for reference in context(platform.all(), "Could not read references")?
             .filter_map(std::result::Result::ok)
         {
-            take_log(&view, &reference, &mut seen, &mut tips);
+            if keep(reference.name().as_bstr()) {
+                self.read(git, &reference);
+            }
         }
+        Ok(())
     }
-    Ok(tips)
 }
 
-/// Every commit in the object database that no ref or `HEAD` leads to, and with
-/// `count_reflogs` no reflog either.
-pub fn unreachable_commits(git: &gix::Repository, count_reflogs: bool) -> Result<Vec<ObjectId>> {
-    let mut roots = Vec::new();
-    for view in worktree_views(git) {
-        if let Ok(head) = view.head_id() {
-            roots.push(head.detach());
-        }
-        peeled_refs(&view, &[], &mut roots)?;
+/// Every commit any reflog of any worktree mentions, as `git log --reflog` starts from.
+pub fn reflog_tips(git: &gix::Repository) -> Result<Vec<ObjectId>> {
+    let mut logged = Logged::default();
+    logged.read_all(git, |_| true)?;
+    for other in other_worktrees(git) {
+        logged.read_all(&other, is_private_to_a_worktree)?;
     }
-    if count_reflogs {
-        roots.extend(reflog_tips(git)?);
-    }
+    Ok(logged.commits)
+}
 
-    // A commit on the shallow boundary has no parents here, as Git reports it.
-    let shallow: HashSet<ObjectId> = match git.shallow_commits() {
+/// The commits on a shallow clone's boundary, which have no parents as far as Git is concerned.
+fn shallow_boundary(git: &gix::Repository) -> HashSet<ObjectId> {
+    match git.shallow_commits() {
         Ok(Some(commits)) => commits.iter().copied().collect(),
         _ => HashSet::new(),
-    };
+    }
+}
+
+/// Every commit in the object database that no ref and no worktree's `HEAD` leads to, and with
+/// `count_reflogs` no reflog either. Without it, this is `git fsck --unreachable --no-reflogs`.
+pub fn unreachable_commits(git: &gix::Repository, count_reflogs: bool) -> Result<Vec<ObjectId>> {
+    // Like `git fsck`, follow history as it is written, not as `git replace` rewrites it.
+    let mut git = git.clone();
+    git.objects.ignore_replacements = true;
+
+    let mut roots = Vec::new();
+    if let Ok(head) = git.head_id() {
+        roots.push(head.detach());
+    }
+    roots.extend(commit_refs(&git, |_| true)?.into_iter().map(|(_, id)| id));
+    for mut other in other_worktrees(&git) {
+        other.objects.ignore_replacements = true;
+        if let Ok(head) = other.head_id() {
+            roots.push(head.detach());
+        }
+        roots.extend(
+            commit_refs(&other, is_private_to_a_worktree)?
+                .into_iter()
+                .map(|(_, id)| id),
+        );
+    }
+    if count_reflogs {
+        roots.extend(reflog_tips(&git)?);
+    }
+
+    let shallow = shallow_boundary(&git);
     let mut reached = HashSet::new();
     while let Some(id) = roots.pop() {
-        if !reached.insert(id) {
+        if !reached.insert(id) || shallow.contains(&id) {
             continue;
         }
         if let Ok(commit) = git.find_commit(id) {
-            if !shallow.contains(&id) {
-                roots.extend(commit.parent_ids().map(gix::Id::detach));
-            }
+            roots.extend(commit.parent_ids().map(gix::Id::detach));
         }
     }
 
+    // Listing the objects reads the pack indices already loaded and does not look for new ones,
+    // but a repository kept open may have packs Git wrote since. A lookup that finds nothing
+    // makes gix look again; no object has this name.
+    let nobody = ObjectId::from_bytes_or_panic(&vec![0xff; git.object_hash().len_in_bytes()]);
+    let _ = git.has_object(nobody);
+
     let mut seen = HashSet::new();
     let mut lost = Vec::new();
-    let all = context(git.objects.iter(), "Could not list the objects")?;
-    for id in all {
+    for id in context(git.objects.iter(), "Could not list the objects")? {
         let id = context(id, "Could not list the objects")?;
-        if !reached.contains(&id) && seen.insert(id) && is_commit(git, id) {
+        // An object in two packs is listed twice. Only commits are remembered: a repository
+        // has many times more trees and blobs.
+        if !reached.contains(&id) && kind_of(&git, id) == Some(Kind::Commit) && seen.insert(id) {
             lost.push(id);
         }
     }
     Ok(lost)
+}
+
+/// Whether one of `commits` names a parent the repository does not have. A walk started there
+/// cannot finish.
+#[must_use]
+pub fn has_missing_parent(git: &gix::Repository, commits: &[ObjectId]) -> bool {
+    let shallow = shallow_boundary(git);
+    commits
+        .iter()
+        .filter(|id| !shallow.contains(*id))
+        .any(|id| {
+            git.find_commit(*id).map_or(true, |commit| {
+                commit
+                    .parent_ids()
+                    .any(|parent| kind_of(git, parent.detach()).is_none())
+            })
+        })
 }
