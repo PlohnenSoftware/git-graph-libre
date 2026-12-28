@@ -41,6 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Conflict check for coding agents.** `ggl conflicts` says whether a merge,
   cherry-pick or rebase would conflict, and in which files, before it is run.
   It looks at commits only and changes nothing in the repository.
+- **Ancestry and contribution for coding agents.** `ggl ancestry` says whether
+  a commit or branch is in a target, also when it was rebased, cherry-picked or
+  squashed, and which branches and tags hold it. `ggl contribution` shows what
+  it would still add. An answer that isn't certain says "likely" or "unknown".
 - **Overlap warnings for coding agents.** `ggl overlap` tells which other
   worktrees, and which branches you name, change the same files as this
   worktree, uncommitted work included, and whether the changed lines likely

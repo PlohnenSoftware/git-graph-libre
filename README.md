@@ -319,6 +319,8 @@ node out/ggl.js show <commit>
 node out/ggl.js conflict-packet --contents
 node out/ggl.js conflicts <rev>  # or: conflicts <rev> --operation rebase
 node out/ggl.js overlap          # or: overlap --branches "topic origin/next"
+node out/ggl.js ancestry <rev>    # or: ancestry <rev> --target origin/main
+node out/ggl.js contribution <rev>
 node out/ggl.js changes          # then: changes <token from the last answer>
 node out/ggl.js search "some text"   # or: search --path <file>
 node out/ggl.js why <file> --line 12-30
@@ -376,6 +378,21 @@ node out/ggl.js window status
   rename says "likely renamed". It compares at most 20 worktrees and branches,
   lists 100 shared files for each and checks the lines of 200 files; a missing
   worktree is named in `limits`, and a locked one is named and still compared.
+- **`ancestry <revision>`** says whether a commit or branch is in a target
+  (`--target`, default `HEAD`). `yes` means the target's history holds it, which
+  a later revert does not change. `likely` means it does not, but merging the
+  revision would change no file there, as after a rebase, cherry-pick or squash.
+  `no` means merging it would still change files, or that its commits change
+  none. Anything else is `unknown`, with the reason: a shallow clone, unrelated
+  histories, replace refs, a conflict, or equal patches that no longer match the
+  files. It also lists the local branches, remote-tracking branches and tags
+  that hold this exact commit, not the stash, notes or reflogs. Deleting a
+  branch after a `likely` loses its commits.
+- **`contribution <revision>`** says what merging it would still add to the
+  target: the files with their line counts, or `nothing`, `conflict`, `unknown`
+  or `unavailable`, and the commits the target's history lacks. It shows at most
+  50 commits and 200 files. Like `conflicts`, both commands leave the
+  repository as it is, need Git 2.38 for the trial merge and run no merge driver.
 - **`changes [token]`** tells what changed since your last call. Every answer
   carries a new token; pass it next time. It lists moved, new, gone and
   rewritten refs, new commits, the files that differ between the old and the
@@ -446,10 +463,11 @@ node out/ggl.js window status
 ### MCP server
 
 `ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
-`conflicts`, `overlap`, `changes`, `search`, `why`, `lost` and `window` over
-stdin and stdout. Each call must name the repository in `repo`, and there is no
-tool that gives trust, so trust the repository yourself first. The setup above
-shows the command with the launcher's path. From a checkout, for Claude Code:
+`conflicts`, `overlap`, `ancestry`, `contribution`, `changes`, `search`, `why`,
+`lost` and `window` over stdin and stdout. Each call must name the repository in
+`repo`, and there is no tool that gives trust, so trust the repository yourself
+first. The setup above shows the command with the launcher's path. From a
+checkout, for Claude Code:
 
 ```bash
 claude mcp add ggl -- node /path/to/git-graph-libre/out/ggl.js mcp
