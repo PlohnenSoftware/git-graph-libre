@@ -56,7 +56,7 @@ export type LostCommit = {
   /** A stash, whether it is still listed or was dropped, or an ordinary commit. */
   kind: "stash" | "commit";
   /** What still holds it. Git may delete what nothing holds at any time. */
-  keptBy: "stash list" | "reflog" | "nothing";
+  keptBy: "stash list" | "stash ref" | "reflog" | "nothing";
   author: string;
   time: number;
   subject: string;
@@ -142,11 +142,18 @@ function outputLines(output: string): string[] {
   return output.split("\n").filter((line) => objectName.test(line));
 }
 
-/** The stashes still in the stash list, newest first. */
-async function listedStashes(git: AgentGit): Promise<string[]> {
+type Stashes = {
+  /** The stash list, newest first. */
+  listed: string[];
+  /** What `refs/stash` holds, which the list lacks once its reflog is gone. */
+  tip: string | undefined;
+};
+
+async function readStashes(git: AgentGit): Promise<Stashes> {
   const found = await readOptional(git, ["rev-parse", "--verify", "-q", "refs/stash"]);
-  if (found === null) return [];
-  return outputLines(await git(["log", "-g", "--format=%H", "refs/stash", "--"]));
+  if (found === null) return { listed: [], tip: undefined };
+  const listed = await git(["log", "-g", "--format=%H", "refs/stash", "--"]);
+  return { listed: outputLines(listed), tip: found.trim() };
 }
 
 /** The commit of HEAD and of every other worktree's HEAD, so none of them counts as lost. */
@@ -378,15 +385,16 @@ function cursorPlace(filters: Filters, matched: readonly Candidate[]): number {
 // ---- The command ----------------------------------------------------------
 
 type Sources = {
-  stashes: readonly string[];
+  stashes: Stashes;
   entries: Map<string, { time: number; message: string }>;
   inReflog: ReadonlySet<string>;
 };
 
 function describe(candidate: Candidate, work: Files | undefined, sources: Sources): LostCommit {
   const { oid } = candidate;
-  const listed = sources.stashes.includes(oid);
-  const stash = listed || isStash(candidate);
+  const listed = sources.stashes.listed.includes(oid);
+  const tip = sources.stashes.tip === oid;
+  const stash = listed || tip || isStash(candidate);
   const files = work?.files.slice(0, FILES_PER_COMMIT) ?? [];
   const moreFiles = (work?.files.length ?? 0) - files.length;
   const entry = sources.entries.get(oid);
@@ -394,7 +402,7 @@ function describe(candidate: Candidate, work: Files | undefined, sources: Source
   return {
     oid,
     kind: stash ? "stash" : "commit",
-    keptBy: listed ? "stash list" : reflog,
+    keptBy: listed ? "stash list" : tip ? "stash ref" : reflog,
     author: work?.author ?? "",
     time: candidate.time,
     subject: candidate.subject,
@@ -414,10 +422,11 @@ async function findLost(
   timeoutMs: number,
   limits: string[]
 ): Promise<{ candidates: Candidate[]; sources: Sources }> {
-  const stashes = await listedStashes(slow);
+  const stashes = await readStashes(slow);
+  const tip = stashes.tip === undefined ? [] : [stashes.tip];
   const kept = await reflogOnly(slow);
   const scanned = await scanUnreachable(binary, root, timeoutMs, limits);
-  const all = [...new Set([...stashes, ...kept, ...scanned])];
+  const all = [...new Set([...stashes.listed, ...tip, ...kept, ...scanned])];
   if (all.length > CANDIDATE_LIMIT) {
     limits.push(`lost commits: only ${CANDIDATE_LIMIT} of ${all.length} examined`);
   }

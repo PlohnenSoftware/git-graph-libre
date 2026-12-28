@@ -175,6 +175,21 @@ describe("ggl lost", () => {
     expect(await oids(repo)).toEqual([gone]);
   });
 
+  it("finds a stash that only refs/stash holds, its reflog being gone", async () => {
+    const repo = newRepo();
+    commit(repo, "f", "one\n", "base");
+    write(repo, "f", "two\n");
+    git(["stash", "push", "-q", "-m", "no reflog"], repo);
+    const stash = oidOf(repo, "refs/stash");
+    git(["reflog", "expire", "--expire=now", "--all"], repo);
+    await trust(repo);
+
+    const { data } = await lost(repo);
+    expect(data.commits).toMatchObject([
+      { oid: stash, kind: "stash", keptBy: "stash ref", recover: `git stash apply ${stash}` }
+    ]);
+  });
+
   it("finds a path however it is spelled", async () => {
     const repo = newRepo();
     commit(repo, "f", "one\n", "base");
