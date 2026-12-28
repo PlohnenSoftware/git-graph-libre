@@ -128,10 +128,33 @@ function prune(folder: string): void {
   }
 }
 
+const SNAPSHOT_FILE = /^[0-9a-f]{32}\.json(\.tmp)?$/;
+
+/**
+ * Removes the expired snapshots of every repository, also of one that nobody
+ * asks about again. Only files that are named as ours, and no link is followed.
+ */
+function removeExpired(snapshots: string): void {
+  for (const folder of fs.readdirSync(snapshots, { withFileTypes: true })) {
+    if (!folder.isDirectory() || !isToken(folder.name)) continue;
+    const inFolder = path.join(snapshots, folder.name);
+    try {
+      for (const entry of fs.readdirSync(inFolder, { withFileTypes: true })) {
+        if (!entry.isFile() || !SNAPSHOT_FILE.test(entry.name)) continue;
+        const file = path.join(inFolder, entry.name);
+        if (Date.now() - fs.statSync(file).mtimeMs > LIFETIME_MS) fs.rmSync(file, { force: true });
+      }
+    } catch {
+      // Another process removed it, or it is not ours to read.
+    }
+  }
+}
+
 /** Writes the snapshot in one step and answers its new token. */
 export function saveSnapshot(snapshot: Snapshot): string {
   const folder = repositoryFolder(snapshot.commonDir);
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+  removeExpired(path.dirname(folder));
   prune(folder);
   const token = randomBytes(16).toString("hex");
   const file = path.join(folder, `${token}.json`);

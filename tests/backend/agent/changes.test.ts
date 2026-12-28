@@ -216,6 +216,30 @@ describe("ggl changes", () => {
     expect(next.file("f")).toMatchObject({ state: "gone", hunks: [{ state: "gone", at: 1 }] });
   });
 
+  it("removes the expired snapshots of every repository, and nothing else", async () => {
+    const repo = await repoWith("f");
+    const other = await repoWith("f");
+    const { data } = await ask(repo);
+    const folder = path.join(cacheDir(), "snapshots");
+    const own = path.join(folder, fs.readdirSync(folder)[0]);
+    const snapshot = path.join(own, `${data.token}.json`);
+    const note = path.join(own, "note.json");
+    write(own, "note.json", "{}");
+    // A link with the name of a repository folder, to a folder that is not ours.
+    const outside = tempDir();
+    const theirs = path.join(outside, `${"b".repeat(32)}.json`);
+    write(outside, `${"b".repeat(32)}.json`, "{}");
+    fs.symlinkSync(outside, path.join(folder, "c".repeat(32)), "junction");
+    const old = new Date(Date.now() - (SNAPSHOT_DAYS * 24 + 1) * 3_600_000);
+    for (const file of [snapshot, note, theirs]) fs.utimesSync(file, old, old);
+
+    await ask(other);
+
+    expect(fs.existsSync(snapshot)).toBe(false);
+    expect(fs.existsSync(note)).toBe(true);
+    expect(fs.existsSync(theirs)).toBe(true);
+  });
+
   it("reports moved, new and gone refs, new commits and their files", async () => {
     const repo = await repoWith("f");
     git(["branch", "doomed"], repo);
