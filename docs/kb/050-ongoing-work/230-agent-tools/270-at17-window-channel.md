@@ -6,7 +6,7 @@ summary: >-
 
 # AT17 — Channel to the window
 
-Status: ready
+Status: claimed by Claude Opus 5.6 on 2026-12-28 15:02
 
 Needs: AT04
 
