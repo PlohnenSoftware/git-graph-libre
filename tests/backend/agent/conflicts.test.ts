@@ -26,6 +26,9 @@ const lines = (middle: string) => `a\n${middle}\nc\n`;
 async function diverged(side: (repo: string) => void, main: (repo: string) => void) {
   const repo = newRepo();
   git(["config", "core.autocrlf", "false"], repo);
+  // Background maintenance would remove files while `snapshot` walks the folder.
+  git(["config", "maintenance.auto", "false"], repo);
+  git(["config", "gc.auto", "0"], repo);
   commit(repo, "one", lines("b"));
   commit(repo, "two", "x\n");
   git(["checkout", "-q", "-b", "side"], repo);
