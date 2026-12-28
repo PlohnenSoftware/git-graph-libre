@@ -54,6 +54,16 @@ slices one at a time so the target has a linear history. No pull request is need
 for this direct integration. This rule takes precedence over older release-specific
 instructions that name a different target.
 
+**Every integration rebase passes `--autosquash` (maintainer, `2026-12-28`).**
+Whenever the integrator rebases a slice branch, for any target, it runs
+`git rebase --autosquash <target>`, never a plain `git rebase`, so that `fixup!`,
+`squash!` and `amend!` commits (for example a reword of an interrupted agent's
+"WIP" commit) are applied before the branch lands. Run it even when the branch
+already sits on top of the target: a plain fast-forward would keep those commits
+as they are. Without `-i` this needs Git 2.44 or later. Check afterwards that
+none is left (`git log --format=%s <target>..HEAD`), that every commit shows `G`,
+and update the commit hashes that the slice's report lists.
+
 **Slices targeting `main` are handed off by pull request (maintainer,
 `2026-12-22`; scoped `2026-12-27`).** The slice
 files are written and committed first. Then each slice goes to one agent, in a
@@ -380,7 +390,7 @@ For each slice marked `done — awaiting integration`, in dependency order:
    fails, set the slice back to `ready` with the reason added under its report,
    and stop. Don't write a missing entry yourself: the slice's agent does.
 2. **Rebase it** onto the integration branch:
-   `git -C ../ggl-<ID> rebase <integration-branch>`. Resolve conflicts only
+   `git -C ../ggl-<ID> rebase --autosquash <integration-branch>`. Resolve conflicts only
    where both sides belong to slices. In `CHANGELOG.md` keep both entries, and
    rebuild `docs/kb/README.md` with `pnpm run kb:index`. Never re-sign someone else's commit.
    When a rebase conflicts in too many commits to resolve one by one, **merge
@@ -415,9 +425,10 @@ GitHub marks each pull request as merged by itself.
    doesn't meet the standards, send it back to its agent and take another one.
    Wait until its agent has ended. On `2026-12-26`, an agent pushed one more
    commit after the merge, and that created the deleted remote branch again.
-2. **Rebase** its branch onto `main`, in its own worktree: `git rebase main`.
-   Skip steps 2 and 3 when the branch already sits on top of `main`, as the
-   first one often does.
+2. **Rebase** its branch onto `main`, in its own worktree:
+   `git rebase --autosquash main`. Skip steps 2 and 3 when the branch already
+   sits on top of `main`, as the first one often does, and holds no `fixup!`,
+   `squash!` or `amend!` commit.
    - Author dates stay as they were, and committer dates are the real time of
      the rebase (maintainer, `2026-12-26`). Git does this by default, so never
      pass `--committer-date-is-author-date` or `--reset-author-date`. Compare
