@@ -689,6 +689,14 @@ describe.concurrent("what is not known", () => {
     const onto = output(repo, ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "onto"]);
     const rebase = await check(repo, { operation: "rebase", branch: "topic", target: onto });
     expect(rulesOf(rebase)).toEqual(["fact.rewrites-commits", "fact.untracked"]);
+
+    // A staged deletion of one, and one that is marked.
+    git(["update-ref", "HEAD", target], repo);
+    expect(rulesOf(await check(repo, { operation: "reset" }))).toEqual(["fact.work-tree"]);
+    git(["read-tree", "HEAD"], repo);
+    const marking = ["update-index", "-z", "--skip-worktree", "--stdin"];
+    output(repo, marking, Buffer.from("caf\xe9\0", "latin1"));
+    expect(rulesOf(await check(repo, { operation: "reset" }))).toEqual(["fact.work-tree"]);
   });
 });
 
@@ -770,38 +778,52 @@ describe.concurrent("what a reset or rebase would destroy", () => {
     git(["switch", "-q", "main"], repo);
     fs.writeFileSync(path.join(repo, ".git", "info", "exclude"), "config\n");
     write(repo, "config", "mine");
-    // The user's configuration must not leave any of them out.
-    git(["config", "log.showRoot", "false"], repo);
-    git(["config", "log.diffMerges", "off"], repo);
     const result = await check(repo, { operation: "rebase", target: "onto" });
     expect(files(result, "fact.overwrites-untracked")).toEqual(["config"]);
     git(["rebase", "-q", "onto"], repo);
     expect(fs.existsSync(path.join(repo, "config"))).toBe(false);
   });
 
-  /** A commit on top of `HEAD` that has a submodule `lib`, whose changes are not to be shown. */
+  it("finds what a first commit and a merge add, whatever the configuration shows", async () => {
+    const repo = freshRepo();
+    git(["config", "log.showRoot", "false"], repo);
+    git(["config", "log.diffMerges", "off"], repo);
+    const blob = output(repo, ["rev-parse", "HEAD:a"]);
+    const made = (name: string, ...parents: string[]) => {
+      const tree = output(repo, ["mktree"], `100644 blob ${blob}\t${name}\n`);
+      return output(repo, [
+        "commit-tree",
+        tree,
+        ...parents.flatMap((of) => ["-p", of]),
+        "-m",
+        name
+      ]);
+    };
+    const first = made("first");
+    const merge = made("merged", made("x", first), made("y", first));
+    git(["update-ref", "refs/heads/topic", made("x", merge)], repo);
+    fs.writeFileSync(path.join(repo, ".git", "info", "exclude"), "*\n");
+    for (const name of ["first", "merged"]) write(repo, name, "mine");
+    const result = await check(repo, { operation: "rebase", branch: "topic", target: "main" });
+    expect(files(result, "fact.overwrites-untracked")).toEqual(["first", "merged"]);
+  });
+
+  /** A commit on top of `HEAD` that adds a submodule `lib`, of which nothing is to be shown. */
   function withSubmodule(repo: string): string {
     const settings = '[submodule "lib"]\n\tpath = lib\n\turl = ../lib\n\tignore = all\n';
-    const blob = output(repo, ["hash-object", "-w", "--stdin"], settings);
-    git(["update-index", "--add", "--cacheinfo", `100644,${blob},.gitmodules`], repo);
-    const oid = output(repo, ["rev-parse", "HEAD"]);
-    git(["update-index", "--add", "--cacheinfo", `160000,${oid},lib`], repo);
-    const made = output(repo, [
-      "commit-tree",
-      output(repo, ["write-tree"]),
-      "-p",
-      "HEAD",
-      "-m",
-      "lib"
-    ]);
+    commit(repo, ".gitmodules", settings);
+    git(
+      ["update-index", "--add", "--cacheinfo", `160000,${output(repo, ["rev-parse", "HEAD"])},lib`],
+      repo
+    );
+    const tree = output(repo, ["write-tree"]);
     git(["read-tree", "HEAD"], repo);
-    return made;
+    return output(repo, ["commit-tree", tree, "-p", "HEAD", "-m", "lib"]);
   }
 
   it("names a file where the target has a submodule", async () => {
     const repo = freshRepo();
     const target = withSubmodule(repo);
-    git(["config", "submodule.lib.ignore", "all"], repo);
     fs.writeFileSync(path.join(repo, ".git", "info", "exclude"), "lib\n");
     write(repo, "lib", "mine");
     for (const mode of ["hard", "merge", "keep"] as const) {
