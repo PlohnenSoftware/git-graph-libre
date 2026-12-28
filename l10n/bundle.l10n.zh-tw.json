@@ -1301,5 +1301,19 @@
   "agentTools.text.terminal": "在新的 VS Code 終端機中：",
   "agentTools.text.outside": "在 VS Code 之外，請使用啟動指令碼的完整路徑：",
   "agentTools.text.mcp": "將 MCP 伺服器加入終端機代理（例如 Claude Code）：",
-  "agentTools.text.trust": "ggl 只讀取信任清單中的存放庫，且永遠不會寫入。"
+  "agentTools.text.trust": "ggl 只讀取信任清單中的存放庫，且永遠不會寫入。",
+  "agentTools.instructions.pickFolder": "選擇用於指示的工作區資料夾",
+  "agentTools.instructions.pickTarget": "選擇代理讀取指示的位置",
+  "agentTools.instructions.preview": "{0}：ggl 使用指示",
+  "agentTools.instructions.confirm": "要將這些指示寫入 {0} 嗎？",
+  "agentTools.instructions.write": "寫入",
+  "agentTools.instructions.written": "已將 ggl 使用指示寫入 {0}。",
+  "agentTools.instructions.upToDate": "{0} 已有最新的 ggl 使用指示。",
+  "agentTools.instructions.broken": "{0} 中的 ggl 標記已損壞。請修正或移除 <!-- ggl:start --> 和 <!-- ggl:end --> 行。未寫入任何內容。",
+  "agentTools.instructions.outside": "{0} 指向工作區資料夾之外或不存在的位置。未寫入任何內容。",
+  "agentTools.instructions.notText": "{0} 不是不超過 1 MiB 的 UTF-8 文字檔。未寫入任何內容。",
+  "agentTools.instructions.unsaved": "請先儲存 {0}。未寫入任何內容。",
+  "agentTools.instructions.changed": "檢視預覽期間 {0} 已變更。未寫入任何內容。",
+  "agentTools.instructions.noFolder": "請先開啟資料夾，再寫入代理指示。",
+  "agentTools.instructions.failed": "無法寫入代理指示：{0}"
 }

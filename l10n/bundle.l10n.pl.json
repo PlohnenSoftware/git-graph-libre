@@ -1301,5 +1301,19 @@
   "agentTools.text.terminal": "W nowym terminalu VS Code:",
   "agentTools.text.outside": "Poza VS Code użyj pełnej ścieżki skryptu uruchamiającego:",
   "agentTools.text.mcp": "Aby dodać serwer MCP do agenta w terminalu, np. Claude Code:",
-  "agentTools.text.trust": "ggl czyta tylko repozytoria z Twojej listy zaufanych. Nigdy w nich nie zapisuje."
+  "agentTools.text.trust": "ggl czyta tylko repozytoria z Twojej listy zaufanych. Nigdy w nich nie zapisuje.",
+  "agentTools.instructions.pickFolder": "Wybierz folder obszaru roboczego dla instrukcji",
+  "agentTools.instructions.pickTarget": "Wybierz, gdzie agenci czytają instrukcje",
+  "agentTools.instructions.preview": "{0}: instrukcje dla ggl",
+  "agentTools.instructions.confirm": "Zapisać te instrukcje w {0}?",
+  "agentTools.instructions.write": "Zapisz",
+  "agentTools.instructions.written": "Zapisano instrukcje ggl w {0}.",
+  "agentTools.instructions.upToDate": "{0} ma już aktualne instrukcje ggl.",
+  "agentTools.instructions.broken": "{0} ma uszkodzone znaczniki ggl. Popraw lub usuń wiersze <!-- ggl:start --> i <!-- ggl:end -->. Niczego nie zapisano.",
+  "agentTools.instructions.outside": "{0} prowadzi poza folder obszaru roboczego lub donikąd. Niczego nie zapisano.",
+  "agentTools.instructions.notText": "{0} nie jest plikiem tekstowym UTF-8 o rozmiarze do 1 MiB. Niczego nie zapisano.",
+  "agentTools.instructions.unsaved": "Najpierw zapisz {0}. Niczego nie zapisano.",
+  "agentTools.instructions.changed": "{0} zmienił się podczas przeglądania podglądu. Niczego nie zapisano.",
+  "agentTools.instructions.noFolder": "Otwórz folder przed zapisaniem instrukcji dla agentów.",
+  "agentTools.instructions.failed": "Nie udało się zapisać instrukcji dla agentów: {0}"
 }

@@ -1301,5 +1301,19 @@
   "agentTools.text.terminal": "In a new VS Code terminal:",
   "agentTools.text.outside": "Outside VS Code, use the full path of the launcher:",
   "agentTools.text.mcp": "To add the MCP server to a terminal agent such as Claude Code:",
-  "agentTools.text.trust": "ggl reads only the repositories on your trust list. It never writes to them."
+  "agentTools.text.trust": "ggl reads only the repositories on your trust list. It never writes to them.",
+  "agentTools.instructions.pickFolder": "Choose the workspace folder for the instructions",
+  "agentTools.instructions.pickTarget": "Choose where agents read the instructions",
+  "agentTools.instructions.preview": "{0}: instructions for ggl",
+  "agentTools.instructions.confirm": "Write these instructions to {0}?",
+  "agentTools.instructions.write": "Write",
+  "agentTools.instructions.written": "Wrote the ggl instructions to {0}.",
+  "agentTools.instructions.upToDate": "{0} already has the current ggl instructions.",
+  "agentTools.instructions.broken": "{0} has broken ggl markers. Fix or remove the <!-- ggl:start --> and <!-- ggl:end --> lines. Nothing was written.",
+  "agentTools.instructions.outside": "{0} leads outside the workspace folder, or nowhere. Nothing was written.",
+  "agentTools.instructions.notText": "{0} is not a UTF-8 text file of at most 1 MiB. Nothing was written.",
+  "agentTools.instructions.unsaved": "Save {0} first. Nothing was written.",
+  "agentTools.instructions.changed": "{0} changed while you looked at the preview. Nothing was written.",
+  "agentTools.instructions.noFolder": "Open a folder before writing agent instructions.",
+  "agentTools.instructions.failed": "Could not write the agent instructions: {0}"
 }

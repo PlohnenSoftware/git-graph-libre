@@ -1301,5 +1301,19 @@
   "agentTools.text.terminal": "In een nieuwe terminal van VS Code:",
   "agentTools.text.outside": "Buiten VS Code gebruik je het volledige pad van het startscript:",
   "agentTools.text.mcp": "De MCP-server toevoegen aan een terminalagent zoals Claude Code:",
-  "agentTools.text.trust": "ggl leest alleen de repository's op je vertrouwenslijst. Het schrijft er nooit in."
+  "agentTools.text.trust": "ggl leest alleen de repository's op je vertrouwenslijst. Het schrijft er nooit in.",
+  "agentTools.instructions.pickFolder": "Kies de werkruimtemap voor de instructies",
+  "agentTools.instructions.pickTarget": "Kies waar agents de instructies lezen",
+  "agentTools.instructions.preview": "{0}: instructies voor ggl",
+  "agentTools.instructions.confirm": "Deze instructies naar {0} schrijven?",
+  "agentTools.instructions.write": "Schrijven",
+  "agentTools.instructions.written": "De ggl-instructies zijn naar {0} geschreven.",
+  "agentTools.instructions.upToDate": "{0} bevat al de huidige ggl-instructies.",
+  "agentTools.instructions.broken": "{0} heeft beschadigde ggl-markeringen. Herstel of verwijder de regels <!-- ggl:start --> en <!-- ggl:end -->. Er is niets geschreven.",
+  "agentTools.instructions.outside": "{0} leidt buiten de werkruimtemap of nergens heen. Er is niets geschreven.",
+  "agentTools.instructions.notText": "{0} is geen UTF-8-tekstbestand van hooguit 1 MiB. Er is niets geschreven.",
+  "agentTools.instructions.unsaved": "Sla eerst {0} op. Er is niets geschreven.",
+  "agentTools.instructions.changed": "{0} is gewijzigd terwijl u het voorbeeld bekeek. Er is niets geschreven.",
+  "agentTools.instructions.noFolder": "Open een map voordat u instructies voor agents schrijft.",
+  "agentTools.instructions.failed": "Kan de instructies voor agents niet schrijven: {0}"
 }

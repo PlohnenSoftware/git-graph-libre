@@ -187,6 +187,7 @@
   "config.explorer.addToGitignore": "Show the \"Add to .gitignore\" action in the File Explorer context menu. Enabled by default.",
   "config.explorer.addToGitignore.title": "Explorer: Add to .gitignore",
   "command.setUpAgentTools": "Set Up Agent Tools",
+  "command.writeAgentInstructions": "Write Agent Instructions",
   "config.agentTools.enabled": "Let coding agents use `ggl`: put it on the path of VS Code's terminals and offer its read-only MCP server to VS Code's agents. Run **Git Graph Libre: Set Up Agent Tools** to choose the repositories it may read.",
   "config.agentTools.enabled.title": "Agent tools"
 }

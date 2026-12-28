@@ -183,6 +183,11 @@
       },
       {
         "category": "Git Graph Libre",
+        "command": "git-graph-libre.writeAgentInstructions",
+        "title": "%command.writeAgentInstructions%"
+      },
+      {
+        "category": "Git Graph Libre",
         "command": "git-graph-libre.clearAvatarCache",
         "title": "%command.clearAvatarCache%"
       },

@@ -1049,6 +1049,15 @@ export function createCommandManager(deps: CommandManagerDeps) {
     register("git-graph-libre.copyRecentLog", () => copyRecentLog());
     register("git-graph-libre.trustRepository", () => deps.trustRepository?.());
     register("git-graph-libre.setUpAgentTools", () => deps.setUpAgentTools?.());
+    register("git-graph-libre.writeAgentInstructions", async () => {
+      // Loaded on demand, like the rest of the agent tools.
+      const { createVsCodeInstructionsDeps, writeAgentInstructions } = await import(
+        "./agentTools/writeInstructions"
+      );
+      await writeAgentInstructions(
+        createVsCodeInstructionsDeps((line) => deps.outputChannel.appendLine(line))
+      );
+    });
     register("git-graph-libre.clearAvatarCache", () => {
       deps.avatarManager.clearCache();
     });

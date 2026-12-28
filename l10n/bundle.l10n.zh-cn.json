@@ -1301,5 +1301,19 @@
   "agentTools.text.terminal": "在新的 VS Code 终端中：",
   "agentTools.text.outside": "在 VS Code 之外，请使用启动脚本的完整路径：",
   "agentTools.text.mcp": "将 MCP 服务器添加到终端代理（例如 Claude Code）：",
-  "agentTools.text.trust": "ggl 只读取信任列表中的仓库，并且从不写入它们。"
+  "agentTools.text.trust": "ggl 只读取信任列表中的仓库，并且从不写入它们。",
+  "agentTools.instructions.pickFolder": "选择用于说明的工作区文件夹",
+  "agentTools.instructions.pickTarget": "选择代理读取说明的位置",
+  "agentTools.instructions.preview": "{0}：ggl 使用说明",
+  "agentTools.instructions.confirm": "要将这些说明写入 {0} 吗？",
+  "agentTools.instructions.write": "写入",
+  "agentTools.instructions.written": "已将 ggl 使用说明写入 {0}。",
+  "agentTools.instructions.upToDate": "{0} 中已是最新的 ggl 使用说明。",
+  "agentTools.instructions.broken": "{0} 中的 ggl 标记已损坏。请修复或删除 <!-- ggl:start --> 和 <!-- ggl:end --> 行。未写入任何内容。",
+  "agentTools.instructions.outside": "{0} 指向工作区文件夹之外或不存在的位置。未写入任何内容。",
+  "agentTools.instructions.notText": "{0} 不是不超过 1 MiB 的 UTF-8 文本文件。未写入任何内容。",
+  "agentTools.instructions.unsaved": "请先保存 {0}。未写入任何内容。",
+  "agentTools.instructions.changed": "查看预览期间 {0} 已发生更改。未写入任何内容。",
+  "agentTools.instructions.noFolder": "请先打开一个文件夹，再写入代理说明。",
+  "agentTools.instructions.failed": "无法写入代理说明：{0}"
 }

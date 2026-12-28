@@ -187,6 +187,7 @@
   "config.explorer.addToGitignore": "De actie \"Toevoegen aan .gitignore\" weergeven in het contextmenu van de Verkenner. Standaard ingeschakeld.",
   "config.explorer.addToGitignore.title": "Verkenner: Toevoegen aan .gitignore",
   "command.setUpAgentTools": "Agenthulpmiddelen instellen",
+  "command.writeAgentInstructions": "Instructies voor agents schrijven",
   "config.agentTools.enabled": "Laat programmeeragenten `ggl` gebruiken: zet het op het pad van de terminals van VS Code en bied de alleen-lezen MCP-server aan de agenten van VS Code aan. Voer **Git Graph Libre: Agenthulpmiddelen instellen** uit om te kiezen welke repository's het mag lezen.",
   "config.agentTools.enabled.title": "Agenthulpmiddelen"
 }

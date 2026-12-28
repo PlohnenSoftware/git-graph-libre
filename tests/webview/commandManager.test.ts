@@ -249,7 +249,8 @@ describe("command manager", () => {
       "git-graph-libre.switchGraphToWorktree",
       "git-graph-libre.trustRepository",
       "git-graph-libre.view",
-      "git-graph-libre.viewActiveEditorRepo"
+      "git-graph-libre.viewActiveEditorRepo",
+      "git-graph-libre.writeAgentInstructions"
     ]);
     expect(
       manager
@@ -281,7 +282,8 @@ describe("command manager", () => {
       "git-graph-libre.switchGraphToWorktree",
       "git-graph-libre.trustRepository",
       "git-graph-libre.view",
-      "git-graph-libre.viewActiveEditorRepo"
+      "git-graph-libre.viewActiveEditorRepo",
+      "git-graph-libre.writeAgentInstructions"
     ]);
   });
 
