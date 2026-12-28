@@ -373,139 +373,172 @@ impl Generator {
         };
         match event {
             Event::Create => {}
-            Event::EditLines => {
-                self.edit(&mut text);
-                tree.insert(path, Node::File(text));
-            }
-            Event::LineEndings => {
-                let crlf = !text.lines.iter().any(|line| line.ends_with('\r'));
-                let all = self.rng.chance(60);
-                for line in &mut text.lines {
-                    if all || self.rng.chance(30) {
-                        let bare = line.trim_end_matches('\r').to_string();
-                        *line = if crlf { bare + "\r" } else { bare };
-                    }
-                }
-                tree.insert(path, Node::File(text));
-            }
-            Event::FinalNewline => {
-                text.final_newline = !text.final_newline;
-                if self.rng.chance(50) {
-                    self.edit(&mut text);
-                }
-                tree.insert(path, Node::File(text));
-            }
-            Event::Rewrite => {
-                let share = self.rng.between(70, 100);
-                self.replace_share(&mut text, share);
+            Event::EditLines
+            | Event::LineEndings
+            | Event::FinalNewline
+            | Event::Rewrite
+            | Event::Executable
+            | Event::Nul => {
+                self.change(&mut text, event);
                 tree.insert(path, Node::File(text));
             }
             Event::Delete => self.delete(tree, &path),
-            Event::Recreate => {
-                let index = self.rng.below(self.graveyard.len().max(1));
-                let Some((old, mut node)) = self.graveyard.get(index).cloned() else {
-                    self.delete(tree, &path);
-                    return;
-                };
-                match tree.entry(old) {
-                    Entry::Occupied(occupied) => {
-                        let (old, node) = occupied.remove_entry();
-                        self.graveyard.push((old, node));
-                    }
-                    Entry::Vacant(vacant) => {
-                        if self.rng.chance(50) {
-                            node = Node::File(self.text());
-                        }
-                        vacant.insert(node);
-                    }
-                }
+            Event::Recreate => self.recreate(tree, &path),
+            Event::RenameExact => self.rename(tree, &path, text),
+            Event::RenameEdit => {
+                let share = self.rng.between(30, 70);
+                self.replace_share(&mut text, share);
+                self.rename(tree, &path, text);
             }
-            Event::RenameExact | Event::RenameEdit => {
-                if event == Event::RenameEdit {
-                    let share = self.rng.between(30, 70);
-                    self.replace_share(&mut text, share);
-                }
-                self.delete(tree, &path);
-                let new = self.path();
-                tree.insert(new, Node::File(text));
-            }
-            Event::RenameCrowd => {
-                if self.rng.chance(60) {
-                    self.edit(&mut text);
-                }
-                self.delete(tree, &path);
-                for _ in 0..self.rng.between(2, 6) {
-                    if let Some((other, _)) = self.some_file(tree) {
-                        self.delete(tree, &other);
-                    }
-                }
-                for _ in 0..self.rng.between(2, 6) {
-                    let new = self.path();
-                    let added = self.text();
-                    tree.insert(new, Node::File(added));
-                }
-                let new = self.path();
-                tree.insert(new, Node::File(text));
-            }
-            Event::CopyDelete => {
-                self.delete(tree, &path);
-                for _ in 0..2 {
-                    let mut copy = text.clone();
-                    if self.rng.chance(70) {
-                        let share = self.rng.between(5, 45);
-                        self.replace_share(&mut copy, share);
-                    }
-                    let new = self.path();
-                    tree.insert(new, Node::File(copy));
-                }
-            }
-            Event::Swap => {
-                if let Some((other, other_text)) = self.some_file(tree) {
-                    tree.insert(path, Node::File(other_text));
-                    tree.insert(other, Node::File(text));
-                }
-            }
+            Event::RenameCrowd => self.rename_in_a_crowd(tree, &path, text),
+            Event::CopyDelete => self.copy_and_delete(tree, &path, &text),
+            Event::Swap => self.swap(tree, path, text),
             Event::Symlink => self.toggle_symlink(tree, path, &text),
+            Event::Directory => self.toggle_directory(tree, &path, text),
+            Event::Submodule => self.toggle_submodule(tree, path, text),
+        }
+    }
+
+    /// The events that change one file where it is.
+    fn change(&mut self, text: &mut Text, event: Event) {
+        match event {
+            Event::EditLines => self.edit(text),
+            Event::LineEndings => self.change_line_endings(text),
+            Event::FinalNewline => {
+                text.final_newline = !text.final_newline;
+                if self.rng.chance(50) {
+                    self.edit(text);
+                }
+            }
+            Event::Rewrite => {
+                let share = self.rng.between(70, 100);
+                self.replace_share(text, share);
+            }
             Event::Executable => {
                 text.executable = !text.executable;
                 if self.rng.chance(30) {
-                    self.edit(&mut text);
-                }
-                tree.insert(path, Node::File(text));
-            }
-            Event::Directory => self.toggle_directory(tree, &path, text),
-            Event::Submodule => {
-                let modules: Vec<String> = tree
-                    .iter()
-                    .filter(|(_, node)| matches!(node, Node::Module(_)))
-                    .map(|(path, _)| path.clone())
-                    .collect();
-                match self.rng.pick(&modules).filter(|_| self.rng_coin()) {
-                    Some(module) => {
-                        let module = module.clone();
-                        let back = self.previous_text(&module).unwrap_or(text);
-                        tree.insert(module, Node::File(back));
-                    }
-                    None => {
-                        self.graveyard.push((path.clone(), Node::File(text)));
-                        tree.insert(path, Node::Module(self.rng.next()));
-                    }
+                    self.edit(text);
                 }
             }
-            Event::Nul => {
-                if text.lines.iter().any(|line| line.contains('\0')) {
-                    for line in &mut text.lines {
-                        line.retain(|c| c != '\0');
-                    }
-                } else if !text.lines.is_empty() {
-                    let at = self.rng.below(text.lines.len());
-                    text.lines[at].insert(0, '\0');
-                }
-                if self.rng.chance(40) {
-                    self.edit(&mut text);
-                }
-                tree.insert(path, Node::File(text));
+            Event::Nul => self.toggle_nul(text),
+            _ => unreachable!("{event:?} does not change a file in place"),
+        }
+    }
+
+    /// Switch all or some lines between LF and CRLF.
+    fn change_line_endings(&mut self, text: &mut Text) {
+        let crlf = !text.lines.iter().any(|line| line.ends_with('\r'));
+        let all = self.rng.chance(60);
+        for line in &mut text.lines {
+            if all || self.rng.chance(30) {
+                let bare = line.trim_end_matches('\r').to_string();
+                *line = if crlf { bare + "\r" } else { bare };
             }
+        }
+    }
+
+    /// Bring back a deleted path, or delete `path` if nothing was deleted yet.
+    fn recreate(&mut self, tree: &mut Tree, path: &str) {
+        let index = self.rng.below(self.graveyard.len().max(1));
+        let Some((old, mut node)) = self.graveyard.get(index).cloned() else {
+            self.delete(tree, path);
+            return;
+        };
+        match tree.entry(old) {
+            Entry::Occupied(occupied) => {
+                let (old, node) = occupied.remove_entry();
+                self.graveyard.push((old, node));
+            }
+            Entry::Vacant(vacant) => {
+                if self.rng.chance(50) {
+                    node = Node::File(self.text());
+                }
+                vacant.insert(node);
+            }
+        }
+    }
+
+    /// Move `text` from `path` to a new path.
+    fn rename(&mut self, tree: &mut Tree, path: &str, text: Text) {
+        self.delete(tree, path);
+        let new = self.path();
+        tree.insert(new, Node::File(text));
+    }
+
+    /// Rename a file while other files are deleted and added.
+    fn rename_in_a_crowd(&mut self, tree: &mut Tree, path: &str, mut text: Text) {
+        if self.rng.chance(60) {
+            self.edit(&mut text);
+        }
+        self.delete(tree, path);
+        for _ in 0..self.rng.between(2, 6) {
+            if let Some((other, _)) = self.some_file(tree) {
+                self.delete(tree, &other);
+            }
+        }
+        for _ in 0..self.rng.between(2, 6) {
+            let new = self.path();
+            let added = self.text();
+            tree.insert(new, Node::File(added));
+        }
+        let new = self.path();
+        tree.insert(new, Node::File(text));
+    }
+
+    /// Replace a file by two copies of it, each possibly edited.
+    fn copy_and_delete(&mut self, tree: &mut Tree, path: &str, text: &Text) {
+        self.delete(tree, path);
+        for _ in 0..2 {
+            let mut copy = text.clone();
+            if self.rng.chance(70) {
+                let share = self.rng.between(5, 45);
+                self.replace_share(&mut copy, share);
+            }
+            let new = self.path();
+            tree.insert(new, Node::File(copy));
+        }
+    }
+
+    /// Exchange the content of two files.
+    fn swap(&mut self, tree: &mut Tree, path: String, text: Text) {
+        if let Some((other, other_text)) = self.some_file(tree) {
+            tree.insert(path, Node::File(other_text));
+            tree.insert(other, Node::File(text));
+        }
+    }
+
+    /// Turn a file into a submodule, or a submodule back into a file.
+    fn toggle_submodule(&mut self, tree: &mut Tree, path: String, text: Text) {
+        let modules: Vec<String> = tree
+            .iter()
+            .filter(|(_, node)| matches!(node, Node::Module(_)))
+            .map(|(path, _)| path.clone())
+            .collect();
+        match self.rng.pick(&modules).filter(|_| self.rng_coin()) {
+            Some(module) => {
+                let module = module.clone();
+                let back = self.previous_text(&module).unwrap_or(text);
+                tree.insert(module, Node::File(back));
+            }
+            None => {
+                self.graveyard.push((path.clone(), Node::File(text)));
+                tree.insert(path, Node::Module(self.rng.next()));
+            }
+        }
+    }
+
+    /// Put a NUL byte into a file, or take out those it has.
+    fn toggle_nul(&mut self, text: &mut Text) {
+        if text.lines.iter().any(|line| line.contains('\0')) {
+            for line in &mut text.lines {
+                line.retain(|c| c != '\0');
+            }
+        } else if !text.lines.is_empty() {
+            let at = self.rng.below(text.lines.len());
+            text.lines[at].insert(0, '\0');
+        }
+        if self.rng.chance(40) {
+            self.edit(text);
         }
     }
 
@@ -596,28 +629,9 @@ impl Generator {
         paths.dedup();
         let mut merged = Tree::new();
         for path in paths {
-            let nodes: Vec<&Node> = sides.iter().filter_map(|tree| tree.get(path)).collect();
-            if nodes.len() < sides.len() && !self.rng.chance(65) {
-                continue;
+            if let Some(node) = self.merge_path(sides, path) {
+                merged.insert(path.clone(), node);
             }
-            let Some(&first) = nodes.first() else {
-                continue;
-            };
-            let mut node = first.clone();
-            if nodes.iter().any(|&other| other != first) {
-                node = (*self.rng.pick(&nodes).expect("a side")).clone();
-                if let Node::File(text) = &mut node {
-                    if self.rng.chance(55) {
-                        self.mix(text, &nodes);
-                    }
-                }
-            }
-            if let Node::File(text) = &mut node {
-                if self.rng.chance(8) {
-                    self.edit(text);
-                }
-            }
-            merged.insert(path.clone(), node);
         }
         // A path cannot be a file and a directory at once.
         let paths: Vec<String> = merged.keys().cloned().collect();
@@ -629,6 +643,30 @@ impl Generator {
             })
         });
         merged
+    }
+
+    /// What a merge of `sides` holds at `path`, or `None` if it drops the path.
+    fn merge_path(&mut self, sides: &[&Tree], path: &str) -> Option<Node> {
+        let nodes: Vec<&Node> = sides.iter().filter_map(|tree| tree.get(path)).collect();
+        if nodes.len() < sides.len() && !self.rng.chance(65) {
+            return None;
+        }
+        let &first = nodes.first()?;
+        let mut node = first.clone();
+        if nodes.iter().any(|&other| other != first) {
+            node = (*self.rng.pick(&nodes).expect("a side")).clone();
+            if let Node::File(text) = &mut node {
+                if self.rng.chance(55) {
+                    self.mix(text, &nodes);
+                }
+            }
+        }
+        if let Node::File(text) = &mut node {
+            if self.rng.chance(8) {
+                self.edit(text);
+            }
+        }
+        Some(node)
     }
 
     /// Take alternating blocks from the sides' versions of one file.
@@ -668,15 +706,7 @@ impl Generator {
 
     /// A history whose last commit is `HEAD`.
     fn history(&mut self, events: &[(Event, u64)]) -> Vec<Commit> {
-        let mut root = Tree::new();
-        for _ in 0..self.rng.between(4, 8) {
-            self.apply(&mut root, Event::Create);
-        }
-        let mut commits = vec![Commit {
-            parents: Vec::new(),
-            tree: root,
-            date: 1_600_000_000,
-        }];
+        let mut commits = vec![self.root_commit()];
         let mut heads = vec![0];
         let target = self.rng.between(30, 60);
         while commits.len() < target || heads.len() > 1 {
@@ -687,55 +717,12 @@ impl Generator {
                     .pick(&[60, 60, 60, 60, 60, 1, 0, 0, -90, -600])
                     .expect("steps");
             if heads.len() > 1 && (finishing || self.rng.chance(20)) {
-                let into = if finishing {
-                    0
-                } else {
-                    self.rng.below(heads.len())
-                };
-                let mut others: Vec<usize> = (0..heads.len()).filter(|&i| i != into).collect();
-                let mut parents = vec![heads[into]];
-                let wanted = if self.rng.chance(15) { 2 } else { 1 };
-                let mut merged_branches = Vec::new();
-                while merged_branches.len() < wanted && !others.is_empty() {
-                    let branch = others.remove(self.rng.below(others.len()));
-                    if !parents.contains(&heads[branch]) {
-                        parents.push(heads[branch]);
-                    }
-                    merged_branches.push(branch);
-                }
-                if parents.len() > 1 {
-                    let sides: Vec<&Tree> = parents.iter().map(|&p| &commits[p].tree).collect();
-                    let tree = self.merge(&sides);
-                    heads[into] = commits.len();
-                    commits.push(Commit {
-                        parents,
-                        tree,
-                        date,
-                    });
-                }
-                if finishing || self.rng.chance(60) {
-                    merged_branches.sort_unstable();
-                    for branch in merged_branches.into_iter().rev() {
-                        heads.remove(branch);
-                    }
-                }
+                self.merge_step(&mut commits, &mut heads, finishing, date);
             } else if heads.len() < 4 && self.rng.chance(12) {
                 let head = *self.rng.pick(&heads).expect("a head");
                 heads.push(head);
             } else {
-                let branch = self.rng.below(heads.len());
-                let parent = heads[branch];
-                let mut tree = commits[parent].tree.clone();
-                for _ in 0..self.rng.between(1, 3) {
-                    let event = self.event(events);
-                    self.apply(&mut tree, event);
-                }
-                heads[branch] = commits.len();
-                commits.push(Commit {
-                    parents: vec![parent],
-                    tree,
-                    date,
-                });
+                self.commit_step(events, &mut commits, &mut heads, date);
             }
         }
         // `HEAD` is the last commit; make sure it is the remaining branch.
@@ -749,6 +736,83 @@ impl Generator {
             commits.push(commit);
         }
         commits
+    }
+
+    fn root_commit(&mut self) -> Commit {
+        let mut root = Tree::new();
+        for _ in 0..self.rng.between(4, 8) {
+            self.apply(&mut root, Event::Create);
+        }
+        Commit {
+            parents: Vec::new(),
+            tree: root,
+            date: 1_600_000_000,
+        }
+    }
+
+    /// Merge one or two of the other branches into one, and often end them there.
+    fn merge_step(
+        &mut self,
+        commits: &mut Vec<Commit>,
+        heads: &mut Vec<usize>,
+        finishing: bool,
+        date: i64,
+    ) {
+        let into = if finishing {
+            0
+        } else {
+            self.rng.below(heads.len())
+        };
+        let mut others: Vec<usize> = (0..heads.len()).filter(|&i| i != into).collect();
+        let mut parents = vec![heads[into]];
+        let wanted = if self.rng.chance(15) { 2 } else { 1 };
+        let mut merged_branches = Vec::new();
+        while merged_branches.len() < wanted && !others.is_empty() {
+            let branch = others.remove(self.rng.below(others.len()));
+            if !parents.contains(&heads[branch]) {
+                parents.push(heads[branch]);
+            }
+            merged_branches.push(branch);
+        }
+        if parents.len() > 1 {
+            let sides: Vec<&Tree> = parents.iter().map(|&p| &commits[p].tree).collect();
+            let tree = self.merge(&sides);
+            heads[into] = commits.len();
+            commits.push(Commit {
+                parents,
+                tree,
+                date,
+            });
+        }
+        if finishing || self.rng.chance(60) {
+            merged_branches.sort_unstable();
+            for branch in merged_branches.into_iter().rev() {
+                heads.remove(branch);
+            }
+        }
+    }
+
+    /// Add a commit with a few events to one branch.
+    fn commit_step(
+        &mut self,
+        events: &[(Event, u64)],
+        commits: &mut Vec<Commit>,
+        heads: &mut [usize],
+        date: i64,
+    ) {
+        let branch = self.rng.below(heads.len());
+        let parent = heads[branch];
+        let mut tree = commits[parent].tree.clone();
+        for _ in 0..self.rng.between(1, 3) {
+            let event = self.event(events);
+            self.apply(&mut tree, event);
+        }
+        heads[branch] = commits.len();
+        commits.push(Commit {
+            parents: vec![parent],
+            tree,
+            date,
+        });
     }
 
     fn attributes(&mut self, tree: &Tree) -> String {
@@ -775,11 +839,6 @@ impl Generator {
 // ---------------------------------------------------------------------------------------------
 
 fn import_stream(commits: &[Commit]) -> Vec<u8> {
-    fn data(stream: &mut Vec<u8>, bytes: &[u8]) {
-        writeln!(stream, "data {}", bytes.len()).expect("writing to memory");
-        stream.extend_from_slice(bytes);
-        stream.push(b'\n');
-    }
     let mut stream = Vec::new();
     for (index, commit) in commits.iter().enumerate() {
         let date = commit.date;
@@ -791,31 +850,41 @@ fn import_stream(commits: &[Commit]) -> Vec<u8> {
             index + 1
         )
         .expect("writing to memory");
-        data(&mut stream, format!("commit {index}\n").as_bytes());
+        write_data(&mut stream, format!("commit {index}\n").as_bytes());
         for (number, parent) in commit.parents.iter().enumerate() {
             let keyword = if number == 0 { "from" } else { "merge" };
             writeln!(stream, "{keyword} :{}", parent + 1).expect("writing to memory");
         }
         stream.extend_from_slice(b"deleteall\n");
         for (path, node) in &commit.tree {
-            match node {
-                Node::File(text) => {
-                    let mode = if text.executable { "100755" } else { "100644" };
-                    writeln!(stream, "M {mode} inline {path}").expect("writing to memory");
-                    data(&mut stream, &text.bytes());
-                }
-                Node::Link(target) => {
-                    writeln!(stream, "M 120000 inline {path}").expect("writing to memory");
-                    data(&mut stream, target.as_bytes());
-                }
-                Node::Module(id) => {
-                    writeln!(stream, "M 160000 {id:040x} {path}").expect("writing to memory");
-                }
-            }
+            write_node(&mut stream, path, node);
         }
         stream.push(b'\n');
     }
     stream
+}
+
+fn write_data(stream: &mut Vec<u8>, bytes: &[u8]) {
+    writeln!(stream, "data {}", bytes.len()).expect("writing to memory");
+    stream.extend_from_slice(bytes);
+    stream.push(b'\n');
+}
+
+fn write_node(stream: &mut Vec<u8>, path: &str, node: &Node) {
+    match node {
+        Node::File(text) => {
+            let mode = if text.executable { "100755" } else { "100644" };
+            writeln!(stream, "M {mode} inline {path}").expect("writing to memory");
+            write_data(stream, &text.bytes());
+        }
+        Node::Link(target) => {
+            writeln!(stream, "M 120000 inline {path}").expect("writing to memory");
+            write_data(stream, target.as_bytes());
+        }
+        Node::Module(id) => {
+            writeln!(stream, "M 160000 {id:040x} {path}").expect("writing to memory");
+        }
+    }
 }
 
 fn git(directory: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, String> {
@@ -1197,33 +1266,23 @@ fn catching(compare: impl FnOnce() -> Verdict) -> Verdict {
         .unwrap_or_else(|_| Verdict::Different("the engine panicked (see above)".to_string()))
 }
 
-fn run_seed(theme: &Theme, seed: u64, report: &Mutex<Report>) {
-    let mut generator = Generator {
-        rng: Rng(seed.wrapping_mul(0x0001_0000_0001) ^ (theme.salt << 56)),
-        next_line: 0,
-        next_path: 0,
-        graveyard: Vec::new(),
-    };
-    let mut commits = generator.history(theme.events);
-    let commit_graph = generator.rng.chance(35);
-    if theme.attributes && generator.rng.chance(50) {
-        let head = commits.last_mut().expect("a history");
-        let text = generator.attributes(&head.tree);
-        let lines = text.lines().map(str::to_string).collect();
-        head.tree.insert(
-            ".gitattributes".to_string(),
-            Node::File(Text {
-                lines,
-                final_newline: true,
-                executable: false,
-            }),
-        );
-    }
+/// Give the last commit a `.gitattributes` that marks some of its files as binary.
+fn add_attributes(generator: &mut Generator, commits: &mut [Commit]) {
+    let head = commits.last_mut().expect("a history");
+    let text = generator.attributes(&head.tree);
+    let lines = text.lines().map(str::to_string).collect();
+    head.tree.insert(
+        ".gitattributes".to_string(),
+        Node::File(Text {
+            lines,
+            final_newline: true,
+            executable: false,
+        }),
+    );
+}
 
-    let directory = tempfile::tempdir().expect("temporary directory");
-    let hashes = build(directory.path(), &commits, commit_graph);
-    let repo = Repo::discover(directory.path()).expect("could not open the fixture repository");
-
+/// The files to blame, each as a commit number and a path.
+fn requests(generator: &mut Generator, commits: &[Commit]) -> Vec<(usize, String)> {
     // Every path of `HEAD`, then a few paths of some older revisions.
     let head = commits.len() - 1;
     let mut requests: Vec<(usize, String)> = commits[head]
@@ -1246,6 +1305,51 @@ fn run_seed(theme: &Theme, seed: u64, report: &Mutex<Report>) {
             requests.push((head, name.to_string()));
         }
     }
+    requests
+}
+
+/// Every verdict on one requested file, each with its description and what was requested.
+fn compare(
+    directory: &Path,
+    repo: &Repo,
+    path: &str,
+    revision: &str,
+    hash: &str,
+    node: Option<&Node>,
+    (what, kind): (String, Kind),
+) -> Vec<(String, Kind, Verdict)> {
+    let verdict = catching(|| compare_core(directory, repo, path, revision, node));
+    let mut verdicts = vec![(what.clone(), kind, verdict)];
+    if kind == Kind::Link {
+        let verdict = catching(|| match blame_directly(directory, path, hash) {
+            Ok(engine) => against_git(directory, path, revision, &engine),
+            Err(error) => Verdict::Declined(format!("ggl-blame: {error}")),
+        });
+        // Nothing may be declined here: the request goes past the `ggl-core` refusal.
+        verdicts.push((format!("ggl-blame directly, {what}"), Kind::File, verdict));
+    }
+    verdicts
+}
+
+fn run_seed(theme: &Theme, seed: u64, report: &Mutex<Report>) {
+    let mut generator = Generator {
+        rng: Rng(seed.wrapping_mul(0x0001_0000_0001) ^ (theme.salt << 56)),
+        next_line: 0,
+        next_path: 0,
+        graveyard: Vec::new(),
+    };
+    let mut commits = generator.history(theme.events);
+    let commit_graph = generator.rng.chance(35);
+    if theme.attributes && generator.rng.chance(50) {
+        add_attributes(&mut generator, &mut commits);
+    }
+
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let hashes = build(directory.path(), &commits, commit_graph);
+    let repo = Repo::discover(directory.path()).expect("could not open the fixture repository");
+
+    let head = commits.len() - 1;
+    let requests = requests(&mut generator, &commits);
 
     let mut passed = true;
     for (at, path) in requests {
@@ -1255,19 +1359,15 @@ fn run_seed(theme: &Theme, seed: u64, report: &Mutex<Report>) {
         let what = format!(
             "path {path} at {revision} (commit {at} of {head}, {kind:?}, commit-graph {commit_graph})"
         );
-        let verdict =
-            catching(|| compare_core(directory.path(), &repo, &path, revision, tree.get(&path)));
-        let mut verdicts = vec![(what.clone(), kind, verdict)];
-        if kind == Kind::Link {
-            let verdict = catching(
-                || match blame_directly(directory.path(), &path, &hashes[at]) {
-                    Ok(engine) => against_git(directory.path(), &path, revision, &engine),
-                    Err(error) => Verdict::Declined(format!("ggl-blame: {error}")),
-                },
-            );
-            // Nothing may be declined here: the request goes past the `ggl-core` refusal.
-            verdicts.push((format!("ggl-blame directly, {what}"), Kind::File, verdict));
-        }
+        let verdicts = compare(
+            directory.path(),
+            &repo,
+            &path,
+            revision,
+            &hashes[at],
+            tree.get(&path),
+            (what, kind),
+        );
         let mut report = report.lock().expect("report");
         for (what, kind, verdict) in verdicts {
             passed &= report.add(seed, &what, kind, verdict);
