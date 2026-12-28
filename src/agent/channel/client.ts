@@ -2,6 +2,7 @@
 
 import * as fs from "node:fs";
 import * as net from "node:net";
+import * as os from "node:os";
 
 import { AgentError } from "../envelope";
 import {
@@ -12,9 +13,9 @@ import {
   folderProblem,
   greeting,
   isGreeting,
-  isRunning,
   lineReader,
   parseStatusAnswer,
+  processState,
   readRegistrations,
   type Secrets,
   type StatusAnswer,
@@ -26,12 +27,22 @@ export const MAX_WINDOWS = 16;
 
 export type Survey = {
   answers: StatusAnswer[];
-  /** Registered and running, but gave no valid answer. */
+  /** Something listens, but gave no valid answer. */
   silent: number;
   /** Registered by a version with other messages. */
   otherVersion: number;
   notAsked: number;
+  /**
+   * Registered, but crashed or out of reach: of another computer, or with a
+   * process that can't be seen from here.
+   */
+  passedOver: number;
 };
+
+type Reply = StatusAnswer | "silent" | "nobody";
+
+/** What connecting to a pipe or socket says when nothing listens there. */
+const NOBODY_LISTENS: readonly (string | undefined)[] = ["ENOENT", "ECONNREFUSED"];
 
 /** One connection: nothing about a repository is sent before the window has shown its token. */
 function askWindow(
@@ -39,33 +50,35 @@ function askWindow(
   secrets: Secrets,
   request: StatusRequest,
   timeoutMs: number
-): Promise<StatusAnswer | null> {
+): Promise<Reply> {
   return new Promise((resolve) => {
     const socket = net.createConnection(address);
-    const finish = (answer: StatusAnswer | null) => {
+    const finish = (reply: Reply) => {
       clearTimeout(timer);
       socket.destroy();
-      resolve(answer);
+      resolve(reply);
     };
-    const timer = setTimeout(finish, timeoutMs, null);
+    const timer = setTimeout(finish, timeoutMs, "silent");
     let proven = false;
     const read = lineReader(
       (line) => {
         if (socket.destroyed) return;
         if (proven) {
-          finish(parseStatusAnswer(line));
+          finish(parseStatusAnswer(line) ?? "silent");
         } else if (isGreeting(line, secrets.windowToken)) {
           proven = true;
           socket.write(encode(request));
         } else {
-          finish(null);
+          finish("silent");
         }
       },
-      () => finish(null)
+      () => finish("silent")
     );
     socket.on("data", read);
-    socket.on("error", () => finish(null));
-    socket.on("close", () => finish(null));
+    socket.on("error", (error: NodeJS.ErrnoException) =>
+      finish(NOBODY_LISTENS.includes(error.code) ? "nobody" : "silent")
+    );
+    socket.on("close", () => finish("silent"));
     socket.once("connect", () => socket.write(greeting(secrets.token)));
   });
 }
@@ -76,22 +89,29 @@ export async function askWindows(
   dir: string = channelDir(),
   timeoutMs: number = CONNECTION_MS
 ): Promise<Survey> {
-  const survey: Survey = { answers: [], silent: 0, otherVersion: 0, notAsked: 0 };
-  if (!fs.existsSync(dir)) return survey;
+  if (!fs.existsSync(dir)) {
+    return { answers: [], silent: 0, otherVersion: 0, notAsked: 0, passedOver: 0 };
+  }
   const problem = folderProblem(dir);
   if (problem !== null) throw new AgentError("failed", problem);
 
-  const running = readRegistrations(dir).filter(({ pid }) => isRunning(pid));
+  const registered = readRegistrations(dir);
+  const running = registered.filter(
+    ({ host, pid }) => host === os.hostname() && processState(pid) === "running"
+  );
   const known = running.flatMap(({ id, secrets }) => (secrets === null ? [] : [{ id, secrets }]));
-  survey.otherVersion = running.length - known.length;
-  survey.notAsked = Math.max(0, known.length - MAX_WINDOWS);
-  const answers = await Promise.all(
-    known.slice(0, MAX_WINDOWS).map(({ id, secrets }) => {
+  const replies = await Promise.all(
+    known.slice(0, MAX_WINDOWS).map(({ id, secrets }): Reply | Promise<Reply> => {
       const address = channelAddress(dir, id);
-      return address === null ? null : askWindow(address, secrets, request, timeoutMs);
+      return address === null ? "nobody" : askWindow(address, secrets, request, timeoutMs);
     })
   );
-  survey.answers = answers.filter((answer) => answer !== null);
-  survey.silent = answers.length - survey.answers.length;
-  return survey;
+  const count = (kind: Reply) => replies.filter((reply) => reply === kind).length;
+  return {
+    answers: replies.filter((reply) => typeof reply === "object"),
+    silent: count("silent"),
+    otherVersion: running.length - known.length,
+    notAsked: known.length - replies.length,
+    passedOver: registered.length - running.length + count("nobody")
+  };
 }

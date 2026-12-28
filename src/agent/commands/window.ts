@@ -17,6 +17,16 @@ function counted(count: number, one: string, many: string): string[] {
   return [count === 1 ? `1 window ${one}` : `${count} windows ${many}`];
 }
 
+/** Why a window may be open although none was found. */
+function notFound(passedOver: number): string[] {
+  const reasons =
+    "crashed, run as administrator, or not visible from this sandbox, container or computer";
+  return [
+    ...counted(passedOver, `was passed over: ${reasons}`, `were passed over: ${reasons}`),
+    "only windows on this system with git-graph-libre.agentTools.enabled on can be found"
+  ];
+}
+
 async function status(context: CommandContext, input: CommandInput): Promise<Answer> {
   const { repo } = await openTrustedRepo(context, input.repo);
   const found = await askWindows({ request: "status", commonDir: repo.commonDir });
@@ -36,9 +46,7 @@ async function status(context: CommandContext, input: CommandInput): Promise<Ans
     ...open
       .filter(({ folders, total }) => total > folders.length)
       .map(({ folders, total }) => `folders: ${folders.length} of ${total} shown`),
-    ...(open.length === 0
-      ? ["only windows on this system with git-graph-libre.agentTools.enabled on can be found"]
-      : [])
+    ...(open.length === 0 ? notFound(found.passedOver) : [])
   ];
   return { repo: { root: repo.root, commonDir: repo.commonDir }, data, limits };
 }

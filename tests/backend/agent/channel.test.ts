@@ -126,6 +126,17 @@ async function deadPid(): Promise<number> {
   return child.pid ?? 0;
 }
 
+/** Kills a process that listens, so that its socket's file stays. Answers its number. */
+async function leaveSocket(address: string): Promise<number> {
+  const script = `require("node:net").createServer().listen(process.argv[1], () => console.log("up"))`;
+  const child = cp.spawn(process.execPath, ["-e", script, address]);
+  await once(child.stdout, "data");
+  child.kill("SIGKILL");
+  await once(child, "exit");
+  expect(fs.existsSync(address)).toBe(true);
+  return child.pid ?? 0;
+}
+
 function register(id: string, fields: object = {}): string {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, `${id}.json`);
@@ -322,7 +333,8 @@ describe("a window that listens", () => {
       answers: [{ version: "9.8.7", folders: [repo, worktree], total: 2 }],
       silent: 0,
       otherVersion: 0,
-      notAsked: 0
+      notAsked: 0,
+      passedOver: 0
     });
   });
 
@@ -502,6 +514,57 @@ describe("the setting, the workspace's trust and the end of a window", () => {
     expect(await answersAt(second.address)).toBe(false);
   });
 
+  it("closes a connection that is open when it stops", async () => {
+    // Longer than the test may take: only stopping can close the connection.
+    const window = await openWindow({ connectionMs: 600_000 });
+    const { address, secrets } = registered();
+    const socket = net.createConnection(address);
+    socket.on("error", () => undefined);
+    await once(socket, "connect");
+    socket.write(greeting(secrets.token));
+    await once(socket, "data");
+    const closed = once(socket, "close");
+    window.dispose();
+    await closed;
+  }, 10_000);
+
+  it("answers no request once it is not allowed to, even before it stops", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    const commonDir = await commonDirOf(repo);
+    let enabled = true;
+    let workspaceTrusted = true;
+    const window = await openWindow({
+      enabled: () => enabled,
+      workspaceTrusted: () => workspaceTrusted,
+      repositories: () => [repo]
+    });
+    expect((await askWindows(status(commonDir))).answers).toHaveLength(1);
+    workspaceTrusted = false;
+    expect((await askWindows(status(commonDir))).answers).toEqual([]);
+    [enabled, workspaceTrusted] = [false, true];
+    expect((await askWindows(status(commonDir))).answers).toEqual([]);
+    expect(window.log).toEqual([expect.stringContaining("not trusted")]);
+  });
+
+  it("stops and says so when listening fails, and can start again", async () => {
+    const listen = vi.spyOn(net.Server.prototype, "listen");
+    try {
+      const window = await openWindow();
+      const { id, address } = registered();
+      const [server] = listen.mock.contexts as net.Server[];
+      makeUndeletable(path.join(dir, `${id}.json`));
+      expect(() => server.emit("error", new Error("broken"))).not.toThrow();
+      expect(window.log[0]).toContain("window channel stopped: broken");
+      expect(await answersAt(address)).toBe(false);
+      fs.rmdirSync(path.join(dir, `${id}.json`));
+      await window.sync();
+      expect(registered().id).not.toBe(id);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("leaves nothing behind when it is disposed, also while it starts", async () => {
     const window = await openWindow();
     window.dispose();
@@ -532,7 +595,8 @@ describe("files and names a crashed window left behind", () => {
       answers: [],
       silent: 0,
       otherVersion: 0,
-      notAsked: 0
+      notAsked: 0,
+      passedOver: 1
     });
     expect(connections).toBe(0);
     expect(fs.existsSync(file)).toBe(true);
@@ -555,6 +619,22 @@ describe("files and names a crashed window left behind", () => {
     expect(found.toSorted((a, b) => a - b)).toEqual([pid, process.pid].toSorted((a, b) => a - b));
   });
 
+  it("keeps the file of a process that it may not look at", async () => {
+    // What a window that runs as administrator looks like to one that doesn't.
+    const file = register(ID);
+    const denied = Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => {
+      throw denied;
+    });
+    try {
+      await openWindow();
+      expect(kill).toHaveBeenCalled();
+      expect(fs.existsSync(file)).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("leaves the files of other computers and of running windows alone", async () => {
     const elsewhere = register("1".repeat(16), { pid: await deadPid(), host: "elsewhere" });
     const alive = register("2".repeat(16));
@@ -566,20 +646,29 @@ describe("files and names a crashed window left behind", () => {
   it.runIf(posix)("removes the socket of a killed process", async () => {
     register(ID);
     const address = channelAddress(dir, ID) ?? "";
-    const script = `require("node:net").createServer().listen(process.argv[1], () => console.log("up"))`;
-    const child = cp.spawn(process.execPath, ["-e", script, address]);
-    await once(child.stdout, "data");
-    child.kill("SIGKILL");
-    await once(child, "exit");
-    register(ID, { pid: child.pid });
+    register(ID, { pid: await leaveSocket(address) });
     expect(fs.existsSync(address)).toBe(true);
     await openWindow();
     expect(fs.existsSync(address)).toBe(false);
   });
 
-  it("counts a registered process that does not listen as silent", async () => {
+  it("does not ask a window of another computer, whatever its process number", async () => {
+    register(ID, { host: "elsewhere" });
+    let connections = 0;
+    await impostor(ID, () => connections++);
+    expect(await askWindows(status("/r"))).toMatchObject({ silent: 0, passedOver: 1 });
+    expect(connections).toBe(0);
+  });
+
+  it("sees no window where nothing listens, when the process number is in use again", async () => {
     register(ID);
-    expect(await askWindows(status("/r"))).toMatchObject({ answers: [], silent: 1 });
+    expect(await askWindows(status("/r"))).toMatchObject({ silent: 0, passedOver: 1 });
+  });
+
+  it.runIf(posix)("sees no window behind the socket of a killed process", async () => {
+    register(ID);
+    await leaveSocket(channelAddress(dir, ID) ?? "");
+    expect(await askWindows(status("/r"))).toMatchObject({ silent: 0, passedOver: 1 });
   });
 
   it("tells a process that took the name neither the repository nor believes it", async () => {
@@ -630,13 +719,14 @@ describe("files and names a crashed window left behind", () => {
       answers: [],
       silent: 0,
       otherVersion: 1,
-      notAsked: 0
+      notAsked: 0,
+      passedOver: 1
     });
   });
 
   it("asks a limited number of windows", async () => {
     for (let i = 0; i < MAX_WINDOWS + 2; i++) register(i.toString(16).padStart(16, "0"));
-    expect(await askWindows(status("/r"))).toMatchObject({ silent: MAX_WINDOWS, notAsked: 2 });
+    expect(await askWindows(status("/r"))).toMatchObject({ passedOver: MAX_WINDOWS, notAsked: 2 });
   });
 });
 
@@ -654,6 +744,20 @@ describe("ggl window status", () => {
     });
     expect(fs.existsSync(dir)).toBe(false);
     expect((await ggl(["window"], repo)).out).toContain("window: none has this repository open");
+  });
+
+  it("says that a window was passed over, as in a sandbox that hides its process", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    register(ID, { pid: await deadPid() });
+    const { envelope } = await gglJson(["window", "status"], repo);
+    expect(envelope.limits).toContainEqual(
+      expect.stringMatching(/^1 window was passed over.*sandbox/)
+    );
+    // Of no interest once a window has the repository open.
+    await openWindow({ repositories: () => [repo] });
+    register(ID, { host: "elsewhere" });
+    expect((await gglJson(["window", "status"], repo)).envelope.limits).toEqual([]);
   });
 
   it("names the window that has it open, and counts the others", async () => {

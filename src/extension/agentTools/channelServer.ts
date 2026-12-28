@@ -20,11 +20,11 @@ import {
   folderProblem,
   greeting,
   isGreeting,
-  isRunning,
   lineReader,
   MAX_FOLDERS,
   PROTOCOL_VERSION,
   parseRequest,
+  processState,
   type Registration,
   readRegistrations,
   type Secrets,
@@ -63,7 +63,7 @@ function prepareFolder(dir: string): void {
 /** Removes what windows of this computer left behind when they crashed. */
 function removeLeftovers(dir: string): void {
   for (const { id, host, pid } of readRegistrations(dir)) {
-    if (host !== os.hostname() || isRunning(pid)) continue;
+    if (host !== os.hostname() || processState(pid) !== "gone") continue;
     try {
       fs.rmSync(path.join(dir, `${id}.sock`), { force: true });
       fs.rmSync(path.join(dir, `${id}.json`), { force: true });

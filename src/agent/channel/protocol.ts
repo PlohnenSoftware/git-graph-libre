@@ -147,14 +147,17 @@ function readRegistration(file: string): Omit<FoundWindow, "id"> | null {
   return { host, pid, secrets: { token, windowToken } };
 }
 
-/** Whether a process of this user has the number. */
-export function isRunning(pid: number): boolean {
+/**
+ * What is known about the process with the number. `unknown` is one that may not
+ * be looked at: of somebody else, or on Windows a window of this user that runs
+ * as administrator.
+ */
+export function processState(pid: number): "running" | "gone" | "unknown" {
   try {
     process.kill(pid, 0);
-    return true;
-  } catch {
-    // Gone, or a process of somebody else that got the same number.
-    return false;
+    return "running";
+  } catch (error: unknown) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH" ? "gone" : "unknown";
   }
 }
 
