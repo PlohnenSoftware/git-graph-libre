@@ -18,24 +18,36 @@ export function originalMessageOf(row: RebaseEditorRow): string {
 }
 
 /**
- * The default final message of a squash group: the target's message plus
- * its `squash` members' messages. `fixup` members contribute nothing,
- * as in Git. Unedited, this is only a preview: Git does the combining
- * itself and no message reaches the payload.
+ * The message a `fixup -C` member contributes. Git uses that commit's whole
+ * message, except for an `amend!` commit, whose first line names its target
+ * and is left off: what remains is its body.
+ */
+function fixupCMessage(member: RebaseEditorRow): string {
+  return member.subject.startsWith("amend! ") ? member.body : originalMessageOf(member);
+}
+
+/**
+ * The default final message of a squash group, as Git combines it: a
+ * `squash` member appends its message, a plain `fixup` contributes nothing,
+ * and a `fixup -C` replaces what is there until a `squash` has appended,
+ * after which it appends too. Unedited, this is a preview of Git's own
+ * combining; a proposed plan sends the shown text in any case.
  */
 export function combinedGroupMessage(
   rows: readonly RebaseEditorRow[],
   targetIndex: number,
   memberIndices: readonly number[]
 ): string {
-  const parts = [originalMessageOf(rows[targetIndex])];
+  let parts = [originalMessageOf(rows[targetIndex])];
+  let appended = false;
   for (const index of memberIndices) {
     const member = rows[index];
     if (member.action === "squash") {
       parts.push(originalMessageOf(member));
+      appended = true;
     } else if (member.action === "fixup" && member.fixupFlag === "-C") {
-      parts.length = 0;
-      parts.push(member.body === "" ? originalMessageOf(member) : member.body);
+      if (appended) parts.push(fixupCMessage(member));
+      else parts = [fixupCMessage(member)];
     }
   }
   return parts.join("\n\n");
@@ -114,17 +126,21 @@ export function hasEmptyRebaseMessage(rows: readonly RebaseEditorRow[]): boolean
 }
 
 /**
- * The messages the start payload carries, by target hash: only a message
- * that differs from what Git would produce on its own. An unchanged
- * reword and an unedited group carry none, so they run as plain `pick`
- * and Git's own combining, with no second amend.
+ * The messages the start payload carries, by target hash. For the person's
+ * own plan only a message that differs from what Git would produce on its
+ * own is carried: an unchanged reword and an unedited group run as plain
+ * `pick` and Git's own combining, with no second amend. For a proposed plan
+ * (`alwaysSendShown`) the text of every message box is carried, edited or
+ * not, so what is stored is exactly what the person saw and approved —
+ * an agent's message that happens to equal the preview is never dropped.
  */
 export function payloadMessagesByHash(
-  rows: readonly RebaseEditorRow[]
+  rows: readonly RebaseEditorRow[],
+  alwaysSendShown = false
 ): ReadonlyMap<string, string> {
   const messages = new Map<string, string>();
   for (const editor of messageEditorsFor(rows)) {
-    if (editor.isEdited) messages.set(editor.targetHash, editor.text);
+    if (alwaysSendShown || editor.isEdited) messages.set(editor.targetHash, editor.text);
   }
   return messages;
 }

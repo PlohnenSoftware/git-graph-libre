@@ -385,7 +385,7 @@ export function canStartInteractiveRebase(state: RebaseEditorState): boolean {
 export function toInteractiveRebasePayload(
   state: RebaseEditorState
 ): InteractiveRebaseStartPayload {
-  const messages = payloadMessagesByHash(state.rows);
+  const messages = payloadMessagesByHash(state.rows, state.proposal !== null);
   return {
     base: state.base,
     entries: state.rows.map((row) => ({

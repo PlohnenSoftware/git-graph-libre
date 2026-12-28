@@ -165,7 +165,10 @@ function planTodo(entries: readonly TodoEntry[], messageDir: string, runId: stri
     if (amendTarget !== undefined) {
       const filePath = path.join(messageDir, `msg-${runId}-${messageFiles.length}`);
       messageFiles.push({ filePath, content: amendTarget.message as string });
-      text += `exec git commit --amend -F ${shellQuote(filePath)}\n`;
+      // Verbatim, so the text that was shown is the text that is stored:
+      // the repository's own `commit.cleanup` (for example `strip`, which
+      // drops lines starting with `#`) does not rewrite it.
+      text += `exec git commit --amend --cleanup=verbatim -F ${shellQuote(filePath)}\n`;
     }
   }
   return { text, messageFiles };

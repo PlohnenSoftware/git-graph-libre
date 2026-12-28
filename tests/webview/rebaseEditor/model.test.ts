@@ -460,6 +460,39 @@ describe("rebaseEditor model", () => {
     });
   });
 
+  it("previews a fixup -C group as Git combines it", () => {
+    const range = makeRange({
+      commits: [
+        makeCommit(HASH_1, "Subject A", { body: "Body A" }),
+        makeCommit(HASH_2, "SECRET subject B", { body: "Body B" }),
+        makeCommit(HASH_3, "Subject C", { body: "Body C" })
+      ]
+    });
+    const state = createRebaseEditorState(range, { base: BASE_HASH, baseLabel: "00000000" });
+    const rowsWith = (actions: ("pick" | "squash" | "fixup")[], amend = false) =>
+      state.rows.map((row, index) => ({
+        ...row,
+        ...(amend && index === 1 ? { subject: "amend! Subject A", body: "New subject\n\nNew body" } : {}),
+        action: actions[index],
+        ...(actions[index] === "fixup" && index > 0 ? { fixupFlag: "-C" as const } : {})
+      }));
+    const full = (subject: string) =>
+      ({ "Subject A": "Subject A\n\nBody A", "SECRET subject B": "SECRET subject B\n\nBody B", "Subject C": "Subject C\n\nBody C" })[subject];
+    // A commit that is no amend! keeps its subject: the whole message is used.
+    expect(combinedGroupMessage(rowsWith(["pick", "fixup", "pick"]), 0, [1])).toBe(
+      full("SECRET subject B")
+    );
+    expect(combinedGroupMessage(rowsWith(["pick", "squash", "fixup"]), 0, [1, 2])).toBe(
+      `${full("Subject A")}\n\n${full("SECRET subject B")}\n\n${full("Subject C")}`
+    );
+    expect(combinedGroupMessage(rowsWith(["pick", "fixup", "squash"]), 0, [1, 2])).toBe(
+      `${full("SECRET subject B")}\n\n${full("Subject C")}`
+    );
+    expect(combinedGroupMessage(rowsWith(["pick", "fixup", "pick"], true), 0, [1])).toBe(
+      "New subject\n\nNew body"
+    );
+  });
+
   it("keeps a group's edited message on its target when rows are reordered around it", () => {
     const initial = createRebaseEditorState(makeRange(), {
       base: BASE_HASH,

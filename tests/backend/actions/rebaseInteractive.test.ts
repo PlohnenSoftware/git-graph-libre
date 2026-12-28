@@ -365,6 +365,20 @@ describe("runInteractiveRebase (real Git)", () => {
     expect(fullMessage(plain.dir, "HEAD~1").trim()).toBe("commit A");
   });
 
+  it("stores a shown message verbatim under commit.cleanup=strip", async () => {
+    const fixture = makeRepo();
+    git(["config", "commit.cleanup", "strip"], fixture.dir);
+    const [, a, b, c] = fixture.hashes as [string, string, string, string];
+    const message = "A, reworded\n\n# important line\nrest";
+    const result = await rebase(fixture, [
+      entry("reword", a, message),
+      entry("pick", b),
+      entry("pick", c)
+    ]);
+    expect(result.outcome).toBe("completed");
+    expect(fullMessage(fixture.dir, "HEAD~2").trim()).toBe(message);
+  });
+
   it("runs an unchanged reword as a plain pick, with no amend and no message files", async () => {
     const fixture = makeRepo();
     const [, a, b, c] = fixture.hashes as [string, string, string, string];

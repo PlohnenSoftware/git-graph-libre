@@ -12,10 +12,12 @@ import {
   distinctHashLength,
   hasMisleadingCharacters,
   type InteractiveRebaseStartPayload,
+  messageEditorsFor,
   movedHashes,
   openRebaseEditorDialog,
   plainTextHtml,
-  proposalBaseLabel
+  proposalBaseLabel,
+  toInteractiveRebasePayload
 } from "@/webview/rebaseEditor";
 
 import { createVscodeMock, receive, setupHtml } from "../setup";
@@ -194,6 +196,42 @@ describe("the editor with a proposal", () => {
     expect(notice).toContain(strings.rebaseProposalMessageOne);
     expect(find(".rebaseEditorTitle").textContent).toBe(strings.rebaseProposalTitle);
     expect(find(".rebaseEditorTarget").textContent).toBe(`Rebase feature onto main (${BASE})`);
+  });
+
+  it("sends the text of every message box, so an agent message equal to the preview is kept", () => {
+    const commits = [
+      commit(HASH_A, "Subject A", { body: "Body A" }),
+      commit(HASH_B, "SECRET subject B", { body: "Body B" }),
+      commit(HASH_C, "Commit C")
+    ];
+    const shownForFixupC = "SECRET subject B\n\nBody B";
+    const entries: TodoEntry[] = [
+      { action: "pick", hash: HASH_A, message: shownForFixupC },
+      { action: "fixup", hash: HASH_B, fixupFlag: "-C" },
+      { action: "pick", hash: HASH_C }
+    ];
+    const state = createProposalState(proposed({ entries }, { commits }), "");
+    expect(messageEditorsFor(state.rows)[0]).toMatchObject({
+      text: shownForFixupC,
+      isEdited: false
+    });
+    expect(toInteractiveRebasePayload(state).entries[0]).toEqual({
+      action: "pick",
+      hash: HASH_A,
+      message: shownForFixupC
+    });
+    // An unedited squash group of a proposal sends its shown combined text too.
+    const squashed: TodoEntry[] = [
+      { action: "pick", hash: HASH_A },
+      { action: "squash", hash: HASH_B },
+      { action: "pick", hash: HASH_C }
+    ];
+    const squashState = createProposalState(proposed({ entries: squashed }, { commits }), "");
+    expect(toInteractiveRebasePayload(squashState).entries[0]).toEqual({
+      action: "pick",
+      hash: HASH_A,
+      message: "Subject A\n\nBody A\n\nSECRET subject B\n\nBody B"
+    });
   });
 
   it("shows the agent's plan in its order, and nothing arranged by us", () => {
