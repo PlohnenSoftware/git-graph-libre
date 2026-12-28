@@ -11,7 +11,7 @@ import { emptyTree, openTrustedRepo, resolveCommit } from "../diffSummary";
 import { AgentError, type Answer, printable } from "../envelope";
 import { type AgentGit, readOptional } from "../git";
 import { type ConflictedPath, type MergeTrial, withScratchObjects } from "../mergeTree";
-import { isPartialClone } from "./briefSections";
+import { isPartialClone, isShallow } from "./briefSections";
 import type { Command, CommandContext, CommandInput } from "./types";
 
 /** Commits of a rebase that are replayed in one answer. */
@@ -54,6 +54,8 @@ type Outcome = Pick<ConflictsData, "status" | "reason" | "steps" | "commit" | "f
 
 export type ReadVersion = (git: AgentGit) => Promise<GitMajorMinorVersion | null>;
 
+const SHALLOW_LIMIT = "shallow clone: older history is missing";
+
 const readGitVersion: ReadVersion = async (git) => parseGitVersion(await git(["--version"]));
 
 function atLeast(version: GitMajorMinorVersion | null, minor: number): boolean {
@@ -95,6 +97,7 @@ type Request = {
   head: string;
   revision: string;
   version: GitMajorMinorVersion | null;
+  shallow: boolean;
   limits: string[];
 };
 
@@ -108,9 +111,10 @@ function result(conflicted: boolean, commit: string | null, files: ConflictedPat
   };
 }
 
-async function tryMerge({ git, merge, head, revision }: Request): Promise<Outcome> {
+async function tryMerge({ git, merge, head, revision, shallow }: Request): Promise<Outcome> {
   if ((await readOptional(git, ["merge-base", head, revision])) === null) {
-    throw new AgentError("failed", "No common commit: a merge refuses unrelated histories.");
+    const why = shallow ? ` (${SHALLOW_LIMIT})` : "";
+    throw new AgentError("failed", `No common commit: a merge refuses unrelated histories${why}.`);
   }
   const { conflicted, files } = await merge(head, revision);
   return result(conflicted, null, files);
@@ -229,6 +233,8 @@ async function conflicts(
       ? "a real rebase can differ: its options, strategy and todo edits are not applied"
       : `a real ${operation} can differ: its options and strategy are not applied`
   ];
+  const shallow = await isShallow(git);
+  if (shallow) limits.push(SHALLOW_LIMIT);
   // An unknown answer counts as partial.
   if (await isPartialClone(git).catch(() => true)) {
     limits.push("partial clone: missing objects were not fetched");
@@ -238,6 +244,7 @@ async function conflicts(
     head: head.oid,
     revision: revision.oid,
     version: await readVersion(git),
+    shallow,
     limits
   });
   if (outcome.files.length > CONFLICT_FILE_LIMIT) {

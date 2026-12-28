@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -273,6 +274,30 @@ describe("conflicts: attributes", () => {
     const repo = await clash();
     expect((await run(repo, 43, "merge")).limits.join("\n")).not.toContain("attributes");
     expect((await run(repo, 42, "merge")).limits.join("\n")).toContain("attributes");
+  });
+});
+
+describe("conflicts: shallow clone", () => {
+  const clone = async (source: string) => {
+    const repo = tempDir();
+    const url = pathToFileURL(source).href;
+    git(["clone", "-q", "--depth", "1", "--no-single-branch", url, "."], repo);
+    await trust(repo);
+    return repo;
+  };
+
+  it("is named where history seems unrelated", async () => {
+    const repo = await clone(await clash());
+    const { code, envelope } = await gglJson(["conflicts", "origin/side"], repo);
+    expect(code).toBe(1);
+    expect(envelope.error?.message).toContain("No common commit");
+    expect(envelope.error?.message).toContain("shallow clone: older history is missing");
+  });
+
+  it("is named in the limits of an answer", async () => {
+    const repo = await clone(await apart());
+    const { limits } = await ask(repo, ["origin/side", "--operation", "rebase"]);
+    expect(limits).toContain("shallow clone: older history is missing");
   });
 });
 
