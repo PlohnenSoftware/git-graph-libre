@@ -209,10 +209,33 @@ lists every feature, setting and command, with a search.
 ## Command line for coding agents
 
 `ggl` answers questions about a repository for coding agents and scripts,
-without VS Code, on the command line or as an MCP server. It only reads. The
-extension does not put it on your path yet; build it from source with
-`node esbuild.js`, which writes `out/ggl.js`. It needs Node 20.18 or newer and
-Git 2.36 or newer.
+without VS Code, on the command line or as an MCP server. It only reads. It
+needs Git 2.36 or newer.
+
+### Set it up from VS Code
+
+Run **Git Graph Libre: Set Up Agent Tools**. It asks before turning on
+`git-graph-libre.agentTools.enabled` (off by default), lists the repositories of
+your workspace that `ggl` may not read yet, trusts the ones you tick, and opens
+the text to copy for agents. While the setting is on:
+
+- `ggl` is on the path of new VS Code terminals. It runs with VS Code's own
+  program and the Git the extension uses, so you need no Node.
+- VS Code's agents are offered the MCP server.
+- A launcher script for terminals outside VS Code is kept in the extension's
+  storage folder, at the path the setup shows. It is rewritten at each start,
+  because updates move the extension, and it keeps working with VS Code closed.
+  After an update, start VS Code once. A running MCP server can keep the old
+  extension folder on Windows until it is restarted.
+
+Turning the setting off takes back the path entry and the registration and
+deletes the launcher. The trust list stays; `ggl trust --remove` takes a
+repository off it. Workspaces can't turn the setting on.
+
+### Run it from source
+
+Without the extension, build it with `node esbuild.js`, which writes
+`out/ggl.js`. It needs Node 20.18 or newer.
 
 ```bash
 node out/ggl.js trust            # once per repository, typed by you
@@ -250,8 +273,8 @@ node out/ggl.js brief --json     # or: brief --repo <folder>
 
 `ggl mcp` offers `brief` and `batch` to an agent as tools over stdin and
 stdout. Each call must name the repository in `repo`, and there is no tool that
-gives trust, so run `ggl trust` yourself first. For Claude Code, with the path
-of your checkout:
+gives trust, so trust the repository yourself first. The setup above shows the
+command with the launcher's path. From a checkout, for Claude Code:
 
 ```bash
 claude mcp add ggl -- node /path/to/git-graph-libre/out/ggl.js mcp
@@ -395,6 +418,7 @@ All settings use the `git-graph-libre` prefix.
 | `showPushAllTagsButton`                        | `false`         | Show a Push All Tags button in the graph toolbar (opt-in) |
 | `showPullButton`                               | `false`         | Show a Pull button in the graph toolbar (opt-in) |
 | `showSyncBranch`                               | `false`         | Show Sync for a branch with its upstream (opt-in) |
+| `agentTools.enabled`                           | `false`         | Set up `ggl` for coding agents (opt-in)           |
 | `backend`                                      | `"auto"`        | `"auto"` (Rust engine with Git CLI fallback) or `"git-cli"` |
 | `contextMenuActionsVisibility`                 | `{}`            | Hide individual context menu actions, for example `{"commitDetailsViewFile": {"showBlame": false}, "branch": {"pruneMerged": false}}` |
 

@@ -13,8 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repository's branch, upstream, changed files, running operation, stashes,
   worktrees and last commits as text or JSON, without VS Code and without
   writing anything. It reads only repositories you allowed with `ggl trust`.
-  The extension does not put it on your path yet; see **Command line for coding
-  agents** in the README.
+  See **Command line for coding agents** in the README.
+- **Set up `ggl` from VS Code.** Turn on `git-graph-libre.agentTools.enabled`
+  (off by default) and `ggl` is on the path of new VS Code terminals, and VS
+  Code's agents are offered its read-only MCP server. **Set Up Agent Tools**
+  lets you tick the repositories of your workspace that `ggl` may read, and
+  shows what to copy for agents in other terminals.
 - **An MCP server and batches for coding agents.** `ggl mcp` offers `brief` and
   the new `batch` to agents that speak the Model Context Protocol. `batch` asks
   up to 10 questions about one repository at once, and one that fails leaves the

@@ -35,6 +35,11 @@ The extension is already split into clean layers:
   (Ongoing work). The backend reaches `vscode` only through the lazy `@/l10n`
   imports (`tests/backend/agent/noVscode.test.ts`); `buildExtensionUri()` is
   in `src/extension/utils/extensionUri.ts`.
+- Agent tools in VS Code: `src/extension/agentTools/` sits behind the
+  off-by-default, machine-scoped `agentTools.enabled`. `launcher.ts` writes the
+  `ggl` scripts into global storage, `register.ts` puts that folder on the
+  terminals' path and registers `out/ggl.js mcp`, and `setup.ts` (loaded on
+  demand) adds ticked repositories to the trust list.
 - Message contracts: `src/types.ts` and `src/backend/types/*` define typed request
   and response payloads.
 - Webview bridge: `src/extension/webviewBridge.ts` maps messages between the
