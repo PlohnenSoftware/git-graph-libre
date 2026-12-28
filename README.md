@@ -297,8 +297,12 @@ node out/ggl.js why <file> --line 12-30
   another branch than `HEAD`. A merge needs Git 2.38, a cherry-pick 2.40 and a
   rebase 2.45; an older Git answers "unavailable", as does a repository with a
   merge driver configured, which would have to run. It looks at commits only,
-  and a real merge or rebase can differ. The work tree, index and object folder
-  stay as they are: Git writes into a temporary folder that is deleted.
+  and a real merge or rebase can differ. `.gitattributes` come from the side
+  that would change (with Git older than 2.43 from the checked-out files, as
+  `limits` then says). The work tree and index stay as they are, and Git writes
+  new objects into a temporary folder that is deleted. In the object folder, Git
+  may still refresh the time of an existing file that a merge would write again;
+  contents never change.
 - **`overlap`** tells which other worktrees change the same files as this one,
   uncommitted and untracked work included, and with `--branches` which of the
   named local or remote branches do. Each is compared from its merge base with
@@ -348,7 +352,7 @@ node out/ggl.js why <file> --line 12-30
 ### MCP server
 
 `ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
-`overlap`, `search` and `why` over stdin and stdout. Each call must name the repository in `repo`, and there is no tool that
+`conflicts`, `overlap`, `search` and `why` over stdin and stdout. Each call must name the repository in `repo`, and there is no tool that
 gives trust, so trust the repository yourself first. The setup above shows the
 command with the launcher's path. From a checkout, for Claude Code:
 
