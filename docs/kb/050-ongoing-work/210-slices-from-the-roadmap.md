@@ -3,27 +3,28 @@ summary: >-
   Eight slices (`2026-12-26`), RM1 to RM8, made from open items of the roadmap
   that need no decision by the maintainer: SHA-256 in the engine, two wrong or
   slow answers of the engine, worktrees with relative paths, two safety guards,
-  and three small settings. Also lists what was left out and why.
+  and three small settings. Seven are merged (`2026-12-26` to `2026-12-28`);
+  RM4 is in progress. Also lists what was left out and why.
 ---
 
 # Slices from the roadmap (`2026-12-26`)
 
-Status: in progress (`2026-12-26`). RM5 is merged; the other seven are ready and not
-started. The maintainer asked for them on `2026-12-26`: after the slices from the
+Status: in progress (`2026-12-28`). RM1, RM2, RM3, RM5, RM6, RM7 and RM8 are
+merged. RM4 is being built on branch `perf/worktree-list`. The maintainer asked for them on `2026-12-26`: after the slices from the
 open ideas, go on with things from the roadmap.
 
 ## Slices
 
 | Slice | What | Size | Priority |
 | --- | --- | --- | --- |
-| RM1 | SHA-256 repositories in the engine | Medium | Next, chosen by the maintainer (`2026-11-28`) |
-| RM2 | Blame when lines reach a commit through two file names | Small | High: a wrong answer |
-| RM3 | A reflog with commits that are gone | Medium | High |
-| RM4 | Worktrees with relative paths, and one way to list them | Small to medium | Normal |
+| RM1 | SHA-256 repositories in the engine | Medium | Next, chosen by the maintainer (`2026-11-28`); merged (`2026-12-27`) |
+| RM2 | Blame when lines reach a commit through two file names | Small | High: a wrong answer; merged (`2026-12-27`) |
+| RM3 | A reflog with commits that are gone | Medium | High; merged (`2026-12-27`) |
+| RM4 | Worktrees with relative paths, and one way to list them | Small to medium | Normal; in progress (`2026-12-28`) |
 | RM5 | An unknown push mode, and commits in the wrong order | Small | High: safety; merged (`2026-12-26`) |
-| RM6 | The order of the repository list | Small | Normal |
-| RM7 | Choose the branches that the graph starts with | Small to medium | Normal |
-| RM8 | Names from the mailmap | Medium | Normal |
+| RM6 | The order of the repository list | Small | Normal; merged (`2026-12-26`) |
+| RM7 | Choose the branches that the graph starts with | Small to medium | Normal; merged (`2026-12-26`) |
+| RM8 | Names from the mailmap | Medium | Normal; merged (`2026-12-28`) |
 
 They don't depend on each other. RM1 to RM4 and RM8 change the engine, so they may
 touch the same files there. All start from the commit that adds this page.
