@@ -13,7 +13,7 @@
  * field is ever run, opened or put into an environment.
  */
 
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -35,8 +35,11 @@ const MAX_SOCKET_PATH_BYTES = 103;
 export type Secrets = {
   /** What `ggl` has to show. */
   token: string;
-  /** What the window has to show. */
-  windowToken: string;
+  /**
+   * The SHA-256 of what the window has to show. The token itself is written
+   * nowhere, so reading the file is not enough to pose as the window.
+   */
+  windowTokenHash: string;
 };
 
 /**
@@ -142,13 +145,13 @@ function readRegistration(file: string): Omit<FoundWindow, "id"> | null {
   }
   const value = parseObject(text);
   if (value === null) return null;
-  const { protocol, host, pid, token, windowToken } = value;
+  const { protocol, host, pid, token, windowTokenHash } = value;
   if (typeof protocol !== "number" || typeof host !== "string") return null;
   if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) return null;
   if (protocol !== PROTOCOL_VERSION) return { host, pid, secrets: null };
-  const complete = hasOnly(value, ["protocol", "host", "pid", "token", "windowToken"]);
-  if (!complete || !isSecret(token) || !isSecret(windowToken)) return null;
-  return { host, pid, secrets: { token, windowToken } };
+  const complete = hasOnly(value, ["protocol", "host", "pid", "token", "windowTokenHash"]);
+  if (!complete || !isSecret(token) || !isSecret(windowTokenHash)) return null;
+  return { host, pid, secrets: { token, windowTokenHash } };
 }
 
 /**
@@ -216,13 +219,33 @@ export function greeting(token: string): string {
   return encode({ protocol: PROTOCOL_VERSION, token });
 }
 
-/** Whether the line is the first message of a side that knows the secret. */
-export function isGreeting(line: string, expected: string): boolean {
+/** The token in the first message of either side. */
+function greetedToken(line: string): string | null {
   const value = parseObject(line);
-  if (value === null || !hasOnly(value, ["protocol", "token"])) return false;
-  if (value.protocol !== PROTOCOL_VERSION || !isSecret(value.token)) return false;
-  // Both are 64 characters here, so the comparison can't throw.
-  return timingSafeEqual(Buffer.from(value.token), Buffer.from(expected));
+  if (value === null || !hasOnly(value, ["protocol", "token"])) return null;
+  return value.protocol === PROTOCOL_VERSION && isSecret(value.token) ? value.token : null;
+}
+
+/** Both have 64 characters. The time it takes says nothing about where they differ. */
+function sameSecret(given: string, expected: string): boolean {
+  return timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+}
+
+/** What a token of 256 random bits may be published as. */
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/** Whether the line is the greeting of a `ggl` that knows the window's file. */
+export function isClientGreeting(line: string, secrets: Pick<Secrets, "token">): boolean {
+  const token = greetedToken(line);
+  return token !== null && sameSecret(token, secrets.token);
+}
+
+/** Whether the line is the greeting of the window that wrote the file. */
+export function isWindowGreeting(line: string, secrets: Pick<Secrets, "windowTokenHash">): boolean {
+  const token = greetedToken(line);
+  return token !== null && sameSecret(hashToken(token), secrets.windowTokenHash);
 }
 
 export function parseRequest(line: string): StatusRequest | null {

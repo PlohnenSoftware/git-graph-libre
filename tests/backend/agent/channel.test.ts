@@ -17,7 +17,9 @@ import {
   encode,
   encodeStatus,
   greeting,
-  isGreeting,
+  hashToken,
+  isClientGreeting,
+  isWindowGreeting,
   lineReader,
   MAX_FOLDERS,
   MAX_MESSAGE_BYTES,
@@ -146,7 +148,7 @@ function register(id: string, fields: object = {}): string {
     host: os.hostname(),
     pid: process.pid,
     token: SECRET,
-    windowToken: OTHER,
+    windowTokenHash: hashToken(OTHER),
     ...fields
   };
   fs.writeFileSync(file, JSON.stringify(registration));
@@ -177,7 +179,10 @@ const status = (commonDir: string) => ({ request: "status" as const, commonDir }
 
 describe("the messages", () => {
   it("accepts only a complete greeting with the right token", () => {
-    expect(isGreeting(greeting(SECRET), SECRET)).toBe(true);
+    const secrets = { token: SECRET, windowTokenHash: hashToken(SECRET) };
+    expect(isClientGreeting(greeting(SECRET), secrets)).toBe(true);
+    expect(isWindowGreeting(greeting(SECRET), secrets)).toBe(true);
+    expect(isWindowGreeting(greeting(secrets.windowTokenHash), secrets)).toBe(false);
     for (const wrong of [
       greeting(OTHER),
       "",
@@ -194,7 +199,8 @@ describe("the messages", () => {
       `{"protocol":1,"token":"${SECRET}","env":{}}`,
       `{"protocol":1,"token":"${SECRET}","__proto__":{}}`
     ]) {
-      expect(isGreeting(wrong, SECRET), wrong).toBe(false);
+      expect(isClientGreeting(wrong, secrets), wrong).toBe(false);
+      expect(isWindowGreeting(wrong, secrets), wrong).toBe(false);
     }
   });
 
@@ -381,7 +387,8 @@ describe("a window that listens", () => {
     expect(await talk(address)).toBe("");
     expect(await talk(address, greeting(secrets.token).slice(0, -1))).toBe("");
     // The whole connection has one limit, so a request can't be dragged out either.
-    expect(await talk(address, greeting(secrets.token))).toBe(greeting(secrets.windowToken));
+    const received = await talk(address, greeting(secrets.token));
+    expect(isWindowGreeting(received, secrets)).toBe(true);
     expect(window.log).toEqual([expect.stringContaining("too slow")]);
   });
 
@@ -392,7 +399,7 @@ describe("a window that listens", () => {
     for (const first of [
       request,
       greeting(OTHER),
-      greeting(secrets.windowToken),
+      greeting(secrets.windowTokenHash),
       `${secrets.token}\n`,
       `{"token":"${secrets.token}`.concat("\n"),
       "GET / HTTP/1.1\n"
@@ -408,7 +415,9 @@ describe("a window that listens", () => {
     const window = await openWindow({ repositories: () => [repo] });
     const { address, secrets } = registered();
     const hello = greeting(secrets.token);
-    const welcome = greeting(secrets.windowToken);
+    // The window's greeting and nothing after it.
+    const welcome = await talk(address, hello, "?\n");
+    expect(isWindowGreeting(welcome, secrets)).toBe(true);
     const request = encode(status(await commonDirOf(repo)));
     const huge = "x".repeat(MAX_MESSAGE_BYTES);
 
@@ -417,8 +426,8 @@ describe("a window that listens", () => {
     expect(await talk(address, hello, `{"request":"run","commonDir":"/r"}\n`)).toBe(welcome);
     expect(await talk(address, hello + request + request)).toBe(welcome);
     expect(window.log.map((line) => line.split(": ")[1])).toEqual([
-      "message too long",
       "unknown request",
+      "message too long",
       "more than one request"
     ]);
   });
@@ -446,9 +455,8 @@ describe("a window that listens", () => {
     expect(await talk(address, greeting(secrets.token))).toBe("");
     held[0].destroy();
     await vi.waitFor(async () => {
-      expect(await talk(address, greeting(secrets.token), "?\n")).toBe(
-        greeting(secrets.windowToken)
-      );
+      const received = await talk(address, greeting(secrets.token), "?\n");
+      expect(isWindowGreeting(received, secrets)).toBe(true);
     });
     window.dispose();
     await Promise.all(held.slice(1).map((socket) => socket.closed || once(socket, "close")));
@@ -510,7 +518,7 @@ describe("the setting, the workspace's trust and the end of a window", () => {
     const second = registered();
     expect(second.id).not.toBe(first.id);
     expect(second.secrets.token).not.toBe(first.secrets.token);
-    expect(second.secrets.token).not.toBe(second.secrets.windowToken);
+    expect(second.secrets.windowTokenHash).not.toBe(first.secrets.windowTokenHash);
   });
 
   it("stops listening even when its file can't be deleted", async () => {
@@ -706,6 +714,33 @@ describe("files and names a crashed window left behind", () => {
     expect(received).toBe(greeting(SECRET));
   });
 
+  it("does not believe a program that has read a crashed window's whole file", async () => {
+    const window = await openWindow();
+    const { id } = registered();
+    const file = path.join(dir, `${id}.json`);
+    const content = fs.readFileSync(file, "utf8");
+    window.dispose();
+    fs.writeFileSync(file, content);
+    const secrets = content.match(/[0-9a-f]{64}/g) ?? [];
+    expect(secrets).toHaveLength(2);
+    let secret = "";
+    let received = "";
+    await impostor(id, (socket) => {
+      socket.write(greeting(secret));
+      socket.on("data", (chunk) => {
+        received += String(chunk);
+        socket.write(encode({ version: "1", folders: ["/fake"], total: 1 }));
+      });
+    });
+    for (secret of secrets) {
+      expect(await askWindows(status("/private/repo/.git"))).toMatchObject({
+        answers: [],
+        silent: 1
+      });
+    }
+    expect(received).not.toContain("private");
+  });
+
   it("gives up on a window that sends without end, or nothing at all", async () => {
     register("1".repeat(16));
     register("2".repeat(16));
@@ -834,8 +869,8 @@ describe("ggl window status", () => {
     const [code] = await once(child, "close");
     expect(code).toBe(0);
     expect(JSON.parse(out).data.windows).toEqual([{ version: "9.8.7", folders: [repo] }]);
-    const { token, windowToken } = registered().secrets;
+    const { token, windowTokenHash } = registered().secrets;
     expect(out).not.toContain(token);
-    expect(out).not.toContain(windowToken);
+    expect(out).not.toContain(windowTokenHash);
   });
 });

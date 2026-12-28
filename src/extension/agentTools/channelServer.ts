@@ -19,14 +19,14 @@ import {
   encodeStatus,
   folderProblem,
   greeting,
-  isGreeting,
+  hashToken,
+  isClientGreeting,
   lineReader,
   PROTOCOL_VERSION,
   parseRequest,
   processState,
   type Registration,
   readRegistrations,
-  type Secrets,
   type StatusRequest
 } from "@/agent/channel/protocol";
 import { isTrusted } from "@/agent/trust";
@@ -95,7 +95,9 @@ async function commonDirOf(repo: string): Promise<string | null> {
 
 /** What the connections of one listening window share. */
 type Service = {
-  secrets: Secrets;
+  token: string;
+  /** Sent only to a client that has shown the token, and never written down. */
+  windowToken: string;
   connectionMs: number;
   /** Notes why a connection was closed. Never gets what the client sent. */
   report: (reason: string) => void;
@@ -148,9 +150,9 @@ function serve(socket: net.Socket, service: Service): void {
   const receive = (line: string) => {
     if (socket.destroyed) return;
     if (step === "greeting") {
-      if (!isGreeting(line, service.secrets.token)) return refuse("no or wrong token");
+      if (!isClientGreeting(line, service)) return refuse("no or wrong token");
       step = "request";
-      socket.write(greeting(service.secrets.windowToken));
+      socket.write(greeting(service.windowToken));
       return;
     }
     if (step === "done") return refuse("more than one request");
@@ -202,15 +204,9 @@ export function createWindowChannel(deps: WindowChannelDeps) {
     const id = randomBytes(8).toString("hex");
     const address = channelAddress(dir, id);
     if (address === null) throw new Error(`The path is too long for a socket: ${dir}`);
-    const registration: Registration = {
-      protocol: PROTOCOL_VERSION,
-      host: os.hostname(),
-      pid: process.pid,
-      token: randomBytes(32).toString("hex"),
-      windowToken: randomBytes(32).toString("hex")
-    };
     const service: Service = {
-      secrets: registration,
+      token: randomBytes(32).toString("hex"),
+      windowToken: randomBytes(32).toString("hex"),
       connectionMs: deps.connectionMs ?? CONNECTION_MS,
       report: createReporter(deps.log),
       hasTurn: createRate(),
@@ -233,6 +229,13 @@ export function createWindowChannel(deps: WindowChannelDeps) {
     try {
       if (process.platform !== "win32") fs.chmodSync(address, 0o600);
       // Made known only now that the name is ours.
+      const registration: Registration = {
+        protocol: PROTOCOL_VERSION,
+        host: os.hostname(),
+        pid: process.pid,
+        token: service.token,
+        windowTokenHash: hashToken(service.windowToken)
+      };
       const content = `${JSON.stringify(registration)}\n`;
       fs.writeFileSync(listening.file, content, { mode: 0o600, flag: "wx" });
     } catch (error: unknown) {

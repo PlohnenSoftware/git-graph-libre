@@ -12,7 +12,7 @@ import {
   encode,
   folderProblem,
   greeting,
-  isGreeting,
+  isWindowGreeting,
   lineReader,
   parseStatusAnswer,
   processState,
@@ -65,7 +65,7 @@ function askWindow(
         if (socket.destroyed) return;
         if (proven) {
           finish(parseStatusAnswer(line) ?? "silent");
-        } else if (isGreeting(line, secrets.windowToken)) {
+        } else if (isWindowGreeting(line, secrets)) {
           proven = true;
           socket.write(encode(request));
         } else {
