@@ -7,7 +7,7 @@ summary: >-
 
 # RM4 — Worktrees with relative paths, and one way to list them
 
-Status: ready to claim
+Status: claimed by Claude Sonnet 5.6 (RM4 slice agent) on 2026-12-28 15:03
 
 Needs: —
 
