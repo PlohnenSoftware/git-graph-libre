@@ -185,5 +185,8 @@
   "command.addToGitignore": "新增至 .gitignore",
   "command.addToGitignore.shortTitle": "新增至 .gitignore",
   "config.explorer.addToGitignore": "在檔案總管的內容選單中顯示「新增至 .gitignore」操作。預設開啟。",
-  "config.explorer.addToGitignore.title": "檔案總管：新增至 .gitignore"
+  "config.explorer.addToGitignore.title": "檔案總管：新增至 .gitignore",
+  "command.setUpAgentTools": "設定代理工具",
+  "config.agentTools.enabled": "讓程式設計代理使用 `ggl`：將它加入 VS Code 終端機的路徑，並向 VS Code 的代理提供唯讀 MCP 伺服器。執行 **Git Graph Libre: 設定代理工具** 以選擇它可以讀取的存放庫。",
+  "config.agentTools.enabled.title": "代理工具"
 }

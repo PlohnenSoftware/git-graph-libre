@@ -1290,5 +1290,16 @@
   "blame.copyCommitMessage": "Kopiuj wiadomość commita do schowka",
   "blame.openFileAtLine": "Otwórz plik w wierszu",
   "blame.viewBlameAtHead": "Pokaż blame w HEAD",
-  "blame.uncommittedExplanation": "Te wiersze zawierają lokalne zmiany, które nie zostały jeszcze zatwierdzone."
+  "blame.uncommittedExplanation": "Te wiersze zawierają lokalne zmiany, które nie zostały jeszcze zatwierdzone.",
+  "agentTools.terminalPath": "Dodaje polecenie ggl z Git Graph Libre",
+  "agentTools.enable": "Narzędzia dla agentów są wyłączone. Włączenie zapisuje skrypt uruchamiający ggl, dodaje go do ścieżki nowych terminali i udostępnia VS Code serwer MCP.",
+  "agentTools.enableButton": "Włącz",
+  "agentTools.pick": "Zaznacz repozytoria, które ggl może czytać. Ich konfiguracja Git może uruchamiać programy.",
+  "agentTools.untrustedWorkspace": "Zaufaj temu obszarowi roboczemu przed skonfigurowaniem narzędzi dla agentów.",
+  "agentTools.failed": "Nie udało się skonfigurować narzędzi dla agentów: {0}",
+  "agentTools.text.title": "Narzędzia dla agentów",
+  "agentTools.text.terminal": "W nowym terminalu VS Code:",
+  "agentTools.text.outside": "Poza VS Code użyj pełnej ścieżki skryptu uruchamiającego:",
+  "agentTools.text.mcp": "Aby dodać serwer MCP do agenta w terminalu, np. Claude Code:",
+  "agentTools.text.trust": "ggl czyta tylko repozytoria z Twojej listy zaufanych. Nigdy w nich nie zapisuje."
 }

@@ -1290,5 +1290,16 @@
   "blame.copyCommitMessage": "Commitbericht naar klembord kopiëren",
   "blame.openFileAtLine": "Bestand openen op regel",
   "blame.viewBlameAtHead": "Blame bij HEAD bekijken",
-  "blame.uncommittedExplanation": "Deze regels bevatten lokale wijzigingen die nog niet zijn gecommit."
+  "blame.uncommittedExplanation": "Deze regels bevatten lokale wijzigingen die nog niet zijn gecommit.",
+  "agentTools.terminalPath": "Voegt het ggl-commando van Git Graph Libre toe",
+  "agentTools.enable": "De agenthulpmiddelen staan uit. Aanzetten schrijft een ggl-startscript, zet het op het pad van nieuwe terminals en biedt de MCP-server aan VS Code aan.",
+  "agentTools.enableButton": "Aanzetten",
+  "agentTools.pick": "Vink de repository's aan die ggl mag lezen. Hun Git-configuratie kan programma's starten.",
+  "agentTools.untrustedWorkspace": "Vertrouw deze werkruimte voordat je de agenthulpmiddelen instelt.",
+  "agentTools.failed": "Agenthulpmiddelen instellen is mislukt: {0}",
+  "agentTools.text.title": "Agenthulpmiddelen",
+  "agentTools.text.terminal": "In een nieuwe terminal van VS Code:",
+  "agentTools.text.outside": "Buiten VS Code gebruik je het volledige pad van het startscript:",
+  "agentTools.text.mcp": "De MCP-server toevoegen aan een terminalagent zoals Claude Code:",
+  "agentTools.text.trust": "ggl leest alleen de repository's op je vertrouwenslijst. Het schrijft er nooit in."
 }

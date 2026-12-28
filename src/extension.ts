@@ -11,6 +11,7 @@ import { gitClientFactory } from "./backend/gitClient";
 import { setOperationLog } from "./backend/utils/operationLog";
 import { config } from "./config";
 import { DiffDocProvider } from "./diffDocProvider";
+import { createAgentTools } from "./extension/agentTools/register";
 import { createCommandManager } from "./extension/commandManager";
 import { openDiffTab } from "./extension/diffTab/diffTabPanel";
 import {
@@ -130,6 +131,14 @@ export function activate(context: vscode.ExtensionContext) {
     telemetry
   });
   timelineRegistration.sync();
+  const agentTools = createAgentTools({
+    context,
+    extensionVersion: String(context.extension.packageJSON.version ?? "unknown"),
+    enabled: config.agentToolsEnabled,
+    gitPath: config.gitPath,
+    log: logger.log
+  });
+  void agentTools.sync();
   let currentPanel: WebviewPanel | undefined;
 
   function openGraphView(targetRepo?: string, restoredPanel?: vscode.WebviewPanel) {
@@ -243,7 +252,24 @@ export function activate(context: vscode.ExtensionContext) {
         { extensionPath: context.extensionPath, outputChannel: logger, telemetry }
       ),
     isVerified: (repo) => repoSearch.isVerified(repo),
-    telemetry
+    telemetry,
+    setUpAgentTools: async () => {
+      // Loaded on demand: activation has no use for the agent's Git reads.
+      const { setUpAgentTools } = await import("./extension/agentTools/setup");
+      const { createVsCodeSetupUi } = await import("./extension/agentTools/setupUi");
+      await setUpAgentTools({
+        ui: createVsCodeSetupUi(),
+        enabled: config.agentToolsEnabled,
+        sync: agentTools.sync,
+        launcher: agentTools.launcher,
+        workspaceTrusted: () => vscode.workspace.isTrusted,
+        workspaceFolders: () =>
+          (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
+        repositories: () => Object.keys(repoManager.getRepos()),
+        gitPath: config.gitPath,
+        log: logger.log
+      });
+    }
   });
 
   // One activation event per session. It is the denominator every feature
@@ -332,6 +358,12 @@ export function activate(context: vscode.ExtensionContext) {
         // consent screen for the graph the moment the user chooses.
         currentPanel?.applyTelemetryConsentChange();
       }
+      if (
+        e.affectsConfiguration("git-graph-libre.agentTools.enabled") ||
+        e.affectsConfiguration("git.path")
+      ) {
+        void agentTools.sync();
+      }
       if (e.affectsConfiguration("git.path")) {
         // The binary changed under us: known repositories were validated
         // with the old one, so point the client at the new binary and
@@ -352,7 +384,8 @@ export function activate(context: vscode.ExtensionContext) {
       }
     }),
     timelineRegistration,
-    repoWatcher
+    repoWatcher,
+    agentTools
   );
 
   logger.log("Extension activated successfully");

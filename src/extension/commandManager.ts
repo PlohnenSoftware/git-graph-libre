@@ -137,6 +137,8 @@ export type CommandManagerDeps = {
   /** Replaces the fact gathering in tests. */
   collectDiagnosticsFacts?: () => Promise<DiagnosticsFacts>;
   config: Config;
+  /** "Set Up Agent Tools"; see `agentTools/setup.ts`. */
+  setUpAgentTools?: () => unknown;
   extensionState: ExtensionState;
   repoManager: RepoManager;
   avatarManager: {
@@ -1046,6 +1048,7 @@ export function createCommandManager(deps: CommandManagerDeps) {
     register("git-graph-libre.openLogFile", () => openLogFile());
     register("git-graph-libre.copyRecentLog", () => copyRecentLog());
     register("git-graph-libre.trustRepository", () => deps.trustRepository?.());
+    register("git-graph-libre.setUpAgentTools", () => deps.setUpAgentTools?.());
     register("git-graph-libre.clearAvatarCache", () => {
       deps.avatarManager.clearCache();
     });

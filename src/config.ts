@@ -276,6 +276,7 @@ export const config = {
   showPushAllTagsButton: (): boolean => getConfig("showPushAllTagsButton", false),
   showPullButton: (): boolean => getConfig("showPullButton", false),
   showSyncBranch: (): boolean => getConfig("showSyncBranch", false),
+  agentToolsEnabled: (): boolean => getConfig<unknown>("agentTools.enabled", false) === true,
   backend: (): EngineBackend => getStringUnionConfig("backend", "auto", ["auto", "git-cli"]),
   gitPath: (): string =>
     pickGitPath(vscode.workspace.getConfiguration("git").get<unknown>("path", null), existsSync)

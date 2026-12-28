@@ -1290,5 +1290,16 @@
   "blame.copyCommitMessage": "將提交訊息複製到剪貼簿",
   "blame.openFileAtLine": "在指定行開啟檔案",
   "blame.viewBlameAtHead": "檢視 HEAD 的 Blame",
-  "blame.uncommittedExplanation": "這些行包含尚未提交的本機變更。"
+  "blame.uncommittedExplanation": "這些行包含尚未提交的本機變更。",
+  "agentTools.terminalPath": "加入 Git Graph Libre 的 ggl 命令",
+  "agentTools.enable": "代理工具已關閉。開啟後會寫入 ggl 啟動指令碼，將它加入新終端機的路徑，並向 VS Code 提供 MCP 伺服器。",
+  "agentTools.enableButton": "開啟",
+  "agentTools.pick": "勾選 ggl 可以讀取的存放庫。它們的 Git 設定可以啟動程式。",
+  "agentTools.untrustedWorkspace": "請先信任此工作區，再設定代理工具。",
+  "agentTools.failed": "無法設定代理工具：{0}",
+  "agentTools.text.title": "代理工具",
+  "agentTools.text.terminal": "在新的 VS Code 終端機中：",
+  "agentTools.text.outside": "在 VS Code 之外，請使用啟動指令碼的完整路徑：",
+  "agentTools.text.mcp": "將 MCP 伺服器加入終端機代理（例如 Claude Code）：",
+  "agentTools.text.trust": "ggl 只讀取信任清單中的存放庫，且永遠不會寫入。"
 }

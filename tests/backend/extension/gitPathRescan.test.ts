@@ -589,13 +589,13 @@ describe("activate startup with real git client and discovery", () => {
       gitPath: null,
       missingRepo: true
     }
-  ])("registers all 24 commands when $name", async ({ gitPath, missingRepo }) => {
+  ])("registers all 25 commands when $name", async ({ gitPath, missingRepo }) => {
     vscodeMocks.settings["git.path"] = gitPath;
     vscodeMocks.workspaceFolders = [{ uri: { fsPath: realRepo, path: realRepo } }];
 
     await activateReal(missingRepo ? goneRepo : realRepo);
 
-    expect(vscodeMocks.registeredCommands.size).toBe(24);
+    expect(vscodeMocks.registeredCommands.size).toBe(25);
     if (missingRepo) {
       expect(
         channelLines.some(
