@@ -157,10 +157,7 @@ function serve(socket: net.Socket, service: Service): void {
 
   const read = lineReader(receive, () => refuse("message too long"));
   const timer = setTimeout(refuse, service.connectionMs, "too slow");
-  socket.on("data", (chunk: Buffer) => {
-    if (step === "done") refuse("more than one request");
-    else read(chunk);
-  });
+  socket.on("data", read);
   socket.on("error", () => socket.destroy());
   socket.on("close", () => clearTimeout(timer));
 }
