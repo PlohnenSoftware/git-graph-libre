@@ -6,7 +6,7 @@ summary: >-
 
 # AT13 — Handoff package
 
-Status: waiting on AT07, AT09
+Status: ready
 
 Needs: AT07, AT09
 

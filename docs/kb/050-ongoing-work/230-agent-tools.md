@@ -4,14 +4,14 @@ summary: >-
   AT21 build the 25 ideas of "Tools for AI coding agents", and the other
   unfinished slices (RM3, RM4, RM8, OI3, OI5) are placed in the same order.
   Holds the slice table, dependencies, shared files, PR order, gates and the
-  integration log. AT00 to AT08, AT11, AT12 and AT14 to AT17 are integrated on `agents`.
+  integration log. AT00 to AT09, AT11, AT12 and AT14 to AT17 are integrated on `agents`.
 ---
 
 # Agent tools (GGL4Agents)
 
-Status: in progress (`2026-12-28`). AT00 to AT08, AT11, AT12 and AT14 to
-AT17 are integrated on `agents`. AT09 is built and under review. AT18 is being
-built. The maintainer asked for
+Status: in progress (`2026-12-28`). AT00 to AT09, AT11, AT12 and AT14 to
+AT17 are integrated on `agents`. AT10, AT13 and AT18 are being built. The
+maintainer asked for
 multi-agent implementation, which replaces "no slices for now" in the memorandum
 "Tools for AI coding agents (`2026-12-25`)" (Future work). That page stays the
 reference for what each idea can and can't do.
@@ -133,6 +133,7 @@ Slices before `2026-12-28` were integrated without an entry here.
 | `2026-12-28` | AT12 | `90c39db5` | see its report; fixes: Claude Sonnet 5.6 | Same review: 4 findings, the worst uncommitted work hidden and counted as seen |
 | `2026-12-28` | AT17 | `0075de09` | Claude Opus 5.6, fixes too | Independent security review (Claude Opus 5.6): authentication, limits and trust held; 2 must-fix findings in cleaning up files on Windows. The window's own token is now stored only as a hash |
 | `2026-12-28` | AT16 | `8b71a6fe` | Claude Sonnet 5.6, fixes too | Independent review (Claude Opus 5.6): 4 must-fix findings, the worst that a worktree on an unreachable share stopped the extension host for 18 seconds |
+| `2026-12-28` | AT09 | `6d967b6c` | Claude Sonnet 5.6, fixes too | Independent review (Claude Opus 5.6) with 5,710 generated histories: 2 must-fix findings, the worst a false `likely` when the target moved a file to a name with `merge=union`. The integrator repeated the reviewer's probes on the fixed code |
 
 On Linux with Git 2.98.0, `tests/backend/agent` passes after AT12 (258 tests),
 and with `agentTools` and `gitPathRescan` after AT17 (343 tests).

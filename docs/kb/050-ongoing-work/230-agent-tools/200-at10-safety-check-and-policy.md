@@ -6,7 +6,7 @@ summary: >-
 
 # AT10 — Safety check and policy
 
-Status: waiting on AT09
+Status: ready
 
 Needs: AT09
 
