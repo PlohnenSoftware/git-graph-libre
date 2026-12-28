@@ -6,7 +6,7 @@ summary: >-
 
 # AT18 — Propose a rebase
 
-Status: claimed by Claude Opus 5.6 on 2026-12-28 17:06
+Status: done — awaiting integration
 
 Needs: AT17
 
@@ -79,4 +79,145 @@ Ctrl+Enter and the letter keys do nothing until the person is in the list.
 
 ## Report
 
-Not started.
+- **Agent / date:** Claude Opus 5.6 (claim, design and the implementation in
+  `9b17077a`, interrupted), finished and verified by Muse Code Wonder-Full
+  (`muse-wonder-full-1.0`), 2026-12-28 21:58
+- **Branch and commits:** `agent/AT18`
+  - `0ff0eef2 G` docs(kb): claim the propose-rebase slice (AT18)
+  - `7e07f8cc G` docs(kb): write down how a proposed rebase travels (AT18)
+  - `9b17077a G` WIP interupted session (the implementation; kept as it was)
+  - `f7c43020 G` test(agents): give the proposed-rebase commits a change each (AT18)
+  - `7a7d4c4c G` docs(agents): describe the proposed rebase in the README (AT18)
+  - `7ccfd8ec G` docs(changelog): note the proposed rebase for agents (AT18)
+  - `06d98deb G` docs(kb): name the proposal desk in the layer map (AT18)
+  - the commit with this report
+- **Pull request:** none; the target is `agents`, and nothing was pushed
+- **Changelog and docs:** `CHANGELOG.md` `[Unreleased]` "An agent can propose
+  a rebase for you to confirm"; README: the `ggl` introduction, "Reach an open
+  window", the `propose-rebase` bullet under "Run it from source" (including
+  that Git cannot lock HEAD and the refs between the last check and the
+  start, so a gap of a moment stays), and the MCP tool list; Current
+  Architecture names `proposals.ts`. The description of
+  `agentTools.enabled` and the setup question now mention the window channel
+  and the proposal, as the overview's note before an AT17 release asked
+- **Files changed:** 49 files, +4,242/−298 before this report. New:
+  `src/agent/proposal.ts`, `src/agent/commands/proposeRebase.ts`,
+  `src/agent/commands/windowNotes.ts`,
+  `src/extension/agentTools/proposals.ts`,
+  `src/extension/agentTools/worktreeFolders.ts`,
+  `src/webview/rebaseEditor/proposal.ts`,
+  `tests/backend/agent/proposals.test.ts`,
+  `tests/webview/rebaseEditor/proposal.test.ts`. Changed: the channel
+  (`protocol.ts` to version 2, `client.ts`, `channelServer.ts`), `window`
+  (the `proposal` question), the command list, `batch` (never asks a person),
+  MCP (the entries schema; `propose-rebase` is not marked a read), the agent
+  instructions, `src/types.ts`, `messageHandler.ts`, `extension.ts`,
+  `webviewPanel.ts`, `webviewL10n.ts`, the rebase editor
+  (`main.ts`, `model.ts`, `view.ts`, `index.ts`), the action payload's
+  `proposal` marker, `media/rebase-editor.css`, the five `l10n` bundles and
+  the five `package.nls` files, `README.md`, `CHANGELOG.md`, Current
+  Architecture, this page, and the test files below
+- **Tests added or changed:** new `tests/backend/agent/proposals.test.ts`
+  (84 tests: the strict parser, `ggl propose-rebase`, what the window checks
+  on arrival, the click against real Git, every late click, one at a time)
+  and `tests/webview/rebaseEditor/proposal.test.ts` (39: written-out hidden
+  characters, the armed Start, keys, focus, the graph's reports). Changed:
+  `channel.test.ts` (53 total; refusals, the worktree in `status`, version
+  2), `cli.test.ts` and `mcp.test.ts` (the new command and its schema),
+  `gitPathRescan.test.ts` (+3 end-to-end through real activation: shown and
+  run, taken back with the setting, ended with the tab; 24 total),
+  `rebaseEditorHandler.test.ts` (+1; 4 total), `webviewPanel.test.ts`
+  (+5; 37 total)
+- **Gates:** `tsc` for `src`, `src/webview` and `tests`, clean; strict
+  Biome (`biome.strict.jsonc`, `--error-on-warnings`) on the touched files,
+  clean; `node scripts/check-l10n.js`, complete (1,352 bundle keys and 185
+  package keys at 100% in every language; the new strings are translated in
+  all five bundles); `docs/kb/housekeeping.mjs --check`, passes;
+  `node esbuild.js`, builds. Not run: coverage (the integrator's wave gate),
+  the engine arm (no engine change). Sonar: integrator
+  - Linux laptop, at `06d98deb`: `tests/backend/agent`, 442 passed
+    (20 files); `tests/webview/rebaseEditor`,
+    `tests/webview/webviewPanel.test.ts`,
+    `tests/backend/extension/rebaseEditorHandler.test.ts` and
+    `gitPathRescan.test.ts`, 169 passed (9 files)
+  - The same laptop, broader (`tests/webview`, `agentTools.test.ts`,
+    `tests/backend/rebase`, `tests/backend/actions`): 2,473 passed,
+    4 skipped, 7 failed. Six expect the Rust engine and got
+    `engineUnavailable`: that laptop checkout of this branch holds no engine
+    binary (`engine/native/linux-x64/` is absent there; the `agents`
+    checkout beside it has one, and the same six tests pass on `agents`).
+    One, the 1,000-file file-icons test, ran into the 5-second limit; it
+    fails on `agents` in the same way and is listed as a known failure in
+    the overview. This slice changes no engine code
+  - First run of the interrupted work: the end-to-end click test failed
+    because its commits were empty and the runner's message amend refuses a
+    commit that would be empty (reproduced with plain Git); fixed by
+    `f7c43020`, see Deviations
+- **Acceptance:** "A moved HEAD, a changed ref, a closed dialog, a second
+  proposal and injected verbs are each refused and tested."
+  - Moved HEAD: met — refused on arrival (`changed`) and at the click
+    (`head`, also amended HEAD), with HEAD, refs, reflog and files compared
+    before and after in `proposals.test.ts`
+  - Changed ref: met — another branch or a detached HEAD (`branch`), a
+    moved base ref (`base`), a moved upstream (`upstream`), each refused at
+    the click and named in the outcome
+  - Closed dialog: met — a closed proposal starts nothing any more
+    (`pageSays closed`, the tab's end in `gitPathRescan.test.ts`, the page
+    rebuilt), and the outcome reads `closed`
+  - Second proposal: met — `busy` while one is checked, shown or running,
+    for five at once, and while any dialog or menu of the person's is open;
+    the open dialog is left alone and the tab does not come to the front
+  - Injected verbs: met — 17 wrong verbs and 9 wrong fields refused by the
+    parser on both sides, injected into the click too, and a message full of
+    shell text stays a message (real Git, no file created)
+  - Also from "Do": the plan is `todo.ts` data checked with `validateTodo`
+    on both sides; it cannot set `sequenceEditor`, a command or an `exec`
+    line; a message is refused where the rebase would silently drop it; the
+    dialog says an agent proposed it and shows worktree, branch, full base,
+    moved commits, agent messages (with hidden characters written out) and
+    the editor's own protections; HEAD, base and refs are recorded and
+    checked again at Start; the README names the gap Git leaves; nothing
+    starts without the click. Not met: an accepted policy — see Deviations
+- **Deviations from the slice:**
+  - **An accepted policy (AT10) does not apply yet.** There is no policy
+    code on this base: AT10 is `ready`, not integrated. The one place it
+    belongs is marked and ready, `permitted()` in
+    `src/extension/agentTools/proposals.ts`, which today checks the setting,
+    the workspace's trust and the trust list, on arrival and again at the
+    click. Wiring the accepted policy in there is owed when AT10 lands
+    (wave 4, before this slice's wave 5)
+  - The interrupted commit `9b17077a` touches files outside the *Touch*
+    list, and was kept as it was: the channel's client and server, the
+    `window` command and its new `windowNotes.ts`, `batch` and the command
+    type (`asksPerson`), `mcp.ts`, the agent instructions, `extension.ts`,
+    `webviewPanel.ts`, `webviewL10n.ts`, the extracted
+    `worktreeFolders.ts`, the action payload and its runner type,
+    `media/rebase-editor.css`, the five `package.nls` files (the setting's
+    text, owed since AT17), `src/webview/main.ts`, and three test files
+    outside `tests/backend/agent/` and `tests/webview/rebaseEditor/`. Each
+    is part of carrying a plan from `ggl` to the click or of saying so; the
+    finishing commits added only the test fix above and documents
+  - `gitPathRescan.test.ts` now gives its two commits a file each instead of
+    `--allow-empty`, because the runner's `exec git commit --amend` refuses
+    a commit that would be empty and the rebase then stops instead of
+    rewording. The assertion is unchanged. That refusal is older than this
+    slice and also meets a person's own reword of an empty commit in the
+    editor; whether the amend should carry `--allow-empty` is left below
+  - The WIP commit's subject follows no slice format; the commits were to
+    stay as they are
+- **Open questions / follow-ups:**
+  - Wire AT10's accepted policy into `permitted()` when AT10 is integrated,
+    and test a refused proposal against it there
+  - Decide the empty-commit amend above (`--allow-empty` in
+    `rebaseInteractive.ts`), which changes the person's own editor too
+  - **To try by hand,** since no test opens VS Code: turn the setting on,
+    trust a repository, and propose from a terminal in the window and from
+    one outside it; start it, close it, propose over an open dialog and
+    over uncommitted changes, move HEAD before clicking, turn the setting
+    off while one is shown, and ask `ggl window proposal --id` after each;
+    also through VS Code's agent with the `propose-rebase` tool. macOS,
+    WSL, Remote-SSH and a container: untried
+  - The channel is now protocol 2: a `ggl` and a window of different
+    versions count each other as another version and do not speak, as AT17
+    left it. Both ship together, so nothing is owed, but a launcher left
+    over from before an update says only that no window was found
