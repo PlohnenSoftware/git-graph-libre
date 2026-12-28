@@ -84,3 +84,42 @@ token, and two agents with their own tokens.
 - **Deviations from the slice:** none beyond the two test files above.
 - **Follow-ups:** `changes.ts` repeats the four-line `inside()` check of
   `diffSummary.ts`, which is outside the Touch list; export it there.
+
+## Review fixes (2026-12-28)
+
+An independent review of the slice found these. Each got a test that failed
+before its fix.
+
+- **Very many hunks hid all uncommitted work, which then counted as seen.** The
+  64 KiB cut halved the file list to nothing. Now a file lists at most 50 hunks
+  and `more` counts the rest; `changes` fits its own lists (refs 16 KiB,
+  commits 16 KiB, committed files 10 KiB, uncommitted files the rest), and an
+  uncommitted file that is not listed keeps its old state in the snapshot, so
+  the next call lists it. Above 100 changed files the calls therefore page
+  through them.
+- **Comparing hunks grew with the square of their number.** Equal hunks are
+  found by hash and a taken one is passed over once. A test counts reads, not
+  time; 200,000 random comparisons answered as the old code did. On Windows,
+  second call with nothing changed and third with every hunk changed:
+
+  | Hunks | Before | After |
+  | --- | --- | --- |
+  | 20,000 | 7.6 s, 18.6 s | 0.7 s, 0.7 s |
+  | 40,000 | 29.5 s, 75.6 s | 0.8 s, 0.9 s |
+
+- **A shallow clone called a fetched branch rewritten.** It stays `moved`
+  unless the new tip is an ancestor of the old one, and `limits` says
+  `shallow clone: older history is missing`.
+- **`limits` did not name two guesses or blind spots:** files over 1 MiB (size
+  and time) and names that are not UTF-8 (a change can be missed, Linux).
+- **Expired snapshots of a repository nobody asked about again stayed.** Every
+  new snapshot now removes the expired ones of every repository; only files
+  named as ours, no link followed. The snapshot format and modes are unchanged.
+
+Left open:
+
+- Refs, commits and committed files that are cut still count as seen; `limits`
+  says how many. So do the hunks behind `more`, which `diff --path` shows.
+- A change in a file whose name is not UTF-8 is still missed; it is only named.
+- Above 5,000 uncommitted files the rest are not compared, as before.
+- A repository's snapshot folder stays when it is empty.
