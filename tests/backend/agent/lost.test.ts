@@ -5,7 +5,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createLostCommand, LOST_PAGE, type LostData } from "@/agent/commands/lost";
 import { resolveGitBinary } from "@/agent/git";
@@ -270,6 +270,29 @@ describe("ggl lost", () => {
 
     const { limits } = await lost(repo);
     expect(limits).toMatch(new RegExp(`git fsck .*: missing blob ${blob}`));
+  });
+
+  it("leaves out what was committed before or after the time asked for", async () => {
+    const repo = newRepo();
+    commit(repo, "f", "one\n", "base");
+    const at = (date: string, name: string) => {
+      vi.stubEnv("GIT_COMMITTER_DATE", date);
+      commit(repo, name, "x\n", name);
+      vi.stubEnv("GIT_COMMITTER_DATE", undefined);
+      const oid = head(repo);
+      git(["reset", "-q", "--hard", "HEAD~1"], repo);
+      return oid;
+    };
+    const early = at("2020-03-01T12:00:00Z", "early");
+    const late = at("2021-03-01T12:00:00Z", "late");
+    await trust(repo);
+
+    expect(await oids(repo, ["--since=2021-01-01"])).toEqual([late]);
+    expect(await oids(repo, ["--until=2020-12-31"])).toEqual([early]);
+    // A day counts whole, and a time counts to the second.
+    expect(await oids(repo, ["--since=2020-03-01", "--until=2020-03-01"])).toEqual([early]);
+    expect(await oids(repo, ["--until=2020-03-01T11:59:59Z"])).toEqual([]);
+    expect(await oids(repo, ["--since=2021-03-01T12:00:01Z"])).toEqual([]);
   });
 
   it("refuses a date that no calendar has", async () => {
