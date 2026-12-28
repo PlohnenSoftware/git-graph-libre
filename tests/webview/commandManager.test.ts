@@ -799,7 +799,7 @@ describe("command manager", () => {
       const { repo, featPath, cleanup } = makeWorktreeRepo();
       const lines: string[] = [];
       const log = setOperationLog((line) => {
-        if (line.includes("operation=listWorktrees")) lines.push(line.replace(/^.* backend=/, ""));
+        if (line.includes("operation=listWorktrees backend=")) lines.push(line.replace(/^.* backend=/, ""));
       });
       try {
         const harness = makeHarness({ [repo]: { columnWidths: null } }, null, {
