@@ -466,6 +466,74 @@ describe("predictRebaseConflicts (real Git)", () => {
     expect(allDropped.totalSteps).toBe(0);
   });
 
+  it("writes no object of the repository for a clean reorder", async () => {
+    const repo = initRepo();
+    writeFile(repo, "a.txt", "a0\n");
+    writeFile(repo, "b.txt", "b0\n");
+    const base = commitAll(repo, "base");
+    writeFile(repo, "a.txt", "a1\n");
+    const c1 = commitAll(repo, "edit a");
+    writeFile(repo, "b.txt", "b1\n");
+    const c2 = commitAll(repo, "edit b");
+    const objects = () =>
+      fs
+        .readdirSync(path.join(repo, ".git", "objects"), { recursive: true })
+        .map(String)
+        .filter((name) => /^[0-9a-f]{2}[\\/]/.test(name))
+        .sort();
+    const before = objects();
+
+    const result = await predictRebaseConflicts(reader(repo), {
+      repo,
+      base,
+      entries: [
+        { action: "pick", hash: c2 },
+        { action: "pick", hash: c1 }
+      ],
+      binary: "git"
+    });
+
+    expect(result.status).toBe("clean");
+    expect(objects()).toEqual(before);
+  });
+
+  it("runs no configured merge driver and writes no object", async () => {
+    const repo = initRepo();
+    const lines = Array.from({ length: 12 }, (_value, index) => `l${index}`);
+    const put = (index: number, text: string, subject: string) => {
+      lines[index] = text;
+      writeFile(repo, "x.txt", `${lines.join("\n")}\n`);
+      return commitAll(repo, subject);
+    };
+    const base = put(0, "zero", "base");
+    const c1 = put(5, "five", "c1");
+    const c2 = put(10, "ten", "c2");
+    const flag = path.join(repo, ".git", "driver-ran").replaceAll("\\", "/");
+    fs.writeFileSync(path.join(repo, ".git", "info", "attributes"), "x.txt merge=mine\n");
+    run(["config", "merge.mine.driver", `echo ran >> '${flag}'; git merge-file %A %O %B`], repo);
+    const objects = () =>
+      fs
+        .readdirSync(path.join(repo, ".git", "objects"), { recursive: true })
+        .map(String)
+        .filter((name) => /^[0-9a-f]{2}[\\/]/.test(name))
+        .sort();
+    const before = objects();
+
+    const result = await predictRebaseConflicts(reader(repo), {
+      repo,
+      base,
+      entries: [
+        { action: "pick", hash: c2 },
+        { action: "pick", hash: c1 }
+      ],
+      binary: "git"
+    });
+
+    expect(result.status).toBe("unavailable");
+    expect(fs.existsSync(flag)).toBe(false);
+    expect(objects()).toEqual(before);
+  });
+
   it("rejects unsafe base revisions and invalid hashes without invoking merge-tree", async () => {
     const repo = initRepo();
     writeFile(repo, "a.txt", "a\n");

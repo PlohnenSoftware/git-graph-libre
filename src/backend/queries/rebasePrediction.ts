@@ -20,9 +20,17 @@
  *   reported explicitly.
  * - Requires Git 2.45 or newer: the steps hand `merge-tree` trees, which
  *   `--merge-base` accepts only since then.
+ * - The trees Git writes go to a temporary scratch object folder that reads
+ *   the real one as an alternate and is deleted afterwards, so showing a
+ *   plan changes no object of the repository. A repository with a merge
+ *   driver configured is reported `"unavailable"`, because the trial would
+ *   have to run that program.
  */
 
 import { spawn } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 
 import type { SimpleGit } from "simple-git";
 
@@ -32,7 +40,12 @@ import type {
   GitRebasePredictionEntry,
   GitRebasePredictionResult
 } from "@/backend/types";
-import { type GitCommandRecorder, runGitCommand, runGitRaw } from "@/backend/utils/gitRunner";
+import {
+  GitCommandError,
+  type GitCommandRecorder,
+  runGitCommand,
+  runGitRaw
+} from "@/backend/utils/gitRunner";
 import { toGitQueryError } from "@/backend/utils/queryError";
 
 /** Maximum number of non-dropped commits simulated before reporting `"capped"`. */
@@ -198,11 +211,21 @@ export function parseMergeTreeOutput(
   return { treeOid: treeOid.toLowerCase(), conflictFiles };
 }
 
-function spawnMergeTree(binary: string, args: string[], cwd: string): Promise<MergeTreeRun> {
+/** An entry of `GIT_ALTERNATE_OBJECT_DIRECTORIES`, quoted so no character splits it. */
+function quotedAlternate(folder: string): string {
+  return `"${folder.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+}
+
+function spawnMergeTree(
+  binary: string,
+  args: string[],
+  cwd: string,
+  extraEnv: Readonly<Record<string, string>>
+): Promise<MergeTreeRun> {
   return new Promise((resolve, reject) => {
     const child = spawn(binary, args, {
       cwd,
-      env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" },
+      env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", ...extraEnv },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true
     });
@@ -251,6 +274,43 @@ async function checkDefaultMergeTreeSupport(
     record
   });
   return supportsMergeTreeMergeBase(parseGitVersion(stdout));
+}
+
+/** The repository's real object folder, which the scratch folder reads as an alternate. */
+async function readObjectsDir(
+  git: SimpleGit,
+  repo: string,
+  record?: GitCommandRecorder
+): Promise<string> {
+  const stdout = await runGitRaw(git, {
+    label: "rebasePrediction.objects",
+    kind: "query",
+    args: ["rev-parse", "--path-format=absolute", "--git-path", "objects"],
+    repo,
+    record
+  });
+  return stdout.replace(/\r?\n$/, "");
+}
+
+/** A merge driver is a program of the repository's config, so no merge is tried then. */
+async function hasConfiguredMergeDriver(
+  git: SimpleGit,
+  repo: string,
+  record?: GitCommandRecorder
+): Promise<boolean> {
+  try {
+    const stdout = await runGitRaw(git, {
+      label: "rebasePrediction.mergeDrivers",
+      kind: "query",
+      args: ["config", "--name-only", "-z", "--get-regexp", "^merge\\..*\\.driver$"],
+      repo,
+      record
+    });
+    return stdout.split(NUL).some((name) => name !== "");
+  } catch (error: unknown) {
+    if (error instanceof GitCommandError && error.record.error?.exitCode === 1) return false;
+    throw error;
+  }
 }
 
 async function resolveBaseTree(
@@ -323,6 +383,7 @@ async function readFirstParents(
 
 async function probeSingleStep(
   input: RebasePredictionInput,
+  scratchEnv: Readonly<Record<string, string>>,
   accumulatedTree: string,
   entryHash: string,
   mergeBase: string,
@@ -331,6 +392,8 @@ async function probeSingleStep(
   const args = [
     "-c",
     "core.quotePath=false",
+    "-c",
+    "merge.renormalize=false",
     "merge-tree",
     "--write-tree",
     "-z",
@@ -341,7 +404,7 @@ async function probeSingleStep(
     accumulatedTree,
     entryHash
   ];
-  const run = await runGitCommand(() => spawnMergeTree(input.binary, args, input.repo), {
+  const run = await runGitCommand(() => spawnMergeTree(input.binary, args, input.repo, scratchEnv), {
     label: "rebasePrediction.mergeTree",
     kind: "query",
     args,
@@ -382,6 +445,7 @@ async function probeSingleStep(
 
 function replayEntries(
   input: RebasePredictionInput,
+  scratchEnv: Readonly<Record<string, string>>,
   initialTree: string,
   entries: readonly GitRebasePredictionEntry[],
   firstParents: ReadonlyMap<string, string | null>
@@ -405,7 +469,7 @@ function replayEntries(
       };
     }
     const mergeBase = firstParent ?? emptyTreeForHash(hash);
-    return probeSingleStep(input, previous.accumulatedTree, hash, mergeBase, index + 1);
+    return probeSingleStep(input, scratchEnv, previous.accumulatedTree, hash, mergeBase, index + 1);
   }, Promise.resolve(initialState));
 }
 
@@ -460,9 +524,9 @@ function buildFinalResult(
 
 /**
  * Predicts whether the planned todo will stop on a conflict, and names the
- * first conflicting commit and its conflicted files. Read-only with respect to
- * the working tree and index (`git merge-tree --write-tree` operates on the
- * object database only).
+ * first conflicting commit and its conflicted files. Read-only: the working
+ * tree, the index and the object database are left as they are, because the
+ * trial merges write to a scratch object folder and no merge driver runs.
  */
 export async function predictRebaseConflicts(
   git: SimpleGit,
@@ -531,6 +595,18 @@ export async function predictRebaseConflicts(
       };
     }
 
+    if (await hasConfiguredMergeDriver(git, input.repo, input.recordGitCommand)) {
+      return {
+        status: "unavailable",
+        conflictHash: null,
+        conflictFiles: [],
+        probedCount: 0,
+        totalSteps,
+        probeLimit,
+        error: null
+      };
+    }
+
     const entriesToProbe = activeEntries.slice(0, probeLimit);
     const firstParents = await readFirstParents(
       git,
@@ -538,8 +614,25 @@ export async function predictRebaseConflicts(
       entriesToProbe,
       input.recordGitCommand
     );
-    const finalState = await replayEntries(input, initialTree, entriesToProbe, firstParents);
-    return buildFinalResult(finalState, totalSteps, probeLimit);
+    const objects = await readObjectsDir(git, input.repo, input.recordGitCommand);
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-predict-"));
+    try {
+      const scratchEnv = {
+        GIT_OBJECT_DIRECTORY: scratch,
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: quotedAlternate(objects)
+      };
+      const finalState = await replayEntries(
+        input,
+        scratchEnv,
+        initialTree,
+        entriesToProbe,
+        firstParents
+      );
+      return buildFinalResult(finalState, totalSteps, probeLimit);
+    } finally {
+      // Windows can hold a file for a moment after Git has ended.
+      fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
+    }
   } catch (error: unknown) {
     return {
       status: "error",

@@ -604,6 +604,38 @@ describe("what the window checks when a plan arrives", () => {
     expect(page.shown[0].range).toMatchObject({ dirty: true, preflight: { canStart: false } });
   });
 
+  it("writes no index and runs no repository program while a plan is only shown", async () => {
+    const made = await trustedRepo();
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    fs.utimesSync(path.join(made.repo, "one.txt"), new Date(), new Date(Date.now() - 5000));
+    const monitorFlag = path.join(made.repo, ".git", "monitor-ran").replaceAll("\\", "/");
+    const hookFlag = path.join(made.repo, ".git", "hook-ran").replaceAll("\\", "/");
+    fs.writeFileSync(
+      path.join(made.repo, ".git", "mon.sh"),
+      `#!/bin/sh\necho ran >> '${monitorFlag}'\nexit 1\n`,
+      { mode: 0o755 }
+    );
+    git(
+      ["config", "core.fsmonitor", path.join(made.repo, ".git", "mon.sh").replaceAll("\\", "/")],
+      made.repo
+    );
+    fs.writeFileSync(
+      path.join(made.repo, ".git", "hooks", "post-index-change"),
+      `#!/bin/sh\necho ran >> '${hookFlag}'\n`,
+      { mode: 0o755 }
+    );
+    const index = path.join(made.repo, ".git", "index");
+    const before = fs.readFileSync(index);
+    const mtime = fs.statSync(index).mtimeMs;
+    await openWindow([made.repo]);
+    const { envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+    expect(envelope.error).toBeNull();
+    expect(fs.readFileSync(index).equals(before)).toBe(true);
+    expect(fs.statSync(index).mtimeMs).toBe(mtime);
+    expect(fs.existsSync(monitorFlag)).toBe(false);
+    expect(fs.existsSync(hookFlag)).toBe(false);
+  });
+
   it("says when the graph can't show it", async () => {
     const made = await trustedRepo();
     const { page, log } = await openWindow([made.repo], { displayMs: 100 });

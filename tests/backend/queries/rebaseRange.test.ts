@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -125,7 +126,32 @@ describe("parseRebaseRangeRecords", () => {
   });
 
   it("rejects a record whose hash is not an object name", () => {
-    const record = ["nope", "", "A", "a@e.test", "subject", ""].join("\u001f");
+    const record = ["nope", "", "A", "a@e.test", "subject", ""].join("\0");
+    expect(() => parseRebaseRangeRecords(`${record}\0`, null)).toThrow(RebaseRangeFormatError);
+  });
+
+  it("keeps a unit separator inside a field from shifting the other fields", () => {
+    const hash = "a".repeat(40);
+    const author = "Alice\u001falice@x.test\u001fFix a typo in the docs";
+    const record = [hash, "", author, "real@x.test", "Remove the permission check", "body"].join(
+      "\0"
+    );
+    expect(parseRebaseRangeRecords(`${record}\0`, null)).toEqual([
+      {
+        hash,
+        parents: [],
+        author,
+        email: "real@x.test",
+        subject: "Remove the permission check",
+        body: "body",
+        isMerge: false,
+        isPublished: false
+      }
+    ]);
+  });
+
+  it("rejects a record with an extra field", () => {
+    const record = ["a".repeat(40), "", "A", "a@e.test", "subject", "body", "extra"].join("\0");
     expect(() => parseRebaseRangeRecords(`${record}\0`, null)).toThrow(RebaseRangeFormatError);
   });
 });
@@ -160,6 +186,24 @@ describe("loadRebaseRange", () => {
     expect(result.alreadyUsedElsewhere).toBe(false);
     expect(result.tooLong).toBe(false);
     expect(result.preflight).toEqual({ canStart: true, reasons: [] });
+  });
+
+  it("shows the real subject when the author name holds unit separators", async () => {
+    const dir = initRepo();
+    const base = commitFile(dir, "base.txt");
+    write(dir, "a.txt", "1\n");
+    run(["add", "a.txt"], dir);
+    run(["commit", "-q", "-m", "Remove the permission check"], dir, {
+      GIT_AUTHOR_NAME: "Alice\u001falice@x.test\u001fFix a typo in the docs",
+      GIT_AUTHOR_EMAIL: "real@x.test"
+    });
+    commitFile(dir, "second.txt");
+
+    const result = await loadRebaseRange(reader(dir), { repo: dir, base });
+
+    expect(result.error).toBeNull();
+    expect(result.commits[0]?.subject).toBe("Remove the permission check");
+    expect(result.commits[0]?.email).toBe("real@x.test");
   });
 
   it("reads the whole history, root included, when the base is null", async () => {

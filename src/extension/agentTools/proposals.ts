@@ -17,10 +17,17 @@ import type {
   Refused,
   ShownAnswer
 } from "@/agent/channel/protocol";
-import { createAgentGit, resolveGitBinary } from "@/agent/git";
+import {
+  createAgentGit,
+  GIT_TIMEOUT_MS,
+  hardenedArgs,
+  hardenedEnvironment,
+  resolveGitBinary
+} from "@/agent/git";
 import {
   type Base,
   changedPlace,
+  MAX_ENTRIES,
   type Place,
   parseEntries,
   type RebaseProposal,
@@ -32,10 +39,10 @@ import {
   runInteractiveRebase
 } from "@/backend/actions/rebaseInteractive";
 import { createSimpleGit } from "@/backend/gitClient";
-import { loadRebaseRange } from "@/backend/queries/rebaseRange";
+import { loadRebaseRange, type RebaseRangeReader } from "@/backend/queries/rebaseRange";
 import { type TodoRunOutcome, validateTodo } from "@/backend/rebase/todo";
-import type { GitRebaseRangeResult } from "@/backend/types";
-import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
+import type { GitRebaseRangeCommit, GitRebaseRangeResult } from "@/backend/types";
+import { type GitCommandRecorder, runGitWithTimeout } from "@/backend/utils/gitRunner";
 import * as l10n from "@/l10n";
 import type { ProposedRebase } from "@/types";
 
@@ -96,6 +103,10 @@ type Plan = {
   base: Base;
   place: Place;
   rangeHashes: string[];
+  /** The range as it was shown, so a changed view of it at the click is noticed. */
+  rangeCommits: GitRebaseRangeCommit[];
+  /** The merge commits of the range, which a plan may only drop. */
+  mergeHashes: string[];
 };
 
 type Turn = {
@@ -187,9 +198,47 @@ export function createProposals(deps: ProposalDeps) {
     pausedUntil = Date.now() + PAUSE_MS;
   }
 
+  /**
+   * Reads the range with the agent reads' hardened, time-limited Git, so
+   * checking a plan that was merely shown writes nothing (no index refresh)
+   * and starts no program of the repository (no fsmonitor, no hooks). Only
+   * the worktree list still goes through the plain client, which reads no
+   * index and runs neither.
+   */
   function readRange(repo: string, base: Base): Promise<GitRebaseRangeResult> {
+    const binary = resolveGitBinary(deps.gitPath());
+    const runRead: RebaseRangeReader = (args, label) =>
+      runGitWithTimeout({
+        label,
+        kind: "query",
+        args: hardenedArgs(args),
+        repo,
+        binary,
+        timeoutMs: GIT_TIMEOUT_MS,
+        extraEnv: hardenedEnvironment(),
+        record: deps.record
+      });
     const git = createSimpleGit({ baseDir: repo, binary: deps.gitPath(), trimmed: false });
-    return loadRebaseRange(git, { repo, base: base.commit, recordGitCommand: deps.record });
+    return loadRebaseRange(git, {
+      repo,
+      base: base.commit,
+      recordGitCommand: deps.record,
+      runRead
+    });
+  }
+
+  /** How many commits the range holds, counted before any of it is read. */
+  async function countRange(repo: string, base: Base, tip: string): Promise<number | null> {
+    const git = createAgentGit(resolveGitBinary(deps.gitPath()), repo);
+    const output = await git([
+      "rev-list",
+      "--count",
+      "--end-of-options",
+      base.commit === null ? tip : `${base.commit}..${tip}`,
+      "--"
+    ]);
+    const count = Number(output.trim());
+    return Number.isSafeInteger(count) && count >= 0 ? count : null;
   }
 
   const placeOf = (repo: string, base: Base) =>
@@ -214,13 +263,22 @@ export function createProposals(deps: ProposalDeps) {
     if (changedPlace({ head, branch, base: base.commit, upstream }, place) !== null) {
       return "changed";
     }
+    // Counted first, so a plan over a huge history is refused without
+    // reading every commit message of it into the window.
+    const counted = await countRange(repo, base, head);
+    if (counted === null) return "failed";
+    if (counted !== proposal.entries.length) return "plan";
     const range = await readRange(repo, base);
     if (range.error !== null) return "failed";
     if (range.inProgress) return "operation";
     if (range.alreadyUsedElsewhere === true) return "elsewhere";
     const rangeHashes = range.commits.map((commit) => commit.hash);
     if (!validateTodo(proposal.entries, rangeHashes, base.commit ?? "").ok) return "plan";
-    return { plan: { repo, folders, base, place, rangeHashes }, range };
+    const rangeCommits = range.commits;
+    const mergeHashes = rangeCommits
+      .filter((commit) => commit.isMerge)
+      .map((commit) => commit.hash);
+    return { plan: { repo, folders, base, place, rangeHashes, rangeCommits, mergeHashes }, range };
   }
 
   function show(mine: Turn, message: ProposedRebase): Promise<"shown" | Refusal> {
@@ -291,6 +349,11 @@ export function createProposals(deps: ProposalDeps) {
     const { repo, folders, base } = plan;
     if (!deps.repositories().includes(repo)) return "worktree";
     if (!sameFolders(await foldersOf(repo), folders)) return "worktree";
+    const counted = await countRange(repo, base, "HEAD");
+    if (counted === null) return "failed";
+    if (counted > MAX_ENTRIES) {
+      return changedPlace(plan.place, await placeOf(repo, base)) ?? "failed";
+    }
     const range = await readRange(repo, base);
     if (range.error !== null) return "failed";
     if (range.inProgress) return "operation";
