@@ -2,8 +2,8 @@
 summary: >-
   Now (`2026-12-28`): `main` has 70 commits after release 1.14.0 (`v1.14.0`),
   unreleased: extension `1.14.1`, engine `2.0.4`. Merged since: RM1 to RM3, RM5
-  to RM8, OI5, and the blame and Git 2.98 fixes. Next: RM4 (in progress), then the
-  release, then OI3, which comes last. Open issues: `#120` (detailed memo in Future
+  to RM8, OI5, and the blame and Git 2.98 fixes. RM4 is merged. Next: the
+  release. OI3 is measured. Open issues: `#120` (detailed memo in Future
   work, `sznorbert07` will build it) and `#42` (on hold). Earlier (`2026-12-26`):
   release 1.14.0, with Rust engine `2.0.3` on gitoxide `3dbdcc6e`, and
   before that (`2026-12-24`) 1.13.0 published as `v1.13.0`. Earlier records follow,
@@ -22,15 +22,20 @@ pull requests and the commits on `main`.
   #161), RM7 (branches shown on load, #164), RM8 (mailmap setting, #167), OI5 (the
   Rebase dialog says whether conflicts are likely, #168), and the blame ignore toggle
   on Git 2.98 (#169). RM5 was merged on `2026-12-26` (#153).
-- **Next:** RM4 (worktrees with relative paths), in progress on branch
-  `perf/worktree-list`. Then the release. OI3 comes last and needs a server.
+- **RM4** (worktrees with relative paths) is merged as `ac9872fe`.
+- **Next:** the release. OI3 is measured: plan the fingerprint next, not the
+  short form (see its page).
 - **Release notes:** `main` was rewritten after #167 and #169 merged, so their merge
   commits are no longer on `main`. The next release's generated notes will probably
   miss these two lines, and whoever publishes must add them by hand:
   "feat(graph): add a setting that uses the repository's mailmap" (#167) and
   "fix(blame): honor ignore-revisions toggle on Git 2.98" (#169).
-- **Not proven yet:** the combined result of the 70 commits has no full gate and
-  no SonarQube run on record. Both are needed before the release.
+- **Gate (`2026-12-28`, `ac9872fe`, Linux):** build, types, strict Biome,
+  translations, knowledge base and the engine checks passed. All 4,528 TypeScript
+  tests passed with a 60 s limit; a few time out at 5 s on the slow laptop.
+  Coverage: 91.74% statements, 94.11% lines. SonarQube failed with 10 complexity
+  findings, fixed in `863d611a`, `a2ff2d15` and `384ad093`, after which the gate
+  passed (Rust tests 492 passed; TypeScript unchanged).
 - **Agent tools:** they continue on the `agents` branch.
 
 **Known bugs without a slice (`2026-12-28`):**

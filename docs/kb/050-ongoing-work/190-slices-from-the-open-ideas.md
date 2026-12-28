@@ -2,14 +2,14 @@
 summary: >-
   What became of the open ideas for the graph and the engine, decided
   `2026-12-25`. Updated `2026-12-28`: OI1, OI2, OI4, OI5, OI6 and FG1 part 2 are
-  merged. OI3 is not started. Drawing only the visible
+  merged. OI3 is measured (`2026-12-28`). Drawing only the visible
   rows is dropped.
 ---
 
 # Slices from the open ideas (`2026-12-25`)
 
 Status: in progress (`2026-12-28`). OI1, OI2, OI4, OI5 and OI6 are merged, and so is
-FG1 part 2. OI3 is not started and comes last.
+FG1 part 2. OI3 is measured (`2026-12-28`).
 
 On `2026-12-25`, the maintainer decided what happens to each open idea for the
 graph and the engine:
@@ -31,7 +31,7 @@ graph and the engine:
 | --- | --- | --- | --- | --- |
 | OI1 | Let Git answer when there is a `grafts` file | Small | — | Normal; merged (`2026-12-25`) |
 | OI2 | Sync a branch in one click | Medium | — | Normal; merged (`2026-12-26`) |
-| OI3 | Measure the data sent to the page | Small | — | **Lowest. After everything else**; not started |
+| OI3 | Measure the data sent to the page | Small | — | Lowest; measured `2026-12-28` |
 | OI4 | Require VS Code 1.101, and read other encodings in the Diff and Blame tabs | Medium | — | Normal, before the MCP server; merged (`2026-12-26`) |
 | OI5 | Say in the plain Rebase dialog whether conflicts are likely | Small | — | Normal; merged (`2026-12-28`) |
 | OI6 | Push All Tags becomes an opt-in shortcut, hidden by default | Small | — | Asked for by the maintainer; merged (`2026-12-26`) |

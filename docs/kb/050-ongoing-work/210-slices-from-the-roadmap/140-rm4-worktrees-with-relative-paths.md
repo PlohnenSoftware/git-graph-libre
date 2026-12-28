@@ -7,7 +7,7 @@ summary: >-
 
 # RM4 — Worktrees with relative paths, and one way to list them
 
-Status: done — awaiting integration
+Status: integrated `ac9872fe` (`2026-12-28`)
 
 Needs: —
 
