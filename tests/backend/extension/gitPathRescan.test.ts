@@ -761,8 +761,12 @@ describe("activate startup with real git client and discovery", () => {
     // Loaded here, where the Git client is the real one.
     const { gglJson, trust } = await import("@tests/backend/agent/fixture");
     const repo = makeRepo();
+    // Commits with a change each: the rebase runner's message amend refuses a
+    // commit that would be empty, which is not what this test is about.
     for (const name of ["one", "two"]) {
-      git(["commit", "-q", "--allow-empty", "-m", name], repo);
+      fs.writeFileSync(path.join(repo, `${name}.txt`), name);
+      git(["add", "--", `${name}.txt`], repo);
+      git(["commit", "-q", "-m", name], repo);
     }
     const log = () => execFileSync("git", ["log", "--format=%H %s"], { cwd: repo }).toString();
     const [two, one, base] = log()
