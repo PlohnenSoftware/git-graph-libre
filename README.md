@@ -256,6 +256,7 @@ node out/ggl.js brief --json     # or: brief --repo <folder>
 node out/ggl.js diff             # then: diff --path <file>
 node out/ggl.js show <commit>
 node out/ggl.js conflict-packet --contents
+node out/ggl.js conflicts <rev>  # or: conflicts <rev> --operation rebase
 node out/ggl.js overlap          # or: overlap --branches "topic origin/next"
 node out/ggl.js search "some text"   # or: search --path <file>
 node out/ggl.js why <file> --line 12-30
@@ -288,6 +289,16 @@ node out/ggl.js why <file> --line 12-30
   abort. It runs none of them. `--contents` adds the text of the versions, and
   `--path <file>` with `--from-line <n>` reads the rest of a long one. It shows
   at most 50 files and 20 commits a side, and does not read versions over 1 MiB.
+- **`conflicts <revision>`** says whether merging it into `HEAD` would
+  conflict, and in which files, with Git's conflict types, so that a rename or
+  delete conflict shows too. `--operation cherry-pick` asks about picking it,
+  and `--operation rebase` about rebasing `HEAD` onto it: that replays at most
+  20 commits and stops at the first that conflicts. `--head <rev>` asks about
+  another branch than `HEAD`. A merge needs Git 2.38, a cherry-pick 2.40 and a
+  rebase 2.45; an older Git answers "unavailable", as does a repository with a
+  merge driver configured, which would have to run. It looks at commits only,
+  and a real merge or rebase can differ. The work tree, index and object folder
+  stay as they are: Git writes into a temporary folder that is deleted.
 - **`overlap`** tells which other worktrees change the same files as this one,
   uncommitted and untracked work included, and with `--branches` which of the
   named local or remote branches do. Each is compared from its merge base with

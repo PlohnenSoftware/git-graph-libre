@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stopped merge, rebase, cherry-pick or revert: the conflicted files, both sides
   by branch and commit, the commits behind each, file contents on request and
   the commands that continue or abort. It only reads.
+- **Conflict check for coding agents.** `ggl conflicts` says whether a merge,
+  cherry-pick or rebase would conflict, and in which files, before it is run.
+  It looks at commits only and changes nothing in the repository.
 - **Overlap warnings for coding agents.** `ggl overlap` tells which other
   worktrees, and which branches you name, change the same files as this
   worktree, uncommitted work included, and whether the changed lines likely
