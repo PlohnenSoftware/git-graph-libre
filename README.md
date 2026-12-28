@@ -209,8 +209,8 @@ lists every feature, setting and command, with a search.
 ## Command line for coding agents
 
 `ggl` answers questions about a repository for coding agents and scripts,
-without VS Code, on the command line or as an MCP server. It only reads. It
-needs Git 2.36 or newer.
+without VS Code, on the command line or as an MCP server. It only reads your
+repositories. It needs Git 2.36 or newer.
 
 ### Set it up from VS Code
 
@@ -258,6 +258,7 @@ node out/ggl.js show <commit>
 node out/ggl.js conflict-packet --contents
 node out/ggl.js conflicts <rev>  # or: conflicts <rev> --operation rebase
 node out/ggl.js overlap          # or: overlap --branches "topic origin/next"
+node out/ggl.js changes          # then: changes <token from the last answer>
 node out/ggl.js search "some text"   # or: search --path <file>
 node out/ggl.js why <file> --line 12-30
 node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
@@ -313,6 +314,17 @@ node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
   rename says "likely renamed". It compares at most 20 worktrees and branches,
   lists 100 shared files for each and checks the lines of 200 files; a missing
   worktree is named in `limits`, and a locked one is named and still compared.
+- **`changes [token]`** tells what changed since your last call. Every answer
+  carries a new token; pass it next time. It lists moved, new, gone and
+  rewritten refs, new commits, the files that differ between the old and the
+  new HEAD, and of the uncommitted work only the hunks that are new, changed or
+  gone, staged and unstaged apart. A gone hunk has no text. Untracked and
+  conflicted files are compared as a whole. Without a token, or with one that
+  expired, is unknown or belongs to another worktree, the answer lists
+  everything and says why: current refs, the last 10 commits and all
+  uncommitted work. It shows at most 100 refs, 50 commits, 100 committed and
+  100 uncommitted files and about 24 KiB of hunk lines. What is cut counts as
+  seen; `diff` shows it.
 - **`search <text>`** finds the commits, on every ref, that changed how often
   the text appears, with the files that did. `--in lines` finds every commit
   with the text in an added or removed line, and `--in code` searches the files
@@ -356,6 +368,11 @@ node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
   run Git itself and could type the confirmation. The list protects clients that
   only have `ggl`, and stops accidental reads of a repository nobody looked at.
   A trusted repository's clean filters can still run while its changes are read.
+- **Snapshots.** For `changes`, `ggl` writes a small file of object IDs, paths,
+  hashes and line numbers, never file text, to `git-graph-libre\cache` in
+  `%LOCALAPPDATA%` on Windows, else to `$XDG_CACHE_HOME/git-graph-libre` or
+  `~/.cache/git-graph-libre`. It keeps 50 per repository for 7 days, readable
+  by you only.
 - **Reads stay reads.** No index refresh, fetch, hooks, file system monitor or
   external diff program, and submodule work trees are not entered.
 - Exit codes: `0` answered, `1` failed, `2` bad input, `3` not trusted. A
@@ -364,10 +381,10 @@ node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
 ### MCP server
 
 `ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
-`conflicts`, `overlap`, `search`, `why` and `lost` over stdin and stdout. Each
-call must name the repository in `repo`, and there is no tool that gives trust,
-so trust the repository yourself first. The setup above shows the command with
-the launcher's path. From a checkout, for Claude Code:
+`conflicts`, `overlap`, `changes`, `search`, `why` and `lost` over stdin and
+stdout. Each call must name the repository in `repo`, and there is no tool that
+gives trust, so trust the repository yourself first. The setup above shows the
+command with the launcher's path. From a checkout, for Claude Code:
 
 ```bash
 claude mcp add ggl -- node /path/to/git-graph-libre/out/ggl.js mcp

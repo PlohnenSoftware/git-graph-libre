@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   worktrees, and which branches you name, change the same files as this
   worktree, uncommitted work included, and whether the changed lines likely
   overlap. It only reads.
+- **"What changed since my last call" for coding agents.** `ggl changes` lists
+  the refs, commits and files that changed since the caller last asked, and of
+  the uncommitted work only the new, changed and gone parts.
 - **History search and "why is this line here" for coding agents.** `ggl search`
   finds the commits that added or removed a text, the lines of one revision that
   hold it, or the commits of a file through its renames. `ggl why` gives the

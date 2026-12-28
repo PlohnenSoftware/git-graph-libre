@@ -105,6 +105,7 @@ describe("the older lifecycle", () => {
       "conflict-packet",
       "conflicts",
       "overlap",
+      "changes",
       "search",
       "why",
       "lost"
@@ -138,7 +139,7 @@ describe("the 2026-07-28 lifecycle", () => {
     expect(found.ttlMs).toBeGreaterThan(0);
     const list = (await ask(line(2, "tools/list", { _meta: meta }))).result;
     expect(list).toMatchObject({ resultType: "complete", cacheScope: "public" });
-    expect(list.tools).toHaveLength(10);
+    expect(list.tools).toHaveLength(11);
   });
 
   it("refuses another version and a request without its fields", async () => {
