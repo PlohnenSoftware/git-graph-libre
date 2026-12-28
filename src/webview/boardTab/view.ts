@@ -56,7 +56,10 @@ function badge(kind: string, text: string): HTMLElement {
 
 function nameCell(row: BoardRow, labels: BoardLabels): Node[] {
   const title = element("div", "board-name");
-  title.append(icon("file-directory"), element("span", "", worktreeFolderName(row.path)));
+  // The icon stays beside the first line of a long folder name.
+  const name = element("span", "board-folder");
+  name.append(icon("file-directory"), element("span", "", worktreeFolderName(row.path)));
+  title.append(name);
   if (row.isMain) title.append(badge("main", labels.badgeMain));
   if (row.isCurrent) title.append(badge("current", labels.badgeCurrent));
   if (row.bare) title.append(badge("bare", labels.badgeBare));
@@ -64,7 +67,6 @@ function nameCell(row: BoardRow, labels: BoardLabels): Node[] {
     const text = row.locked === "" ? labels.lockedNoReason : fill(labels.locked, row.locked);
     title.append(badge("locked", text));
   }
-  if (row.missing) title.append(badge("missing", labels.missing));
   const path = element("div", "board-path board-muted", row.path);
   path.title = row.path;
   return [title, path];
@@ -166,7 +168,8 @@ function cell(label: string, className: string, content: readonly Node[]): HTMLE
 /** A row that was not read says why, across the columns it has nothing for. */
 function reasonCell(row: BoardRow, state: BoardDataMessage): HTMLElement {
   const { labels } = state;
-  let text = state.loading ? labels.checking : "—";
+  // A bare entry is never read, and its branch cell already says what it is.
+  let text = state.loading && !row.bare ? labels.checking : "";
   let className = "board-muted";
   if (row.failure !== undefined) {
     text = failureText(row.failure, labels);
@@ -174,8 +177,6 @@ function reasonCell(row: BoardRow, state: BoardDataMessage): HTMLElement {
   } else if (row.missing) {
     text = labels.missing;
     className = "board-failure";
-  } else if (row.bare) {
-    text = labels.bareNoBranch;
   }
   const node = element("td", `board-reason ${className}`, text);
   node.colSpan = 5;
