@@ -18,8 +18,8 @@ Follow Multi-agent releases (Rules). This page lists only what differs:
 
 - Slice IDs `AT00` to `AT21`, decisions `AD1` to `AD7` (first subsection).
 - Branches `agent/AT<nn>`, target branch `agents`. Rebase each slice branch onto
-  `agents`; the pull request landing procedure applies only to a `main` target
-  ("Multi-agent releases", Rules).
+  `agents`, then fast-forward `agents` to its tip. The pull request landing
+  procedure applies only to a `main` target ("Multi-agent releases", Rules).
 - Every AT slice also reads "Interface and safety contract" (second subsection).
 - No release number yet. The integrator picks it at the release. No engine
   source changes in any AT slice.
