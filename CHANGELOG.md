@@ -49,6 +49,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hold it, or the commits of a file through its renames. `ggl why` gives the
   commits behind lines of a file, with their messages, and says when a line
   likely moved there from somewhere else. Both only read.
+- **`ggl` can find an open VS Code window.** `ggl window status` tells whether a
+  window has the repository open. While `git-graph-libre.agentTools.enabled` is
+  on, each window with a trusted workspace listens on a pipe or socket of this
+  computer, protected by a random token, and answers only this question, about
+  repositories you trusted. See **Reach an open window** in the README for what
+  that protects against and what not.
+- **Lost work finder for coding agents.** `ggl lost` lists stashes, dropped
+  ones too, and commits that no branch, tag or other ref holds any more, such as
+  reset-away and amended ones, filtered by path, message or time, each with the
+  command that brings it back. It only reads.
 
 ## [1.15.2] - 2026-12-31
 
@@ -204,10 +214,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   engine-only Statistics tab works there too. A repository whose format the
   engine cannot read is now handed to Git as unsupported instead of being
   reported as no repository at all.
-- **Lost work finder for coding agents.** `ggl lost` lists stashes, dropped
-  ones too, and commits that no branch, tag or other ref holds any more, such as
-  reset-away and amended ones, filtered by path, message or time, each with the
-  command that brings it back. It only reads.
 
 ### Changed
 

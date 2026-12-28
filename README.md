@@ -222,15 +222,18 @@ the text to copy for agents. While the setting is on:
 - `ggl` is on the path of new VS Code terminals. It runs with VS Code's own
   program and the Git the extension uses, so you need no Node.
 - VS Code's agents are offered the MCP server.
+- Each window with a trusted workspace can be reached by `ggl` on this computer;
+  see [Reach an open window](#reach-an-open-window).
 - A launcher script for terminals outside VS Code is kept in the extension's
   storage folder, at the path the setup shows. It is rewritten at each start,
   because updates move the extension, and it keeps working with VS Code closed.
   After an update, start VS Code once. A running MCP server can keep the old
   extension folder on Windows until it is restarted.
 
-Turning the setting off takes back the path entry and the registration and
-deletes the launcher. The trust list stays; `ggl trust --remove` takes a
-repository off it. Workspaces can't turn the setting on.
+Turning the setting off takes back the path entry and the registration, deletes
+the launcher and stops windows from listening. The trust list stays;
+`ggl trust --remove` takes a repository off it. Workspaces can't turn the
+setting on.
 
 ### Instructions for agents
 
@@ -244,6 +247,48 @@ the file has unsaved changes or is not UTF-8 text of at most 1 MiB, or a link
 leads out of the folder. The section names no path of your computer, so it can
 be committed. `ggl instructions` (with `--skill` for the skill header) prints
 the same text and writes nothing.
+
+### Reach an open window
+
+`ggl window status` tells whether an open VS Code window has the repository
+open, with its folders and the version of the extension. It is the only thing
+`ggl` can ask a window, and it changes nothing. If no window has it open, the
+answer says so. Only windows on the same system can be found: one in WSL, in a
+container or behind SSH is reached by the `ggl` that is installed there.
+
+**How it works.** While the setting is on and the workspace is trusted, each
+window listens on a named pipe (Windows) or a Unix socket, never on a network
+port. It writes two random secrets into a file of its own in
+`%LOCALAPPDATA%\git-graph-libre\channel`, or in `channel` beside the trust list
+elsewhere. `ggl` has to show the first one before the window says anything, and
+the window has to show the second one before `ggl` names a repository. The
+secrets change each time a window starts, and the file is deleted when it closes.
+The window answers only about repositories on your trust list. What it receives is
+compared, never run or opened, and there are limits on size, time and number.
+
+**What it protects against.**
+
+- *Other users of the computer.* On Linux and macOS they can't open the folder
+  with the socket and the secrets, and a folder with wider rights is refused. On
+  Windows they can see the pipe and connect to it, but not send anything, so the
+  window tells them nothing.
+- *Web pages*, which can't open a pipe or a socket.
+- *Hostile repositories.* Nothing about the channel is read from a repository.
+- *Somebody who takes the name of a crashed window.* `ggl` passes over windows
+  whose process is gone, and without the file nobody can show the second secret.
+
+**What it does not protect against.**
+
+- *Other programs that you run.* They can read the file with the secrets, just as
+  they could run Git or `ggl`. A sandbox helps only if it hides that folder.
+- *Administrators*, root, and the Windows system account.
+- *Wide rights on your Windows profile.* Windows has no counterpart to the modes
+  used elsewhere, so the file is as private as your profile. If a program gave
+  another account the right to read all of it, that account can read the secrets
+  too. It still can't write to a window's pipe, but it could pose as a window
+  that crashed.
+- *Being kept busy.* Another user on Windows can hold all connections open, and
+  `ggl` then says that the window did not answer.
 
 ### Run it from source
 
@@ -262,6 +307,7 @@ node out/ggl.js changes          # then: changes <token from the last answer>
 node out/ggl.js search "some text"   # or: search --path <file>
 node out/ggl.js why <file> --line 12-30
 node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
+node out/ggl.js window status
 ```
 
 - **`brief`** reports the branch or detached HEAD, upstream with commits ahead
@@ -384,10 +430,10 @@ node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
 ### MCP server
 
 `ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
-`conflicts`, `overlap`, `changes`, `search`, `why` and `lost` over stdin and
-stdout. Each call must name the repository in `repo`, and there is no tool that
-gives trust, so trust the repository yourself first. The setup above shows the
-command with the launcher's path. From a checkout, for Claude Code:
+`conflicts`, `overlap`, `changes`, `search`, `why`, `lost` and `window` over
+stdin and stdout. Each call must name the repository in `repo`, and there is no
+tool that gives trust, so trust the repository yourself first. The setup above
+shows the command with the launcher's path. From a checkout, for Claude Code:
 
 ```bash
 claude mcp add ggl -- node /path/to/git-graph-libre/out/ggl.js mcp

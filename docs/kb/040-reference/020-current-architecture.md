@@ -39,7 +39,10 @@ The extension is already split into clean layers:
   off-by-default, machine-scoped `agentTools.enabled`. `launcher.ts` writes the
   `ggl` scripts into global storage, `register.ts` puts that folder on the
   terminals' path and registers `out/ggl.js mcp`, and `setup.ts` (loaded on
-  demand) adds ticked repositories to the trust list.
+  demand) adds ticked repositories to the trust list. `channelServer.ts` lets
+  `ggl` reach the window: a named pipe or a Unix socket whose messages, folder
+  and file format are in `src/agent/channel/protocol.ts`, with `client.ts` as
+  the other side. Its threat model is on the page of slice AT17 (Ongoing work).
 - Message contracts: `src/types.ts` and `src/backend/types/*` define typed request
   and response payloads.
 - Webview bridge: `src/extension/webviewBridge.ts` maps messages between the
