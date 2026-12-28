@@ -14,7 +14,7 @@ import { type GitMajorMinorVersion, parseGitVersion } from "@/backend/queries/re
 
 import { isPartialClone, isShallow } from "./commands/briefSections";
 import type { CommandContext, CommandInput, InputField } from "./commands/types";
-import { emptyTree, openTrustedRepo, resolveCommit } from "./diffSummary";
+import { openTrustedRepo, resolveCommit } from "./diffSummary";
 import { AgentError, printable } from "./envelope";
 import { type AgentGit, describeFailure, readOptional } from "./git";
 import { type ConflictedPath, withScratchObjects } from "./mergeTree";
@@ -173,6 +173,12 @@ export async function openQuestion(
 
 // ---- History ----------------------------------------------------------------
 
+/** The commit both sides share, or the revision itself if the target holds it. */
+export function mergeBaseOf(question: Question, history: History): string | null {
+  if (history.ancestor) return question.revision.oid;
+  return history.bases[0] ?? null;
+}
+
 export type History = {
   /** Whether the target's history holds the revision itself. */
   ancestor: boolean;
@@ -249,6 +255,7 @@ export async function readHistory(question: Question): Promise<History> {
     return { ancestor, counts, bases: [], copied: null, changing: null, merges: 0 };
   }
   const bases = lines(await readOptional(git, ["merge-base", "--all", target.oid, revision.oid]));
+  if (bases.length > 1) question.limits.push("several merge bases; the first one is shown");
   const patches = await comparePatches(question, counts);
   const merges = Number(
     await git(["rev-list", "--count", "--merges", `${target.oid}..${revision.oid}`, "--"])
@@ -314,42 +321,34 @@ function chunks(paths: readonly string[]): string[][] {
   return all;
 }
 
-/** The files the revision's side changes, with where the target renamed them to. */
+/**
+ * The files the revision's side changes. If the target lacks one of them, it may
+ * have moved it, and then every file it added since counts too. Names only:
+ * finding renames has a limit and needs contents, which a partial clone may lack.
+ */
 async function changedByRevision(question: Question, bases: readonly string[]): Promise<string[]> {
-  const { git, revision, target, partial } = question;
+  const { git, revision, target } = question;
+  const names = async (from: string, to: string, ...options: string[]) => {
+    const args = ["diff-tree", "-r", "-z", "--name-only", "--no-renames", ...options];
+    return (await git([...args, from, to, "--"])).split("\0").filter(Boolean);
+  };
+  const looked = bases.slice(0, BASE_LIMIT);
   const found = new Set<string>();
-  for (const base of bases.slice(0, BASE_LIMIT)) {
-    const own = await git([
-      "diff-tree",
-      "-r",
-      "-z",
-      "--name-only",
-      "--no-renames",
-      base,
-      revision.oid,
-      "--"
-    ]);
-    const paths = new Set(own.split("\0").filter(Boolean));
-    for (const file of paths) found.add(file);
-    if (partial) continue;
-    const renamed = (
-      await git([
-        "diff-tree",
-        "-r",
-        "-z",
-        "--name-status",
-        "--find-renames",
-        "--diff-filter=R",
-        base,
-        target.oid,
-        "--"
-      ])
-    ).split("\0");
-    for (let i = 0; i + 2 < renamed.length; i += 3) {
-      if (paths.has(renamed[i + 1])) found.add(renamed[i + 2]);
+  for (const base of looked) {
+    for (const file of await names(base, revision.oid)) found.add(file);
+  }
+  const lacking = await names(revision.oid, target.oid, "--diff-filter=D");
+  if (lacking.some((file) => found.has(file))) {
+    for (const base of looked) {
+      for (const file of await names(base, target.oid, "--diff-filter=A")) found.add(file);
     }
   }
   return [...found];
+}
+
+/** The options before a subcommand that reads attributes. */
+function attributeSource(target: Side, fromTarget: boolean): string[] {
+  return fromTarget ? [`--attr-source=${target.oid}`] : [];
 }
 
 /**
@@ -368,7 +367,7 @@ async function unionMerged(
   if (paths.length > ATTRIBUTE_PATH_LIMIT) {
     return `more than ${ATTRIBUTE_PATH_LIMIT} files changed, so their merge attributes were not read`;
   }
-  const source = attributesOfTarget ? [`--attr-source=${target.oid}`] : [];
+  const source = attributeSource(target, attributesOfTarget);
   for (const chunk of chunks(paths)) {
     const output = await git([...source, "check-attr", "-z", "merge", "--", ...chunk]);
     const fields = output.split("\0");
@@ -379,10 +378,19 @@ async function unionMerged(
   return null;
 }
 
-/** The files that differ between the target and the merged tree. */
-async function treeChanges(git: AgentGit, from: string, to: string): Promise<ChangedPath[]> {
+/**
+ * The files that differ between the target and the merged tree. `source` says
+ * where attributes come from, which decide whether lines are counted.
+ */
+async function treeChanges(
+  git: AgentGit,
+  source: readonly string[],
+  from: string,
+  to: string
+): Promise<ChangedPath[]> {
   const read = (format: string) =>
     git([
+      ...source,
       "diff-tree",
       "--no-ext-diff",
       "--no-textconv",
@@ -437,7 +445,8 @@ async function mergeIntoTarget(question: Question, bases: readonly string[]): Pr
       }
       const tree = (await git(["rev-parse", "--verify", `${target.oid}^{tree}`])).trim();
       if (merged.tree !== tree) {
-        const changes = await treeChanges(scratch, tree, merged.tree);
+        const source = attributeSource(target, attributesOfTarget);
+        const changes = await treeChanges(scratch, source, tree, merged.tree);
         return { ...trialAs("adds", null), changes };
       }
       const union = await unionMerged(question, bases, attributesOfTarget);
@@ -529,8 +538,8 @@ export async function ownVerdict(question: Question, history: History): Promise<
   const { git, revision } = question;
   try {
     const listed = await git(["rev-list", "--parents", "--max-count=1", revision.oid, "--"]);
-    const [, ...parents] = listed.trim().split(" ");
-    if (parents.length !== 1) {
+    const [, parent, ...more] = listed.trim().split(" ");
+    if (parent === undefined || more.length > 0) {
       return unknown("the own change of a merge or root commit is not checked");
     }
     if (history.changing === null || history.copied === null) {
@@ -540,7 +549,7 @@ export async function ownVerdict(question: Question, history: History): Promise<
     const why = await whyNotTried(question, BASE_MINOR);
     if (why !== null) return unknown(why);
     const copied = history.copied.has(revision.oid);
-    const status = await tryOwnChange(question, parents[0] ?? (await emptyTree(git)));
+    const status = await tryOwnChange(question, parent);
     if (status === "nothing" && copied) {
       return {
         inTarget: "likely",
@@ -548,7 +557,11 @@ export async function ownVerdict(question: Question, history: History): Promise<
       };
     }
     if (status === "adds" && !copied) {
-      return { inTarget: "no", reason: "no equal patch, and merging it would change the target" };
+      return {
+        inTarget: "no",
+        reason:
+          "no equal patch, and merging it would change the target (it may have arrived and been changed or reverted since)"
+      };
     }
     return unknown(ownDoubt(status));
   } catch (error: unknown) {

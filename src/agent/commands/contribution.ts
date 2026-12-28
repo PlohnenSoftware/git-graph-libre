@@ -9,6 +9,7 @@ import {
   type ChangedPath,
   checkRevisions,
   type History,
+  mergeBaseOf,
   openQuestion,
   type Question,
   type ReadVersion,
@@ -43,6 +44,7 @@ export type ContributionData = {
   adds: "yes" | "nothing" | "conflict" | "unknown" | "unavailable";
   reason: string;
   commits: { ahead: number; behind: number } | null;
+  mergeBase: string | null;
   /** The commits the target's history lacks, newest first; null if not listed. */
   own: OwnCommit[] | null;
   /** The files a merge would change or conflict in; null if not worked out. */
@@ -157,6 +159,11 @@ async function contribution(
       "nothing is about files: the commits the target lacks go when their branch is deleted"
     );
   }
+  if (history.ancestor) {
+    limits.push(
+      "the target's history holds it, so its files were not compared: a merge can have dropped the change (merge -s ours) or a later commit reverted it"
+    );
+  }
   if (found.files !== null && found.files.length > CONTRIBUTION_FILE_LIMIT) {
     limits.push(`files: ${CONTRIBUTION_FILE_LIMIT} of ${found.files.length} shown`);
   }
@@ -166,6 +173,7 @@ async function contribution(
     ...found,
     files: found.files?.slice(0, CONTRIBUTION_FILE_LIMIT) ?? null,
     commits: history.counts,
+    mergeBase: mergeBaseOf(question, history),
     own
   };
   return { repo: { root: repo.root, commonDir: repo.commonDir }, data, limits };
@@ -197,6 +205,7 @@ function text(value: unknown): string[] {
       ? []
       : [`files: ${totals.files}, +${totals.additions} -${totals.deletions}`]),
     ...(data.files === null ? ["files: not worked out"] : data.files.map(fileLine)),
+    `merge base: ${data.mergeBase ?? "none found"}`,
     commits === null
       ? "commits: not counted"
       : `commits: ${commits.ahead} not in the target, ${commits.behind} only in the target`,

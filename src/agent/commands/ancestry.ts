@@ -12,6 +12,7 @@ import {
   changesNothingItself,
   checkRevisions,
   type History,
+  mergeBaseOf,
   openQuestion,
   ownVerdict,
   type Question,
@@ -39,11 +40,16 @@ export type AncestryData = {
   inTarget: Verdict["inTarget"];
   how: "ancestor" | "same patches" | "same content" | null;
   reason: string;
+  mergeBase: string | null;
   /** The last commit's own change, when the whole revision is not in the target. */
   lastCommit: Verdict | null;
   commits: { ahead: number; behind: number; copied: number | null } | null;
-  /** The refs that hold this exact commit; null if they could not be listed. */
-  holds: { branches: Holders; remoteBranches: Holders; tags: Holders } | null;
+  /** The refs that hold this exact commit; null for a kind that was not searched. */
+  holds: {
+    branches: Holders | null;
+    remoteBranches: Holders | null;
+    tags: Holders | null;
+  };
 };
 
 type Judged = Pick<AncestryData, "inTarget" | "how" | "reason">;
@@ -99,42 +105,55 @@ function capped(names: string[]): Holders {
   return { names: names.slice(0, HOLDER_LIMIT), more: Math.max(0, names.length - HOLDER_LIMIT) };
 }
 
-async function holders(question: Question): Promise<AncestryData["holds"]> {
-  const { git, revision, limits } = question;
-  limits.push(
-    "holds: local branches, remote-tracking branches and tags with this exact commit; copies, squashes, the stash, notes and reflogs were not searched"
-  );
+/** The refs under `prefixes` that hold the commit; null if they can't be searched. */
+async function refsHolding(
+  { git, revision, limits }: Question,
+  kind: string,
+  prefixes: readonly string[]
+): Promise<string[] | null> {
   try {
     const output = await git([
       "for-each-ref",
       `--contains=${revision.oid}`,
       "--format=%(refname)%09%(symref)",
-      "refs/heads",
-      "refs/remotes",
-      "refs/tags"
+      ...prefixes
     ]);
     // A symbolic ref such as `origin/HEAD` is a second name, not a branch.
-    const refs = output
+    return output
       .split("\n")
       .filter(Boolean)
       .map((line) => line.split("\t"))
       .filter(([, symref]) => !symref)
       .map(([ref]) => ref);
-    const under = (prefix: string) =>
-      capped(refs.filter((ref) => ref.startsWith(prefix)).map((ref) => ref.slice(prefix.length)));
-    const holds = {
-      branches: under("refs/heads/"),
-      remoteBranches: under("refs/remotes/"),
-      tags: under("refs/tags/")
-    };
-    for (const [kind, { names, more }] of Object.entries(holds)) {
-      if (more > 0) limits.push(`holds ${kind}: ${names.length} of ${names.length + more} shown`);
-    }
-    return holds;
   } catch (error: unknown) {
-    limits.push(`holds: not searched: ${describeFailure(error)}`);
+    limits.push(`holds ${kind}: not searched: ${describeFailure(error)}`);
     return null;
   }
+}
+
+async function holders(question: Question): Promise<AncestryData["holds"]> {
+  const { limits } = question;
+  limits.push(
+    "holds: local branches, remote-tracking branches and tags with this exact commit; copies, squashes, the stash, notes and reflogs were not searched"
+  );
+  // Tags are searched apart: there can be many, and they must not cost the branches.
+  const branches = await refsHolding(question, "branches", ["refs/heads", "refs/remotes"]);
+  const tags = await refsHolding(question, "tags", ["refs/tags"]);
+  const under = (kind: string, refs: string[] | null, prefix: string): Holders | null => {
+    if (refs === null) return null;
+    const names = refs
+      .filter((ref) => ref.startsWith(prefix))
+      .map((ref) => ref.slice(prefix.length));
+    if (names.length > HOLDER_LIMIT) {
+      limits.push(`holds ${kind}: ${HOLDER_LIMIT} of ${names.length} shown`);
+    }
+    return capped(names);
+  };
+  return {
+    branches: under("branches", branches, "refs/heads/"),
+    remoteBranches: under("remoteBranches", branches, "refs/remotes/"),
+    tags: under("tags", tags, "refs/tags/")
+  };
 }
 
 async function ancestry(
@@ -147,7 +166,9 @@ async function ancestry(
   const history = await readHistory(question);
   const judged = await judge(question, history);
   if (judged.inTarget === "yes") {
-    limits.push("yes is about history: a later commit of the target can have reverted the change");
+    limits.push(
+      "yes is about history: the target's files need not hold the change, since a merge can have dropped it (merge -s ours) or a later commit reverted it"
+    );
   }
   if (judged.inTarget === "likely") {
     limits.push(
@@ -160,6 +181,7 @@ async function ancestry(
     revision,
     target,
     ...judged,
+    mergeBase: mergeBaseOf(question, history),
     lastCommit:
       askOwn && whyUnknown(question, history) === null ? await ownVerdict(question, history) : null,
     commits:
@@ -170,8 +192,9 @@ async function ancestry(
 }
 
 function holderLines(holds: AncestryData["holds"]): string[] {
-  if (holds === null) return ["holds: not searched"];
-  return Object.entries(holds).map(([kind, { names, more }]) => {
+  return Object.entries(holds).map(([kind, found]) => {
+    if (found === null) return `${kind}: not searched`;
+    const { names, more } = found;
     const rest = more > 0 ? `, ${more} more` : "";
     const list = names.length === 0 ? "none" : names.map(printable).join(", ");
     return `${kind}: ${list}${rest}`;
@@ -188,6 +211,7 @@ function text(value: unknown): string[] {
     ...(lastCommit === null
       ? []
       : [`last commit alone: ${lastCommit.inTarget}: ${printable(lastCommit.reason)}`]),
+    `merge base: ${data.mergeBase ?? "none found"}`,
     ...(commits === null
       ? []
       : [

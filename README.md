@@ -380,14 +380,17 @@ node out/ggl.js window status
   worktree is named in `limits`, and a locked one is named and still compared.
 - **`ancestry <revision>`** says whether a commit or branch is in a target
   (`--target`, default `HEAD`). `yes` means the target's history holds it, which
-  a later revert does not change. `likely` means it does not, but merging the
-  revision would change no file there, as after a rebase, cherry-pick or squash.
-  `no` means merging it would still change files. Anything else is `unknown`,
-  with the reason: a shallow clone, unrelated histories, replace refs, a
-  conflict, equal patches that no longer match the files, or commits that leave
-  no change to look for. It also lists the local branches, remote-tracking branches and tags
-  that hold this exact commit, not the stash, notes or reflogs. Deleting a
-  branch after a `likely` loses its commits.
+  a later revert, or a `merge -s ours`, does not change. `likely` means it does
+  not, but merging the revision would change no file there, as after a rebase,
+  cherry-pick or squash. `no` means merging it would still change files.
+  Anything else is `unknown`, with the reason: a shallow clone, unrelated
+  histories, replace refs, a conflict, equal patches that no longer match the
+  files, or commits that leave no change to look for. For `no` and `unknown`
+  with several commits it also answers for the last commit alone, which is
+  `likely` only with an equal patch in the target and a merge that changes
+  nothing. It shows the merge base, and lists the local branches,
+  remote-tracking branches and tags that hold this exact commit, not the stash,
+  notes or reflogs. Deleting a branch after a `likely` loses its commits.
 - **`contribution <revision>`** says what merging it would still add to the
   target: the files with their line counts, or `nothing`, `conflict`, `unknown`
   or `unavailable`, and the commits the target's history lacks. It shows at most
