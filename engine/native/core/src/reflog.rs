@@ -116,74 +116,81 @@ pub fn read_reflog(
         // No reflog file. For `HEAD` Git may fall back to the branch log, so
         // only a plain ref's `none` is the engine's to answer.
         None if full == "HEAD" => return Err(decline("no HEAD reflog file")),
-        None => {
-            return Ok(ReflogPage {
-                entries: Vec::new(),
-                state: ReflogState::None,
-                has_more: false,
-                ref_name: full,
-            })
-        }
+        None => return Ok(page_without_entries(ReflogState::None, full)),
     };
     if counted.is_empty() {
         // An empty `HEAD` file leaves Git's branch fallback open, as above.
-        if full == "HEAD" {
-            return Err(decline("an empty HEAD reflog file"));
-        }
-        return Ok(ReflogPage {
-            entries: Vec::new(),
-            state: ReflogState::Empty,
-            has_more: false,
-            ref_name: full,
-        });
+        return empty_page(full, "an empty HEAD reflog file");
     }
     // One entry past the page answers `has_more`.
     let wanted = offset.saturating_add(limit).saturating_add(1);
     let (visible, skipped) = visible_entries(&git, &counted, wanted)?;
-    if skipped && has_promisor(&git) {
+    if skipped {
+        check_skipped(&git, &reference)?;
+    }
+    if visible.is_empty() {
+        return empty_page(full, "no shown HEAD reflog entries");
+    }
+    let found = visible.len();
+    let start = offset.min(found);
+    let end = offset.saturating_add(limit).min(found);
+    let entries = visible[start..end]
+        .iter()
+        .map(|(entry, index)| shown_entry(entry, *index))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(ReflogPage {
+        entries,
+        state: ReflogState::Entries,
+        has_more: end < found,
+        ref_name: full,
+    })
+}
+
+/// A page that carries no entries and has none beyond it.
+fn page_without_entries(state: ReflogState, ref_name: String) -> ReflogPage {
+    ReflogPage {
+        entries: Vec::new(),
+        state,
+        has_more: false,
+        ref_name,
+    }
+}
+
+/// The answer for a reflog file that shows no entry. For `HEAD` Git may fall
+/// back to the branch log, so that one declines with `why`.
+fn empty_page(full: String, why: &str) -> Result<ReflogPage> {
+    if full == "HEAD" {
+        return Err(decline(why));
+    }
+    Ok(page_without_entries(ReflogState::Empty, full))
+}
+
+/// Decline the cases in which leaving an entry out would not match Git.
+fn check_skipped(git: &gix::Repository, reference: &gix::Reference<'_>) -> Result<()> {
+    if has_promisor(git) {
         return Err(decline(
             "Git may fetch a missing commit from a promisor remote",
         ));
     }
     // Git refuses a ref whose own target is gone, so skipping must not hide it.
     // A symbolic `HEAD` was checked by `unborn_head_page`.
-    if skipped {
-        if let Some(tip) = reference.try_id() {
-            if !is_stored_commit(&git, tip.detach())? {
-                return Err(decline("the ref points at a missing object"));
-            }
+    if let Some(tip) = reference.try_id() {
+        if !is_stored_commit(git, tip.detach())? {
+            return Err(decline("the ref points at a missing object"));
         }
     }
-    if visible.is_empty() {
-        if full == "HEAD" {
-            return Err(decline("no shown HEAD reflog entries"));
-        }
-        return Ok(ReflogPage {
-            entries: Vec::new(),
-            state: ReflogState::Empty,
-            has_more: false,
-            ref_name: full,
-        });
-    }
-    let found = visible.len();
-    let start = offset.min(found);
-    let end = offset.saturating_add(limit).min(found);
-    let mut entries = Vec::with_capacity(end - start);
-    for (entry, index) in &visible[start..end] {
-        entries.push(ReflogEntry {
-            hash: entry.new_oid.to_string(),
-            index: *index,
-            time: entry.time,
-            name: text(&entry.name)?,
-            email: text(&entry.email)?,
-            message: text(&entry.message)?,
-        });
-    }
-    Ok(ReflogPage {
-        entries,
-        state: ReflogState::Entries,
-        has_more: end < found,
-        ref_name: full,
+    Ok(())
+}
+
+/// A counted entry in the fields the caller carries.
+fn shown_entry(entry: &Counted, index: usize) -> Result<ReflogEntry> {
+    Ok(ReflogEntry {
+        hash: entry.new_oid.to_string(),
+        index,
+        time: entry.time,
+        name: text(&entry.name)?,
+        email: text(&entry.email)?,
+        message: text(&entry.message)?,
     })
 }
 

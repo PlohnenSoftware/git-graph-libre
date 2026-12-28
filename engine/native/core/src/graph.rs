@@ -21,7 +21,7 @@ use crate::stats::Mailmap;
 use crate::status;
 use crate::types::{
     CommitOrdering, GitCommit, GitCommitData, GitCommitRemote, GitCommitStash, GitCommitTag,
-    GitRefData, GitRepoInfo, GitStash, LogOptions, RefReadOptions, UNCOMMITTED,
+    GitRefData, GitRepoInfo, GitStash, GitTagRef, LogOptions, RefReadOptions, UNCOMMITTED,
 };
 
 /// Everything the view's `loadRepoInfo` request needs.
@@ -145,12 +145,7 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
     insert_stashes(&stashes, &mut commits);
     annotate_refs(&snapshot.ref_data, options, &mut commits);
 
-    let mut tags: Vec<String> = Vec::new();
-    for tag in &snapshot.ref_data.tags {
-        if !tags.contains(&tag.name) {
-            tags.push(tag.name.clone());
-        }
-    }
+    let tags = distinct_tag_names(&snapshot.ref_data.tags);
 
     Ok(GitCommitData {
         commits,
@@ -165,6 +160,17 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
             .flatten()
             .map(|refusal| refusal.as_str().to_string()),
     })
+}
+
+/// The name of every tag, each once, in the order of the refs.
+fn distinct_tag_names(tags: &[GitTagRef]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for tag in tags {
+        if !names.contains(&tag.name) {
+            names.push(tag.name.clone());
+        }
+    }
+    names
 }
 
 /// The revisions the walk starts from.
