@@ -10,7 +10,8 @@ summary: >-
 # Agent tools (GGL4Agents)
 
 Status: in progress (`2026-12-28`). AT00 to AT06, AT08, AT11 and AT14 are
-integrated on `agents`; AT07, AT12, AT15 and AT17 are ready. The maintainer asked for
+integrated on `agents`; AT07, AT12 and AT15 are built and wait for review and integration; AT16 and
+AT17 are ready. The maintainer asked for
 multi-agent implementation, which replaces "no slices for now" in the memorandum
 "Tools for AI coding agents (`2026-12-25`)" (Future work). That page stays the
 reference for what each idea can and can't do.
@@ -61,9 +62,10 @@ All 25 ideas are covered. The first useful product is AT01 alone.
 
 | Slice | State | Order here |
 | --- | --- | --- |
-| RM3, RM4 | Ready. Engine only | Wave 0, beside AT01; one engine slice lands at a time |
-| RM8 | Ready. Engine, manifest, five languages | After RM3 and RM4, and before AT04 (both add a setting) |
-| OI5 | Proposal; needs the maintainer's answer to its look | Not dispatched. AT00 takes its wrong-minimum fix |
+| RM3 | Integrated on `main` (#166) | Done |
+| RM4 | Dispatched `2026-12-28`, targets `main`. Engine and its callers | Beside wave 3 |
+| RM8 | Integrated on `main` (#167) | Done |
+| OI5 | Integrated on `main` (#168) | Done. It holds the same minimum fix as AT00, so the two conflict when `agents` and `main` meet |
 | OI3 | Ready, lowest priority, needs a server | Last, when nothing else is open |
 | #120 | `sznorbert07` will build it | Not ours; expect conflicts in webview files |
 | #42 | On hold | Not planned |

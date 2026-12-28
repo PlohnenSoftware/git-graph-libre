@@ -6,7 +6,7 @@ summary: >-
 
 # AT16 — Worktree board
 
-Status: waiting on AT08
+Status: ready
 
 Needs: AT08
 
