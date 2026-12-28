@@ -620,6 +620,10 @@ describe.concurrent("what a reset or rebase would destroy", () => {
     writeIn(repo, "a", "mine", "mine");
     const replaced = await check(repo, reset("hard"));
     expect(files(replaced, "fact.overwrites-untracked")).toEqual(["a/mine"]);
+    git(["update-index", "--assume-unchanged", "a"], repo);
+    const marked = await check(repo, reset("hard"));
+    expect(files(marked, "fact.overwrites-untracked")).toEqual(["a/mine"]);
+    git(["update-index", "--no-assume-unchanged", "a"], repo);
 
     fs.rmSync(path.join(repo, "a"), { recursive: true });
     git(["checkout", "-q", "--", "a"], repo);

@@ -635,7 +635,7 @@ async function resetLosses(
   hiddenCaution(session, tree);
   if (mode === "hard") {
     const deleted = tree.unstaged.filter((file) => file.status === "D");
-    const restored = [...pathsOf(deleted), ...tree.conflicted];
+    const restored = [...pathsOf(deleted), ...tree.conflicted, ...tree.hidden];
     const what = "files that Git does not track would be overwritten";
     await inTheWay(session, tree, [target], what, restored);
   } else {
