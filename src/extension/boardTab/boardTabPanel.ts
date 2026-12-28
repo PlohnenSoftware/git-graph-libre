@@ -81,8 +81,13 @@ function createBoardTab(deps: BoardTabDeps) {
   let last: BoardDataMessage | undefined;
   let requestId = 0;
   let running = false;
-  /** A change arrived during a round, or while the tab was hidden. */
+  /** A change arrived that no round has read yet. */
   let stale = false;
+  /** The tab was opened again: the round that reads it is not to be waited after. */
+  let asked = false;
+  /** When the next round that nobody asked for may start. */
+  let notBefore = 0;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
 
   const post = (): void => {
     if (ready && last !== undefined) void panel.webview.postMessage(last);
@@ -111,6 +116,10 @@ function createBoardTab(deps: BoardTabDeps) {
     }
     running = true;
     stale = false;
+    asked = false;
+    clearTimeout(waiting);
+    waiting = undefined;
+    const started = Date.now();
     const id = ++requestId;
     const target = repo;
     const cancelled = () => disposed || target !== repo;
@@ -128,12 +137,26 @@ function createBoardTab(deps: BoardTabDeps) {
     });
     running = false;
     if (!cancelled()) show(snapshot, id, false);
+    // After a round, wait as long as it took: a slow repository that keeps
+    // changing would otherwise run Git all the time.
+    notBefore = asked || cancelled() ? 0 : 2 * Date.now() - started;
     if (stale) refreshIfVisible();
   };
 
+  /** A round for a change, not before {@link notBefore}. */
   const refreshIfVisible = (): void => {
-    if (panel.visible) void load();
-    else stale = true;
+    const wait = notBefore - Date.now();
+    if (panel.visible && !running && wait <= 0) {
+      void load();
+      return;
+    }
+    stale = true;
+    if (panel.visible && !running) {
+      waiting ??= setTimeout(() => {
+        waiting = undefined;
+        if (stale) refreshIfVisible();
+      }, wait);
+    }
   };
 
   const watcher = (deps.createWatcher ?? ((onRefresh) => new RepoFileWatcher(onRefresh)))(() => {
@@ -147,7 +170,10 @@ function createBoardTab(deps: BoardTabDeps) {
     panel.reveal(vscode.ViewColumn.Active);
     watcher.start(repo);
     // A round for another repository is cancelled, and this one follows it.
+    notBefore = 0;
+    const busy = running;
     void load();
+    if (busy) asked = true;
   };
 
   const received = panel.webview.onDidReceiveMessage((message: BoardWebviewMessage) => {
@@ -159,7 +185,7 @@ function createBoardTab(deps: BoardTabDeps) {
     }
   });
   const viewState = panel.onDidChangeViewState(() => {
-    if (panel.visible && stale && !running) void load();
+    if (panel.visible && stale && !running) refreshIfVisible();
   });
   const settings = vscode.workspace.onDidChangeConfiguration((event) => {
     if (last !== undefined && DISPLAY_SETTINGS.some((name) => event.affectsConfiguration(name))) {
@@ -169,6 +195,7 @@ function createBoardTab(deps: BoardTabDeps) {
   });
   panel.onDidDispose(() => {
     disposed = true;
+    clearTimeout(waiting);
     received.dispose();
     viewState.dispose();
     settings.dispose();

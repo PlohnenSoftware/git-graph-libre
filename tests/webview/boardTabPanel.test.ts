@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BoardDataMessage, BoardSnapshot } from "@/boardTabTypes";
 import type { BoardRead } from "@/extension/boardTab/boardData";
@@ -84,7 +84,8 @@ mocks.create = (viewType, title, column, options) => {
   return panel;
 };
 
-const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+// Not a timer: the tests hold the clock still, so a round takes no time of its own.
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const onlyPanel = (): FakePanel => {
   expect(mocks.panels).toHaveLength(1);
   return mocks.panels[0] as FakePanel;
@@ -121,8 +122,13 @@ function harness() {
 }
 
 describe("Worktree Board panel", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  });
+
   afterEach(() => {
     for (const panel of mocks.panels.splice(0)) panel.dispose();
+    vi.useRealTimers();
     resetVscodeMock();
   });
 
@@ -230,6 +236,56 @@ describe("Worktree Board panel", () => {
 
     expect(panel.posted.at(-1)?.display.shortHashLength).toBe(12);
     expect(rounds).toHaveLength(1);
+  });
+
+  it("waits as long as a round took before the next one for a change", async () => {
+    const { open, rounds, round, watcher } = harness();
+    open();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await round(0).end();
+
+    watcher.fire();
+    watcher.fire();
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(rounds).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(rounds).toHaveLength(2);
+    await round(1).end();
+  });
+
+  it("waits for a change that arrived during a round, too", async () => {
+    const { open, rounds, round, watcher } = harness();
+    open();
+    watcher.fire();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await round(0).end();
+
+    expect(rounds).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(rounds).toHaveLength(2);
+    await round(1).end();
+  });
+
+  it("does not wait for Refresh, or to open the tab", async () => {
+    const { open, rounds, round, watcher } = harness();
+    open();
+    const panel = onlyPanel();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await round(0).end();
+    watcher.fire();
+
+    panel.send({ command: "refresh" });
+    expect(rounds).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    // Opened again while a round runs: the next one follows at once.
+    open();
+    await round(1).end();
+    expect(rounds).toHaveLength(3);
+    await round(2).end();
+
+    open("/repos/two");
+    expect(rounds).toHaveLength(4);
+    await round(3).end();
   });
 
   it("stops the watcher and the round when closed", async () => {
