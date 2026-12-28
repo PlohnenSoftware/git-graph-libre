@@ -23,6 +23,7 @@
 import type { SimpleGit } from "simple-git";
 import { commitComparison } from "@/backend/queries/commitComparison";
 import { commitDetails } from "@/backend/queries/commitDetails";
+import type { WorktreeReader } from "@/backend/queries/loadBranches";
 import { loadCommits } from "@/backend/queries/loadCommits";
 import { emptyRepoInfo, loadRepoInfo } from "@/backend/queries/loadRepoInfo";
 import { normalizeMaxResults, searchCommits } from "@/backend/queries/searchCommits";
@@ -126,6 +127,8 @@ export type LoadCommitsArgs = EngineLoadCommitsInput & {
   git: SimpleGit;
   hard: boolean;
   recordGitCommand?: GitCommandRecorder;
+  /** Lists the worktrees for a load the CLI serves; without one, `git worktree list` does. */
+  readWorktrees?: WorktreeReader;
 };
 
 export type CommitDetailsArgs = {
@@ -497,7 +500,8 @@ async function readCommits(
       showUncommittedChanges: args.showUncommittedChanges,
       repo: args.repoPath,
       gitPath,
-      recordGitCommand: args.recordGitCommand
+      recordGitCommand: args.recordGitCommand,
+      readWorktrees: args.readWorktrees
     });
   };
   // The total no-op path: the addon is not even loaded.

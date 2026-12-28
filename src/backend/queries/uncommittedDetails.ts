@@ -2,6 +2,7 @@
 import type { SimpleGit } from "simple-git";
 
 import { findWorktree } from "@/backend/actions/worktree";
+import type { WorktreeReader } from "@/backend/queries/loadBranches";
 import { WORKTREE_STATUS_TIMEOUT_MS } from "@/backend/queries/worktreeStatus";
 import { loadWorktrees } from "@/backend/queries/worktrees";
 import type { QueryResult } from "@/backend/types";
@@ -17,6 +18,8 @@ type UncommittedDetailsInput = {
   /** The resolved Git binary for the bounded other-worktree read, threaded in like the status read's. */
   binary?: string;
   timeoutMs?: number;
+  /** The worktree list reader; without one, `git worktree list` answers. */
+  readWorktrees?: WorktreeReader;
 };
 
 /**
@@ -119,7 +122,8 @@ async function readOtherWorktreeStatus(
   input: UncommittedDetailsInput,
   path: string
 ): Promise<string> {
-  const listed = await loadWorktrees(git, input.repo ?? "", input.recordGitCommand);
+  const read = input.readWorktrees ?? loadWorktrees;
+  const listed = await read(git, input.repo ?? "", input.recordGitCommand);
   if (listed.error !== null) throw new Error(listed.error.message);
   const target = await findWorktree(listed.value, path);
   if (target?.prunable !== null || target.bare) {

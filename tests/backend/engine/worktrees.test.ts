@@ -1,16 +1,17 @@
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadEngineAddon } from "@/backend/engine/addon";
-import { createSimpleGit } from "@/backend/gitClient";
 import {
   parseEngineWorktrees,
   readWorktrees,
   type WorktreesAddon,
   type WorktreesDeps
 } from "@/backend/engine/worktrees";
+import { createSimpleGit } from "@/backend/gitClient";
 import { loadWorktrees } from "@/backend/queries/worktrees";
 import { setOperationLog } from "@/backend/utils/operationLog";
 
@@ -164,6 +165,15 @@ describe("readWorktrees routing", () => {
   });
 });
 
+/** `git worktree add --relative-paths` arrived in Git 2.48. */
+function writesRelativePaths(): boolean {
+  const [major = 0, minor = 0] = execFileSync("git", ["--version"], { encoding: "utf8" })
+    .replace(/^git version /, "")
+    .split(".")
+    .map(Number);
+  return major > 2 || (major === 2 && minor >= 48);
+}
+
 describe("readWorktrees parity with git worktree list", () => {
   const savedGlobal = process.env.GIT_CONFIG_GLOBAL;
   const savedNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
@@ -229,6 +239,29 @@ describe("readWorktrees parity with git worktree list", () => {
     expect(await expectParity(feat)).toBe(6);
     expect(await expectParity(locked)).toBe(6);
   });
+
+  it.skipIf(!writesRelativePaths())(
+    "matches Git for relative worktree paths, mixed with absolute ones",
+    async () => {
+      const home = fs.mkdtempSync(path.join(root, "relative "));
+      const repo = path.join(home, "main");
+      git(["clone", main, repo], home);
+      const add = (name: string, option: string) =>
+        git(["worktree", "add", "--detach", option, path.join(home, name)], repo);
+      add("relative wt é", "--relative-paths");
+      add("absolute wt", "--no-relative-paths");
+      expect(
+        fs.readFileSync(path.join(repo, ".git", "worktrees", "absolute-wt", "gitdir"), "utf8")
+      ).not.toMatch(/^\.\./);
+
+      expect(await expectParity(repo)).toBe(3);
+      expect(await expectParity(path.join(home, "relative wt é"))).toBe(3);
+      const moved = `${home} moved`;
+      fs.renameSync(home, moved);
+      git(["worktree", "repair", path.join(moved, "absolute wt")], path.join(moved, "main"));
+      expect(await expectParity(path.join(moved, "main"))).toBe(3);
+    }
+  );
 
   it("matches Git through a symlinked path", async () => {
     const link = path.join(root, "link to main");

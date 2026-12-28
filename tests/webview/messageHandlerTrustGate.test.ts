@@ -7,7 +7,7 @@ import { git, makeRepo } from "@tests/backend/helpers";
 import { simpleGit } from "simple-git";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AvatarManager } from "@/avatarManager";
-import type { RepoReaderDeps } from "@/backend/engine/index";
+import type { LoadCommitsArgs, RepoReaderDeps } from "@/backend/engine/index";
 import type { GitClient } from "@/backend/gitClient";
 import type { WorktreeReader } from "@/backend/queries/loadBranches";
 import { loadWorktrees } from "@/backend/queries/worktrees";
@@ -26,6 +26,7 @@ import type { RequestMessage, ResponseMessage } from "@/types";
 // all. The reader is replaced so each case can see exactly what it was told.
 const readers = vi.hoisted(() => ({
   created: [] as RepoReaderDeps[],
+  loads: [] as LoadCommitsArgs[],
   error: null as null | { message: string; stderr: string | null }
 }));
 const OWNERSHIP = {
@@ -44,13 +45,16 @@ vi.mock("@/backend/engine/index", async (importOriginal) => {
       return {
         getRemoteUrl: async () => null,
         loadRepoInfo: async () => ({ repoInfo: null, error: readers.error }),
-        loadCommits: async () => ({
-          commits: [],
-          head: null,
-          moreCommitsAvailable: false,
-          hard: false,
-          error: readers.error
-        }),
+        loadCommits: async (args: LoadCommitsArgs) => {
+          readers.loads.push(args);
+          return {
+            commits: [],
+            head: null,
+            moreCommitsAvailable: false,
+            hard: false,
+            error: readers.error
+          };
+        },
         loadCommitDetails: async () => ({ commitDetails: null, error: null }),
         loadCommitComparison: async () => ({ commitDetails: null, error: null }),
         searchCommits: async () => ({ results: [], error: null })
@@ -118,6 +122,7 @@ const loadCommits = (repo: string) => ({ command: "loadCommits", repo, requestId
 
 beforeEach(() => {
   readers.created.length = 0;
+  readers.loads.length = 0;
   readers.error = null;
   branches.error = null;
   branches.input = null;
@@ -308,5 +313,52 @@ describe("the worktree reads behind the handler's gate", () => {
     const statuses = { [linked]: { state: "dirty", count: 1, truncated: false } };
     const answer = { command: "worktreeStatus", requestId: 6, repo: confirmed, statuses };
     expect(posts).toEqual([answer, answer, answer]);
+  });
+
+  // Needs the built engine (`pnpm run engine:build`), as the W03 parity tests do.
+  it.each([
+    ["from the engine", "auto", true, "engine"],
+    ["from Git with the git-cli setting", "git-cli", true, "cli reason=setting"],
+    ["from Git in an unconfirmed repository", "auto", false, "cli reason=unverified"]
+  ] as const)("lists for every other read %s", async (_name, backend, verified, route) => {
+    backendSetting.value = backend;
+    const { send, posts } = register(
+      { isVerified: () => verified, forgetVerification: vi.fn() },
+      simpleGit(confirmed)
+    );
+    const linked = path.join(root, "linked wt");
+    const lines: string[] = [];
+    const log = setOperationLog((line) => {
+      if (line.includes("operation=listWorktrees")) lines.push(line.replace(/^.* backend=/, ""));
+    });
+    try {
+      await send({
+        command: "uncommittedDetails",
+        requestId: 7,
+        repo: confirmed,
+        worktree: linked
+      });
+      expect(lines).toEqual([route]);
+      await send({ command: "rebaseRange", requestId: 8, repo: confirmed, base: null });
+      expect(lines).toEqual([route, route]);
+      await send(loadCommits(confirmed));
+      const read = readers.loads[0]?.readWorktrees;
+      if (read === undefined) throw new Error("loadCommits received no worktree reader");
+      await read(simpleGit(confirmed), confirmed);
+      expect(lines).toEqual([route, route, route]);
+    } finally {
+      log.dispose();
+    }
+    expect(posts.map((post) => (post as { error?: unknown }).error ?? null)).toEqual([
+      null,
+      null,
+      null
+    ]);
+  });
+
+  it("leaves the forced Git reload without the engine's reader", async () => {
+    const { send } = register({ isVerified: () => true, forgetVerification: vi.fn() });
+    await send({ ...loadCommits(confirmed), forceCli: true });
+    expect(readers.loads[0]?.readWorktrees).toBeUndefined();
   });
 });
