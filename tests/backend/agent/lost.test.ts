@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -171,6 +173,39 @@ describe("ggl lost", () => {
     await trust(repo);
 
     expect(await oids(repo)).toEqual([gone]);
+  });
+
+  it("finds a path however it is spelled", async () => {
+    const repo = newRepo();
+    commit(repo, "f", "one\n", "base");
+    fs.mkdirSync(path.join(repo, "src"));
+    commit(repo, "src/x", "x\n", "lost in a folder");
+    const gone = head(repo);
+    git(["reset", "-q", "--hard", "HEAD~1"], repo);
+    await trust(repo);
+
+    const spellings = ["src/x", "./src/x", "src//x", "src/./x", "src/", "./src", "."];
+    if (process.platform === "win32") spellings.push("src\\x", ".\\src\\x", "src\\");
+    for (const spelling of spellings) {
+      expect(await oids(repo, [`--path=${spelling}`]), spelling).toEqual([gone]);
+    }
+    for (const outside of ["", "../src/x", "src/../../x", `${repo}/src/x`]) {
+      const { code } = await gglJson(["lost", `--path=${outside}`], repo);
+      expect(code, outside).toBe(2);
+    }
+  });
+
+  // Windows takes a backslash as a separator, so no file name can hold one there.
+  it.skipIf(process.platform === "win32")("keeps a backslash in a file name", async () => {
+    const repo = newRepo();
+    commit(repo, "f", "one\n", "base");
+    commit(repo, "a\\b", "x\n", "lost backslash");
+    const gone = head(repo);
+    git(["reset", "-q", "--hard", "HEAD~1"], repo);
+    await trust(repo);
+
+    expect(await oids(repo, ["--path=a\\b"])).toEqual([gone]);
+    expect(await oids(repo, ["--path=a/b"])).toEqual([]);
   });
 
   it("answers in a partial clone without fetching, and without renames", async () => {

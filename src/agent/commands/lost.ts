@@ -7,6 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { isAbsolute, posix } from "node:path";
 
 import { parseLostCommitRecords, runBoundedGitProcess } from "@/backend/queries/lostCommits";
 import { parseReflogRecords } from "@/backend/queries/reflog";
@@ -15,6 +16,7 @@ import {
   parseUnreachableCommitHashes,
   summarizeFsckStderr
 } from "@/backend/queries/unreachableCommits";
+import { getPathFromStr } from "@/backend/utils/path";
 
 import { openTrustedRepo } from "../diffSummary";
 import { AgentError, type Answer, printable } from "../envelope";
@@ -98,13 +100,26 @@ function readTime(value: unknown, name: string, endOfDay: boolean): number | und
   return Math.floor(at / 1000) + wholeDay;
 }
 
+/** A path from the repository's root, spelled the way Git prints it. */
+function readPath(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  // Elsewhere than on Windows a backslash is part of a file name.
+  const slashed = process.platform === "win32" ? getPathFromStr(value) : value;
+  const normal = posix.normalize(slashed).replace(/\/$/, "");
+  if (value === "" || isAbsolute(value) || normal.split("/", 1)[0] === "..") {
+    throw new AgentError("bad_input", "path starts at the repository root, such as src/main.ts.");
+  }
+  // The root itself leaves nothing out.
+  return normal === "." ? undefined : normal;
+}
+
 function readFilters(input: CommandInput): Filters {
   const string = (name: string) => {
     const value = input[name];
     return typeof value === "string" ? value : undefined;
   };
   return {
-    path: string("path")?.replace(/\/+$/, ""),
+    path: readPath(input.path),
     message: string("message")?.toLowerCase(),
     since: readTime(input.since, "since", false),
     until: readTime(input.until, "until", true),
@@ -530,7 +545,11 @@ export function createLostCommand(timeoutMs: number = SCAN_TIMEOUT_MS): Command 
     summary: "Commits and stashes that only the stash list, a reflog or nothing still holds",
     input: {
       repo: { type: "string", description: "A folder of the repository (default: here)" },
-      path: { type: "string", description: "Only commits that changed this file or folder" },
+      path: {
+        type: "string",
+        description:
+          "Only commits that changed this file or folder, from the root of the repository"
+      },
       message: { type: "string", description: "Only commits whose message holds this text" },
       since: { type: "string", description: "Committed at or after, such as 2026-01-31 (UTC)" },
       until: { type: "string", description: "Committed at or before" },
