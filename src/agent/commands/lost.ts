@@ -92,7 +92,9 @@ function readTime(value: unknown, name: string, endOfDay: boolean): number | und
   if (value === undefined) return undefined;
   const text = String(value);
   const at = isoTime.test(text) ? Date.parse(text) : Number.NaN;
-  if (Number.isNaN(at)) {
+  // `Date.parse` rolls a day such as February 31 over into the next month.
+  const day = text.slice(0, 10);
+  if (Number.isNaN(at) || new Date(Date.parse(day)).toISOString().slice(0, 10) !== day) {
     throw new AgentError("bad_input", `${name} is a date such as 2026-01-31 or 2026-01-31T13:00Z.`);
   }
   // A day given as `until` counts to its last second.

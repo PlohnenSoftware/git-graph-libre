@@ -272,6 +272,18 @@ describe("ggl lost", () => {
     expect(limits).toMatch(new RegExp(`git fsck .*: missing blob ${blob}`));
   });
 
+  it("refuses a date that no calendar has", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    for (const date of ["2026-02-31", "2025-02-29T10:00Z", "2026-04-31T00:00:00+02:00"]) {
+      for (const name of ["since", "until"]) {
+        const { code } = await gglJson(["lost", `--${name}=${date}`], repo);
+        expect(code, `${name} ${date}`).toBe(2);
+      }
+    }
+    expect((await gglJson(["lost", "--since=2024-02-29"], repo)).code).toBe(0);
+  });
+
   it("refuses a time it cannot read, and prints text", async () => {
     const { repo, reset } = await work();
     const bad = await gglJson(["lost", "--since=yesterday"], repo);
