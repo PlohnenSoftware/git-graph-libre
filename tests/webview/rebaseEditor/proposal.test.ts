@@ -153,13 +153,16 @@ describe("text that a person decides by", () => {
     expect(hasMisleadingCharacters(text)).toBe(true);
   });
 
-  it.each(["Plain text, ünïcode, 提交, עברית", "two\n\tlines", "👩‍💻 ❤️ 👨‍👩‍👧", "1\ufe0f\u20e3", "<b>&amp;</b>"])(
-    "leaves %j as it is",
-    (text) => {
-      expect(seen(text)).toBe(text);
-      expect(hasMisleadingCharacters(text)).toBe(false);
-    }
-  );
+  it.each([
+    "Plain text, ünïcode, 提交, עברית",
+    "two\n\tlines",
+    "👩‍💻 ❤️ 👨‍👩‍👧",
+    "1\ufe0f\u20e3",
+    "<b>&amp;</b>"
+  ])("leaves %j as it is", (text) => {
+    expect(seen(text)).toBe(text);
+    expect(hasMisleadingCharacters(text)).toBe(false);
+  });
 
   it("keeps text from reordering what stands beside it, and from being markup", () => {
     expect(plainTextHtml("<img src=x onerror=alert(1)>")).toMatch(/^<bdi>&lt;img .*&gt;<\/bdi>$/);
@@ -240,7 +243,9 @@ describe("the editor with a proposal", () => {
       { action: "pick", hash: HASH_B },
       { action: "pick", hash: HASH_C }
     ];
-    const keptState = armProposal(createProposalState(proposed({ entries: kept }, { commits, mergeCount: 1 }), ""));
+    const keptState = armProposal(
+      createProposalState(proposed({ entries: kept }, { commits, mergeCount: 1 }), "")
+    );
     expect(canStartInteractiveRebase(keptState)).toBe(false);
     open(proposed({ entries: kept }, { commits, mergeCount: 1 }));
     expect(find(".rebaseEditorNotices").textContent).toContain("can only drop a merge commit");

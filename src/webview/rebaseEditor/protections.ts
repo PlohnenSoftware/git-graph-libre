@@ -175,9 +175,8 @@ function renderMergeNoticeHtml(state: RebaseEditorState, shortHashLength: number
   if (state.proposal !== null) {
     const kept = merges.filter((row) => row.action !== "drop");
     if (kept.length === 0) return "";
-    const blocked = l10n.rebaseMergeProposalBlocked.replace(
-      "{0}",
-      () => formatHashList(kept, shortHashLength)
+    const blocked = l10n.rebaseMergeProposalBlocked.replace("{0}", () =>
+      formatHashList(kept, shortHashLength)
     );
     return (
       '<div class="rebaseEditorNotice rebaseEditorNotice-error" role="alert">' +

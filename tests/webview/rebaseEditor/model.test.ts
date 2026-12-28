@@ -472,12 +472,18 @@ describe("rebaseEditor model", () => {
     const rowsWith = (actions: ("pick" | "squash" | "fixup")[], amend = false) =>
       state.rows.map((row, index) => ({
         ...row,
-        ...(amend && index === 1 ? { subject: "amend! Subject A", body: "New subject\n\nNew body" } : {}),
+        ...(amend && index === 1
+          ? { subject: "amend! Subject A", body: "New subject\n\nNew body" }
+          : {}),
         action: actions[index],
         ...(actions[index] === "fixup" && index > 0 ? { fixupFlag: "-C" as const } : {})
       }));
     const full = (subject: string) =>
-      ({ "Subject A": "Subject A\n\nBody A", "SECRET subject B": "SECRET subject B\n\nBody B", "Subject C": "Subject C\n\nBody C" })[subject];
+      ({
+        "Subject A": "Subject A\n\nBody A",
+        "SECRET subject B": "SECRET subject B\n\nBody B",
+        "Subject C": "Subject C\n\nBody C"
+      })[subject];
     // A commit that is no amend! keeps its subject: the whole message is used.
     expect(combinedGroupMessage(rowsWith(["pick", "fixup", "pick"]), 0, [1])).toBe(
       full("SECRET subject B")

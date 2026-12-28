@@ -426,12 +426,13 @@ async function probeSingleStep(
   const run = await runGitCommand(
     () => spawnMergeTree(input.binary, args, input.repo, scratchEnv, timeoutMs),
     {
-    label: "rebasePrediction.mergeTree",
-    kind: "query",
-    args,
-    repo: input.repo,
-    record: input.recordGitCommand
-  });
+      label: "rebasePrediction.mergeTree",
+      kind: "query",
+      args,
+      repo: input.repo,
+      record: input.recordGitCommand
+    }
+  );
 
   if (run.exitCode === 129) {
     return { kind: "unavailable", probedCount };
