@@ -102,3 +102,73 @@ vanished worktree is one row with its reason.
   - Manual, in a real VS Code window: the tab icon and title, the command in the
     palette, theme colors, refresh after a change, and the time a round takes on
     a repository with many worktrees.
+
+## Review fixes, 2026-12-28
+
+The independent review asked for fixes before integration. The branch was
+rebased onto `agents` (`2d38222f`) without conflicts, so the hashes above are
+now `860ff4b3`, `86c253d9`, `7cef778d`, `8184354f`, `6f7a301f`, `574a5ad2`,
+`41402a3f`, `6384338b`, `a76ca364` and `5b57c473`. The fixes are `c4b3957a`,
+`1f09224a`, `ba46248f` and `05474f5c`, all signed.
+
+- **M1, an unreachable worktree:** each listed path is resolved once a round,
+  all at once, with a 2 s limit. Git looks at the folder first, in its own
+  process, so a hanging share holds none of Node's file threads; a path still
+  unanswered is not asked about again. `overlapOf` takes the resolver as an
+  optional `OverlapSource.resolve`, and the two synchronous file checks are
+  asynchronous.
+- **M2:** the row limit's clock is moved by hand once the healthy row is read,
+  so the test takes no 8 s and does not depend on how fast Git is.
+- **M3:** focus goes back with `preventScroll`.
+- **M4:** a round that a change starts waits as long as the last round took.
+  Refresh and **Show Worktree Board** start at once.
+- **F2:** a Git timeout and a missing folder are translated.
+- **F3, done:** `merge-base`, `diff-tree` and `ls-tree` are asked once a round
+  for all folders. `ggl overlap` does not use this.
+- **F4:** 20 shared files are sent for each overlap, with the count.
+- **F7:** Refresh uses `aria-disabled` and keeps the focus, the status is
+  written only when it changes, and the header row is visually hidden, not
+  removed, in a narrow tab.
+- **F8, F9:** Polish says "worktree"; the README notes submodules.
+
+The new tests for M1, M3, M4, F2, F3, F4 and F7 failed with the old sources.
+
+Checks:
+
+- Windows: `tsc` (three projects), `esbuild.js`, `check-l10n`, `kb:check` and
+  strict Biome on the touched files passed. Board, overlap, agent, tab icon and
+  activation backend tests: 345 passed, 2 failed, 10 skipped; the 2, both in
+  `gitPathRescan`, passed (21 of 21) when the file ran alone. Board and command
+  manager webview tests: 91 passed, the 9 known `commandManager` ones failed.
+- Linux, Git 2.98.0, with the engine addon built: `tsc`, `esbuild.js` and
+  `check-l10n` passed. Backend 2,846 passed, 2 failed, 60 skipped
+  (`syncBranch` pre-push hook, `loadCommits/list` stale commit-graph). Webview
+  2,002 passed, 3 failed: `blameData` ignore file, and two 5 s timeouts under
+  load, `commitDetailsFileIcons` (1,000 files) and `graphOrder` (2,000 DAGs).
+  Both also time out on `agents`; `graphOrder` passes on both branches with a
+  longer limit.
+- `ggl overlap` gave the same answer as at `2d38222f` in 15 cases (Windows).
+
+The reviewer's probes, on Windows, before and after:
+
+| Probe | Before | After |
+| --- | --- | --- |
+| One unreachable locked worktree of 6: round | 71.7 s | 3.0 s |
+| Longest event loop stop | 17.8 s | 65 ms |
+| 20 worktrees: processes, time | 1,039; 13.6–14.3 s | 680; 8.1–8.4 s |
+| 50 worktrees, 30 shared files: time, posted | 42.8 s; 71.7 MB | 29.9 s; 49.7 MB |
+| 20 worktrees, a change every 5 s for 60 s: Git running | 98% | 48% |
+| The same: processes | 4,317 | 2,644 |
+
+Six unreachable shares at once gave six timeout rows and three read ones in
+2.5 s. The renders in `.ggl-wt/renders-at16/` were made again; the narrow one
+looks as before.
+
+Follow-ups from the review:
+
+- With submodules or `--separate-git-dir`, Git lists the main worktree as its
+  Git folder, so the opened folder is a failed row without the "current" badge.
+- "Four at a time" counts worktrees; up to 32 Git processes can run, and the
+  folder checks at the start of a round run all at once.
+- An unlocked worktree on an unreachable share makes `git worktree list` itself
+  hang, so the board fails after 10 s.
