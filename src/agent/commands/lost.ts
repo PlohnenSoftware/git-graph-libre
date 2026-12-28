@@ -144,7 +144,10 @@ async function worktreeHeads(git: AgentGit): Promise<string[]> {
     .filter((oid) => objectName.test(oid) && !/^0+$/.test(oid));
 }
 
-/** Commits that a reflog holds and no branch, tag, remote-tracking ref or HEAD does. */
+/**
+ * Commits that a reflog holds and no ref or HEAD does. `refs/stash` does not
+ * count, since what the stash holds is part of the answer.
+ */
 async function reflogOnly(git: AgentGit): Promise<string[]> {
   return outputLines(
     await git([
@@ -154,9 +157,8 @@ async function reflogOnly(git: AgentGit): Promise<string[]> {
       `--max-count=${CANDIDATE_LIMIT + 1}`,
       "--reflog",
       "--not",
-      "--branches",
-      "--tags",
-      "--remotes",
+      "--exclude=refs/stash",
+      "--all",
       ...(await worktreeHeads(git)),
       "--"
     ])

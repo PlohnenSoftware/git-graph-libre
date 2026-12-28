@@ -329,7 +329,7 @@ node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
   version before it, and the file and line it came from. A line that Git follows
   from elsewhere is marked "likely moved". It answers at most 50 lines, and
   `nextLine` says where to go on.
-- **`lost`** finds work that no branch or tag holds: the stash list, commits
+- **`lost`** finds work that no branch, tag or other ref holds: the stash list, commits
   that only a reflog keeps, and the unreachable commits that `git fsck` names,
   such as dropped stashes. The old versions of amended and rebased commits are
   among them. `--path`, `--message`, `--since` and `--until` (commit time, dates

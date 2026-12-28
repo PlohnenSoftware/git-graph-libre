@@ -23,6 +23,8 @@ const subjects = (data: LostData) => data.commits.map((entry) => entry.subject).
 const oidOf = (repo: string, rev: string) =>
   execFileSync("git", ["rev-parse", rev], { cwd: repo, encoding: "utf8" }).trim();
 const head = (repo: string) => oidOf(repo, "HEAD");
+const oids = async (repo: string, args: string[] = []) =>
+  (await lost(repo, args)).data.commits.map((entry) => entry.oid);
 
 /** A reset-away commit, an amended commit and a dropped stash with an untracked file. */
 async function work() {
@@ -153,6 +155,21 @@ describe("ggl lost", () => {
     const { code, envelope } = await gglJson(["lost", "--message=1", `--cursor=${cursor}`], repo);
     expect(code).toBe(2);
     expect(envelope.error?.message).toContain("changed since this cursor");
+  });
+
+  it("does not call a commit lost that any ref still holds", async () => {
+    const repo = newRepo();
+    commit(repo, "f", "one\n", "base");
+    commit(repo, "kept-file", "k\n", "held by another ref");
+    git(["update-ref", "refs/keep/one", "HEAD"], repo);
+    git(["reset", "-q", "--hard", "HEAD~1"], repo);
+    commit(repo, "gone-file", "g\n", "really lost");
+    const gone = head(repo);
+    git(["reset", "-q", "--hard", "HEAD~1"], repo);
+    git(["notes", "add", "-m", "a note"], repo);
+    await trust(repo);
+
+    expect(await oids(repo)).toEqual([gone]);
   });
 
   it("refuses a time it cannot read, and prints text", async () => {
