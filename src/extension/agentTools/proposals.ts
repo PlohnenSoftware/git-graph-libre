@@ -399,8 +399,9 @@ export function createProposals(deps: ProposalDeps) {
     if (range.inProgress) return "operation";
     if (range.alreadyUsedElsewhere === true) return "elsewhere";
     if (range.dirty && !autostash) return "uncommitted";
-    if (!sameRangeCommits(plan.rangeCommits, range.commits)) return "range";
-    return changedPlace(plan.place, await placeOf(repo, base));
+    const rangeChanged = !sameRangeCommits(plan.rangeCommits, range.commits);
+    // A moved HEAD or ref changes the range too; its own reason is the plainer one.
+    return changedPlace(plan.place, await placeOf(repo, base)) ?? (rangeChanged ? "range" : null);
   }
 
   /** The person's click. Throws the reason when nothing is started. */
