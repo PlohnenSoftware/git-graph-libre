@@ -87,3 +87,31 @@ filter; a cut scan says so.
   a rebase the old copies of every commit are listed, which can bury other work;
   a way to hide commits whose change is already on a branch would help. A large
   repository may need more than 30 s for `fsck`.
+
+### Review fixes (`2026-12-28`)
+
+An independent review found these; each was seen failing in a new test first.
+
+- **Held commits listed as lost.** After `git notes add` the notes commit, and
+  any commit of another ref such as `refs/keep/one`, showed as kept by reflog.
+  "Only a reflog holds it" is now `rev-list --reflog --not --exclude=refs/stash
+  --all` and every worktree's HEAD, which replaces the rule under *Choices*.
+- **Partial clone.** One reflog-only commit with a rename made the command fail
+  in a `--filter=blob:none` clone. Renames are not detected there, and `limits`
+  says so. Nothing is fetched.
+- **`--path` spellings.** `./src/x`, `src//x` and, on Windows, `src\x` answered
+  "nothing lost found". The path is normalized; an empty or absolute one, or one
+  that leaves the repository, is bad input. `.` filters nothing.
+- **Stash without a reflog.** After `git reflog expire --all` the commit of
+  `refs/stash` was missing. It is listed, `keptBy` `stash ref`.
+- **`fsck` reason.** A missing blob left the reason in `limits` empty, since Git
+  names it on stdout.
+- **Impossible dates** such as `2026-02-31` are bad input.
+- **Time filter.** A new test has commits that the window leaves out; it passed
+  without a code change.
+
+Left open:
+
+- In a treeless clone (`--filter=tree:0`) a reflog-only commit whose trees are
+  not there still makes the command fail: `git log --name-status` can't read
+  them. Listing such a commit without its files would fix it.

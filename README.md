@@ -329,15 +329,16 @@ node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
   version before it, and the file and line it came from. A line that Git follows
   from elsewhere is marked "likely moved". It answers at most 50 lines, and
   `nextLine` says where to go on.
-- **`lost`** finds work that no branch, tag or other ref holds: the stash list (also a stash whose reflog is gone), commits
-  that only a reflog keeps, and the unreachable commits that `git fsck` names,
-  such as dropped stashes. The old versions of amended and rebased commits are
-  among them. `--path`, `--message`, `--since` and `--until` (commit time, dates
-  in UTC) narrow the answer; a path starts at the repository's root. Each commit comes with its files, the newest reflog
-  entry that names it, and the command that would bring it back, which `ggl`
-  never runs. A page holds at most 30 commits and `nextCursor` gives the rest.
-  The `fsck` scan is stopped after 30 seconds, and `limits` then says so. Only
-  what Git still has can be found: contents that were staged but never
+- **`lost`** finds work that no branch, tag or other ref holds: the stash list
+  (also a stash whose reflog is gone), commits that only a reflog keeps, and the
+  unreachable commits that `git fsck` names, such as dropped stashes. The old
+  versions of amended and rebased commits are among them. `--path`, `--message`,
+  `--since` and `--until` (commit time, dates in UTC) narrow the answer; a path
+  starts at the repository's root. Each commit comes with its files, the newest
+  reflog entry that names it, and the command that would bring it back, which
+  `ggl` never runs. A page holds at most 30 commits and `nextCursor` gives the
+  rest. The `fsck` scan is stopped after 30 seconds, and `limits` then says so.
+  Only what Git still has can be found: contents that were staged but never
   committed are not searched.
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
   time, and gives each its own answer or error:
