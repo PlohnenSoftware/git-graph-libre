@@ -4,14 +4,14 @@ summary: >-
   AT21 build the 25 ideas of "Tools for AI coding agents", and the other
   unfinished slices (RM3, RM4, RM8, OI3, OI5) are placed in the same order.
   Holds the slice table, dependencies, shared files, PR order, gates and the
-  integration log. AT00 to AT06, AT08, AT11 and AT14 are integrated on `agents`.
+  integration log. AT00 to AT08, AT11, AT12, AT14 and AT15 are integrated on `agents`.
 ---
 
 # Agent tools (GGL4Agents)
 
-Status: in progress (`2026-12-28`). AT00 to AT06, AT08, AT11 and AT14 are
-integrated on `agents`; AT07, AT12 and AT15 are built and wait for review and integration; AT16 and
-AT17 are ready. The maintainer asked for
+Status: in progress (`2026-12-28`). AT00 to AT08, AT11, AT12, AT14 and
+AT15 are integrated on `agents`. AT16 and AT17 are built: AT16 waits for its
+review, AT17 for its review fixes. AT09 is ready. The maintainer asked for
 multi-agent implementation, which replaces "no slices for now" in the memorandum
 "Tools for AI coding agents (`2026-12-25`)" (Future work). That page stays the
 reference for what each idea can and can't do.
@@ -77,8 +77,7 @@ scrubber), Phase 17's D5 and D48 display half, the maintainer-led D30 posts.
 The failing Windows tests are a known gap, not a slice.
 
 Checked against `main` `f2321bdb`: RM1, RM2, RM5, RM6, RM7 are on `main`. The
-F2 and F3 pages still say "done — awaiting integration" although their commands
-are in the product.
+status lines of the F2 and F3 pages were corrected on `main` on `2026-12-28`.
 
 ## Waves and pull request order
 
@@ -125,4 +124,20 @@ Code closed. A packaged VSIX must contain `out/ggl.js`.
 
 ## Integration log
 
-(empty)
+Slices before `2026-12-28` were integrated without an entry here.
+
+| Date | Slice | Tip | Built by | Notes |
+| --- | --- | --- | --- | --- |
+| `2026-12-28` | AT07 | `ffe17d88` | see its report; fixes: Claude Sonnet 5.6 | Independent review (Claude Opus 5.6) first: 4 must-fix findings, the worst a false "clean" from the wrong `.gitattributes` |
+| `2026-12-28` | AT15 | `ba3daec8` | see its report; fixes: Claude Sonnet 5.6 | Same review: 3 findings, the worst commits listed as lost although a ref holds them |
+| `2026-12-28` | AT12 | `90c39db5` | see its report; fixes: Claude Sonnet 5.6 | Same review: 4 findings, the worst uncommitted work hidden and counted as seen |
+
+After AT12, `tests/backend/agent` passes on Linux with Git 2.98.0: 258 tests.
+
+**Known failures on `agents`, not from these slices** (whole suites, Linux, at
+`c4068d91`): `syncBranch` (pre-push hook), `loadCommits/list` (stale
+commit-graph) and `blameData` (ignore file). Git 2.98 and Linux cause them, and
+`main` fixed them in #169, so they end when the two branches meet.
+`commitDetailsFileIcons` (1,000 files) failed as well and is not explained yet.
+
+**Still owed:** the wave gate with coverage and SonarQube.

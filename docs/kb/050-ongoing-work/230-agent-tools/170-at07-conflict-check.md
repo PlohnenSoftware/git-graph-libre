@@ -6,7 +6,7 @@ summary: >-
 
 # AT07 — Conflict check before merging
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT00, AT01, AT02
 

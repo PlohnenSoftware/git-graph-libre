@@ -6,7 +6,7 @@ summary: >-
 
 # AT15 — Lost work finder
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT01, AT02
 

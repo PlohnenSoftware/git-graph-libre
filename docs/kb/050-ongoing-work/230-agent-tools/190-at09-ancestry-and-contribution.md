@@ -6,7 +6,7 @@ summary: >-
 
 # AT09 — Ancestry and contribution
 
-Status: waiting on AT07
+Status: ready
 
 Needs: AT07
 
