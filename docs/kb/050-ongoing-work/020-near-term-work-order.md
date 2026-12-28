@@ -13,10 +13,11 @@ always_read: true
 
 # Near-Term Work Order
 
-**Release 1.15.0 (`2026-12-28`), prepared on `main`, not yet tagged.** Extension
-`1.15.0`, engine `2.0.4`. The maintainer pushes the tag `v1.15.0`. GitHub's
-generated notes will probably miss #167 (mailmap setting) and #169 (blame on Git
-2.98), so add them by hand. The section below records the work before the release.
+**Release 1.15.0 (`2026-12-28`), published.** Tagged `v1.15.0` at `8931501e`;
+extension `1.15.0`, engine `2.0.4`. The two macOS verification legs had no
+runner yet when the release went out, which the gate allows. The generated notes
+miss #167, #169 and #170; the maintainer chose to leave them. The section below
+records the work before the release.
 
 **Since 1.14.0 (`2026-12-28`, `main`, unreleased).** Extension `1.14.1`, engine `2.0.4`.
 70 commits on `main` after `v1.14.0`. Checked on `2026-12-28` against the merged
