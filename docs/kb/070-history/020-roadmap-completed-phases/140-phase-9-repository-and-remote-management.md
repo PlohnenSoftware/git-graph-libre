@@ -1,15 +1,15 @@
 ---
 summary: >-
-  Mostly complete: fetch shown only when remotes exist, upstream-aware
+  Complete: fetch shown only when remotes exist, upstream-aware
   push/pull, remotes CRUD popup, add/remove repo commands, full-path tooltips,
   Source Control title-bar repo selection (#32), and missing-global-config
   remote retention (#30). Push dialog defaults (issue #36) done; the repository
-  dropdown ordering preference (RM6) awaits integration.
+  dropdown ordering preference (RM6, integrated `2026-12-26`).
 ---
 
 # Phase 9: Repository and Remote Management
 
-**Status: mostly complete** — remotes-gated fetch (`88a7176`), upstream-aware push/pull/fetch-into-local with delete-on-remote (`5966cf3`), the remotes CRUD popup (`693f6eb`), add/remove repo commands, full-path tooltips, missing-global-config remote retention ([issue #30](https://github.com/PlohnenSoftware/git-graph-libre/issues/30), `1.9.0`), and Source Control title-bar repository selection ([issue #32](https://github.com/PlohnenSoftware/git-graph-libre/issues/32), `1.9.0`) are done. Remaining: push dialog default remote and `setUpstream` alignment with Git ([issue #36](https://github.com/PlohnenSoftware/git-graph-libre/issues/36)) and a repository dropdown ordering preference. Linked-worktree visibility and switching are tracked in Phase 18 ([issue #37](https://github.com/PlohnenSoftware/git-graph-libre/issues/37)). **Update `2026-11-06`:** the push dialog defaults (issue #36) are done in 1.10.0 (W25, closed by `613fbb4`); only the repository dropdown ordering preference remains. **Update `2026-12-26`:** RM6 ("Slices from the roadmap") adds that preference, the setting `repository.order` (`path`, `name`, `lastUsed`); it awaits integration.
+**Status: complete** — remotes-gated fetch (`88a7176`), upstream-aware push/pull/fetch-into-local with delete-on-remote (`5966cf3`), the remotes CRUD popup (`693f6eb`), add/remove repo commands, full-path tooltips, missing-global-config remote retention ([issue #30](https://github.com/PlohnenSoftware/git-graph-libre/issues/30), `1.9.0`), and Source Control title-bar repository selection ([issue #32](https://github.com/PlohnenSoftware/git-graph-libre/issues/32), `1.9.0`) are done. Also open at the time, and now done: the push dialog default remote and `setUpstream` alignment with Git (see the `2026-11-06` update below), and a repository dropdown ordering preference (RM6, see `2026-12-26`). Linked-worktree visibility and switching are tracked in Phase 18 ([issue #37](https://github.com/PlohnenSoftware/git-graph-libre/issues/37)). **Update `2026-11-06`:** the push dialog defaults (issue #36) are done in 1.10.0 (W25, closed by `613fbb4`); only the repository dropdown ordering preference remains. **Update `2026-12-26`:** RM6 ("Slices from the roadmap") adds that preference, the setting `repository.order` (`path`, `name`, `lastUsed`); it is integrated as `36902a5e` (`2026-12-26`, pull request #161). Nothing of this phase remains.
 
 Goal: make multi-repo work and remote operations available without bloating the
 main graph table.

@@ -1,6 +1,6 @@
 ---
 summary: >-
-  Phases with open items (2, 6, 8, 9, 10, 17, and 18), in phase order; each
+  Phases with open items (2, 8, 10, 17, and 18), in phase order; each
   phase's `Status:` line names what remains.
 ---
 
@@ -9,4 +9,4 @@ summary: >-
 Phases that still have open items, in phase order. The status table in
 Implementation Roadmap summarizes them, and each phase's `Status:` line names
 what remains. When a phase's last item lands, move it to Roadmap: completed
-phases.
+phases. Phases 6 and 9 moved on `2026-12-28`.

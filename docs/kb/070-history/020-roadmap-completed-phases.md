@@ -1,6 +1,6 @@
 ---
 summary: >-
-  Finished phases (0, 0.5, 1, 3, 4, 5, 7, 12–15), in phase order, with their
+  Finished phases (0, 0.5, 1, 3, 4, 5, 6, 7, 9, 12–15), in phase order, with their
   plans, acceptance criteria and slice records.
 ---
 
