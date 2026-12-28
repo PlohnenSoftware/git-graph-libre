@@ -143,6 +143,8 @@ describe("syncBranch push", () => {
     const { bare, mine } = makeSyncWorld();
     const hook = path.join(mine, ".git", "hooks", "pre-push");
     fs.writeFileSync(hook, "#!/bin/sh\nexit 1\n");
+    // Git on Linux and macOS skips a hook that is not executable.
+    fs.chmodSync(hook, 0o755);
     commitEmpty(mine, "mine");
     const remoteTip = bareRev(bare);
     const state = await syncState(mine);
