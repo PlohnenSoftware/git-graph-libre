@@ -274,9 +274,9 @@ function foldersOf(file: string): string[] {
 }
 
 /**
- * Staged files whose place `target` needs for a folder, or that lie in a folder
- * where it has a file. `reset --keep` can delete them without a word; which of
- * the two it refuses depends on the version of Git.
+ * Staged files that lie below a file which `HEAD` and `target` don't share, or in
+ * the place of a folder for one. Writing or removing that file, `reset --keep`
+ * can delete them without a word; what it refuses depends on the version of Git.
  */
 export async function stagedInTheWay(
   git: AgentGit,
@@ -284,9 +284,20 @@ export async function stagedInTheWay(
   target: string
 ): Promise<string[]> {
   if (staged.length === 0) return [];
-  const wanted = await missingFromIndex(git, target);
-  const files = new Set(wanted);
-  const folders = new Set(wanted.flatMap(foldersOf));
+  const output = await git([
+    "diff-tree",
+    "-r",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-renames",
+    "--name-only",
+    "-z",
+    "HEAD",
+    target,
+    "--"
+  ]);
+  const files = new Set(output.split("\0").filter(Boolean));
+  const folders = new Set([...files].flatMap(foldersOf));
   return staged.filter(
     (file) => folders.has(file) || foldersOf(file).some((folder) => files.has(folder))
   );

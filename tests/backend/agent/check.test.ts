@@ -666,6 +666,25 @@ describe.concurrent("what a reset or rebase would destroy", () => {
     git(["reset", "-q", "--keep", "with"], repo);
     expect(fs.statSync(path.join(repo, "file")).isFile()).toBe(true);
     expect(fs.existsSync(path.join(repo, "elsewhere"))).toBe(true);
+
+    // The target holds HEAD, and has nothing at all where HEAD has `file`.
+    git(["reset", "-q", "--hard", "with"], repo);
+    const later = cp.execFileSync(
+      "git",
+      ["commit-tree", "HEAD~1^{tree}", "-p", "HEAD", "-m", "x"],
+      {
+        cwd: repo,
+        encoding: "utf8"
+      }
+    );
+    git(["rm", "-q", "file"], repo);
+    writeIn(repo, "file", "mine", "mine");
+    git(["add", "."], repo);
+    const removed = await check(repo, reset("keep", later.trim()));
+    expect(rulesOf(removed)).toEqual(["fact.loses-changes"]);
+    expect(files(removed, "fact.loses-changes")).toEqual(["file/mine"]);
+    git(["reset", "-q", "--keep", later.trim()], repo);
+    expect(fs.existsSync(path.join(repo, "file"))).toBe(false);
   });
 
   it("names conflicts that no stopped operation explains", async () => {
