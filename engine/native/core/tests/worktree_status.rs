@@ -394,8 +394,17 @@ fn a_missing_file_beside_a_conflict_is_left_to_git() {
     assert_lines(&repo, repo.path(), &expected);
 }
 
-/// Git calls every file of another size modified. gix asks the clean filter first, which can still
-/// find the same content, as `nbstripout` does in a notebook with new output.
+/// Before 2.98, Git calls every file of another size modified, without asking the clean filter.
+fn git_trusts_a_size_change(repo: &TestRepo) -> bool {
+    let version = repo.git(&["--version"]);
+    let mut numbers = version
+        .split(|c: char| !c.is_ascii_digit())
+        .filter_map(|number| number.parse::<u32>().ok());
+    (numbers.next(), numbers.next()) < (Some(2), Some(98))
+}
+
+/// Git before 2.98 calls every file of another size modified. gix asks the clean filter first, which
+/// can still find the same content, as `nbstripout` does in a notebook with new output.
 #[test]
 fn a_change_that_a_clean_filter_hides_is_left_to_git() {
     require_git!();
@@ -408,6 +417,11 @@ fn a_change_that_a_clean_filter_hides_is_left_to_git() {
     repo.write("dir/b.txt", "changed\n");
     assert_lines(&repo, &folder, &[" M dir/b.txt"]);
     repo.commit("changed");
+    let hidden: &[&str] = if git_trusts_a_size_change(&repo) {
+        &[" M a.txt"]
+    } else {
+        &[]
+    };
 
     let left_to_git = |expected: &[&str]| {
         let error = worktree_change_summary(&folder, LIMIT, None).unwrap_err();
@@ -415,7 +429,9 @@ fn a_change_that_a_clean_filter_hides_is_left_to_git() {
         assert_eq!(git_lines(&repo, &folder), expected);
     };
     repo.write("a.txt", "Xone\ntwo\nthree\nfour\nfive\n");
-    left_to_git(&[" M a.txt"]);
+    left_to_git(hidden);
+    // Git 2.98 has just recorded the new size in the index, so `a.txt` changes size again.
+    repo.write("a.txt", "XXone\ntwo\nthree\nfour\nfive\n");
 
     // `b.txt` changes in the second in which it was added, so that its size and times stay.
     repo.git(&["config", "core.trustctime", "false"]);
@@ -429,7 +445,7 @@ fn a_change_that_a_clean_filter_hides_is_left_to_git() {
             .set_modified(added.modified().unwrap())
             .unwrap();
     }
-    left_to_git(&[" M a.txt", " M dir/b.txt"]);
+    left_to_git(&[hidden, &[" M dir/b.txt"]].concat());
 }
 
 #[test]
