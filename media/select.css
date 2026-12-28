@@ -28,3 +28,10 @@ select:open {
     var(--ngg-transparent) 0
   );
 }
+/* Forced colors drop every gradient, and the triangle with it, so the
+   browser's own arrow comes back. It stays visible but doesn't turn. */
+@media (forced-colors: active) {
+  select {
+    appearance: auto;
+  }
+}

@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   settings, the dialogs, the interactive rebase editor, and the Blame and Reflog
   tabs now points up while its list is open, as it does in the Branches, Authors
   and Tags dropdowns. It no longer overlaps a long value.
+- **Dropdown arrows in high contrast.** With a Windows contrast theme on, the
+  arrows of the Branches, Authors and Tags dropdowns were solid boxes. They are
+  arrows again.
 
 ## [1.15.0] - 2026-12-28
 

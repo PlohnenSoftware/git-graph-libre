@@ -47,4 +47,14 @@ describe("select arrow", () => {
   ])("is loaded by %s", (_name, path) => {
     expect(read("src", "extension", ...path)).toContain('"select.css"');
   });
+
+  it("stays visible with forced colors, which drop gradients and fill transparent borders", () => {
+    expect(css).toMatch(/@media \(forced-colors: active\) \{\s*select \{\s*appearance: auto;/);
+    const dropdown = read("media", "dropdown.css");
+    const forced = dropdown.slice(dropdown.indexOf("@media (forced-colors: active)"));
+    expect(forced).toMatch(
+      /^@media[^{]+\{\s*\.dropdownCurrentValue:after \{\s*forced-color-adjust: none;/
+    );
+    expect(forced.match(/border-color: [^;]*CanvasText/g)).toHaveLength(2);
+  });
 });

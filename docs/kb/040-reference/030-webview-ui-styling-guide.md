@@ -203,6 +203,9 @@ may not define the token):
   only keeps the arrow pointing down). A select's own rule sets
   `background-color`, never the `background` shorthand, which erases the arrow,
   and keeps 24px of right padding. A new tab that has a select links the file.
+  Forced colors drop gradients, so there the browser's arrow comes back. They
+  also paint transparent borders, so a border triangle such as the toolbar
+  dropdowns' needs `forced-color-adjust: none` and a system color.
   `tests/webview/selectStyles.test.ts` checks this.
 - Buttons: `--vscode-button-background/-foreground/-hoverBackground` for
   primary, `--vscode-button-secondary*` for secondary, 2px radius like native

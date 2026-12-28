@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later AND MIT */
 .dropdown {
   display: none;
   position: relative;
@@ -44,6 +45,17 @@
   border-color: var(--ngg-transparent) var(--ngg-transparent)
     var(--vscode-dropdown-foreground, var(--vscode-editor-foreground)) var(--ngg-transparent);
   top: 8px;
+}
+/* Forced colors paint the see-through borders too, which turns the triangle
+   into a solid box. The arrow opts out and names the system color itself. */
+@media (forced-colors: active) {
+  .dropdownCurrentValue:after {
+    forced-color-adjust: none;
+    border-color: CanvasText var(--ngg-transparent) var(--ngg-transparent) var(--ngg-transparent);
+  }
+  .dropdown.dropdownOpen .dropdownCurrentValue:after {
+    border-color: var(--ngg-transparent) var(--ngg-transparent) CanvasText var(--ngg-transparent);
+  }
 }
 
 .dropdownMenu {
