@@ -16,10 +16,10 @@ import {
   readPolicyFile,
   storeAccepted
 } from "@/agent/policy";
-import { checkStep, type Step, type StepCheck } from "@/agent/policyCheck";
+import { checkStep, type ResetMode, type Step, type StepCheck } from "@/agent/policyCheck";
 import { resolveRepo } from "@/agent/repo";
 import { configDir } from "@/agent/trust";
-import { MARKED_LIMIT } from "@/agent/workTree";
+import { MARKED_LIMIT, TARGET_FILE_LIMIT } from "@/agent/workTree";
 
 import { git, gitPath } from "../helpers";
 import { commit, ggl, gglJson, isolateFile, newRepo, tempDir, trust, write } from "./fixture";
@@ -107,6 +107,9 @@ describe("the policy file", () => {
     ['{"version":1,"protectedBranches":["ma\\u200bin"]}', "can't hold"],
     ['{"version":1,"protectedBranches":[""]}', "characters"],
     ['{"version":1,"protectedBranches":["main/"]}', "no branch"],
+    ['{"version":1,"protectedBranches":["a/.b"]}', "no branch"],
+    ['{"version":1,"protectedBranches":["main."]}', "no branch"],
+    ['{"version":1,"protectedBranches":["a.lock/b"]}', "no branch"],
     ['{"version":1,"forbidForce":["push"],"forbidForce":[]}', "more than once"],
     ['{"version":1,"forbidForce":["push"],"forbid\\u0046orce":[]}', "more than once"],
     ["{version:1}", "not valid JSON"],
@@ -394,6 +397,46 @@ describe.concurrent("check against the accepted rules", () => {
     expect(rulesOf(stopped)).toContain("fact.operation-in-progress");
   });
 
+  it("judges the branch that someone checked out in the middle of a rebase", async () => {
+    const repo = freshRepo();
+    await accept(repo, { ...PROTECT_MAIN, forbidOnProtected: ["commit"] });
+    git(["switch", "-q", "-c", "topic"], repo);
+    commit(repo, "t", "t");
+    cp.spawnSync("git", ["rebase", "-q", "--exec", "false", "HEAD~1"], { cwd: repo });
+    const stopped = await check(repo, { operation: "commit" });
+    expect(stopped).toMatchObject({ policyAllows: true, branches: ["topic"] });
+    git(["checkout", "-q", "main"], repo);
+    const moved = await check(repo, { operation: "commit" });
+    expect(moved).toMatchObject({ policyAllows: false, branches: ["main"] });
+    expect(moved.reasons).toContainEqual(
+      expect.objectContaining({ message: "a rebase of topic is stopped here" })
+    );
+  });
+
+  it("forbids a plain rebase that leaves out what the upstream once held", async () => {
+    const repo = freshRepo();
+    await accept(repo, { protectedBranches: ["topic"] });
+    git(["switch", "-q", "-c", "topic", "--track", "main"], repo);
+    commit(repo, "t", "t");
+    git(["switch", "-q", "main"], repo);
+    git(["reset", "-q", "--hard", "HEAD~1"], repo);
+    git(["switch", "-q", "topic"], repo);
+    // The commit that `main` dropped would go from `topic` too, though `main` is behind it.
+    const plain = await check(repo, { operation: "rebase" });
+    expect(plain).toMatchObject({ policyAllows: false, verdict: "refused" });
+    expect(plain.reasons).toContainEqual(
+      expect.objectContaining({
+        rule: "fact.drops-commits",
+        message: expect.stringContaining("1 commit that the upstream once held")
+      })
+    );
+    // Git looks at the reflog only when nobody names the upstream.
+    const named = await check(repo, { operation: "rebase", target: "main" });
+    expect(named).toMatchObject({ policyAllows: true, verdict: "no reason found" });
+    git(["config", "rebase.forkPoint", "false"], repo);
+    expect((await check(repo, { operation: "rebase" })).verdict).toBe("no reason found");
+  });
+
   it("judges the branch a symbolic ref stands for, and a rename that only changes case", async () => {
     const repo = freshRepo();
     await accept(repo, { ...PROTECT_MAIN, forbidOnProtected: ["commit"] });
@@ -423,6 +466,29 @@ describe.concurrent("check against the accepted rules", () => {
 });
 
 describe.concurrent("what is not known", () => {
+  it("covers a rebase in a history that replace refs change, and a push during one", async () => {
+    const repo = freshRepo();
+    git(["update-ref", "refs/heads/base", "HEAD~1"], repo);
+    const rebase: Step = { operation: "rebase", target: "base" };
+    expect((await check(repo, rebase)).verdict).toBe("no reason found");
+    // Git no longer sees that HEAD holds `base`, and would rewrite it.
+    const made = ["commit-tree", "HEAD^{tree}", "-m", "alone"];
+    const alone = cp.execFileSync("git", made, { cwd: repo, encoding: "utf8" }).trim();
+    git(["replace", "HEAD", alone], repo);
+    const replaced = await check(repo, rebase);
+    expect(replaced.verdict).toBe("not known");
+    expect(replaced.limits.join()).toContain("replace refs");
+    git(["replace", "-d", "HEAD"], repo);
+
+    cp.spawnSync("git", ["rebase", "-q", "--exec", "false", "HEAD~1"], { cwd: repo });
+    expect(rulesOf(await check(repo, { operation: "push" }))).toEqual([
+      "fact.operation-in-progress"
+    ]);
+    expect((await check(repo, { operation: "push", branch: "main" })).verdict).toBe(
+      "no reason found"
+    );
+  });
+
   it("is never presented as no reason, and does not pass a rule", async () => {
     const source = freshRepo();
     const repo = gitPath(tempDir(), "shallow");
@@ -450,6 +516,7 @@ describe.concurrent("what is not known", () => {
     fs.writeFileSync(path.join(repo, ".git", "info", "grafts"), "");
     const grafted = await check(repo, { operation: "reset", target: "HEAD" });
     expect(grafted.verdict).toBe("not known");
+    fs.rmSync(path.join(repo, ".git", "info", "grafts"));
 
     await accept(repo, { requireCleanTree: ["commit"] });
     git(["add", POLICY_FILE], repo);
@@ -464,10 +531,148 @@ describe.concurrent("what is not known", () => {
   });
 });
 
-describe.concurrent("staged lines and the disk", () => {
-  const files = (result: StepCheck, rule: string) =>
-    result.reasons.find((reason) => reason.rule === rule)?.files?.sort();
+const files = (result: StepCheck, rule: string) =>
+  result.reasons.find((reason) => reason.rule === rule)?.files?.sort();
 
+describe.concurrent("what a reset or rebase would destroy", () => {
+  const reset = (mode: ResetMode, target?: string): Step => ({ operation: "reset", mode, target });
+
+  const writeIn = (dir: string, folder: string, name: string, content: string) => {
+    fs.mkdirSync(path.join(dir, folder));
+    write(dir, `${folder}/${name}`, content);
+  };
+
+  /** `HEAD~1` tracks `file` and `folder/x`, `HEAD` neither. */
+  function removedInHead(): string {
+    const repo = freshRepo();
+    write(repo, "file", "tracked\n");
+    writeIn(repo, "folder", "x", "tracked\n");
+    git(["add", "."], repo);
+    git(["commit", "-qm", "with"], repo);
+    git(["rm", "-rq", "file", "folder"], repo);
+    git(["commit", "-qm", "without"], repo);
+    return repo;
+  }
+
+  it("names untracked files and folders where the target has files", async () => {
+    const repo = removedInHead();
+    writeIn(repo, "file", "mine", "mine");
+    write(repo, "folder", "mine");
+    write(repo, "elsewhere", "mine");
+    const hard = await check(repo, reset("hard", "HEAD~1"));
+    expect(files(hard, "fact.overwrites-untracked")).toEqual(["file/mine", "folder"]);
+    // The target of a plain reset has neither.
+    expect((await check(repo, reset("hard"))).verdict).toBe("no reason found");
+    git(["reset", "-q", "--hard", "HEAD~1"], repo);
+    expect(fs.statSync(path.join(repo, "file")).isFile()).toBe(true);
+    expect(fs.statSync(path.join(repo, "folder")).isDirectory()).toBe(true);
+  });
+
+  it("names ignored files, which every reset that writes files and a rebase overwrite", async () => {
+    const repo = removedInHead();
+    fs.writeFileSync(path.join(repo, ".git", "info", "exclude"), "file\n");
+    write(repo, "file", "mine");
+    for (const mode of ["hard", "merge", "keep"] as const) {
+      const result = await check(repo, reset(mode, "HEAD~1"));
+      expect(files(result, "fact.overwrites-untracked")).toEqual(["file"]);
+    }
+    const mixed = await check(repo, reset("mixed", "HEAD~1"));
+    expect(rulesOf(mixed)).toEqual(["fact.drops-commits"]);
+
+    git(["branch", "-q", "with", "HEAD~1"], repo);
+    git(["branch", "-q", "before", "HEAD~2"], repo);
+    const onto = await check(repo, { operation: "rebase", target: "HEAD", onto: "with" });
+    expect(files(onto, "fact.overwrites-untracked")).toEqual(["file"]);
+    // Nothing to rebase, but naming the branch switches to it.
+    const named = await check(repo, { operation: "rebase", target: "before", branch: "with" });
+    expect(rulesOf(named)).toEqual(["fact.overwrites-untracked"]);
+    expect((await check(repo, { operation: "rebase", target: "with" })).verdict).toBe(
+      "no reason found"
+    );
+    // A fast-forward writes files too.
+    git(["switch", "-q", "before"], repo);
+    write(repo, "file", "mine");
+    const forward = await check(repo, { operation: "rebase", target: "with" });
+    expect(rulesOf(forward)).toEqual(["fact.overwrites-untracked"]);
+    git(["rebase", "-q", "with"], repo);
+    expect(fs.readFileSync(path.join(repo, "file"), "utf8")).toBe("tracked\n");
+  });
+
+  it("names what took the place of a deleted file, not a file whose case changed", async () => {
+    const repo = freshRepo();
+    fs.rmSync(path.join(repo, "a"));
+    writeIn(repo, "a", "mine", "mine");
+    const replaced = await check(repo, reset("hard"));
+    expect(files(replaced, "fact.overwrites-untracked")).toEqual(["a/mine"]);
+
+    fs.rmSync(path.join(repo, "a"), { recursive: true });
+    git(["checkout", "-q", "--", "a"], repo);
+    git(["mv", "-f", "a", "A"], repo);
+    git(["commit", "-qm", "case"], repo);
+    expect(rulesOf(await check(repo, reset("hard", "HEAD~1")))).toEqual(["fact.drops-commits"]);
+  });
+
+  it("names staged work that a reset gives up", async () => {
+    const repo = freshRepo();
+    write(repo, "a", "staged\n");
+    git(["add", "a"], repo);
+    expect(files(await check(repo, reset("merge")), "fact.loses-changes")).toEqual(["a"]);
+    for (const mode of ["soft", "mixed", "keep"] as const) {
+      expect((await check(repo, reset(mode))).verdict).toBe("no reason found");
+    }
+    write(repo, "a", "on disk\n");
+    for (const mode of ["mixed", "keep"] as const) {
+      expect(files(await check(repo, reset(mode)), "fact.loses-staged")).toEqual(["a"]);
+    }
+    // Then `git status` no longer says that the two differ.
+    git(["update-index", "--assume-unchanged", "a"], repo);
+    expect(files(await check(repo, reset("mixed")), "fact.loses-staged")).toEqual(["a"]);
+    const staged = await check(repo, { operation: "commit" });
+    expect(files(staged, "fact.staged-differs-from-disk")).toEqual(["a"]);
+  });
+
+  it("names conflicts that no stopped operation explains", async () => {
+    const repo = freshRepo();
+    write(repo, "a", "stashed\n");
+    git(["stash", "-q"], repo);
+    commit(repo, "a", "other\n");
+    cp.spawnSync("git", ["stash", "pop", "-q"], { cwd: repo });
+    for (const mode of ["soft", "mixed", "hard", "merge", "keep"] as const) {
+      expect(files(await check(repo, reset(mode)), "fact.conflicts")).toEqual(["a"]);
+    }
+  });
+
+  it("says so when it can't look for files in the way", async () => {
+    const repo = freshRepo();
+    const blob = cp.execFileSync("git", ["rev-parse", "HEAD:a"], { cwd: repo, encoding: "utf8" });
+    const input = Array.from(
+      { length: TARGET_FILE_LIMIT + 1 },
+      (_, i) => `100644 blob ${blob.trim()}\tn${String(i).padStart(6, "0")}\n`
+    ).join("");
+    const tree = cp.execFileSync("git", ["mktree"], { cwd: repo, input, encoding: "utf8" }).trim();
+    const made = ["commit-tree", tree, "-p", "HEAD", "-m", "many"];
+    const many = cp.execFileSync("git", made, { cwd: repo, encoding: "utf8" }).trim();
+    const tooMany = await check(repo, reset("hard", many));
+    expect(tooMany.verdict).toBe("not known");
+    expect(rulesOf(tooMany)).toEqual(["fact.untracked"]);
+
+    // As in a partial clone that did not fetch the tree.
+    fs.rmSync(path.join(repo, ".git", "objects", tree.slice(0, 2), tree.slice(2)), { force: true });
+    expect(rulesOf(await check(repo, reset("hard", many)))).toEqual(["fact.untracked"]);
+  });
+
+  it("does not vouch for submodules that a reset goes into", async () => {
+    const repo = freshRepo();
+    fs.cpSync(newRepo(), gitPath(repo, "sub"), { recursive: true });
+    git(["add", "sub"], repo);
+    git(["commit", "-qm", "sub"], repo);
+    expect((await check(repo, reset("hard"))).verdict).toBe("no reason found");
+    git(["config", "submodule.recurse", "true"], repo);
+    expect(rulesOf(await check(repo, reset("hard")))).toEqual(["fact.submodules"]);
+  });
+});
+
+describe.concurrent("staged lines and the disk", () => {
   it("warns about partly staged, renamed, deleted and intent-to-add files", async () => {
     const repo = freshRepo();
     await trust(repo);

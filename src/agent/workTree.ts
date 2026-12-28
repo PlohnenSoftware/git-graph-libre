@@ -15,6 +15,8 @@ import type { AgentGit } from "./git";
 
 /** Marked files that are compared by content; above this the answer is "not known". */
 export const MARKED_LIMIT = 1000;
+/** Files of a target that are looked for on disk; above this the answer is "not known". */
+export const TARGET_FILE_LIMIT = 20_000;
 /** Characters of paths in one command; Windows caps a command line at 32,767. */
 const PATHS_PER_RUN_CHARS = 8000;
 
@@ -33,6 +35,8 @@ export type WorkTree = {
   unknown: string[];
   /** Checked-out submodules, whose own changes are not looked into. */
   submodules: string[];
+  /** Every path in the index. */
+  tracked: string[];
 };
 
 type Entry = { tag: string; mode: string; oid: string; path: string };
@@ -47,18 +51,56 @@ function statOf(file: string): fs.BigIntStats | null {
   }
 }
 
+/** What is at a path, or the file that stands where one of its folders would be. */
+type OnDisk = { stat: fs.BigIntStats | null; blockedBy: string | null };
+
+/** Looks paths up; what a folder is gets read once for everything below it. */
+function diskOf(root: string): (file: string) => OnDisk {
+  type Folder = "there" | "missing" | { file: string };
+  const folders = new Map<string, Folder>([[".", "there"]]);
+  const folderAt = (folder: string): Folder => {
+    const known = folders.get(folder);
+    if (known !== undefined) return known;
+    let found = folderAt(path.posix.dirname(folder));
+    if (found === "there") {
+      const stat = statOf(path.join(root, folder));
+      if (stat === null) found = "missing";
+      else if (!stat.isDirectory()) found = { file: folder };
+    }
+    folders.set(folder, found);
+    return found;
+  };
+  return (file) => {
+    const folder = folderAt(path.posix.dirname(file));
+    if (folder === "missing") return { stat: null, blockedBy: null };
+    if (folder !== "there") return { stat: null, blockedBy: folder.file };
+    return { stat: statOf(path.join(root, file)), blockedBy: null };
+  };
+}
+
+/** Whether two names find one file, as they do when only the case differs. */
+function sameFile(root: string, one: string, other: string): boolean {
+  const [a, b] = [statOf(path.join(root, one)), statOf(path.join(root, other))];
+  return a !== null && b !== null && a.ino === b.ino && a.dev === b.dev;
+}
+
 /** A path that left the index and is still, or again, a file of its own on disk. */
 function stillThere(root: string, file: string, renamedTo?: string): boolean {
   const old = statOf(path.join(root, file));
   if (old === null || old.isDirectory()) return false;
-  if (renamedTo === undefined) return true;
-  // A rename that changes only the case finds the same file under both names.
-  const now = statOf(path.join(root, renamedTo));
-  return now === null || now.ino !== old.ino || now.dev !== old.dev;
+  return renamedTo === undefined || !sameFile(root, file, renamedTo);
 }
 
-function stagedDiffers(root: string, staged: ChangedFile[], unstaged: ChangedFile[]): string[] {
-  const changed = new Set(unstaged.filter((file) => file.status !== "A").map((file) => file.path));
+function stagedDiffers(
+  root: string,
+  staged: ChangedFile[],
+  unstaged: ChangedFile[],
+  hidden: string[]
+): string[] {
+  const changed = new Set([
+    ...unstaged.filter((file) => file.status !== "A").map((file) => file.path),
+    ...hidden
+  ]);
   const differs = new Set<string>();
   for (const file of staged) {
     if (changed.has(file.path)) differs.add(file.path);
@@ -127,8 +169,9 @@ async function hiddenChanges(
   const hidden: string[] = [];
   const files: Entry[] = [];
   const links: Entry[] = [];
+  const look = diskOf(root);
   for (const entry of marked) {
-    const stat = statOf(path.join(root, entry.path));
+    const { stat } = look(entry.path);
     if (stat === null) {
       // A skipped file is meant to be absent.
       if (!isSkipped(entry.tag)) hidden.push(entry.path);
@@ -157,6 +200,72 @@ async function hiddenChanges(
   ];
 }
 
+/** Paths of `ls-files` that lie in one of the folders, ignored files among them. */
+async function untrackedIn(git: AgentGit, folders: readonly string[]): Promise<string[]> {
+  const found: string[] = [];
+  for (let i = 0; i < folders.length; i += 50) {
+    const some = folders.slice(i, i + 50);
+    const output = await git(["--literal-pathspecs", "ls-files", "--others", "-z", "--", ...some]);
+    found.push(...output.split("\0").filter(Boolean));
+  }
+  return found;
+}
+
+/** Files of a commit that the index lacks, submodules apart: those only need a folder. */
+async function missingFromIndex(git: AgentGit, target: string): Promise<string[]> {
+  const output = await git([
+    "diff-index",
+    "--cached",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-renames",
+    "--diff-filter=D",
+    "--raw",
+    "-z",
+    target,
+    "--"
+  ]);
+  const fields = output.split("\0");
+  const files: string[] = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    if (!fields[i].startsWith(":160000")) files.push(fields[i + 1]);
+  }
+  return files;
+}
+
+/**
+ * Files that Git does not track, ignored ones included, and that lie where
+ * `target` has a file or needs a folder: writing the target out replaces them.
+ * `restored` are tracked files that are written again, whose place something
+ * else may have taken. Null when there are too many places to look at.
+ */
+export async function filesInTheWay(
+  git: AgentGit,
+  root: string,
+  tracked: readonly string[],
+  target: string,
+  restored: readonly string[]
+): Promise<string[] | null> {
+  const wanted = [...(await missingFromIndex(git, target)), ...restored];
+  if (wanted.length > TARGET_FILE_LIMIT) return null;
+  const names = new Map(tracked.map((file) => [file.toLowerCase(), file]));
+  const isTracked = (file: string) => {
+    const name = names.get(file.toLowerCase());
+    return name !== undefined && (name === file || sameFile(root, name, file));
+  };
+  const look = diskOf(root);
+  const found = new Set<string>();
+  const folders: string[] = [];
+  for (const file of wanted) {
+    const { stat, blockedBy } = look(file);
+    const inTheWay = stat === null ? blockedBy : file;
+    if (inTheWay === null) continue;
+    if (stat?.isDirectory()) folders.push(file);
+    else if (!isTracked(inTheWay)) found.add(inTheWay);
+  }
+  return [...found, ...(await untrackedIn(git, folders))];
+}
+
 export async function readWorkTree(git: AgentGit, root: string): Promise<WorkTree> {
   // Finding renames reads file contents, which a partial clone may not have.
   const partial = await isPartialClone(git).catch(() => true);
@@ -183,12 +292,13 @@ export async function readWorkTree(git: AgentGit, root: string): Promise<WorkTre
     untracked: status.untracked.map((file) => file.path),
     conflicted: status.conflicted.map((file) => file.path),
     intentToAdd: status.unstaged.filter((file) => file.status === "A").map((file) => file.path),
-    stagedDiffers: stagedDiffers(root, status.staged, status.unstaged),
+    stagedDiffers: stagedDiffers(root, status.staged, status.unstaged, hidden),
     hidden,
     unknown,
     submodules: entries
       .filter((entry) => entry.mode === "160000")
       .map((entry) => entry.path)
-      .filter((file) => statOf(path.join(root, file, ".git")) !== null)
+      .filter((file) => statOf(path.join(root, file, ".git")) !== null),
+    tracked: entries.map((entry) => entry.path)
   };
 }

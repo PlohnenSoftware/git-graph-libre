@@ -34,14 +34,12 @@ import {
 import type { AgentRepo } from "./repo";
 import { refuseAmbiguous } from "./targetCheck";
 import { configDir } from "./trust";
-import { readWorkTree, type WorkTree } from "./workTree";
+import { filesInTheWay, readWorkTree, TARGET_FILE_LIMIT, type WorkTree } from "./workTree";
 
 /** Files named in one reason; `more` counts the others. */
 export const NAMED_FILES = 20;
 /** Characters of names in one reason: an answer that is too large loses whole reasons. */
 const NAMED_CHARS = 2000;
-/** Untracked files looked up in a reset's target. */
-const UNTRACKED_LOOKUPS = 2000;
 
 export const RESET_MODES = ["soft", "mixed", "hard", "merge", "keep"] as const;
 export type ResetMode = (typeof RESET_MODES)[number];
@@ -118,6 +116,8 @@ type Session = {
   real: AgentGit;
   shallow: boolean;
   grafts: boolean;
+  /** Replace refs: what Git decides by can differ from the real history. */
+  replaced: boolean;
   head: Head;
   stopped: StoppedOperation | null;
   reasons: Reason[];
@@ -151,6 +151,10 @@ async function configValue(session: Session, key: string, type?: "bool"): Promis
   const typed = type === undefined ? [] : [`--type=${type}`];
   const value = await readOptional(session.git, ["config", ...typed, "--get", key]);
   return value === null ? null : value.trim();
+}
+
+async function isOn(session: Session, key: string): Promise<boolean> {
+  return (await configValue(session, key, "bool")) === "true";
 }
 
 /** The commit of a ref, or null if there is none. */
@@ -207,10 +211,13 @@ async function localBranch(session: Session, given: string): Promise<string> {
   return name;
 }
 
-/** The branch a step here would move: during a rebase, the one being rebased. */
+/**
+ * The branch a step here would move: with HEAD detached by a stopped rebase, the
+ * one being rebased. Someone can check out another branch in the middle of one.
+ */
 function currentBranch({ head, stopped }: Session): string | null {
-  if (stopped?.kind === "rebase" && stopped.branch !== undefined) return stopped.branch;
-  return head.branch;
+  if (head.branch !== null) return head.branch;
+  return (stopped?.kind === "rebase" ? stopped.branch : null) ?? null;
 }
 
 /** A branch, and the branch it stands for if it is a symbolic ref. */
@@ -235,16 +242,49 @@ async function workTree(session: Session): Promise<WorkTree | null> {
   }
 }
 
-/** Changes to tracked files, which a reset or rebase touches. */
-function trackedChanges(tree: WorkTree): string[] {
-  return [
-    ...new Set([
-      ...tree.staged.map((file) => file.path),
-      ...tree.unstaged.map((file) => file.path),
-      ...tree.conflicted,
-      ...tree.hidden
-    ])
-  ];
+const pathsOf = (...lists: { path: string }[][]) => lists.flat().map((file) => file.path);
+
+/** Changes to tracked files that `git status` shows. */
+function shownChanges(tree: WorkTree): string[] {
+  return [...new Set([...pathsOf(tree.staged, tree.unstaged), ...tree.conflicted])];
+}
+
+/** Marked files that differ: Git takes them for unchanged when it writes files. */
+function hiddenCaution(session: Session, tree: WorkTree): void {
+  if (tree.hidden.length === 0) return;
+  caution(
+    session,
+    "hidden-changes",
+    "marked assume-unchanged or skip-worktree, and different on disk: Git can refuse, or overwrite them",
+    tree.hidden
+  );
+}
+
+const IN_THE_WAY =
+  "files that Git does not track are in the way: ignored ones would be overwritten, for others Git refuses";
+
+/** Untracked and ignored files where one of `targets` has a file or needs a folder. */
+async function inTheWay(
+  session: Session,
+  tree: WorkTree,
+  targets: readonly string[],
+  what: string = IN_THE_WAY,
+  restored: readonly string[] = []
+): Promise<void> {
+  const { git, repo } = session;
+  const found = new Set<string>();
+  const unknown = (why: string) =>
+    open(session, "untracked", `whether untracked files are in the way is not known: ${why}`);
+  for (const target of targets) {
+    try {
+      const files = await filesInTheWay(git, repo.root, tree.tracked, target, restored);
+      if (files === null) unknown(`the target adds more than ${TARGET_FILE_LIMIT} files`);
+      for (const file of files ?? []) found.add(file);
+    } catch (error: unknown) {
+      unknown(describeFailure(error));
+    }
+  }
+  if (found.size > 0) caution(session, "overwrites-untracked", what, [...found]);
 }
 
 /** Whether the work tree is clean enough for a rule that asks for that. */
@@ -460,6 +500,8 @@ async function pushFacts(
   session.limits.push("judged as a push of one branch: --all, --tags and --mirror are not covered");
   const branch =
     step.branch === undefined ? currentBranch(session) : await localBranch(session, step.branch);
+  // With HEAD detached by a rebase, the branch is still where it was before.
+  if (step.branch === undefined && session.stopped?.kind === "rebase") noteStopped(session);
   const remote = step.remote ?? (await pushRemote(session, branch));
   const remotes = (await session.git(["remote"])).split("\n").filter(Boolean);
   if (step.remote !== undefined && step.remote !== "." && !remotes.includes(step.remote)) {
@@ -469,7 +511,7 @@ async function pushFacts(
     throw new AgentError("bad_input", "Name what is deleted with --to.");
   }
 
-  const mirror = (await configValue(session, `remote.${remote}.mirror`, "bool")) === "true";
+  const mirror = await isOn(session, `remote.${remote}.mirror`);
   let destination: Destination;
   if (mirror) destination = { unknown: `${remote} is a mirror: every ref is overwritten` };
   else if (step.to !== undefined) destination = await givenDestination(session, step.to);
@@ -525,28 +567,14 @@ async function revision(session: Session, name: string): Promise<string> {
   return resolveCommit(session.git, name);
 }
 
-/** Untracked files that the target tracks: a hard reset writes over them. */
-async function inTheWay(session: Session, target: string, untracked: string[]): Promise<string[]> {
-  if (untracked.length > UNTRACKED_LOOKUPS) {
-    open(session, "untracked", `only ${UNTRACKED_LOOKUPS} untracked files were looked up`);
-  }
-  const found = new Set<string>();
-  const looked = untracked.slice(0, UNTRACKED_LOOKUPS);
-  for (let i = 0; i < looked.length; i += 50) {
-    const output = await session.git([
-      "--literal-pathspecs",
-      "ls-tree",
-      "-r",
-      "-z",
-      "--name-only",
-      target,
-      "--",
-      ...looked.slice(i, i + 50)
-    ]);
-    for (const file of output.split("\0").filter(Boolean)) found.add(file);
-  }
-  return [...found];
-}
+/** What each mode does with the conflicts of a stopped operation or a stash. */
+const CONFLICTS_IN_RESET: Readonly<Record<ResetMode, string>> = {
+  soft: "unresolved conflicts: Git refuses this reset",
+  keep: "unresolved conflicts: Git refuses this reset",
+  mixed: "unresolved conflicts: the reset forgets which files they are in",
+  merge: "unresolved conflicts: the reset ends them and drops what was resolved",
+  hard: "unresolved conflicts: the reset ends them and drops what was resolved"
+};
 
 async function resetLosses(
   session: Session,
@@ -554,25 +582,37 @@ async function resetLosses(
   target: string,
   mode: ResetMode
 ): Promise<void> {
-  if (mode === "hard") {
-    const lost = trackedChanges(tree);
-    if (lost.length > 0) {
-      caution(session, "loses-changes", "uncommitted changes would be lost", lost);
-    }
-    const over = await inTheWay(session, target, tree.untracked);
-    if (over.length > 0) {
-      caution(session, "overwrites-untracked", "untracked files would be overwritten", over);
-    }
-    session.limits.push("ignored files that the target tracks would be overwritten; not checked");
-  } else if (mode === "mixed" && tree.stagedDiffers.length > 0) {
+  if (tree.conflicted.length > 0) {
+    caution(session, "conflicts", CONFLICTS_IN_RESET[mode], tree.conflicted);
+  }
+  if (mode === "soft") return;
+  const lost = mode === "hard" ? shownChanges(tree) : pathsOf(tree.staged);
+  if ((mode === "hard" || mode === "merge") && lost.length > 0) {
+    const what = mode === "hard" ? "uncommitted" : "staged";
+    caution(session, "loses-changes", `${what} changes would be lost`, lost);
+  }
+  if ((mode === "mixed" || mode === "keep") && tree.stagedDiffers.length > 0) {
     caution(
       session,
       "loses-staged",
       "the staged version differs from the file on disk and would be lost",
       tree.stagedDiffers
     );
-  } else if (mode === "merge" || mode === "keep") {
-    session.limits.push(`whether local changes stop reset --${mode} is not predicted`);
+  }
+  // A mixed reset writes no file; the others write the target's.
+  if (mode === "mixed") return;
+  hiddenCaution(session, tree);
+  if (mode === "hard") {
+    const deleted = tree.unstaged.filter((file) => file.status === "D");
+    const restored = [...pathsOf(deleted), ...tree.conflicted];
+    const what = "files that Git does not track would be overwritten";
+    await inTheWay(session, tree, [target], what, restored);
+  } else {
+    await inTheWay(session, tree, [target]);
+    session.limits.push(`whether other local changes stop reset --${mode} is not predicted`);
+  }
+  if (tree.submodules.length > 0 && (await isOn(session, "submodule.recurse"))) {
+    open(session, "submodules", "submodule.recurse is on: changes inside submodules can be lost");
   }
 }
 
@@ -623,7 +663,7 @@ async function resetFacts(
  * are moved along, so they are rewritten too.
  */
 async function movedAlong(session: Session, tip: string, upstream: string): Promise<string[]> {
-  if ((await configValue(session, "rebase.updateRefs", "bool")) !== "true") return [];
+  if (!(await isOn(session, "rebase.updateRefs"))) return [];
   const refs = await session.git([
     "for-each-ref",
     "--format=%(refname)",
@@ -634,21 +674,50 @@ async function movedAlong(session: Session, tip: string, upstream: string): Prom
   return refs.split("\n").filter(Boolean).map(shortName);
 }
 
-/** Whether rebasing `tip` keeps its commits: nothing to do, or only a fast-forward. */
-async function rebaseKeeps(
-  session: Session,
-  tip: string,
-  upstream: string,
-  onto: string
-): Promise<boolean | null> {
+type RebasePlan = {
+  tip: string;
+  upstream: string;
+  onto: string;
+  /** The upstream's ref when nobody named it, as in a plain `git rebase`. */
+  implicit: string | null;
+};
+
+/**
+ * How many commits of the branch a rebase without a named upstream leaves out:
+ * those that the upstream's reflog says it once held, and no longer does.
+ */
+async function forkPointDrops(session: Session, plan: RebasePlan): Promise<number> {
+  if (plan.implicit === null) return 0;
+  if ((await configValue(session, "rebase.forkPoint", "bool")) === "false") return 0;
+  const args = ["merge-base", "--fork-point", plan.implicit, plan.tip];
+  const point = (await readOptional(session.git, args))?.trim() ?? "";
+  return point === "" ? 0 : count(session, `${plan.upstream}..${point}`, "--");
+}
+
+type RebaseEffect = {
+  /** Whether the branch keeps its commits: nothing to do, or only a fast-forward. */
+  keeps: boolean | null;
+  /** Whether Git finds the branch up to date and touches no file. */
+  idle: boolean;
+};
+
+async function rebaseEffect(session: Session, plan: RebasePlan): Promise<RebaseEffect> {
+  const { tip, upstream, onto } = plan;
   const replayed = await count(session, `${upstream}..${tip}`, "--");
   const merges = await count(session, "--merges", `${upstream}..${tip}`, "--");
-  const current =
-    onto === upstream && merges === 0 && (await holds(session, upstream, tip)) === true;
-  let kept: boolean | null = current;
-  if (!current && replayed === 0) kept = await holds(session, tip, onto);
-  if (!kept && session.shallow) kept = null;
-  if (kept === false) {
+  const dropped = await forkPointDrops(session, plan);
+  const upToDate =
+    onto === upstream &&
+    merges === 0 &&
+    dropped === 0 &&
+    (await holds(session, upstream, tip)) === true;
+  let kept: boolean | null = upToDate;
+  if (!upToDate && replayed === 0) kept = await holds(session, tip, onto);
+  // Git decides by the history it shows, which shallow and replaced commits change.
+  if ((!kept && session.shallow) || (kept && session.replaced)) kept = null;
+  if (kept === null) {
+    open(session, "rewrites-commits", "whether the rebase rewrites commits is not known");
+  } else if (!kept) {
     const local = await count(session, `${upstream}..${tip}`, "--not", "--remotes", "--");
     const published =
       replayed > local
@@ -661,13 +730,30 @@ async function rebaseKeeps(
         ? "the rebase moves the branch to a commit that does not hold its history"
         : `the rebase rewrites ${commits(replayed)}${published}`
     );
-    if (merges > 0) {
-      caution(session, "merges", `${commits(merges)} merging are not kept without --rebase-merges`);
-    }
-  } else if (kept === null) {
-    open(session, "rewrites-commits", "whether the rebase rewrites commits is not known");
   }
-  return kept;
+  if (dropped > 0) {
+    caution(
+      session,
+      "drops-commits",
+      `the rebase leaves out ${commits(dropped)} that the upstream once held and no longer does`
+    );
+  }
+  if (kept !== true && merges > 0) {
+    caution(session, "merges", `${commits(merges)} merging are not kept without --rebase-merges`);
+  }
+  return { keeps: kept, idle: upToDate && kept === true };
+}
+
+/** What a rebase does to files; `written` are the commits it checks out. */
+async function rebaseLosses(session: Session, tree: WorkTree, written: string[]): Promise<void> {
+  const changed = shownChanges(tree);
+  if (changed.length > 0) {
+    const what = "uncommitted changes: Git refuses to rebase, or stashes them";
+    caution(session, "uncommitted-changes", what, changed);
+  }
+  if (written.length === 0) return;
+  hiddenCaution(session, tree);
+  await inTheWay(session, tree, written);
 }
 
 async function rebaseFacts(
@@ -692,14 +778,17 @@ async function rebaseFacts(
           ).trim();
     if (found === "") throw new AgentError("bad_input", "No upstream here; name it with --target.");
     upstream = found;
-    session.limits.push(
-      "without --target, Git may also leave out commits that the upstream once held"
-    );
   }
   const upstreamOid = await revision(session, upstream);
   const onto = step.onto === undefined ? upstreamOid : await revision(session, step.onto);
   noteStopped(session);
-  const kept = await rebaseKeeps(session, tip, upstreamOid, onto);
+  const { keeps, idle } = await rebaseEffect(session, {
+    tip,
+    upstream: upstreamOid,
+    onto,
+    // With a branch of its own, the command has to name the upstream too.
+    implicit: step.target === undefined && step.branch === undefined ? upstream : null
+  });
   if (branch !== null) {
     const elsewhere = (
       await session.git(["for-each-ref", "--format=%(worktreepath)", `refs/heads/${branch}`])
@@ -709,17 +798,12 @@ async function rebaseFacts(
     }
   }
   const tree = await workTree(session);
-  const changed = tree === null ? [] : trackedChanges(tree);
-  if (changed.length > 0) {
-    caution(
-      session,
-      "uncommitted-changes",
-      "uncommitted changes: Git refuses to rebase, or stashes them",
-      changed
-    );
-  }
+  // Naming a branch switches to it first, even when there is nothing to rebase.
+  const switches = step.branch !== undefined && branch !== session.head.branch;
+  const written = [...(idle ? [] : [onto]), ...(switches ? [tip] : [])];
+  if (tree !== null) await rebaseLosses(session, tree, written);
   const own = branch === null ? [] : await namesOf(session, branch);
-  const along = kept === true ? [] : await movedAlong(session, tip, upstreamOid);
+  const along = keeps === true ? [] : await movedAlong(session, tip, upstreamOid);
   session.limits.push(
     "judged as a plain git rebase: --interactive, --force-rebase or --update-refs can change more"
   );
@@ -727,7 +811,7 @@ async function rebaseFacts(
     ...NO_FACTS,
     operation: "rebase",
     branches: [...new Set([...own, ...along])],
-    keeps: kept,
+    keeps,
     dirty: dirtiness(session, "rebase", tree)
   };
 }
@@ -878,6 +962,7 @@ export async function checkStep(
     real,
     shallow: await isShallow(git),
     grafts: fs.existsSync(path.join(repo.commonDir, "info", "grafts")),
+    replaced: (await git(["for-each-ref", "--count=1", "refs/replace/"])).trim() !== "",
     head: await readHead(git),
     stopped: repo.bare ? null : readOperation(repo.gitDir),
     reasons: [],
@@ -891,6 +976,7 @@ export async function checkStep(
   );
   if (session.shallow) session.limits.push("shallow clone: older history is missing");
   if (session.grafts) session.limits.push("grafts change the history that Git shows");
+  if (session.replaced) session.limits.push("replace refs change the history that Git shows");
 
   const facts = await factsOf(session, step);
   const policy = loadPolicy(session, dir);

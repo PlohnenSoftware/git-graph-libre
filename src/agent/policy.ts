@@ -71,7 +71,9 @@ function patternProblem(pattern: string): string | null {
     return "a branch name can't hold spaces, control characters or any of ~ ^ : ? [ \\";
   }
   if (/^(refs|heads)\//i.test(pattern)) return "write the branch name without refs/ or heads/";
-  if (/^[-/]|\/$|\/\/|\.\.|@\{|\.lock$/.test(pattern)) return "no branch can have this name";
+  if (/^[-/]|\/$|\/\/|\.\.|@\{|(^|\/)\.|\.$|\.lock(\/|$)/.test(pattern)) {
+    return "no branch can have this name";
+  }
   return null;
 }
 
