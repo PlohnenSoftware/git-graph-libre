@@ -92,3 +92,38 @@ unrelated histories each have a real-Git test.
   - `likely` does not look for a later revert of commits the target's history
     already holds; `limits` says so.
   - A squashed branch that merged the target afterwards answers `unknown`.
+
+### Review fixes (2026-12-28)
+
+The branch was rebased onto `agents` with AT16 and AT17, which changed the
+commit hashes above. An independent review found no false `yes`, `likely` or
+`nothing` in random histories, and these by targeted probes and reading. Each
+behavior fix had a test that failed before it.
+
+- **False `likely` and `nothing`.** The target had moved a file to a name with
+  `merge=union`, and rename detection did not find the new name: in a partial
+  clone it was skipped, past `diff.renameLimit` Git gives up, and a renamed
+  folder takes new files along. Now, when the target lacks a file the revision
+  touches, the attributes of every file the target added count too.
+- **Last commit alone, `no`.** It now says that the change may have arrived and
+  been changed or reverted since.
+- **Revision `^name`.** `ancestry`, `contribution`, `conflicts` and `show`
+  answered exit 1 with the internal Git command; now it is bad input (`fadd41a2`).
+- **Line counts** use the target's attributes, by the same version rule as the
+  trial merge.
+- **Holds.** Tags are searched apart from branches; a kind that can't be
+  searched is `null` and named.
+- **Merge base** is in both answers. `yes` names `merge -s ours`, and
+  `contribution` adds a note when the target's history holds the revision. The
+  README describes the last-commit answer.
+- **Guards.** The shallow, attribute source (trial merge and `check-attr`),
+  last-commit union and equal-patch, moved-file, detached HEAD,
+  `merge.renormalize`, old-Git attribute and "same patches" guards were each
+  taken out once, and a test failed every time.
+- **Generated histories:** seeds 10 to 17 instead of 30, still all four answers.
+- **Checks:** Linux, Git 2.98.0, `tests/backend/agent`: 354 passed. Windows,
+  Git 2.56.1, `ancestry`, `cli`, `mcp`, `conflicts`, `diff`, `search`, `why` and
+  `overlap` tests: 154 passed. `tsc --noEmit` for `src` and `tests`, strict Biome
+  on the touched files, `node esbuild.js` and `kb:check`: clean.
+- **Follow-up, for every command:** there is no shared deadline for all Git
+  calls of one command (`ancestry` can make dozens, 10 s each).
