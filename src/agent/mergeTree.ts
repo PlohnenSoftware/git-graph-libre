@@ -14,7 +14,13 @@ import { parseMergeTreeOutput } from "@/backend/queries/rebasePrediction";
 import { GitCommandError, runGitWithTimeout } from "@/backend/utils/gitRunner";
 
 import { AgentError } from "./envelope";
-import { describeFailure, GIT_TIMEOUT_MS, hardenedArgs, hardenedEnvironment } from "./git";
+import {
+  type AgentGit,
+  describeFailure,
+  GIT_TIMEOUT_MS,
+  hardenedArgs,
+  hardenedEnvironment
+} from "./git";
 
 export type ConflictedPath = {
   path: string;
@@ -75,7 +81,8 @@ function quoted(folder: string): string {
 }
 
 /**
- * Runs `use` with a merge that writes its objects to a temporary folder only.
+ * Runs `use` with a merge that writes its objects to a temporary folder only,
+ * and a Git that reads them there, to compare a merged tree while it exists.
  * `merge.renormalize` is off, since it would run the repository's filters.
  * With `attributesOfOurs`, `.gitattributes` are read from the side merged into,
  * not from what happens to be checked out; `merge-tree` can do that since Git
@@ -86,7 +93,7 @@ export async function withScratchObjects<T>(
   repoRoot: string,
   objects: string,
   attributesOfOurs: boolean,
-  use: (merge: MergeTrial) => Promise<T>
+  use: (merge: MergeTrial, git: AgentGit) => Promise<T>
 ): Promise<T> {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-merge-"));
   const extraEnv = {
@@ -132,8 +139,17 @@ export async function withScratchObjects<T>(
       files: conflicted ? conflictedPaths(stdout, parsed.conflictFiles) : []
     };
   };
+  const scratchGit: AgentGit = (args) =>
+    runGitWithTimeout({
+      label: `agent.${args[0] ?? "git"}`,
+      args: hardenedArgs(args),
+      repo: repoRoot,
+      binary,
+      timeoutMs: GIT_TIMEOUT_MS,
+      extraEnv
+    });
   try {
-    return await use(merge);
+    return await use(merge, scratchGit);
   } finally {
     // Windows can hold a file for a moment after Git has ended.
     fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
