@@ -6,7 +6,7 @@ summary: >-
 
 # AT00 — Rebase prediction needs Git 2.45
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: —
 

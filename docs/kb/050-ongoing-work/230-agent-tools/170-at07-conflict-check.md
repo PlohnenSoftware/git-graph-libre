@@ -6,7 +6,7 @@ summary: >-
 
 # AT07 — Conflict check before merging
 
-Status: waiting on AT00, AT01, AT02
+Status: ready
 
 Needs: AT00, AT01, AT02
 
