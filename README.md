@@ -382,10 +382,10 @@ node out/ggl.js window status
   (`--target`, default `HEAD`). `yes` means the target's history holds it, which
   a later revert does not change. `likely` means it does not, but merging the
   revision would change no file there, as after a rebase, cherry-pick or squash.
-  `no` means merging it would still change files, or that its commits change
-  none. Anything else is `unknown`, with the reason: a shallow clone, unrelated
-  histories, replace refs, a conflict, or equal patches that no longer match the
-  files. It also lists the local branches, remote-tracking branches and tags
+  `no` means merging it would still change files. Anything else is `unknown`,
+  with the reason: a shallow clone, unrelated histories, replace refs, a
+  conflict, equal patches that no longer match the files, or commits that leave
+  no change to look for. It also lists the local branches, remote-tracking branches and tags
   that hold this exact commit, not the stash, notes or reflogs. Deleting a
   branch after a `likely` loses its commits.
 - **`contribution <revision>`** says what merging it would still add to the

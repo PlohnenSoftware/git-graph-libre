@@ -73,8 +73,8 @@ async function judge(question: Question, history: History): Promise<Judged> {
   switch (trial.status) {
     case "nothing":
       if (!(copied && history.merges === 0) && (await changesNothingItself(question, history))) {
-        return no(
-          "the target's history lacks commits of it, and together they change no files, so there is no content to look for"
+        return unknown(
+          "the target's history lacks commits of it, and its files equal those of the common commit, so there is no change to look for"
         );
       }
       return likely(history);

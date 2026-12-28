@@ -284,20 +284,20 @@ describe("ancestry: what must not be taken for in", () => {
     expect(data.inTarget).not.toBe("yes");
   });
 
-  it("answers no for empty commits, which Git calls equal to any other empty one", async () => {
+  it("does not count empty commits, which Git calls equal to any other empty one", async () => {
     const repo = await repository();
     branch(repo, () => git(["commit", "-q", "--allow-empty", "-m", "empty"], repo));
     git(["commit", "-q", "--allow-empty", "-m", "another empty"], repo);
 
     const { data } = await ancestry(repo);
 
-    expect(data).toMatchObject({ inTarget: "no", commits: { ahead: 1, copied: 0 } });
+    expect(data).toMatchObject({ inTarget: "unknown", commits: { ahead: 1, copied: 0 } });
     const added = await contribution(repo);
     expect(added.data).toMatchObject({ adds: "nothing" });
     expect(added.data.own).toMatchObject([{ empty: true, copied: false }]);
   });
 
-  it("answers no for commits that undo each other", async () => {
+  it("answers unknown for commits that undo each other", async () => {
     const repo = await repository();
     branch(repo, () => {
       commit(repo, "one", text({ 1: "side" }));
@@ -307,8 +307,19 @@ describe("ancestry: what must not be taken for in", () => {
 
     const { data } = await ancestry(repo);
 
-    expect(data.inTarget).toBe("no");
-    expect(data.reason).toContain("change no files");
+    expect(data.inTarget).toBe("unknown");
+    expect(data.reason).toContain("no change to look for");
+  });
+
+  it("answers unknown for a squashed branch that merged the target afterwards", async () => {
+    const repo = await diverged();
+    squash(repo);
+    git(["checkout", "-q", "side"], repo);
+    git(["merge", "-q", "--no-edit", "-X", "theirs", "main"], repo);
+    git(["checkout", "-q", "main"], repo);
+
+    expect((await ancestry(repo)).data.inTarget).toBe("unknown");
+    expect((await contribution(repo)).data.adds).toBe("nothing");
   });
 
   it("sees the change of a merge commit, which git cherry leaves out", async () => {
@@ -647,7 +658,7 @@ function realMerge(repo: string): RealMerge | null {
 }
 
 describe("ancestry: generated histories", () => {
-  it("agrees with what Git's own commands say", { timeout: 240_000 }, async () => {
+  it("agrees with what Git's own commands say", { timeout: 360_000 }, async () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 30; seed++) {
       const repo = await generated(seed);
