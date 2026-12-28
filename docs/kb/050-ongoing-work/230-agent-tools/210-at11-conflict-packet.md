@@ -6,7 +6,7 @@ summary: >-
 
 # AT11 — Conflict packet
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT01, AT02
 

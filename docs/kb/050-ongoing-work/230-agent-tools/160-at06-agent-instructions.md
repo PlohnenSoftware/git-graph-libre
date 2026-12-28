@@ -6,7 +6,7 @@ summary: >-
 
 # AT06 — Ready-made instructions
 
-Status: waiting on AT04
+Status: ready
 
 Needs: AT04
 

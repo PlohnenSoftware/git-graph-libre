@@ -6,7 +6,7 @@ summary: >-
 
 # AT04 — Set up in VS Code
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT03
 

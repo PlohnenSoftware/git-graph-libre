@@ -6,7 +6,7 @@ summary: >-
 
 # AT08 — Overlap warning
 
-Status: waiting on AT05
+Status: ready
 
 Needs: AT05
 

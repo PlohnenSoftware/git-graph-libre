@@ -6,7 +6,7 @@ summary: >-
 
 # AT05 — Size-limited `diff` and `show`
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT01, AT02
 

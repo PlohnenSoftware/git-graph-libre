@@ -6,7 +6,7 @@ summary: >-
 
 # AT12 — Changes since the last call
 
-Status: waiting on AT05
+Status: ready
 
 Needs: AT05
 

@@ -6,7 +6,7 @@ summary: >-
 
 # AT17 — Channel to the window
 
-Status: waiting on AT04
+Status: ready
 
 Needs: AT04
 
