@@ -60,8 +60,12 @@ export type StatusRequest = {
 export type StatusAnswer = {
   /** The version of the extension in the window. */
   version: string;
-  /** The folders of the repository that the window knows; at most {@link MAX_FOLDERS}. */
+  /**
+   * The folders of the repository that the window knows: at most
+   * {@link MAX_FOLDERS}, and only as many as fit into a message.
+   */
   folders: string[];
+  /** How many there are. The repository is open when it is not 0. */
   total: number;
 };
 
@@ -186,11 +190,26 @@ function isSecret(value: unknown): value is string {
   return typeof value === "string" && SECRET_PATTERN.test(value);
 }
 
+function toLine(message: object): string | null {
+  const line = `${JSON.stringify(message)}\n`;
+  return Buffer.byteLength(line) <= MAX_MESSAGE_BYTES ? line : null;
+}
+
 /** One message as a line. Throws when it is too long to be read. */
 export function encode(message: object): string {
-  const line = `${JSON.stringify(message)}\n`;
-  if (Buffer.byteLength(line) > MAX_MESSAGE_BYTES) throw new Error("The message is too long.");
+  const line = toLine(message);
+  if (line === null) throw new Error("The message is too long.");
   return line;
+}
+
+/** The answer to `status`, with as many of the folders as fit. */
+export function encodeStatus(version: string, folders: readonly string[]): string {
+  const total = folders.length;
+  for (let shown = Math.min(total, MAX_FOLDERS); shown > 0; shown--) {
+    const line = toLine({ version, folders: folders.slice(0, shown), total });
+    if (line !== null) return line;
+  }
+  return encode({ version, folders: [], total });
 }
 
 export function greeting(token: string): string {

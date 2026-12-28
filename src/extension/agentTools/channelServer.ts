@@ -16,19 +16,17 @@ import {
   CONNECTION_MS,
   channelAddress,
   channelDir,
-  encode,
+  encodeStatus,
   folderProblem,
   greeting,
   isGreeting,
   lineReader,
-  MAX_FOLDERS,
   PROTOCOL_VERSION,
   parseRequest,
   processState,
   type Registration,
   readRegistrations,
   type Secrets,
-  type StatusAnswer,
   type StatusRequest
 } from "@/agent/channel/protocol";
 import { isTrusted } from "@/agent/trust";
@@ -103,8 +101,8 @@ type Service = {
   report: (reason: string) => void;
   /** Whether one more request fits into the rate. */
   hasTurn: () => boolean;
-  /** The answer, or null for a repository that must not be asked about. */
-  answer: (request: StatusRequest) => Promise<StatusAnswer | null>;
+  /** The answer's line, or null for a repository that must not be asked about. */
+  answer: (request: StatusRequest) => Promise<string | null>;
 };
 
 function createReporter(log: (line: string) => void): Service["report"] {
@@ -144,7 +142,7 @@ function serve(socket: net.Socket, service: Service): void {
     if (!service.hasTurn()) return refuse("too many requests");
     const message = await service.answer(request);
     if (message === null) return refuse("repository not trusted");
-    if (!socket.destroyed) socket.end(encode(message));
+    if (!socket.destroyed) socket.end(message);
   };
 
   const receive = (line: string) => {
@@ -174,16 +172,12 @@ export function createWindowChannel(deps: WindowChannelDeps) {
 
   const allowed = () => !disposed && deps.enabled() && deps.workspaceTrusted();
 
-  async function answer({ commonDir }: StatusRequest): Promise<StatusAnswer | null> {
+  async function answer({ commonDir }: StatusRequest): Promise<string | null> {
     if (!allowed() || !isTrusted(commonDir)) return null;
     const known = deps.repositories();
     const commonDirs = await Promise.all(known.map(commonDirOf));
     const folders = known.filter((_repo, index) => commonDirs[index] === commonDir);
-    return {
-      version: deps.extensionVersion,
-      folders: folders.slice(0, MAX_FOLDERS),
-      total: folders.length
-    };
+    return encodeStatus(deps.extensionVersion, folders);
   }
 
   function stop(): void {

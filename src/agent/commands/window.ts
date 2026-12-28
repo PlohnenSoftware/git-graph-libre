@@ -30,7 +30,7 @@ function notFound(passedOver: number): string[] {
 async function status(context: CommandContext, input: CommandInput): Promise<Answer> {
   const { repo } = await openTrustedRepo(context, input.repo);
   const found = await askWindows({ request: "status", commonDir: repo.commonDir });
-  const open = found.answers.filter((answer) => answer.folders.length > 0);
+  const open = found.answers.filter((answer) => answer.total > 0);
   const data: WindowData = {
     windows: open.map(({ version, folders }) => ({ version, folders })),
     otherWindows: found.answers.length - open.length

@@ -15,6 +15,7 @@ import {
   channelAddress,
   channelDir,
   encode,
+  encodeStatus,
   greeting,
   isGreeting,
   lineReader,
@@ -345,6 +346,22 @@ describe("a window that listens", () => {
     const { answers } = await askWindows(status(await commonDirOf(repo)));
     expect(answers[0].folders).toHaveLength(MAX_FOLDERS);
     expect(answers[0].total).toBe(MAX_FOLDERS + 3);
+  });
+
+  it("cuts long folders to what fits into a message, and keeps the total", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    // Spelled in a long way: a folder this deep could not be made on every system.
+    const long = `${repo}${"/.".repeat(500)}`;
+    await openWindow({ repositories: () => new Array(MAX_FOLDERS).fill(long) });
+    const { answers, silent } = await askWindows(status(await commonDirOf(repo)));
+    expect(silent).toBe(0);
+    expect(answers[0].total).toBe(MAX_FOLDERS);
+    expect(answers[0].folders.length).toBeGreaterThan(10);
+    expect(answers[0].folders.length).toBeLessThan(MAX_FOLDERS);
+    expect(encodeStatus("1", ["x".repeat(MAX_MESSAGE_BYTES)])).toBe(
+      encode({ version: "1", folders: [], total: 1 })
+    );
   });
 
   it("does not take a folder for a repository that its files only name", async () => {
@@ -774,6 +791,17 @@ describe("ggl window status", () => {
     const { out } = await ggl(["window", "status", "--repo", repo], tempDir());
     expect(out).toContain(`window: Git Graph Libre 9.8.7\n  open: ${repo}`);
     expect(out).toContain("windows without this repository: 1");
+  });
+
+  it("counts a window as open even when no folder fits into its answer", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    await openWindow({ repositories: () => [`${repo}${"/.".repeat(MAX_MESSAGE_BYTES)}`] });
+    const { envelope } = await gglJson(["window", "status"], repo);
+    expect(envelope).toMatchObject({
+      data: { windows: [{ version: "9.8.7", folders: [] }], otherWindows: 0 },
+      limits: ["folders: 0 of 1 shown"]
+    });
   });
 
   it("refuses another action, and a repository that is not trusted", async () => {
