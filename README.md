@@ -447,8 +447,9 @@ node out/ggl.js window status
   commits, uncommitted changes, untracked or ignored files would be lost or
   overwritten, and when a push goes to a branch that Git's configuration picks.
   It asks no remote and runs no hook, and it judges the plain form of the
-  command; `limits` names what that leaves out. It is advice: it stops nothing, and it
-  exits `0` also when the answer is `refused`; read `policyAllows` in the JSON.
+  command; `limits` names what that leaves out. It is advice: it stops nothing,
+  and it exits `0` also when the answer is `refused`; read `policyAllows` in the
+  JSON.
 - **`policy`** shows the rules that `check` applies; see
   [Safety policy](#safety-policy).
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
@@ -496,7 +497,8 @@ restrict; every key but `version` is optional:
 - **`protectedBranches`** are never force-pushed, deleted by a push, amended, or
   reset or rebased so that commits drop out. `*` stands for any text without
   `/`, `**` for any text, and case is ignored. For a push the name on the remote
-  counts, as `main` or `origin/main`. At most 50 names.
+  counts: `main` covers every remote, `origin/main` only `origin`. At most 50
+  names.
 - **`forbidOnProtected`** also forbids `commit` or `push` on them.
 - **`forbidForce`** forbids on every branch: `push` (any forced push),
   `push-without-lease`, `reset-hard`.

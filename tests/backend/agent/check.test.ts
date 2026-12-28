@@ -272,6 +272,22 @@ describe.concurrent("check against the accepted rules", () => {
     expect((await check(repo, { operation: "push", to: "other" })).policyAllows).toBe(true);
   });
 
+  it("takes an address for any remote, and does not repeat its password", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    await accept(repo, { protectedBranches: ["origin/main"] });
+    git(["config", "branch.main.pushRemote", "https://me:secret@example.com/x.git"], repo);
+    for (const argv of [["--force"], [], ["--delete", "--to", "main"]]) {
+      const { out, envelope } = await gglJson(["check", "push", ...argv], repo);
+      expect(envelope.data).toMatchObject({
+        policyAllows: argv.length === 0,
+        branches: ["main", "origin/main"]
+      });
+      expect(out).not.toContain("secret");
+      expect(out).toContain("given by its address");
+    }
+  });
+
   it("follows Git's configuration to a branch with another name", async () => {
     const repo = freshRepo();
     await accept(repo, { ...PROTECT_MAIN, forbidOnProtected: ["push"] });
@@ -641,9 +657,10 @@ describe.concurrent("what a reset or rebase would destroy", () => {
     const keep = await check(repo, reset("keep", "with"));
     expect(files(keep, "fact.loses-changes")).toEqual(["file/mine", "folder"]);
     expect((await check(repo, reset("keep"))).verdict).toBe("no reason found");
+    // Newer versions of Git refuse for `folder`, but not for `file/mine`.
+    git(["rm", "-qf", "folder"], repo);
     git(["reset", "-q", "--keep", "with"], repo);
     expect(fs.statSync(path.join(repo, "file")).isFile()).toBe(true);
-    expect(fs.statSync(path.join(repo, "folder")).isDirectory()).toBe(true);
     expect(fs.existsSync(path.join(repo, "elsewhere"))).toBe(true);
   });
 

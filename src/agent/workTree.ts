@@ -275,7 +275,8 @@ function foldersOf(file: string): string[] {
 
 /**
  * Staged files whose place `target` needs for a folder, or that lie in a folder
- * where it has a file. `reset --keep` deletes them without a word.
+ * where it has a file. `reset --keep` can delete them without a word; which of
+ * the two it refuses depends on the version of Git.
  */
 export async function stagedInTheWay(
   git: AgentGit,

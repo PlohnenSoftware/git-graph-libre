@@ -471,19 +471,21 @@ async function givenDestination(session: Session, to: string): Promise<Destinati
   return { branch };
 }
 
-/** What the push does to the branch as it was at the last fetch. */
+/** What the push does to the branch as it was at the last fetch, if there is a ref for that. */
 async function pushEffect(
   session: Session,
-  tracking: string,
+  tracking: string | null,
   source: string,
   force: Facts["force"]
 ): Promise<void> {
-  const before = await refOid(session.git, tracking);
+  const before = tracking === null ? null : await refOid(session.git, tracking);
   if (before === null) {
+    // An address is not repeated: it can hold a password.
+    const missing = tracking === null ? "the remote is given by its address" : `no ${tracking}`;
     if (force === null) {
-      session.limits.push(`no ${tracking}: the branch is new on the remote, or was never fetched`);
+      session.limits.push(`${missing}: whether the branch exists on the remote is not known`);
     } else {
-      open(session, "overwritten", `what the forced push overwrites is not known: no ${tracking}`);
+      open(session, "overwritten", `what the forced push overwrites is not known: ${missing}`);
     }
     return;
   }
@@ -513,6 +515,8 @@ async function pushFacts(
   if (step.remote !== undefined && step.remote !== "." && !remotes.includes(step.remote)) {
     throw new AgentError("bad_input", `Not a remote of this repository: ${step.remote}`);
   }
+  // Git's configuration can hold a URL or a folder in place of a name.
+  const byAddress = remote !== "." && !remotes.includes(remote);
   if (deleting && step.to === undefined && step.branch === undefined) {
     throw new AgentError("bad_input", "Name what is deleted with --to.");
   }
@@ -536,17 +540,16 @@ async function pushFacts(
     open(session, "destination", `the branch this pushes to is not known: ${destination.unknown}`);
     if (mirror || destination.unknown.startsWith("remote.")) force ??= "configured";
   } else {
-    const tracking =
-      remote === "."
-        ? `refs/heads/${destination.branch}`
-        : `refs/remotes/${remote}/${destination.branch}`;
     if (deleting) {
-      caution(session, "deletes-branch", `deletes ${destination.branch} on ${remote}`);
+      const on = byAddress ? "a remote given by its address" : remote;
+      caution(session, "deletes-branch", `deletes ${destination.branch} on ${on}`);
     } else {
       const source =
         branch === null ? session.head.oid : await refOid(session.git, `refs/heads/${branch}`);
       if (source === null) throw new AgentError("bad_input", "There is no commit to push yet.");
-      await pushEffect(session, tracking, source, force);
+      let tracking = `refs/remotes/${remote}/${destination.branch}`;
+      if (remote === ".") tracking = `refs/heads/${destination.branch}`;
+      await pushEffect(session, byAddress ? null : tracking, source, force);
     }
   }
   let branches: string[] | null = null;
@@ -554,7 +557,9 @@ async function pushFacts(
     // Pushing to `.` moves a local branch, and so the one a symbolic ref stands for.
     const names =
       remote === "." ? await namesOf(session, destination.branch) : [destination.branch];
-    branches = names.flatMap((name) => [name, `${remote}/${name}`]);
+    // An address can be that of any remote.
+    const on = byAddress ? remotes : [remote];
+    branches = names.flatMap((name) => [name, ...on.map((of) => `${of}/${name}`)]);
   }
   return {
     ...NO_FACTS,
@@ -582,21 +587,27 @@ const CONFLICTS_IN_RESET: Readonly<Record<ResetMode, string>> = {
   hard: "unresolved conflicts: the reset ends them and drops what was resolved"
 };
 
-/** Changes that would be gone from the index and the disk. */
+/** Names the changes that would be gone from the index and the disk. */
 async function changesLost(
   session: Session,
   tree: WorkTree,
   target: string,
   mode: ResetMode
-): Promise<string[]> {
-  if (mode === "hard") return shownChanges(tree);
-  if (mode === "merge") return pathsOf(tree.staged);
-  if (mode !== "keep") return [];
+): Promise<void> {
+  const lose = (files: string[], what: string) => {
+    if (files.length > 0) caution(session, "loses-changes", what, files);
+  };
+  const staged = pathsOf(tree.staged);
+  if (mode === "hard") lose(shownChanges(tree), "uncommitted changes would be lost");
+  if (mode === "merge") lose(staged, "staged changes would be lost");
+  if (mode !== "keep") return;
   try {
-    return await stagedInTheWay(session.git, pathsOf(tree.staged), target);
+    lose(
+      await stagedInTheWay(session.git, staged, target),
+      "staged files are in the way of the target's: they would be lost, or Git refuses"
+    );
   } catch (error: unknown) {
     open(session, "staged", `whether staged changes stay is not known: ${describeFailure(error)}`);
-    return [];
   }
 }
 
@@ -610,11 +621,7 @@ async function resetLosses(
     caution(session, "conflicts", CONFLICTS_IN_RESET[mode], tree.conflicted);
   }
   if (mode === "soft") return;
-  const lost = await changesLost(session, tree, target, mode);
-  if (lost.length > 0) {
-    const what = mode === "hard" ? "uncommitted" : "staged";
-    caution(session, "loses-changes", `${what} changes would be lost`, lost);
-  }
+  await changesLost(session, tree, target, mode);
   if ((mode === "mixed" || mode === "keep") && tree.stagedDiffers.length > 0) {
     caution(
       session,
