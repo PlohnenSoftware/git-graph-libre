@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -7,6 +9,7 @@ const WEBVIEW_CSS_FILES = [
   "tokens.css",
   "base.css",
   "checkbox.css",
+  "select.css",
   "table.css",
   "commit-details.css",
   "refs.css",

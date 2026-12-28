@@ -471,10 +471,10 @@
 .ggl-blame .blame-heat-swatch-9 { background: var(--ngg-blame-heat-9); }
 .ggl-blame .blame-heat-select {
   font: inherit;
-  padding: 1px 4px;
+  padding: 1px 24px 1px 6px;
   border-radius: 4px;
   color: var(--vscode-dropdown-foreground, var(--vscode-editor-foreground, oklch(88% 0 0)));
-  background: var(--vscode-dropdown-background, var(--ngg-transparent));
+  background-color: var(--vscode-dropdown-background, var(--ngg-transparent));
   border: 1px solid var(--vscode-dropdown-border, var(--ngg-neutral-border));
 }
 .ggl-blame .blame-heat-select:focus-visible {

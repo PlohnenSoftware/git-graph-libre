@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type * as vscode from "vscode";
 
 import { getNonce } from "@/backend/utils/nonce";
@@ -24,6 +26,7 @@ export function buildReflogTabHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" type="text/css" href="${uri("media", "tokens.css")}">
 <link rel="stylesheet" type="text/css" href="${uri("media", "checkbox.css")}">
+<link rel="stylesheet" type="text/css" href="${uri("media", "select.css")}">
 <link rel="stylesheet" type="text/css" href="${uri("media", "dialogs.css")}">
 <link rel="stylesheet" type="text/css" href="${uri("media", "reflog-tab", "reflog-tab.css")}">
 <style>

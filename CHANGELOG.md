@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Arrows of the selection fields.** The arrow of a selection field in the
+  settings, the dialogs, the interactive rebase editor, and the Blame and Reflog
+  tabs now points up while its list is open, as it does in the Branches, Authors
+  and Tags dropdowns. It no longer overlaps a long value.
+
 ## [1.15.0] - 2026-12-28
 
 ### Added

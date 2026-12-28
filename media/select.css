@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The arrow of every native select, drawn to match the toolbar dropdowns
+   (dropdown.css): an 8 by 4 triangle, 8px from the right edge, pointing down
+   and turned 180 degrees while the list is open. The browser's own arrow can't
+   be turned, so `appearance: none` removes it. A select has no usable
+   `::after`, so the triangle is a background in the select's text color.
+
+   Each surface keeps its own colors and size. It must set `background-color`,
+   never the `background` shorthand, which would erase the arrow, and leave
+   24px on the right for it. */
+select {
+  appearance: none;
+  padding: 0 24px 0 6px;
+  background-image: conic-gradient(
+    from -45deg at 50% 100%,
+    currentColor 90deg,
+    var(--ngg-transparent) 0
+  );
+  background-position: right 8px center;
+  background-repeat: no-repeat;
+  background-size: 8px 4px;
+  text-overflow: ellipsis;
+}
+select:open {
+  background-image: conic-gradient(
+    from 135deg at 50% 0,
+    currentColor 90deg,
+    var(--ngg-transparent) 0
+  );
+}

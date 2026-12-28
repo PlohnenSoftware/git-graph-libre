@@ -196,6 +196,14 @@ may not define the token):
   invalid state `--vscode-inputValidation-errorBackground/-errorBorder`;
   selects prefer `--vscode-dropdown-*`. Control metric: 28px height, 4px
   radius, matching `.toolbarFindInput` and `.toolbarIconButton`.
+- **Every `<select>` gets its arrow from `media/select.css`** (`2026-12-29`).
+  The browser's own arrow can't be turned, so that file sets
+  `appearance: none` and draws the toolbar dropdowns' triangle as a
+  background, flipped under `select:open` (Chromium 133 or newer; an older one
+  only keeps the arrow pointing down). A select's own rule sets
+  `background-color`, never the `background` shorthand, which erases the arrow,
+  and keeps 24px of right padding. A new tab that has a select links the file.
+  `tests/webview/selectStyles.test.ts` checks this.
 - Buttons: `--vscode-button-background/-foreground/-hoverBackground` for
   primary, `--vscode-button-secondary*` for secondary, 2px radius like native
   VS Code buttons.

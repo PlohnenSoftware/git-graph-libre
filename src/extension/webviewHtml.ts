@@ -174,6 +174,7 @@ export function buildWebviewHtml(opts: {
 			<link rel="stylesheet" type="text/css" href="${mediaUri("tokens.css")}">
 			<link rel="stylesheet" type="text/css" href="${mediaUri("base.css")}">
 			<link rel="stylesheet" type="text/css" href="${mediaUri("checkbox.css")}">
+			<link rel="stylesheet" type="text/css" href="${mediaUri("select.css")}">
 			<link rel="stylesheet" type="text/css" href="${mediaUri("table.css")}">
 			<link rel="stylesheet" type="text/css" href="${mediaUri("commit-details.css")}">
 			<link rel="stylesheet" type="text/css" href="${mediaUri("refs.css")}">

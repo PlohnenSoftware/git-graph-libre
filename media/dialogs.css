@@ -411,6 +411,7 @@ dl.tagDetailsFields dd {
   outline-offset: 1px;
 }
 #dialog table.dialogForm select {
+  padding-right: 24px;
   background-color: var(--vscode-dropdown-background, var(--vscode-input-background));
   color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground));
   border-color: var(--vscode-dropdown-border, var(--ngg-neutral-border));

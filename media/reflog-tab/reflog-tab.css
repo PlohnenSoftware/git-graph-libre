@@ -59,6 +59,7 @@
   font: inherit;
 }
 .ggl-reflog select.reflog-control {
+  padding-right: 24px;
   border-color: var(--vscode-dropdown-border, var(--ngg-neutral-border));
   background-color: var(--vscode-dropdown-background, oklch(25% 0 0));
   color: var(--vscode-dropdown-foreground, oklch(88% 0 0));

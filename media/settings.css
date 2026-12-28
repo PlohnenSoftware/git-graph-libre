@@ -421,6 +421,7 @@
   padding: 0 6px;
 }
 .settingsEnumInput {
+  padding-right: 24px;
   background-color: var(--vscode-dropdown-background);
   color: var(--vscode-dropdown-foreground);
 }
