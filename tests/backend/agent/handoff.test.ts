@@ -474,3 +474,42 @@ describe("handoff: elsewhere", () => {
     expect((await ggl(["handoff", "--purpose=p"], repo)).code).toBe(3);
   });
 });
+
+describe("handoff: what the repository holds is not trusted", () => {
+  it("answers in text for a commit dated past every date", async () => {
+    const repo = await repository();
+    remote(repo);
+    const tree = read(repo, "rev-parse", "HEAD^{tree}");
+    const parent = read(repo, "rev-parse", "HEAD");
+    const who = "T <t@example.com> 99999999999999 +0000";
+    const raw = `tree ${tree}\nparent ${parent}\nauthor ${who}\ncommitter ${who}\n\nlate\n`;
+    const oid = execFileSync(
+      "git",
+      ["hash-object", "-t", "commit", "-w", "--stdin", "--literally"],
+      {
+        cwd: repo,
+        encoding: "utf8",
+        input: raw
+      }
+    ).trim();
+    git(["update-ref", "refs/heads/main", oid], repo);
+
+    const { out, code } = await ggl(["handoff", "--purpose=p"], repo);
+
+    expect(code).toBe(0);
+    expect(out).toContain(`${oid} unknown time T: late (only here)`);
+  });
+
+  it("keeps escapes of a rebase's state files out of the text", async () => {
+    const repo = await repository();
+    fs.mkdirSync(path.join(repo, ".git", "rebase-merge"));
+    write(repo, ".git/rebase-merge/msgnum", "1\u001b[2J");
+    write(repo, ".git/rebase-merge/end", "2");
+
+    const { out, code } = await ggl(["handoff", "--purpose=p"], repo);
+
+    expect(code).toBe(0);
+    expect(out).toContain("operation in progress: rebase, step 1\ufffd[2J of 2");
+    expect(out).not.toContain("\u001b");
+  });
+});

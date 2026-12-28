@@ -525,8 +525,10 @@ function section<T>(value: Section<T>, lines: (value: T) => string[]): string[] 
   return failed(value) ? [`  not read: ${shown(value.error)}`] : lines(value);
 }
 
+/** A commit can record any number, also one that is past every date. */
 function time(seconds: number): string {
-  return new Date(seconds * 1000).toISOString();
+  const date = new Date(seconds * 1000);
+  return Number.isNaN(date.getTime()) ? "unknown time" : date.toISOString();
 }
 
 function baseLines(data: HandoffData): string[] {
@@ -577,7 +579,7 @@ function onlyHereLines(only: OnlyHere): string[] {
 function operationLines(operation: Operation | null): string[] {
   if (operation === null) return ["  operation in progress: none"];
   const parts = [
-    operation.step === undefined ? "" : `step ${operation.step}`,
+    operation.step === undefined ? "" : `step ${shown(operation.step)}`,
     operation.branch === undefined ? "" : `branch ${shown(operation.branch)}`,
     operation.onto === undefined ? "" : `onto ${operation.onto}`
   ].filter(Boolean);
