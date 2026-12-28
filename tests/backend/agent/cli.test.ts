@@ -52,7 +52,9 @@ describe("the command line", () => {
       "show",
       "batch",
       "conflict-packet",
-      "overlap"
+      "overlap",
+      "search",
+      "why"
     ]);
   });
 

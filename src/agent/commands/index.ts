@@ -7,9 +7,11 @@ import { conflictPacketCommand } from "./conflictPacket";
 import { diffCommand } from "./diff";
 import { createInstructionsCommand } from "./instructions";
 import { overlapCommand } from "./overlap";
+import { searchCommand } from "./search";
 import { showCommand } from "./show";
 import { trustCommand } from "./trust";
 import type { Command, CommandInput } from "./types";
+import { whyCommand } from "./why";
 
 /** The command line and the MCP tool list are both built from this list. */
 export const commands: readonly Command[] = [
@@ -19,6 +21,8 @@ export const commands: readonly Command[] = [
   createBatchCommand({ find: findCommand, check: checkInput }),
   conflictPacketCommand,
   overlapCommand,
+  searchCommand,
+  whyCommand,
   trustCommand,
   createInstructionsCommand(() => commands)
 ];
