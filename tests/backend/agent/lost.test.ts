@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { execFileSync } from "node:child_process";
+
+import { describe, expect, it } from "vitest";
+
+import { createLostCommand, LOST_PAGE, type LostData } from "@/agent/commands/lost";
+import { resolveGitBinary } from "@/agent/git";
+
+import { git } from "../helpers";
+import { commit, ggl, gglJson, isolate, newRepo, trust, write } from "./fixture";
+
+isolate();
+
+async function lost(repo: string, args: string[] = []) {
+  const { code, envelope } = await gglJson(["lost", ...args], repo);
+  expect(envelope.error).toBeNull();
+  expect(code).toBe(0);
+  return { data: envelope.data as LostData, limits: envelope.limits.join("\n") };
+}
+
+const subjects = (data: LostData) => data.commits.map((entry) => entry.subject).sort();
+const oidOf = (repo: string, rev: string) =>
+  execFileSync("git", ["rev-parse", rev], { cwd: repo, encoding: "utf8" }).trim();
+const head = (repo: string) => oidOf(repo, "HEAD");
+
+/** A reset-away commit, an amended commit and a dropped stash with an untracked file. */
+async function work() {
+  const repo = newRepo();
+  commit(repo, "base", "base\n", "base");
+  commit(repo, "reset-file", "r\n", "reset away");
+  const reset = head(repo);
+  git(["reset", "-q", "--hard", "HEAD~1"], repo);
+  commit(repo, "amend-file", "a\n", "before amend");
+  const amended = head(repo);
+  git(["commit", "-q", "--amend", "-m", "after amend"], repo);
+  write(repo, "base", "stashed edit\n");
+  write(repo, "extra", "untracked\n");
+  git(["stash", "push", "-q", "-u", "-m", "dropped one"], repo);
+  const stash = oidOf(repo, "stash@{0}");
+  git(["stash", "drop", "-q"], repo);
+  await trust(repo);
+  return { repo, reset, amended, stash };
+}
+
+describe("ggl lost", () => {
+  it("finds a reset-away commit, an amended commit and a dropped stash", async () => {
+    const { repo, reset, amended, stash } = await work();
+    const { data, limits } = await lost(repo);
+
+    const by = new Map(data.commits.map((entry) => [entry.oid, entry]));
+    expect(data.commits).toHaveLength(3);
+    expect(by.get(reset)).toMatchObject({
+      kind: "commit",
+      keptBy: "reflog",
+      subject: "reset away",
+      author: expect.any(String),
+      files: [{ status: "A", path: "reset-file" }],
+      recover: `git branch lost-${reset.slice(0, 8)} ${reset}`
+    });
+    expect(by.get(amended)).toMatchObject({ keptBy: "reflog", subject: "before amend" });
+    expect(by.get(amended)?.reflog?.message).toContain("commit: before amend");
+    expect(by.get(stash)).toMatchObject({
+      kind: "stash",
+      keptBy: "nothing",
+      recover: `git stash apply ${stash}`
+    });
+    expect(by.get(stash)?.files).toEqual([
+      { status: "M", path: "base" },
+      { status: "A", path: "extra" }
+    ]);
+    expect(limits).toContain("only what Git still has");
+  });
+
+  it("filters by path, by message and by time", async () => {
+    const { repo, reset, amended, stash } = await work();
+    const only = async (args: string[]) => (await lost(repo, args)).data.commits.map((c) => c.oid);
+
+    expect(await only(["--path=reset-file"])).toEqual([reset]);
+    expect(await only(["--path=amend-file"])).toEqual([amended]);
+    expect(await only(["--path=extra"])).toEqual([stash]);
+    expect(await only(["--message=RESET AW"])).toEqual([reset]);
+    expect(await only(["--message=before amend"])).toEqual([amended]);
+    expect(await only(["--message=dropped one"])).toEqual([stash]);
+    expect(await only(["--since=2000-01-01", "--until=2999-01-01"])).toHaveLength(3);
+    expect(await only(["--since=2999-01-01"])).toEqual([]);
+    expect(await only(["--until=2000-01-01T00:00Z"])).toEqual([]);
+  });
+
+  it("lists the stashes that are still kept, and never a branch's commits", async () => {
+    const repo = newRepo();
+    commit(repo, "f", "one\n", "base");
+    write(repo, "f", "two\n");
+    git(["stash", "push", "-q", "-m", "older"], repo);
+    write(repo, "f", "three\n");
+    git(["stash", "push", "-q", "-m", "newer"], repo);
+    await trust(repo);
+
+    const { data } = await lost(repo);
+    expect(subjects(data)).toEqual(["On main: newer", "On main: older"]);
+    expect(data.commits.map((entry) => entry.keptBy)).toEqual(["stash list", "stash list"]);
+  });
+
+  it("does not call another worktree's detached HEAD lost", async () => {
+    const repo = newRepo();
+    commit(repo, "f", "one\n", "base");
+    const other = `${repo}-other`;
+    git(["worktree", "add", "-q", "--detach", other], repo);
+    commit(other, "g", "g\n", "detached work");
+    await trust(repo);
+
+    expect((await lost(repo)).data.commits).toEqual([]);
+    git(["worktree", "remove", "--force", other], repo);
+  });
+
+  it("answers for a repository with no commit", async () => {
+    const repo = newRepo();
+    await trust(repo);
+    expect((await lost(repo)).data).toEqual({ commits: [], nextCursor: null });
+  });
+
+  it("says when the scan was cut, and still gives what the reflog holds", async () => {
+    const { repo, reset } = await work();
+    const answer = await createLostCommand(1).run(
+      {
+        cwd: repo,
+        gitBinary: resolveGitBinary(undefined),
+        isTerminal: false,
+        ask: () => Promise.resolve("")
+      },
+      {}
+    );
+
+    expect(answer.limits.join("\n")).toContain("the scan was cut");
+    expect((answer.data as LostData).commits.map((entry) => entry.oid)).toContain(reset);
+  });
+
+  it("pages with a cursor, and refuses it once the results moved", async () => {
+    const repo = newRepo();
+    commit(repo, "f", "base\n", "base");
+    const total = LOST_PAGE + 2;
+    for (let i = 0; i < total; i++) commit(repo, `f${i}`, "x\n", `lost ${i}`);
+    git(["reset", "-q", "--hard", `HEAD~${total}`], repo);
+    await trust(repo);
+
+    const first = await lost(repo);
+    expect(first.data.commits).toHaveLength(LOST_PAGE);
+    const cursor = first.data.nextCursor ?? "";
+    const second = await lost(repo, [`--cursor=${cursor}`]);
+    expect(second.data.commits).toHaveLength(2);
+    expect(second.data.nextCursor).toBeNull();
+
+    const { code, envelope } = await gglJson(["lost", "--message=1", `--cursor=${cursor}`], repo);
+    expect(code).toBe(2);
+    expect(envelope.error?.message).toContain("changed since this cursor");
+  });
+
+  it("refuses a time it cannot read, and prints text", async () => {
+    const { repo, reset } = await work();
+    const bad = await gglJson(["lost", "--since=yesterday"], repo);
+    expect(bad.code).toBe(2);
+
+    const { out, code } = await ggl(["lost", "--path=reset-file"], repo);
+    expect(code).toBe(0);
+    expect(out).toContain(`recover: git branch lost-${reset.slice(0, 8)} ${reset}`);
+  });
+});

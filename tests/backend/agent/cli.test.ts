@@ -55,7 +55,8 @@ describe("the command line", () => {
       "conflicts",
       "overlap",
       "search",
-      "why"
+      "why",
+      "lost"
     ]);
   });
 

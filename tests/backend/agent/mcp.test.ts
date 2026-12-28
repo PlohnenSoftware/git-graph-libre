@@ -106,7 +106,8 @@ describe("the older lifecycle", () => {
       "conflicts",
       "overlap",
       "search",
-      "why"
+      "why",
+      "lost"
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.required).toContain("repo");

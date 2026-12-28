@@ -7,6 +7,7 @@ import { conflictPacketCommand } from "./conflictPacket";
 import { conflictsCommand } from "./conflicts";
 import { diffCommand } from "./diff";
 import { createInstructionsCommand } from "./instructions";
+import { lostCommand } from "./lost";
 import { overlapCommand } from "./overlap";
 import { searchCommand } from "./search";
 import { showCommand } from "./show";
@@ -25,6 +26,7 @@ export const commands: readonly Command[] = [
   overlapCommand,
   searchCommand,
   whyCommand,
+  lostCommand,
   trustCommand,
   createInstructionsCommand(() => commands)
 ];
