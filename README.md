@@ -257,6 +257,8 @@ node out/ggl.js diff             # then: diff --path <file>
 node out/ggl.js show <commit>
 node out/ggl.js conflict-packet --contents
 node out/ggl.js overlap          # or: overlap --branches "topic origin/next"
+node out/ggl.js search "some text"   # or: search --path <file>
+node out/ggl.js why <file> --line 12-30
 ```
 
 - **`brief`** reports the branch or detached HEAD, upstream with commits ahead
@@ -295,6 +297,22 @@ node out/ggl.js overlap          # or: overlap --branches "topic origin/next"
   rename says "likely renamed". It compares at most 20 worktrees and branches,
   lists 100 shared files for each and checks the lines of 200 files; a missing
   worktree is named in `limits`, and a locked one is named and still compared.
+- **`search <text>`** finds the commits, on every ref, that changed how often
+  the text appears, with the files that did. `--in lines` finds every commit
+  with the text in an added or removed line, and `--in code` searches the files
+  of one revision (`--rev`, default `HEAD`). The text is a fixed string unless
+  `--regex` is given; write `--text=--like-this` for text that starts with two
+  dashes. `--path` alone lists one file's commits through its renames.
+  `--path` and `--rev` narrow any search. A page holds at most 30 commits or
+  100 lines and `nextCursor` gives the rest. A search is stopped after 30
+  seconds. Merge commits are not looked into, `refs/ggl/`, `refs/notes/` and
+  commits that only the reflog holds are not searched, and a followed file can
+  lose history at a rewrite or a merge; `limits` says what applies.
+- **`why <file> --line <n or n-m>`** gives, for the work tree or `--rev`, the
+  commit behind each line as `git blame` sees it, with its whole message, the
+  version before it, and the file and line it came from. A line that Git follows
+  from elsewhere is marked "likely moved". It answers at most 50 lines, and
+  `nextLine` says where to go on.
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
   time, and gives each its own answer or error:
   `node out/ggl.js batch --questions '[{"command":"brief"}]'` (bash or
@@ -318,8 +336,8 @@ node out/ggl.js overlap          # or: overlap --branches "topic origin/next"
 
 ### MCP server
 
-`ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet` and
-`overlap` over stdin and stdout. Each call must name the repository in `repo`, and there is no tool that
+`ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
+`overlap`, `search` and `why` over stdin and stdout. Each call must name the repository in `repo`, and there is no tool that
 gives trust, so trust the repository yourself first. The setup above shows the
 command with the launcher's path. From a checkout, for Claude Code:
 

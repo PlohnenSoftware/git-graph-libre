@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   worktrees, and which branches you name, change the same files as this
   worktree, uncommitted work included, and whether the changed lines likely
   overlap. It only reads.
+- **History search and "why is this line here" for coding agents.** `ggl search`
+  finds the commits that added or removed a text, the lines of one revision that
+  hold it, or the commits of a file through its renames. `ggl why` gives the
+  commits behind lines of a file, with their messages, and says when a line
+  likely moved there from somewhere else. Both only read.
 
 ## [1.15.2] - 2026-12-31
 
