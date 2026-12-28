@@ -63,7 +63,9 @@ lists every feature, setting and command, with a search.
   action that changes a repository. It updates on **Refresh** and on changes it
   sees in the open folder, which may miss work in other worktrees. It shows up
   to 50 worktrees, compares each with up to 20 others, and gives each one 30
-  seconds; a missing or slow worktree shows why in its row.
+  seconds; a missing or slow worktree shows why in its row, and a folder that
+  does not answer within 2 seconds is left alone. Submodules are not looked
+  into, so a worktree whose only changes are inside one shows as "clean".
 - **File history**: **Show File History** (from the Command Palette and editor
   or Explorer file context menus) lists commits touching a file across all refs,
   following renames (`git log --follow`), in a results dialog to reveal any
