@@ -97,7 +97,7 @@ describe("the older lifecycle", () => {
     written.length = 0;
     expect((await ask(line("p", "ping"))).result).toEqual({});
     const { tools } = (await ask(line(2, "tools/list"))).result;
-    expect(tools.map((tool) => tool.name)).toEqual(["brief", "diff", "show", "batch"]);
+    expect(tools.map((tool) => tool.name)).toEqual(["brief", "diff", "show", "batch", "conflict-packet"]);
     for (const tool of tools) {
       expect(tool.inputSchema.required).toContain("repo");
       expect(tool.inputSchema.additionalProperties).toBe(false);
@@ -127,7 +127,7 @@ describe("the 2026-07-28 lifecycle", () => {
     expect(found.ttlMs).toBeGreaterThan(0);
     const list = (await ask(line(2, "tools/list", { _meta: meta }))).result;
     expect(list).toMatchObject({ resultType: "complete", cacheScope: "public" });
-    expect(list.tools).toHaveLength(4);
+    expect(list.tools).toHaveLength(5);
   });
 
   it("refuses another version and a request without its fields", async () => {

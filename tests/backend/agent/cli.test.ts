@@ -50,7 +50,8 @@ describe("the command line", () => {
       "brief",
       "diff",
       "show",
-      "batch"
+      "batch",
+      "conflict-packet"
     ]);
   });
 

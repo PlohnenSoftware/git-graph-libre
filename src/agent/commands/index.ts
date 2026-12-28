@@ -3,6 +3,7 @@
 import { AgentError } from "../envelope";
 import { createBatchCommand } from "./batch";
 import { briefCommand } from "./brief";
+import { conflictPacketCommand } from "./conflictPacket";
 import { diffCommand } from "./diff";
 import { showCommand } from "./show";
 import { trustCommand } from "./trust";
@@ -14,6 +15,7 @@ export const commands: readonly Command[] = [
   diffCommand,
   showCommand,
   createBatchCommand({ find: findCommand, check: checkInput }),
+  conflictPacketCommand,
   trustCommand
 ];
 
