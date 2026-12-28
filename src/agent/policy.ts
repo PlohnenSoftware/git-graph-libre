@@ -70,7 +70,10 @@ function patternProblem(pattern: string): string | null {
   if (/[\p{Cc}\p{Cf}\p{Z}~^:?[\\]/u.test(pattern)) {
     return "a branch name can't hold spaces, control characters or any of ~ ^ : ? [ \\";
   }
-  if (/^(refs|heads)\//i.test(pattern)) return "write the branch name without refs/ or heads/";
+  if (/^(refs|heads|remotes)\//i.test(pattern)) {
+    return "write the branch name without refs/, heads/ or remotes/";
+  }
+  if (/^(head|@)$/i.test(pattern)) return "HEAD is no branch name; write the name itself";
   if (/^[-/]|\/$|\/\/|\.\.|@\{|(^|\/)\.|\.$|\.lock(\/|$)/.test(pattern)) {
     return "no branch can have this name";
   }
@@ -118,10 +121,14 @@ export function parseRules(value: unknown): PolicyRules {
     const problem = patternProblem(pattern);
     if (problem !== null) throw new PolicyProblem(`protectedBranches: ${problem}`);
   }
+  const onProtected = listOf(fields.forbidOnProtected, "forbidOnProtected", PROTECTED_FORBIDS, 8);
+  if (onProtected.length > 0 && patterns.length === 0) {
+    throw new PolicyProblem("forbidOnProtected does nothing without protectedBranches");
+  }
   return {
     version: 1,
     protectedBranches: patterns,
-    forbidOnProtected: listOf(fields.forbidOnProtected, "forbidOnProtected", PROTECTED_FORBIDS, 8),
+    forbidOnProtected: onProtected,
     forbidForce: listOf(fields.forbidForce, "forbidForce", FORCE_FORBIDS, 8),
     requireCleanTree: listOf(fields.requireCleanTree, "requireCleanTree", OPERATIONS, 8)
   };

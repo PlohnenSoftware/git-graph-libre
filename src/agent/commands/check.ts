@@ -87,6 +87,7 @@ const POLICY_TEXT: Readonly<Record<CheckData["policy"]["file"], string>> = {
   removed: "the file is gone; the accepted rules apply",
   "not accepted": "the file is not accepted; its rules apply",
   refused: "the file is refused",
+  damaged: "what was accepted can't be read",
   "not read": "no file is read here"
 };
 

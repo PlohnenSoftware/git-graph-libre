@@ -11,14 +11,16 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { type ChangedFile, isPartialClone, parseStatus } from "./commands/briefSections";
-import type { AgentGit } from "./git";
+import { type AgentGit, readOptional } from "./git";
 
 /** Marked files that are compared by content; above this the answer is "not known". */
 export const MARKED_LIMIT = 1000;
-/** Files of a target that are looked for on disk; above this the answer is "not known". */
+/** Files that are looked for, or looked at, on disk; above this the answer is "not known". */
 export const TARGET_FILE_LIMIT = 20_000;
 /** Characters of paths in one command; Windows caps a command line at 32,767. */
 const PATHS_PER_RUN_CHARS = 8000;
+/** The mode of a submodule, which the index and trees hold like a file. */
+const SUBMODULE = "160000";
 
 export type WorkTree = {
   staged: ChangedFile[];
@@ -27,19 +29,24 @@ export type WorkTree = {
   conflicted: string[];
   /** Added with `add -N`: listed for the next commit, with nothing staged. */
   intentToAdd: string[];
-  /** Staged, but the file on disk holds something else. */
+  /** Staged, but the file on disk holds something else, or is left out by a sparse checkout. */
   stagedDiffers: string[];
+  /** Staged with another executable bit, which the disk does not show without `core.fileMode`. */
+  stagedModes: string[];
   /** Marked assume-unchanged or skip-worktree and different, so `status` is silent. */
   hidden: string[];
   /** What could not be found out. */
   unknown: string[];
-  /** Checked-out submodules, whose own changes are not looked into. */
+  /** Submodules with something in their folder, which is not looked into. */
   submodules: string[];
   /** Every path in the index. */
   tracked: string[];
 };
 
 type Entry = { tag: string; mode: string; oid: string; path: string };
+
+/** Bytes that are not UTF-8 are read as U+FFFD: the name finds nothing on disk. */
+const isReadable = (file: string) => !file.includes("\uFFFD");
 
 function statOf(file: string): fs.BigIntStats | null {
   try {
@@ -127,6 +134,38 @@ async function readEntries(git: AgentGit): Promise<Entry[]> {
 const isAssumed = (tag: string) => tag !== tag.toUpperCase();
 const isSkipped = (tag: string) => tag.toUpperCase() === "S";
 
+/** What a sparse checkout left out: the index holds the only copy of a staged version. */
+function leftOut(root: string, entries: readonly Entry[], staged: readonly ChangedFile[]) {
+  const names = new Set(staged.map((file) => file.path));
+  return entries
+    .filter((entry) => isSkipped(entry.tag) && names.has(entry.path))
+    .map((entry) => entry.path)
+    .filter((file) => statOf(path.join(root, file)) === null);
+}
+
+/** Staged files of `status --porcelain=v2 -z` whose executable bit is not that of `HEAD`. */
+function changedBits(status: string): string[] {
+  const records = status.split("\0");
+  const changed: string[] = [];
+  for (let i = 0; i < records.length; i++) {
+    const [kind, , , inHead, inIndex, ...rest] = records[i].split(" ");
+    // A record of kind 2, a rename, has a score more, and its old path follows.
+    if (kind === "2") i++;
+    else if (kind !== "1") continue;
+    const file = rest.slice(kind === "2" ? 4 : 3).join(" ");
+    const deleted = inIndex === "000000";
+    if (!deleted && (inHead === "100755") !== (inIndex === "100755")) changed.push(file);
+  }
+  return changed;
+}
+
+async function stagedModes(git: AgentGit, status: string): Promise<string[]> {
+  const changed = changedBits(status);
+  if (changed.length === 0) return [];
+  const kept = await readOptional(git, ["config", "--type=bool", "--get", "core.fileMode"]);
+  return kept?.trim() === "false" ? changed : [];
+}
+
 function linkId(target: Buffer, length: number): string {
   return createHash(length === 40 ? "sha1" : "sha256")
     .update(`blob ${target.length}\0`)
@@ -157,35 +196,47 @@ async function hashFiles(git: AgentGit, files: readonly Entry[], raw: boolean): 
   return differ;
 }
 
+/** Whether a marked entry differs from the disk, or how that is found out. */
+function compared(root: string, entry: Entry, on: OnDisk): "same" | "differs" | "file" | "link" {
+  const { stat, blockedBy } = on;
+  if (entry.mode === SUBMODULE) {
+    // It only needs a folder; a file in the place of one is removed.
+    const inTheWay = stat === null ? blockedBy !== null : !stat.isDirectory();
+    return inTheWay ? "differs" : "same";
+  }
+  // A skipped file is meant to be absent.
+  if (stat === null) return isSkipped(entry.tag) ? "same" : "differs";
+  if (entry.mode === "120000" && stat.isSymbolicLink()) {
+    const target = fs.readlinkSync(path.join(root, entry.path), { encoding: "buffer" });
+    return linkId(target, entry.oid.length) === entry.oid ? "same" : "differs";
+  }
+  if (!stat.isFile()) return "differs";
+  // Without symbolic links, Git checks a link out as a file that holds its target.
+  return entry.mode === "120000" ? "link" : "file";
+}
+
 async function hiddenChanges(
   git: AgentGit,
   root: string,
   entries: readonly Entry[],
   unknown: string[]
 ): Promise<string[]> {
-  const marked = entries.filter(
-    (entry) => entry.mode !== "160000" && (isAssumed(entry.tag) || isSkipped(entry.tag))
-  );
+  const all = entries.filter((entry) => isAssumed(entry.tag) || isSkipped(entry.tag));
+  const marked = all.filter((entry) => isReadable(entry.path));
+  if (marked.length < all.length) {
+    unknown.push(
+      "files marked assume-unchanged or skip-worktree have names that are not UTF-8; they were not compared"
+    );
+  }
   const hidden: string[] = [];
   const files: Entry[] = [];
   const links: Entry[] = [];
   const look = diskOf(root);
   for (const entry of marked) {
-    const { stat } = look(entry.path);
-    if (stat === null) {
-      // A skipped file is meant to be absent.
-      if (!isSkipped(entry.tag)) hidden.push(entry.path);
-    } else if (entry.mode === "120000" && stat.isSymbolicLink()) {
-      const target = fs.readlinkSync(path.join(root, entry.path), { encoding: "buffer" });
-      if (linkId(target, entry.oid.length) !== entry.oid) hidden.push(entry.path);
-    } else if (entry.mode === "120000" && stat.isFile()) {
-      // Without symbolic links, Git checks a link out as a file that holds its target.
-      links.push(entry);
-    } else if (stat.isFile()) {
-      files.push(entry);
-    } else {
-      hidden.push(entry.path);
-    }
+    const found = compared(root, entry, look(entry.path));
+    if (found === "differs") hidden.push(entry.path);
+    if (found === "file") files.push(entry);
+    if (found === "link") links.push(entry);
   }
   if (files.length + links.length > MARKED_LIMIT) {
     unknown.push(
@@ -200,70 +251,137 @@ async function hiddenChanges(
   ];
 }
 
-/** Paths of `ls-files` that lie in one of the folders, ignored files among them. */
-async function untrackedIn(git: AgentGit, folders: readonly string[]): Promise<string[]> {
-  const found: string[] = [];
-  for (let i = 0; i < folders.length; i += 50) {
-    const some = folders.slice(i, i + 50);
-    const output = await git(["--literal-pathspecs", "ls-files", "--others", "-z", "--", ...some]);
-    found.push(...output.split("\0").filter(Boolean));
+/** A path that is written: a file, or the folder of a submodule. */
+type Wanted = { path: string; submodule: boolean };
+
+/** The paths of `--raw -z`, with the mode before (0) or after (1) the change. */
+function rawPaths(output: string, side: 0 | 1): Wanted[] {
+  const fields = output.split("\0");
+  const wanted: Wanted[] = [];
+  for (let i = 0; i + 1 < fields.length; i++) {
+    if (!fields[i].startsWith(":")) continue;
+    const mode = fields[i].slice(1).split(" ")[side];
+    wanted.push({ path: fields[++i], submodule: mode === SUBMODULE });
   }
-  return found;
+  return wanted;
 }
 
-/** Files of a commit that the index lacks, submodules apart: those only need a folder. */
-async function missingFromIndex(git: AgentGit, target: string): Promise<string[]> {
+/** Files and submodules of a commit that the index lacks, or holds as something else. */
+async function missingFromIndex(git: AgentGit, target: string): Promise<Wanted[]> {
   const output = await git([
     "diff-index",
     "--cached",
     "--no-ext-diff",
     "--no-textconv",
     "--no-renames",
-    "--diff-filter=D",
+    // The configuration can leave submodules out.
+    "--ignore-submodules=none",
+    "--diff-filter=DT",
     "--raw",
     "-z",
     target,
     "--"
   ]);
-  const fields = output.split("\0");
-  const files: string[] = [];
-  for (let i = 0; i + 1 < fields.length; i += 2) {
-    if (!fields[i].startsWith(":160000")) files.push(fields[i + 1]);
-  }
-  return files;
+  return rawPaths(output, 0);
 }
 
+/** Whatever one of the commits adds or changes, also if a later one removes it again. */
+async function writtenBy(git: AgentGit, commits: string): Promise<Wanted[]> {
+  const output = await git([
+    "log",
+    "--format=",
+    "--no-color",
+    "--diff-merges=separate",
+    "--root",
+    "--no-renames",
+    "--ignore-submodules=none",
+    "--diff-filter=d",
+    "--raw",
+    "-z",
+    commits,
+    "--"
+  ]);
+  return rawPaths(output, 1);
+}
+
+/** The files below a folder that Git does not track; a repository among them counts as one. */
+function untrackedBelow(
+  root: string,
+  folder: string,
+  isTracked: (file: string) => boolean
+): string[] | null {
+  const found: string[] = [];
+  const folders = [folder];
+  let seen = 0;
+  for (let at = folders.pop(); at !== undefined; at = folders.pop()) {
+    const entries = fs.readdirSync(path.join(root, at), { withFileTypes: true });
+    seen += entries.length;
+    if (seen > TARGET_FILE_LIMIT) return null;
+    if (entries.some((entry) => entry.name === ".git")) {
+      found.push(`${at}/`);
+      continue;
+    }
+    for (const entry of entries) {
+      const file = `${at}/${entry.name}`;
+      if (entry.isDirectory()) folders.push(file);
+      else if (!isTracked(file)) found.push(file);
+    }
+  }
+  return found;
+}
+
+/** What a step writes out: one commit, or each commit of a range one after the other. */
+export type Written = { commit: string } | { eachOf: string };
+
+export type InTheWay = {
+  files: string[];
+  /** Why there can be more. */
+  unknown: string | null;
+};
+
 /**
- * Files that Git does not track, ignored ones included, and that lie where
- * `target` has a file or needs a folder: writing the target out replaces them.
- * `restored` are tracked files that are written again, whose place something
- * else may have taken. Null when there are too many places to look at.
+ * Files that Git does not track, ignored ones included, and that lie where a file
+ * is written or a folder is needed: they are replaced. `restored` are tracked files
+ * that are written again, whose place something else may have taken.
  */
 export async function filesInTheWay(
   git: AgentGit,
   root: string,
   tracked: readonly string[],
-  target: string,
+  written: Written,
   restored: readonly string[]
-): Promise<string[] | null> {
-  const wanted = [...(await missingFromIndex(git, target)), ...restored];
-  if (wanted.length > TARGET_FILE_LIMIT) return null;
+): Promise<InTheWay> {
+  const wanted =
+    "commit" in written
+      ? await missingFromIndex(git, written.commit)
+      : await writtenBy(git, written.eachOf);
+  const places = new Map(restored.map((file) => [file, false]));
+  // A path can be a file in one commit and a submodule in another.
+  for (const { path: file, submodule } of wanted) {
+    places.set(file, submodule && places.get(file) !== false);
+  }
+  const tooMany = `more than ${TARGET_FILE_LIMIT} files to look at`;
+  if (places.size > TARGET_FILE_LIMIT) return { files: [], unknown: tooMany };
   const names = new Map(tracked.map((file) => [file.toLowerCase(), file]));
   const isTracked = (file: string) => {
     const name = names.get(file.toLowerCase());
-    return name !== undefined && (name === file || sameFile(root, name, file));
+    return isReadable(file) && name !== undefined && (name === file || sameFile(root, name, file));
   };
   const look = diskOf(root);
   const found = new Set<string>();
-  const folders: string[] = [];
-  for (const file of wanted) {
+  let unknown: string | null = null;
+  for (const [file, submodule] of places) {
+    if (!isReadable(file)) unknown = "a file name is not UTF-8";
     const { stat, blockedBy } = look(file);
     const inTheWay = stat === null ? blockedBy : file;
     if (inTheWay === null) continue;
-    if (stat?.isDirectory()) folders.push(file);
-    else if (!isTracked(inTheWay)) found.add(inTheWay);
+    if (stat?.isDirectory()) {
+      const below = submodule ? [] : untrackedBelow(root, file, isTracked);
+      if (below === null) unknown = tooMany;
+      for (const one of below ?? []) found.add(one);
+    } else if (!isTracked(inTheWay)) found.add(inTheWay);
   }
-  return [...found, ...(await untrackedIn(git, folders))];
+  return { files: [...found], unknown };
 }
 
 /** The folders a path lies in, the nearest first. */
@@ -290,6 +408,7 @@ export async function stagedInTheWay(
     "--no-ext-diff",
     "--no-textconv",
     "--no-renames",
+    "--ignore-submodules=none",
     "--name-only",
     "-z",
     "HEAD",
@@ -303,21 +422,31 @@ export async function stagedInTheWay(
   );
 }
 
+/** Whether the folder of a submodule holds anything; whatever is in it, `status` may not say. */
+function isFilled(root: string, submodule: string): boolean {
+  if (!isReadable(submodule)) return true;
+  if (statOf(path.join(root, submodule))?.isDirectory() !== true) return false;
+  return fs.readdirSync(path.join(root, submodule)).length > 0;
+}
+
 export async function readWorkTree(git: AgentGit, root: string): Promise<WorkTree> {
   // Finding renames reads file contents, which a partial clone may not have.
   const partial = await isPartialClone(git).catch(() => true);
-  const status = parseStatus(
-    await git([
-      "status",
-      "--porcelain=v2",
-      "-z",
-      "--untracked-files=all",
-      // A submodule's work tree has its own configuration: stay out of it.
-      "--ignore-submodules=dirty",
-      partial ? "--no-renames" : "--renames"
-    ])
-  );
+  const shown = await git([
+    "status",
+    "--porcelain=v2",
+    "-z",
+    "--untracked-files=all",
+    // A submodule's work tree has its own configuration: stay out of it.
+    "--ignore-submodules=dirty",
+    partial ? "--no-renames" : "--renames"
+  ]);
+  const status = parseStatus(shown);
   const unknown: string[] = [];
+  const gone = status.staged.filter((file) => file.status === "D" || file.status === "R");
+  if (gone.some((file) => !isReadable(`${file.path}${file.from ?? ""}`))) {
+    unknown.push("whether a file with a staged deletion or rename is on disk: a name is not UTF-8");
+  }
   const entries = await readEntries(git);
   const hidden = await hiddenChanges(git, root, entries, unknown).catch(() => {
     unknown.push("files marked assume-unchanged or skip-worktree could not be compared");
@@ -329,13 +458,17 @@ export async function readWorkTree(git: AgentGit, root: string): Promise<WorkTre
     untracked: status.untracked.map((file) => file.path),
     conflicted: status.conflicted.map((file) => file.path),
     intentToAdd: status.unstaged.filter((file) => file.status === "A").map((file) => file.path),
-    stagedDiffers: stagedDiffers(root, status.staged, status.unstaged, hidden),
+    stagedDiffers: stagedDiffers(root, status.staged, status.unstaged, [
+      ...hidden,
+      ...leftOut(root, entries, status.staged)
+    ]),
+    stagedModes: await stagedModes(git, shown),
     hidden,
     unknown,
     submodules: entries
-      .filter((entry) => entry.mode === "160000")
+      .filter((entry) => entry.mode === SUBMODULE)
       .map((entry) => entry.path)
-      .filter((file) => statOf(path.join(root, file, ".git")) !== null),
+      .filter((file) => isFilled(root, file)),
     tracked: entries.map((entry) => entry.path)
   };
 }

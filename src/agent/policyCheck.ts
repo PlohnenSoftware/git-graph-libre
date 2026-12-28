@@ -38,14 +38,17 @@ import {
   filesInTheWay,
   readWorkTree,
   stagedInTheWay,
-  TARGET_FILE_LIMIT,
-  type WorkTree
+  type WorkTree,
+  type Written
 } from "./workTree";
 
 /** Files named in one reason; `more` counts the others. */
 export const NAMED_FILES = 20;
 /** Characters of names in one reason: an answer that is too large loses whole reasons. */
 const NAMED_CHARS = 2000;
+/** Variables that change what Git reads; {@link createAgentGit} sets them aside. */
+const REDIRECTIONS =
+  /^GIT_(DIR|COMMON_DIR|WORK_TREE|INDEX_FILE|NAMESPACE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|CONFIG|CONFIG_COUNT|CONFIG_PARAMETERS|GRAFT_FILE|SHALLOW_FILE|REPLACE_REF_BASE|NO_REPLACE_OBJECTS)$/i;
 
 export const RESET_MODES = ["soft", "mixed", "hard", "merge", "keep"] as const;
 export type ResetMode = (typeof RESET_MODES)[number];
@@ -79,7 +82,16 @@ export type Reason = {
 
 export type PolicyState = {
   /** How the work tree's file stands to what was accepted. */
-  file: "none" | "accepted" | "differs" | "removed" | "not accepted" | "refused" | "not read";
+  file:
+    | "none"
+    | "accepted"
+    | "differs"
+    | "removed"
+    | "not accepted"
+    | "refused"
+    | "not read"
+    /** What was accepted can't be read, whatever the file is. */
+    | "damaged";
   acceptedAt: string | null;
   accepted: PolicyRules | null;
   /** The rules of a file that nobody accepted as it is; they apply too. */
@@ -113,6 +125,8 @@ type Facts = {
   keeps: boolean | null;
   /** Whether there are uncommitted changes that count for this step. */
   dirty: boolean | null;
+  /** Submodules that keep `dirty` from being known. */
+  submodules: string[];
 };
 
 type Session = {
@@ -226,12 +240,41 @@ function currentBranch({ head, stopped }: Session): string | null {
   return (stopped?.kind === "rebase" ? stopped.branch : null) ?? null;
 }
 
-/** A branch, and the branch it stands for if it is a symbolic ref. */
-async function namesOf(session: Session, branch: string): Promise<string[]> {
+/** The ref a branch stands for: another one if it is a symbolic ref, else its own. */
+async function refOf(session: Session, branch: string): Promise<string> {
   const ref = branch.startsWith("refs/") ? branch : `refs/heads/${branch}`;
-  const target = await readOptional(session.git, ["symbolic-ref", "-q", ref], [1, 128]);
-  const names = [branch, ...(target === null ? [] : [target.trim()])];
+  return (await readOptional(session.git, ["symbolic-ref", "-q", ref], [1, 128]))?.trim() ?? ref;
+}
+
+/**
+ * Every name of a local branch: a commit under one of them moves all. These are
+ * the name itself, the ref it stands for, and the branches that stand for that.
+ */
+async function namesOf(session: Session, branch: string): Promise<string[]> {
+  const { git, head } = session;
+  const ref = await refOf(session, branch);
+  const names = [branch, ref];
+  const listed = await git(["for-each-ref", "--format=%(symref) %(refname)", "refs/heads"]);
+  for (const line of listed.split("\n")) {
+    const [target, name] = line.split(" ");
+    // One file can hold a ref whose names differ in case.
+    if (target.toLowerCase() === ref.toLowerCase()) names.push(name);
+  }
+  if (head.oid === null && branch === head.branch) {
+    // Refs without a commit are not listed. Older versions of Git lack the option.
+    const own = ["symbolic-ref", "-q", "--no-recurse", "HEAD"];
+    names.push((await readOptional(git, own, [1, 128, 129]))?.trim() ?? branch);
+  }
   return [...new Set(names.map((name) => shortName(name).replace(/^refs\/remotes\//, "")))];
+}
+
+/** Whether refs hold a commit that don't go or move with `ref`. */
+async function heldBeside(session: Session, commit: string, ref: string | null): Promise<boolean> {
+  const format = "--format=%(refname) %(symref)";
+  const holders = await session.git(["for-each-ref", format, `--contains=${commit}`]);
+  return holders
+    .split("\n")
+    .some((line) => line !== "" && (ref === null || !line.split(" ").includes(ref)));
 }
 
 // ---- Work tree --------------------------------------------------------------
@@ -267,13 +310,13 @@ function hiddenCaution(session: Session, tree: WorkTree): void {
 }
 
 const IN_THE_WAY =
-  "files that Git does not track are in the way: ignored ones would be overwritten, for others Git refuses";
+  "files that Git does not track are in the way: they would be overwritten, or Git refuses";
 
-/** Untracked and ignored files where one of `targets` has a file or needs a folder. */
+/** Untracked and ignored files where one of `written` has a file or needs a folder. */
 async function inTheWay(
   session: Session,
   tree: WorkTree,
-  targets: readonly string[],
+  written: readonly Written[],
   what: string = IN_THE_WAY,
   restored: readonly string[] = []
 ): Promise<void> {
@@ -281,11 +324,11 @@ async function inTheWay(
   const found = new Set<string>();
   const unknown = (why: string) =>
     open(session, "untracked", `whether untracked files are in the way is not known: ${why}`);
-  for (const target of targets) {
+  for (const one of written) {
     try {
-      const files = await filesInTheWay(git, repo.root, tree.tracked, target, restored);
-      if (files === null) unknown(`the target adds more than ${TARGET_FILE_LIMIT} files`);
-      for (const file of files ?? []) found.add(file);
+      const looked = await filesInTheWay(git, repo.root, tree.tracked, one, restored);
+      if (looked.unknown !== null) unknown(looked.unknown);
+      for (const file of looked.files) found.add(file);
     } catch (error: unknown) {
       unknown(describeFailure(error));
     }
@@ -294,14 +337,20 @@ async function inTheWay(
 }
 
 /** Whether the work tree is clean enough for a rule that asks for that. */
-function dirtiness(session: Session, operation: Operation, tree: WorkTree | null): boolean | null {
-  if (session.repo.bare) return false;
-  if (tree === null) return null;
+function dirtiness(
+  session: Session,
+  operation: Operation,
+  tree: WorkTree | null
+): Pick<Facts, "dirty" | "submodules"> {
+  if (tree === null) return { dirty: session.repo.bare ? false : null, submodules: [] };
+  const { submodules } = tree;
   const changed =
     tree.unstaged.length + tree.untracked.length + tree.conflicted.length + tree.hidden.length;
   // What is staged is the commit itself.
-  if (changed > 0 || (operation !== "commit" && tree.staged.length > 0)) return true;
-  return tree.unknown.length > 0 || tree.submodules.length > 0 ? null : false;
+  if (changed > 0 || (operation !== "commit" && tree.staged.length > 0)) {
+    return { dirty: true, submodules };
+  }
+  return { dirty: tree.unknown.length > 0 || submodules.length > 0 ? null : false, submodules };
 }
 
 // ---- The steps --------------------------------------------------------------
@@ -401,11 +450,14 @@ async function commitFacts(
     branches: branch === null ? [] : await namesOf(session, branch),
     amend,
     keeps: !amend,
-    dirty: dirtiness(session, "commit", tree)
+    ...dirtiness(session, "commit", tree)
   };
 }
 
-type Destination = { branch: string } | { unknown: string };
+type Destination =
+  | { branch: string }
+  /** `forces`: what decides instead can also force the push. */
+  | { unknown: string; forces?: true };
 
 async function pushRemote(session: Session, branch: string | null): Promise<string> {
   const keys = [
@@ -421,6 +473,17 @@ async function pushRemote(session: Session, branch: string | null): Promise<stri
   return remotes.length === 1 ? remotes[0] : "origin";
 }
 
+/** Whether Git reads a remote from the old files `remotes/` or `branches/` of its folder. */
+async function isInOldFile(session: Session, remote: string): Promise<boolean> {
+  // As in Git, an address or a path names no such file.
+  if (remote === "." || remote === ".." || /[/\\]/.test(remote)) return false;
+  const files = ["remotes", "branches"].map((folder) =>
+    path.join(session.repo.commonDir, folder, remote)
+  );
+  if (!files.some((file) => fs.existsSync(file))) return false;
+  return (await configValue(session, `remote.${remote}.url`)) === null;
+}
+
 /** Where `git push <remote> <branch>` goes, by `push.default`. */
 async function configuredDestination(
   session: Session,
@@ -432,7 +495,12 @@ async function configuredDestination(
     "--get-all",
     `remote.${remote}.push`
   ]);
-  if (refspecs !== null) return { unknown: `remote.${remote}.push decides what is pushed` };
+  if (refspecs !== null) {
+    return { unknown: `remote.${remote}.push decides what is pushed`, forces: true };
+  }
+  if (await isInOldFile(session, remote)) {
+    return { unknown: `${remote} is set up in an old file, which is not read`, forces: true };
+  }
   if (branch === null) return { unknown: "HEAD is detached; name the branch with --to" };
   const mode = (await configValue(session, "push.default"))?.toLowerCase() ?? "simple";
   const merge = await configValue(session, `branch.${branch}.merge`);
@@ -452,7 +520,9 @@ async function configuredDestination(
       `the upstream is ${remote}/${upstream}: Git refuses a plain push when the names differ`
     );
   }
-  return { branch };
+  // Git pushes a symbolic ref under the name of the branch that it stands for.
+  const ref = await refOf(session, branch);
+  return { branch: ref.startsWith("refs/heads/") ? shortName(ref) : branch };
 }
 
 async function givenDestination(session: Session, to: string): Promise<Destination> {
@@ -500,6 +570,35 @@ async function pushEffect(
   }
 }
 
+/** The remote, and other names for the addresses that a push to it reaches. */
+async function namesOfRemote(
+  session: Session,
+  remote: string,
+  remotes: readonly string[]
+): Promise<string[]> {
+  if (remote === "." || remotes.length < 2) return [remote];
+  const listed = (await session.git(["remote", "-v"])).split("\n").flatMap((line) => {
+    const [, name, address, use] = /^([^\t]+)\t(.*) \((fetch|push)\)/.exec(line) ?? [];
+    return name === undefined ? [] : [{ name, address: address.replace(/(\.git)?\/*$/, ""), use }];
+  });
+  const reached = new Set(
+    listed.filter(({ name, use }) => name === remote && use === "push").map((one) => one.address)
+  );
+  const same = listed.filter(({ address }) => reached.has(address)).map(({ name }) => name);
+  return [...new Set([remote, ...same])];
+}
+
+/** Says what a delete on the remote takes away. */
+async function deletion(session: Session, tracking: string | null, what: string): Promise<void> {
+  const before = tracking === null ? null : await refOid(session.git, tracking);
+  let held = "; whether something else holds its commits is not known";
+  if (before !== null) {
+    const beside = await heldBeside(session, before, tracking);
+    held = beside ? "" : "; no other ref here holds its commits";
+  }
+  caution(session, "deletes-branch", `deletes ${what}${held}`);
+}
+
 async function pushFacts(
   session: Session,
   step: Extract<Step, { operation: "push" }>
@@ -523,8 +622,9 @@ async function pushFacts(
 
   const mirror = await isOn(session, `remote.${remote}.mirror`);
   let destination: Destination;
-  if (mirror) destination = { unknown: `${remote} is a mirror: every ref is overwritten` };
-  else if (step.to !== undefined) destination = await givenDestination(session, step.to);
+  if (mirror) {
+    destination = { unknown: `${remote} is a mirror: every ref is overwritten`, forces: true };
+  } else if (step.to !== undefined) destination = await givenDestination(session, step.to);
   else if (deleting && branch !== null) destination = { branch };
   else destination = await configuredDestination(session, remote, branch);
 
@@ -538,27 +638,28 @@ async function pushFacts(
   }
   if ("unknown" in destination) {
     open(session, "destination", `the branch this pushes to is not known: ${destination.unknown}`);
-    if (mirror || destination.unknown.startsWith("remote.")) force ??= "configured";
+    if (destination.forces) force ??= "configured";
   } else {
+    let tracking: string | null = `refs/remotes/${remote}/${destination.branch}`;
+    if (remote === ".") tracking = `refs/heads/${destination.branch}`;
+    if (byAddress) tracking = null;
     if (deleting) {
       const on = byAddress ? "a remote given by its address" : remote;
-      caution(session, "deletes-branch", `deletes ${destination.branch} on ${on}`);
+      await deletion(session, tracking, `${destination.branch} on ${on}`);
     } else {
       const source =
         branch === null ? session.head.oid : await refOid(session.git, `refs/heads/${branch}`);
       if (source === null) throw new AgentError("bad_input", "There is no commit to push yet.");
-      let tracking = `refs/remotes/${remote}/${destination.branch}`;
-      if (remote === ".") tracking = `refs/heads/${destination.branch}`;
-      await pushEffect(session, byAddress ? null : tracking, source, force);
+      await pushEffect(session, tracking, source, force);
     }
   }
   let branches: string[] | null = null;
   if (!("unknown" in destination)) {
-    // Pushing to `.` moves a local branch, and so the one a symbolic ref stands for.
-    const names =
-      remote === "." ? await namesOf(session, destination.branch) : [destination.branch];
+    // A delete on a remote is the one step that takes a name for itself alone.
+    const alone = deleting && remote !== ".";
+    const names = alone ? [destination.branch] : await namesOf(session, destination.branch);
     // An address can be that of any remote.
-    const on = byAddress ? remotes : [remote];
+    const on = byAddress ? remotes : await namesOfRemote(session, remote, remotes);
     branches = names.flatMap((name) => [name, ...on.map((of) => `${of}/${name}`)]);
   }
   return {
@@ -567,7 +668,7 @@ async function pushFacts(
     branches,
     delete: deleting,
     force,
-    dirty: dirtiness(session, "push", await workTree(session))
+    ...dirtiness(session, "push", await workTree(session))
   };
 }
 
@@ -622,12 +723,13 @@ async function resetLosses(
   }
   if (mode === "soft") return;
   await changesLost(session, tree, target, mode);
-  if ((mode === "mixed" || mode === "keep") && tree.stagedDiffers.length > 0) {
+  const onlyStaged = [...new Set([...tree.stagedDiffers, ...tree.stagedModes])];
+  if ((mode === "mixed" || mode === "keep") && onlyStaged.length > 0) {
     caution(
       session,
       "loses-staged",
-      "the staged version differs from the file on disk and would be lost",
-      tree.stagedDiffers
+      "the staged version differs from what is on disk and would be lost",
+      onlyStaged
     );
   }
   // A mixed reset writes no file; the others write the target's.
@@ -635,11 +737,14 @@ async function resetLosses(
   hiddenCaution(session, tree);
   if (mode === "hard") {
     const deleted = tree.unstaged.filter((file) => file.status === "D");
-    const restored = [...pathsOf(deleted), ...tree.conflicted, ...tree.hidden];
+    const restored = [...pathsOf(deleted), ...tree.conflicted, ...tree.hidden].filter(
+      // The folder of a submodule stays as it is.
+      (file) => !tree.submodules.includes(file)
+    );
     const what = "files that Git does not track would be overwritten";
-    await inTheWay(session, tree, [target], what, restored);
+    await inTheWay(session, tree, [{ commit: target }], what, restored);
   } else {
-    await inTheWay(session, tree, [target]);
+    await inTheWay(session, tree, [{ commit: target }]);
     session.limits.push(`whether other local changes stop reset --${mode} is not predicted`);
   }
   if (tree.submodules.length > 0 && (await isOn(session, "submodule.recurse"))) {
@@ -668,9 +773,8 @@ async function resetFacts(
       dropped > local
         ? `; ${commits(dropped - local)} of them are on a remote-tracking branch`
         : "";
-    const refs = await session.git(["for-each-ref", "--format=%(refname)", `--contains=${oid}`]);
-    const others = refs.split("\n").filter((ref) => ref !== "" && ref !== `refs/heads/${branch}`);
-    const alone = others.length === 0 ? "; no other ref holds them" : "";
+    const moved = branch === null ? null : await refOf(session, branch);
+    const alone = (await heldBeside(session, oid, moved)) ? "" : "; no other ref holds them";
     caution(
       session,
       "drops-commits",
@@ -685,7 +789,7 @@ async function resetFacts(
     branches: branch === null ? [] : await namesOf(session, branch),
     hardReset: mode === "hard",
     keeps: kept,
-    dirty: dirtiness(session, "reset", tree)
+    ...dirtiness(session, "reset", tree)
   };
 }
 
@@ -775,8 +879,8 @@ async function rebaseEffect(session: Session, plan: RebasePlan): Promise<RebaseE
   return { keeps: kept, idle: upToDate && kept === true };
 }
 
-/** What a rebase does to files; `written` are the commits it checks out. */
-async function rebaseLosses(session: Session, tree: WorkTree, written: string[]): Promise<void> {
+/** What a rebase does to files; `written` is what it checks out. */
+async function rebaseLosses(session: Session, tree: WorkTree, written: Written[]): Promise<void> {
   const changed = shownChanges(tree);
   if (changed.length > 0) {
     const what = "uncommitted changes: Git refuses to rebase, or stashes them";
@@ -831,7 +935,15 @@ async function rebaseFacts(
   const tree = await workTree(session);
   // Naming a branch switches to it first, even when there is nothing to rebase.
   const switches = step.branch !== undefined && branch !== session.head.branch;
-  const written = [...(idle ? [] : [onto]), ...(switches ? [tip] : [])];
+  const written: Written[] = switches ? [{ commit: tip }] : [];
+  if (!idle) written.push({ commit: onto });
+  if (keeps !== true) {
+    // Each commit is written out, so a file that a later one removes is too.
+    written.push({ eachOf: `${upstreamOid}..${tip}` });
+    session.limits.push(
+      "files that a conflict or a renamed folder puts under a new name are not looked for"
+    );
+  }
   if (tree !== null) await rebaseLosses(session, tree, written);
   const own = branch === null ? [] : await namesOf(session, branch);
   const along = keeps === true ? [] : await movedAlong(session, tip, upstreamOid);
@@ -843,7 +955,7 @@ async function rebaseFacts(
     operation: "rebase",
     branches: [...new Set([...own, ...along])],
     keeps,
-    dirty: dirtiness(session, "rebase", tree)
+    ...dirtiness(session, "rebase", tree)
   };
 }
 
@@ -862,7 +974,12 @@ function factsOf(session: Session, step: Step): Promise<Facts> {
 
 // ---- The rules --------------------------------------------------------------
 
-type Add = (level: "forbidden" | "unknown", key: keyof PolicyRules, message: string) => void;
+type Add = (
+  level: "forbidden" | "unknown",
+  key: keyof PolicyRules,
+  message: string,
+  files?: string[]
+) => void;
 
 function judgeProtected(rules: PolicyRules, facts: Facts, add: Add): void {
   if (rules.protectedBranches.length === 0) return;
@@ -912,7 +1029,16 @@ function judge(rules: PolicyRules, facts: Facts, add: Add): void {
     if (facts.dirty === true) {
       add("forbidden", "requireCleanTree", `no ${operation} with uncommitted changes`);
     } else if (facts.dirty === null) {
-      add("unknown", "requireCleanTree", "whether there are uncommitted changes is not known");
+      const inside = facts.submodules.length > 0;
+      const where = inside
+        ? "there are uncommitted changes in submodules"
+        : "the work tree is clean";
+      add(
+        "unknown",
+        "requireCleanTree",
+        `whether ${where} is not known`,
+        inside ? facts.submodules : undefined
+      );
     }
   }
 }
@@ -920,6 +1046,7 @@ function judge(rules: PolicyRules, facts: Facts, add: Add): void {
 type Loaded = { state: PolicyState; sets: [PolicyRules, "accepted" | "not accepted"][] };
 
 function stateOf(accepted: Accepted, file: PolicyFile | null): PolicyState["file"] {
+  if (accepted.state === "damaged") return "damaged";
   if (file === null) return "not read";
   if (file.state === "refused") return "refused";
   if (accepted.state !== "ok") return file.state === "ok" ? "not accepted" : "none";
@@ -1005,6 +1132,12 @@ export async function checkStep(
   session.limits.push(
     `no remote was contacted: remote-tracking branches can be old (last fetch: ${lastFetch(repo.commonDir) ?? "unknown"})`
   );
+  const ignored = Object.keys(process.env).filter((name) => REDIRECTIONS.test(name));
+  if (ignored.length > 0) {
+    session.limits.push(
+      `set in the environment and ignored here, not by a git command: ${ignored.join(", ")}`
+    );
+  }
   if (session.shallow) session.limits.push("shallow clone: older history is missing");
   if (session.grafts) session.limits.push("grafts change the history that Git shows");
   if (session.replaced) session.limits.push("replace refs change the history that Git shows");
@@ -1013,11 +1146,11 @@ export async function checkStep(
   const policy = loadPolicy(session, dir);
   const seen = new Set<string>();
   for (const [rules, source] of policy.sets) {
-    judge(rules, facts, (level, key, message) => {
+    judge(rules, facts, (level, key, message, files) => {
       const rule = `policy.${key}`;
       if (seen.has(`${rule} ${message}`)) return;
       seen.add(`${rule} ${message}`);
-      session.reasons.push({ level, rule, message, source });
+      session.reasons.push({ level, rule, message, source, ...named(files) });
     });
   }
 

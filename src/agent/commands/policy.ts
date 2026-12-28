@@ -28,6 +28,8 @@ type PolicyData = {
   fileProblem: string | null;
   fileRules: PolicyRules | null;
   accepted: PolicyRules | null;
+  /** Something was accepted, but can't be read. */
+  acceptedDamaged: boolean;
   acceptedAt: string | null;
   differs: boolean;
 };
@@ -45,10 +47,16 @@ function show(repo: AgentRepo): Answer {
     fileProblem: file.state === "refused" ? file.reason : null,
     fileRules: file.state === "ok" ? file.rules : null,
     accepted: accepted.state === "ok" ? accepted.rules : null,
+    acceptedDamaged: accepted.state === "damaged",
     acceptedAt: accepted.state === "ok" ? accepted.acceptedAt : null,
     differs: accepted.state === "ok" && (file.state !== "ok" || file.hash !== accepted.hash)
   };
   return { repo: { root: repo.root, commonDir: repo.commonDir }, data, limits };
+}
+
+/** What a person types to accept: at the root of a drive the folder has no name. */
+export function nameToType(root: string): string {
+  return path.basename(root) || root;
 }
 
 function question(repo: AgentRepo, rules: PolicyRules): string {
@@ -66,7 +74,7 @@ function question(repo: AgentRepo, rules: PolicyRules): string {
     `Rules of ${POLICY_FILE}:`,
     ...listed(rules),
     "They replace what was accepted, and apply to every worktree of this repository.",
-    `Type the folder name (${visible(path.basename(repo.root))}) to accept them: `
+    `Type the folder name (${visible(nameToType(repo.root))}) to accept them: `
   ].join("\n");
 }
 
@@ -83,7 +91,7 @@ async function accept(context: CommandContext, start: unknown): Promise<Answer> 
   if (file.state === "absent") throw new AgentError("failed", `There is no ${POLICY_FILE} here.`);
   if (file.state === "refused") throw new AgentError("failed", visible(file.reason));
   const typed = await context.ask(question(repo, file.rules));
-  if (typed.trim() !== path.basename(repo.root)) {
+  if (typed.trim() !== nameToType(repo.root)) {
     throw new AgentError("failed", "The name does not match. Nothing was accepted.");
   }
   storeAccepted(repo.commonDir, file);
@@ -100,7 +108,9 @@ function lines(value: unknown): string[] {
   return [
     ...(data.action === "accepted" ? ["accepted"] : []),
     `file: ${file}${data.differs ? ", differs from the accepted one" : ""}`,
-    ...(data.accepted === null ? ["accepted: nothing"] : []),
+    ...(data.accepted === null
+      ? [data.acceptedDamaged ? "accepted: can't be read" : "accepted: nothing"]
+      : []),
     ...listed(`accepted (${data.acceptedAt}):`, data.accepted),
     ...(data.differs || data.accepted === null ? listed("in the file:", data.fileRules) : [])
   ];
