@@ -499,7 +499,10 @@ restrict; every key but `version` is optional:
   `/`, `**` for any text, and case is ignored. For a push the name on the remote
   counts. Write plain `main`, which covers every remote: `origin/main` covers
   only `origin`, and remotes with one of its addresses. A symbolic ref and its
-  branch are one: protecting either protects both. At most 50 names.
+  branch are one: protecting either protects both. A branch named for a remote,
+  with `--to` or deleted there, is a branch of its own on that remote, so it
+  counts under its own name and the names that stand for it here. At most 50
+  names.
 - **`forbidOnProtected`** also forbids `commit` or `push` on them, and needs
   `protectedBranches`.
 - **`forbidForce`** forbids on every branch: `push` (any forced push),
