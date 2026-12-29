@@ -3452,6 +3452,20 @@ class GitGraphView {
       .join(" ");
   }
 
+  /**
+   * Changes the settings of the repository a dialog was opened for. The state
+   * is looked up now, not when the dialog opened: `loadRepos` replaces every
+   * state object, and a change to a replaced one is not shown and is lost at
+   * the next save.
+   */
+  private updateRepoState(repo: string, update: (repoState: GGL.GitRepoState) => void) {
+    const repoState = this.gitRepos[repo];
+    if (repoState === undefined) return;
+    update(repoState);
+    this.saveState();
+    sendMessage({ command: "saveRepoState", repo, state: repoState });
+  }
+
   private saveCurrentRepoState(repoState: GGL.GitRepoState) {
     this.saveState();
     sendMessage({
@@ -4060,6 +4074,7 @@ class GitGraphView {
   private showRepoNameDialog() {
     const repoState = this.getCurrentRepoState();
     if (repoState === null) return;
+    const repo = this.currentRepo;
 
     showFormDialog(
       l10n.dialogRepoNameTitle,
@@ -4073,8 +4088,9 @@ class GitGraphView {
       ],
       l10n.dialogRepoNameSubmit,
       (values) => {
-        repoState.displayName = values[0].trim() || null;
-        this.saveCurrentRepoState(repoState);
+        this.updateRepoState(repo, (state) => {
+          state.displayName = values[0].trim() || null;
+        });
         this.loadRepos(this.gitRepos, this.currentRepo);
       },
       this.settingsWidgetElem
@@ -4413,6 +4429,7 @@ class GitGraphView {
   private showIssueLinkingDialog() {
     const repoState = this.getCurrentRepoState();
     if (repoState === null) return;
+    const repo = this.currentRepo;
     const current = repoState.issueLinking ?? null;
 
     showFormDialog(
@@ -4440,8 +4457,9 @@ class GitGraphView {
           showErrorDialog(validationError, null, this.settingsWidgetElem);
           return;
         }
-        repoState.issueLinking = { pattern, urlTemplate };
-        this.saveCurrentRepoState(repoState);
+        this.updateRepoState(repo, (state) => {
+          state.issueLinking = { pattern, urlTemplate };
+        });
         this.renderSettingsWidget();
         this.renderTable();
         this.renderGraph();
@@ -4484,6 +4502,7 @@ class GitGraphView {
       return;
     }
 
+    const repo = this.currentRepo;
     const current = repoState.pullRequest;
     const defaultRemote = current?.remoteName ?? this.defaultPushRemoteName(remoteNames);
     const remoteDefault = remoteNames.includes(defaultRemote) ? defaultRemote : remoteNames[0];
@@ -4531,13 +4550,14 @@ class GitGraphView {
           return;
         }
 
-        repoState.pullRequest = {
-          remoteName,
-          baseBranch,
-          urlTemplate,
-          pushBeforeCreate: values[3] === "checked"
-        };
-        this.saveCurrentRepoState(repoState);
+        this.updateRepoState(repo, (state) => {
+          state.pullRequest = {
+            remoteName,
+            baseBranch,
+            urlTemplate,
+            pushBeforeCreate: values[3] === "checked"
+          };
+        });
         this.renderSettingsWidget();
         this.renderTable();
         this.renderGraph();

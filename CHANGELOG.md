@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the first badges instead, or to `off` for a plain "…" without a button.
   Thanks to @sznorbert07
   ([#120](https://github.com/PlohnenSoftware/git-graph-libre/issues/120)).
+- **Settings saved after switching tabs.** The repository name, issue linking and
+  pull request settings are now applied if you leave the graph tab and come back
+  while their dialog is open. Before, the old value stayed on screen and could
+  replace the new one at the next change.
 
 ## [1.15.0] - 2026-12-28
 

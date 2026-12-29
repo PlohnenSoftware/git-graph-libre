@@ -628,3 +628,71 @@ describe("repository settings widget actions", () => {
     expect(statsBtn?.hidden).toBe(true);
   });
 });
+
+describe("repository settings dialogs", () => {
+  function field(index: number) {
+    const input = document.getElementById(`dialogInput${index}`);
+    if (!(input instanceof HTMLInputElement)) throw new Error(`Missing dialog field ${index}`);
+    return input;
+  }
+
+  function enter(index: number, value: string) {
+    field(index).value = value;
+    field(index).dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function saves() {
+    return vscodeMock.sentMessages.filter((msg) => msg.command === "saveRepoState");
+  }
+
+  // What the host sends when the graph tab is shown again.
+  function reloadRepos() {
+    receive({
+      command: "loadRepos",
+      repos: { [REPO]: structuredClone(repoState) },
+      lastActiveRepo: REPO
+    });
+  }
+
+  it.each([
+    ["settingsEditRepoName", 0, "Renamed"],
+    ["settingsEditIssueLinking", 1, "https://new.test/issues/$1"],
+    ["settingsEditPullRequest", 2, "https://new.test/compare"]
+  ])(
+    "%s shows and keeps its change after the repositories reload",
+    async (button, index, value) => {
+      await bootWithSettingsOpen();
+      click(button);
+      reloadRepos();
+      enter(index, value);
+      click("dialogAction");
+      expect(document.getElementById("settingsRepositoryPanel")?.textContent).toContain(value);
+
+      // The next change must not send the old value back.
+      click(
+        button === "settingsEditIssueLinking"
+          ? "settingsRemovePullRequest"
+          : "settingsRemoveIssueLinking"
+      );
+      expect(JSON.stringify(latest("saveRepoState").state)).toContain(value);
+    }
+  );
+
+  it("writes nothing when the dialog's repository is gone", async () => {
+    const other = "/workspace/other";
+    await bootWithSettingsOpen([], {
+      repos: { [REPO]: structuredClone(repoState), [other]: { columnWidths: null } }
+    });
+    click("settingsEditRepoName");
+    const action = document.getElementById("dialogAction");
+    enter(0, "Renamed");
+    receive({
+      command: "loadRepos",
+      repos: { [other]: { columnWidths: null } },
+      lastActiveRepo: other
+    });
+    // The repository is gone: nothing may be written to the one now shown.
+    action?.click();
+    expect(saves()).toHaveLength(0);
+  });
+});

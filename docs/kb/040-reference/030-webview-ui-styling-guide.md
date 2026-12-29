@@ -157,6 +157,11 @@ may not define the token):
   it stays the way to show or hide a row for one input's value. Never set
   `dialog.className` by hand to block a form dialog; the form re-derives it on
   its next change, so a hand-set class lasts only until then.
+- **Look up the repository state when the dialog is confirmed, not when it
+  opens** (`2026-12-29`). `loadRepos` replaces every state object, for example
+  when the graph tab is shown again. A change to an object captured earlier is
+  sent but not shown, and the next save overwrites it. Capture the repository's
+  path and call `updateRepoState(repo, update)`.
 - **Picking several of many uses the `checklist` input** (`2026-12-05`,
   multi-merge; `src/webview/dialogChecklist.ts`). A filter field sits over a
   capped (220px), scrolling block of shared `.checkRow` rows, so the dialog's
