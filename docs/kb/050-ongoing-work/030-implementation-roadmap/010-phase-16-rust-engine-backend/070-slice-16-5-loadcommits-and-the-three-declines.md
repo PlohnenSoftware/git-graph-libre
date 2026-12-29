@@ -2,13 +2,18 @@
 summary: >-
   Done (`2026-09-22`): `loadCommits` served by the engine (`commits.ts`),
   declining up front for the signature column, reflog, unreachable commits,
-  `--glob=` and `topo`; parity table, known deviations.
+  `--glob=` and `topo`; parity table, known deviations. Since engine `2.0.5`
+  (`2026-12-29`), reflog and unreachable commits are served too.
 ---
 
 # Slice 16.5 — `loadCommits`, and the three declines
 
 The largest slice and the one that can most easily regress this fork's
 distinguishing features. **Read the non-goals above before starting.**
+
+Of the declines below, the ones for reflog and unreachable commits are gone since
+engine `2.0.5` (`2026-12-29`); see "Lost and unreachable commits: what each view
+finds" (Ongoing work).
 
 1. Route to the engine **only** when none of the declines apply: reflog off,
    unreachable-commit discovery off, no `--glob=` branch patterns, and the

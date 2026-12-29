@@ -49,7 +49,7 @@ above.
 - **By how much.** A patch for an update alone. If the release also holds
   changes that call for a larger step, the maintainer picks it at the release.
 - **The engine's number** is in four places, changed together: `version` under
-  `[workspace.package]` in `engine/Cargo.toml`, the four `ggl-*` entries in
+  `[workspace.package]` in `engine/Cargo.toml`, the five `ggl-*` entries in
   `engine/Cargo.lock`, `engine/package.json`, and `EXPECTED_ENGINE_VERSION` in
   `src/backend/engine/addon.ts`, whose comment also says what the version
   brought. Then rebuild the local addon with `pnpm run engine:build:release`

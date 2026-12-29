@@ -13,6 +13,12 @@ always_read: true
 
 # Near-Term Work Order
 
+**Hidden commits in the engine (`2026-12-29`), built, not merged.** Engine `2.0.5`
+serves graphs with reflog and unreachable commits, and **Include unreachable
+commits** also draws commits that only another ref holds. Backend and tests:
+`proto/engine-hidden-commits`; page: `proto/hidden-page`. Record, with the gate:
+"Lost and unreachable commits: what each view finds" (Ongoing work).
+
 **Release 1.15.1 (`2026-12-30`), prepared on `main`, not tagged.** Extension
 `1.15.1`, engine `2.0.4` (unchanged). It holds the ref badge overflow setting
 of #120 (pull request #172, its first part), the two dropdown arrow fixes and

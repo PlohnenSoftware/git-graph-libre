@@ -216,7 +216,7 @@ rows. Entries of the failed attempt would connect them wrongly.
 | View | Same order as Git? | Use it? |
 | --- | --- | --- |
 | Topological order | Yes: all 252 generated cases, each with a half-outdated and a full file | **Yes** |
-| Topological order, first parent only | Git's own order changes with the file. Today we match Git without it | No |
+| Topological order, first parent only | Git's own order changes with the file. Today we match Git without it (fully since engine `2.0.5`: a merge comes before each of its parents on the page) | No |
 | Date order | Not when commits have the same date. Our own walk is right there | No. It is fast without the file |
 | Author-date order | gitoxide doesn't have it | Not in part 1. See "Part 2" at the end |
 

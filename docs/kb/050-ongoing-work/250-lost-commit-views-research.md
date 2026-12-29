@@ -2,18 +2,22 @@
 summary: >-
   Research (`2026-12-28`, `main` `8931501e`, Git 2.98.0): what "Include
   reflog", "Include unreachable commits" and the Reflog tab's "Scan for Lost
-  Commits…" run and can find, with a measured table. Found: the scan also lists
-  reflog-only commits and live stashes; stash rows are doubled with either
-  toggle on; Reflog tab badges can all vanish; history search never finds a
-  lost commit; hidden remotes are not hidden on the CLI path. The gap meant:
-  commits held only by refs outside heads, tags and remotes; a fix is proposed. Nothing is fixed
-  yet; the maintainer decides what to do.
+  Commits…" run and can find, with a measured table. The gap the maintainer
+  meant: commits held only by refs outside heads, tags and remotes. Being built
+  since `2026-12-29` on `proto/engine-hidden-commits`: engine `2.0.5` finds all
+  of them itself, and a parity test holds both backends to one answer; the page
+  is built on `proto/hidden-page`. That also fixes the doubled stash rows. Still
+  open: the scan lists reflog-only commits and live stashes, Reflog tab badges
+  can all vanish, history search never finds a lost commit, and hidden remotes
+  are not hidden on the CLI path.
 ---
 
 # Lost and unreachable commits: what each view finds (`2026-12-28`)
 
 Asked by the maintainer: "there is a little gap with showing unreachable
-commits". First step, research only. No code was changed.
+commits". The first step was research only; the findings below describe the code
+as it was then. What was built since, and which findings it closes, is under
+"Building it" at the end.
 
 ## What each one runs
 
@@ -129,8 +133,7 @@ maintainer's `origin`, not GitHub), for review and not for release; run it with
 `cargo run --release -p ggl-fsck --features sha1,sha256 --example hidden --
 <repository>` for the search and `cargo run --release -p ggl-core --example
 hidden_graph -- <repository> 250` for the graph, from
-`engine/`. One engine test fails there by design,
-`declines_graphs_that_include_reflog_commits`. It adds one module (now in `native/fsck`) of about 140
+`engine/`. It adds one module (now in `native/fsck`) of about 140
 lines (other refs, reflog commits, and a search of the object database for
 unreachable commits), fed into Show All. It matched `git` and `fsck` on six
 repositories: the test ones, a shallow clone, a clone with alternates, this one
@@ -142,7 +145,8 @@ parents; two repositories ordered equal timestamps differently.
 | This repository | 126 ms | 114 ms |
 | gitoxide | 1,005 ms | 423 ms |
 
-Still to do for a real change: the extra-tips options and the two declines
+Still to do then for a real change (done since, except the Reflog tab's scan; see
+"Building it"): the extra-tips options and the two declines
 (`loadCommitsDecline`, `graph.rs`), with their tests and a new engine version;
 labels for other refs (engine, TypeScript, webview, and the CLI path); keeping
 only commit ids in memory (the prototype keeps every object's); tests for
@@ -154,33 +158,58 @@ stays as the fallback. Searching with reflogs counted as roots matched `fsck` wi
 
 ## Building it (`2026-12-29`)
 
-The maintainer approved the build. On `proto/engine-hidden-commits`:
+The maintainer approved the build. The engine, the TypeScript backend and the
+tests are on `proto/engine-hidden-commits`; the page is on `proto/hidden-page`
+(the badge, its menu, the setting's description, changelog and README). Neither
+is merged.
 
-- **Engine, done and tested:** `ggl-fsck`'s search, one
-  `include_unreachable_commits` option for unreachable commits and other refs,
-  no reflog refusal. Nine tests in `ggl-core/tests/hidden_commits.rs` compare
-  each case with Git; clippy and format pass. gix looks for new packs at most
-  once a second (`gitoxide.objects.refreshAfter`), so the search forces one
-  look first; the test for that failed before it did.
-- **TypeScript, typechecks only:** both declines are gone, engine `2.0.5` and
-  extension `1.15.1`, `GitRef` type `"other"`, and on the CLI path the other
-  refs and one row per stash. No test has run on this.
+**What it does now.** `ggl-fsck` searches for the commits, and one engine option
+each turns on reflog and unreachable commits. **Include unreachable commits** also
+draws the commits that only another ref holds, and labels them with that ref's
+name without `refs/` (`GitRef` type `"other"`). The Git CLI path does the same, so
+findings 2 and 7 are closed. A load goes to the CLI if the engine can't read what
+it searches, if a commit it found has a missing parent, or, as before, if `HEAD`
+is not on the page.
 
-**Left to do:**
+**One answer from both backends.**
+`tests/backend/engine/hiddenCommitsParity.test.ts` compares them on fixtures with a
+commit for each way to go out of sight, in every order, with filters and pages, in a
+linked worktree, a packed, a shallow, a partial, a SHA-256 and a damaged repository.
+It found these, all fixed:
 
-1. Parity test of both backends (reflog, unreachable, other refs, stashes) with
-   a built addon, and update the tests that expect the declines.
-2. Page: the `"other"` label (icon `bookmark`, add it to `generate-octicons.js`),
-   a menu with create branch, compare and copy name, CSS, the `package.nls`
-   description of the setting.
-3. The Phase 16 non-goals page, "One version, one binary" (now five `ggl-*`
-   crates), changelog, README, then the full gate.
+| Found | Side | Fix |
+| --- | --- | --- |
+| A commit that only another worktree's private ref holds was hidden | Engine | It counts as unreachable, as for `git fsck` |
+| Right after `git gc`, the refs were read before the new pack was seen | Engine | It looks for new packs first |
+| A merge could come after one of its other parents with **Follow First Parent Only** | Engine, also without the toggles | The order counts every parent on the page |
+| Lost commits of one second could be out of order with an author filter | Engine | Such a load is ranked like the others |
+| A stash commit that a branch holds had two rows | CLI, also without the toggles | It is a plain commit row |
+| A stash whose base no branch holds was not drawn | CLI, also without the toggles | The base is a tip, as in the engine |
+| One lost commit with a missing parent emptied the whole graph | CLI | The graph is loaded again without the commits it searched for |
+| Commits of one second came in another order | Both | Both start from the same commits in the same order |
 
-Left alone: hidden remotes on the CLI path, history search, the Reflog tab.
+Three real repositories gave the same commits, labels and order on both sides, for
+every combination of the toggles, with 250 and with 3,000 commits.
 
-**Stopped here because the laptop's system disk logged write timeouts** during
-the addon build (four episodes since `2026-12-28 15:29`). Check it before heavy
-builds there.
+**Known limits.**
+
+- Right after `git gc`, a load *without* the toggles can still miss the new pack for
+  a moment; the CLI answers then. That is older than this work.
+- With a commit-graph file, Git itself orders **Follow First Parent Only** by
+  first parents alone, so a merge may come after its other parent there. The
+  engine keeps the order Git has without the file.
+
+**Left alone:** findings 1, 3, 4, 5, 6 and 8 (the scan's list, the badges of the
+Reflog tab, history search, hidden remotes on the CLI path).
+
+**Gate (`2026-12-30`, `e7bee840`, Windows, without the page):** strict Biome,
+`package`, translations, the release build and its smoke test pass. Vitest with
+coverage: 4,610 pass, 29 fail, 72 are skipped. 27 of the 29 also failed on `main` in
+the 1.15.1 run; the other two (`blameParity`, `gitPathRescan`) depend on timing and
+pass alone. Rust: check, lint and format pass, 505 tests pass, and only
+`weight_tables_match_v8` fails, as before on Windows. SonarQube: `OK`, no new issues,
+97.9 % coverage of new code. `kb:graph` and `test:ext` were not run, nor anything on
+Linux or macOS.
 
 ## How to repeat it
 
