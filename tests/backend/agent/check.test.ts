@@ -3,6 +3,7 @@
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { nameToType } from "@/agent/commands/policy";
@@ -376,6 +377,33 @@ describe.concurrent("check against the accepted rules", () => {
     git(["remote", "set-url", "--add", "--push", "other", "../elsewhere"], repo);
     git(["remote", "set-url", "--add", "--push", "other", "../origin.git/"], repo);
     expect(await allowed("other")).toBe(false);
+  });
+
+  it("knows one address under its other spellings", async () => {
+    const repo = freshRepo();
+    const allowed = async (remote: string) =>
+      (await check(repo, { operation: "push", remote })).policyAllows;
+    await accept(repo, { protectedBranches: ["origin/main"], forbidOnProtected: ["push"] });
+    // The same folder, by a step forth and back and by its file address.
+    git(["remote", "add", "around", "./../origin.git"], repo);
+    expect(await allowed("around")).toBe(false);
+    const byFile = pathToFileURL(path.resolve(repo, "..", "origin.git")).href;
+    git(["remote", "add", "byfile", byFile], repo);
+    expect(await allowed("byfile")).toBe(false);
+    // One server, by the short and the long spelling of its address.
+    git(["remote", "add", "short", "git@Example.com:org/repo.git"], repo);
+    git(["remote", "add", "long", "ssh://git@example.COM/org/repo"], repo);
+    await accept(repo, { protectedBranches: ["short/main"], forbidOnProtected: ["push"] });
+    expect(await allowed("long")).toBe(false);
+    expect(await allowed("origin")).toBe(true);
+  });
+
+  it.runIf(windows)("knows a folder under another case and the other slash", async () => {
+    const repo = freshRepo();
+    await accept(repo, { protectedBranches: ["origin/main"], forbidOnProtected: ["push"] });
+    const spelled = path.resolve(repo, "..", "ORIGIN.GIT").replaceAll("\\", "/");
+    git(["remote", "add", "shouting", spelled], repo);
+    expect((await check(repo, { operation: "push", remote: "shouting" })).policyAllows).toBe(false);
   });
 
   it("does not guess what a remote in an old file is pushed", async () => {

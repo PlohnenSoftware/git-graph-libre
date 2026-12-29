@@ -668,6 +668,70 @@ async function pushEffect(
   }
 }
 
+/** An address without the `.git` and slashes at its end, which name nothing. */
+const barePath = (value: string) =>
+  value
+    .replace(/\/+$/, "")
+    .replace(/\.git$/i, "")
+    .replace(/\/+$/, "");
+
+/** The port a scheme uses when an address names none. */
+const DEFAULT_PORTS: Readonly<Record<string, string>> = {
+  ssh: ":22",
+  git: ":9418",
+  http: ":80",
+  https: ":443"
+};
+
+/**
+ * One spelling of an address: two that reach one folder or one server read the
+ * same, by relative or `file:` path, by the short or the long address, and
+ * whatever the case of the parts that carry no case.
+ */
+function addressKey(address: string, root: string): string {
+  const value = address.trim();
+  const local = (where: string) => {
+    const resolved = barePath(path.resolve(root, where).replaceAll("\\", "/"));
+    return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  };
+  const file = /^file:\/\/(.*)$/i.exec(value);
+  if (file !== null) {
+    const cut = file[1].indexOf("/");
+    const host = cut === -1 ? file[1] : file[1].slice(0, cut);
+    const rest = cut === -1 ? "/" : file[1].slice(cut);
+    let where = host === "" || /^localhost$/i.test(host) ? rest : `//${host}${rest}`;
+    where = where.replace(/^\/(?=[A-Za-z]:)/, "");
+    try {
+      where = decodeURIComponent(where);
+    } catch {
+      // A name that is no escape sequence keeps its spelling.
+    }
+    return local(where);
+  }
+  const url = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/]*)(.*)$/.exec(value);
+  if (url !== null) {
+    const [, rawScheme, authority, rest] = url;
+    const scheme = rawScheme.toLowerCase();
+    const at = authority.lastIndexOf("@");
+    const who = at === -1 ? "" : `${authority.slice(0, at)}@`;
+    let host = (at === -1 ? authority : authority.slice(at + 1)).toLowerCase();
+    const port = DEFAULT_PORTS[scheme];
+    if (port !== undefined && host.endsWith(port)) host = host.slice(0, -port.length);
+    return `${scheme}://${who}${host}${barePath(rest)}`;
+  }
+  const colon = value.indexOf(":");
+  const slash = value.search(/[/\\]/);
+  if (colon > 0 && !/^[A-Za-z]:/.test(value) && (slash === -1 || colon < slash)) {
+    // The short spelling of an ssh address: `git@server:org/repo`.
+    const who = value.slice(0, colon);
+    const at = who.lastIndexOf("@");
+    const user = at === -1 ? "" : `${who.slice(0, at)}@`;
+    const host = (at === -1 ? who : who.slice(at + 1)).toLowerCase();
+    return `ssh://${user}${host}/${barePath(value.slice(colon + 1).replace(/^\/+/, ""))}`;
+  }
+  return local(value);
+}
+
 /** The remote, and other names for the addresses that a push to it reaches. */
 async function namesOfRemote(
   session: Session,
@@ -677,7 +741,9 @@ async function namesOfRemote(
   if (remote === "." || remotes.length < 2) return [remote];
   const listed = (await session.git(["remote", "-v"])).split("\n").flatMap((line) => {
     const [, name, address, use] = /^([^\t]+)\t(.*) \((fetch|push)\)/.exec(line) ?? [];
-    return name === undefined ? [] : [{ name, address: address.replace(/(\.git)?\/*$/, ""), use }];
+    return name === undefined
+      ? []
+      : [{ name, address: addressKey(address, session.repo.root), use }];
   });
   const reached = new Set(
     listed.filter(({ name, use }) => name === remote && use === "push").map((one) => one.address)
