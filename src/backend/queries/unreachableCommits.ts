@@ -8,7 +8,7 @@ import { toGitQueryError } from "@/backend/utils/queryError";
 
 /**
  * The hardened `git fsck` unreachable-commit scan, shared by the graph load
- * (`loadCommits`) and, later, the Reflog tab's lost-commit scan (F1-07).
+ * (`loadCommits`) and the Deep Search tab's lost-commit scan.
  *
  * Why this does not use `runGitRaw` (simple-git): `fsck` is a repository
  * verifier whose exit code is a bitmask over every integrity check it runs,

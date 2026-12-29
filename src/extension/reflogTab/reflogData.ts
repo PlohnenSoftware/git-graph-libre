@@ -375,12 +375,17 @@ export function createReflogSource(deps: ReflogSourceDeps): ReflogSource {
       const result = await loadLostCommits({
         repo,
         gitPath: deps.gitPath(),
+        dateType: "Commit Date",
         record: deps.record,
         signal,
         timeoutMs: deps.lostCommitsTimeoutMs
       });
       return {
-        commits: result.commits,
+        commits: result.commits.map(({ hash, date, message }) => ({
+          hash,
+          time: date,
+          subject: message
+        })),
         canceled: result.canceled,
         timedOut: result.timedOut,
         error: result.error?.message ?? null

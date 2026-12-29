@@ -13,6 +13,7 @@ import {
   runBoundedGitProcess
 } from "@/backend/queries/lostCommits";
 import { FSCK_UNREACHABLE_ARGS } from "@/backend/queries/unreachableCommits";
+import type { DateType } from "@/backend/types";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 
 const spawnCalls = vi.hoisted(
@@ -61,36 +62,65 @@ afterEach(() => {
   }
 });
 
+/** One record of the details read, its fields in the order the format asks for them. */
+function record(
+  hash: string,
+  date: string,
+  { parents = "", message = "subject", body = "" }: Partial<Record<string, string>> = {}
+): string {
+  return [hash, parents, "Ann", "ann@example.com", date, message, body].join("\u001f");
+}
+
 describe("parseLostCommitRecords", () => {
-  it("parses NUL-delimited commit records and sorts newest first", () => {
-    const hashA = "a".repeat(40);
-    const hashB = "b".repeat(40);
-    const hashC = "c".repeat(40);
+  const hashA = "a".repeat(40);
+  const hashB = "b".repeat(40);
+  const hashC = "c".repeat(40);
+
+  it("reads every field, the body whatever it holds", () => {
+    const stdout = record(hashA, "1700000100", {
+      parents: `${hashB} ${hashC}`,
+      message: "merge it",
+      body: "first\n\nsecond \u001f half\n"
+    });
+
+    expect(parseLostCommitRecords(`${stdout}\0`)).toEqual([
+      {
+        hash: hashA,
+        parentHashes: [hashB, hashC],
+        author: "Ann",
+        email: "ann@example.com",
+        date: 1_700_000_100,
+        message: "merge it",
+        body: "first\n\nsecond \u001f half"
+      }
+    ]);
+  });
+
+  it("sorts newest first", () => {
     const stdout = [
-      `${hashA}\u001f1700000100\u001folder commit`,
-      `${hashB}\u001f1700000300\u001fnewest commit`,
-      `${hashC}\u001f1700000200\u001f`
+      record(hashA, "1700000100"),
+      record(hashB, "1700000300"),
+      record(hashC, "1700000200", { message: "" })
     ].join("\0");
 
-    expect(parseLostCommitRecords(stdout)).toEqual([
-      { hash: hashB, time: 1_700_000_300, subject: "newest commit" },
-      { hash: hashC, time: 1_700_000_200, subject: "" },
-      { hash: hashA, time: 1_700_000_100, subject: "older commit" }
+    expect(parseLostCommitRecords(stdout).map((commit) => commit.hash)).toEqual([
+      hashB,
+      hashC,
+      hashA
     ]);
   });
 
   it("deduplicates hashes and skips malformed records", () => {
-    const hashA = "a".repeat(40);
     const stdout = [
-      "not-a-hash\u001f1700000100\u001fbad",
-      `${hashA}\u001fnot-a-number\u001fbad time`,
-      `${hashA}\u001f1700000100\u001ffirst`,
-      `${hashA}\u001f1700000999\u001fduplicate`,
+      record("not-a-hash", "1700000100"),
+      record(hashA, "not-a-number"),
+      record(hashA, "1700000100", { message: "first" }),
+      record(hashA, "1700000999", { message: "duplicate" }),
       ""
     ].join("\0");
 
     expect(parseLostCommitRecords(stdout)).toEqual([
-      { hash: hashA, time: 1_700_000_100, subject: "first" }
+      expect.objectContaining({ hash: hashA, date: 1_700_000_100, message: "first", body: "" })
     ]);
     expect(parseLostCommitRecords("")).toEqual([]);
   });
@@ -120,6 +150,7 @@ describe("loadLostCommits (real Git)", () => {
     const result = await loadLostCommits({
       repo: dir,
       gitPath: "git",
+      dateType: "Commit Date",
       record: (entry) => records.push(entry)
     });
 
@@ -130,15 +161,15 @@ describe("loadLostCommits (real Git)", () => {
     const byHash = new Map(result.commits.map((commit) => [commit.hash, commit]));
     expect(byHash.get(abandonedHash)).toMatchObject({
       hash: abandonedHash,
-      subject: "abandoned work"
+      message: "abandoned work"
     });
-    expect(byHash.get(abandonedHash)?.time).toBeGreaterThan(0);
+    expect(byHash.get(abandonedHash)?.date).toBeGreaterThan(0);
 
     expect(byHash.get(stashHash)).toMatchObject({
       hash: stashHash,
-      subject: expect.stringContaining("dropped stash work")
+      message: expect.stringContaining("dropped stash work")
     });
-    expect(byHash.get(stashHash)?.time).toBeGreaterThan(0);
+    expect(byHash.get(stashHash)?.date).toBeGreaterThan(0);
 
     // Strictly read-only: never creates .git/lost-found, never runs --lost-found or gc/prune.
     expect(fs.existsSync(path.join(dir, ".git", "lost-found"))).toBe(false);
@@ -148,12 +179,35 @@ describe("loadLostCommits (real Git)", () => {
     expect(records.some((entry) => entry.label === LOST_COMMITS_DETAILS_LABEL)).toBe(true);
   });
 
+  it("reads the date the setting names", async () => {
+    const dir = repo();
+    const lost = cp
+      .execFileSync("git", ["commit-tree", "HEAD^{tree}", "-m", "lost"], {
+        cwd: dir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GIT_AUTHOR_DATE: "1700000000 +0000",
+          GIT_COMMITTER_DATE: "1700009999 +0000"
+        }
+      })
+      .trim();
+    const read = async (dateType: DateType) =>
+      (await loadLostCommits({ repo: dir, gitPath: "git", dateType })).commits;
+
+    expect(await read("Author Date")).toEqual([
+      expect.objectContaining({ hash: lost, parentHashes: [], author: "T", date: 1_700_000_000 })
+    ]);
+    expect((await read("Commit Date"))[0].date).toBe(1_700_009_999);
+  });
+
   it("returns an empty list on a repository with no unreachable commits", async () => {
     const dir = repo();
     const records: GitCommandRecord[] = [];
     const result = await loadLostCommits({
       repo: dir,
       gitPath: "git",
+      dateType: "Commit Date",
       record: (entry) => records.push(entry)
     });
 
@@ -172,6 +226,7 @@ describe("loadLostCommits (real Git)", () => {
     const result = await loadLostCommits({
       repo: dir,
       gitPath: "git",
+      dateType: "Commit Date",
       fsckRunner: async () => ({
         stdout: `unreachable commit ${headHash}\nunreachable tree ${"b".repeat(40)}\n`,
         stderr: "error: Could not read stale object\n",
@@ -183,13 +238,14 @@ describe("loadLostCommits (real Git)", () => {
     expect(result.canceled).toBe(false);
     expect(result.timedOut).toBe(false);
     expect(result.commits).toHaveLength(1);
-    expect(result.commits[0]).toMatchObject({ hash: headHash, subject: "init" });
+    expect(result.commits[0]).toMatchObject({ hash: headHash, message: "init" });
   });
 
   it("surfaces only stderr when fsck fails with no usable commit hashes", async () => {
     const result = await loadLostCommits({
       repo: "/repo",
       gitPath: "git",
+      dateType: "Commit Date",
       fsckRunner: async () => ({
         stdout: `unreachable blob ${"a".repeat(40)}\n`,
         stderr: "fatal: not a git repository\n",
@@ -205,7 +261,7 @@ describe("loadLostCommits (real Git)", () => {
   });
 
   it("reports a missing Git binary path without spawning", async () => {
-    const result = await loadLostCommits({ repo: "/repo", gitPath: "" });
+    const result = await loadLostCommits({ repo: "/repo", gitPath: "", dateType: "Commit Date" });
     expect(result.commits).toEqual([]);
     expect(result.canceled).toBe(false);
     expect(result.timedOut).toBe(false);
@@ -219,6 +275,7 @@ describe("loadLostCommits (real Git)", () => {
     const result = await loadLostCommits({
       repo: "/repo",
       gitPath: "git",
+      dateType: "Commit Date",
       signal: controller.signal,
       fsckRunner: async () => {
         ran = true;
@@ -240,6 +297,7 @@ describe("loadLostCommits (real Git)", () => {
     const pending = loadLostCommits({
       repo: "/repo",
       gitPath: "git",
+      dateType: "Commit Date",
       signal: controller.signal,
       timeoutMs: 5_000,
       fsckRunner: () => new Promise(() => {})
@@ -259,6 +317,7 @@ describe("loadLostCommits (real Git)", () => {
     const result = await loadLostCommits({
       repo: "/repo",
       gitPath: "git",
+      dateType: "Commit Date",
       timeoutMs: 30,
       fsckRunner: () => new Promise(() => {})
     });
@@ -335,7 +394,7 @@ describe("loadLostCommits (real Git)", () => {
     process.env.LC_ALL = "de_DE.UTF-8";
     process.env.LANGUAGE = "de";
     try {
-      const result = await loadLostCommits({ repo: dir, gitPath: "git" });
+      const result = await loadLostCommits({ repo: dir, gitPath: "git", dateType: "Commit Date" });
       expect(result.error).toBeNull();
       expect(result.commits.map((commit) => commit.hash)).toContain(lostHash);
 

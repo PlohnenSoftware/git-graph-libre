@@ -7,50 +7,49 @@ import {
   type FsckRun,
   type FsckRunner
 } from "@/backend/queries/unreachableCommits";
-import type { GitQueryError } from "@/backend/types";
+import type { DateType, GitLogEntry, GitQueryError } from "@/backend/types";
 import { type GitCommandRecorder, runGitCommand } from "@/backend/utils/gitRunner";
+import { authorFormatFields } from "@/backend/utils/logFilters";
 import { killProcessTree } from "@/backend/utils/processTree";
 import { toGitQueryError } from "@/backend/utils/queryError";
 
 /** Default wall-clock budget for one lost-commit scan (fsck + commit metadata). */
 export const DEFAULT_LOST_COMMITS_TIMEOUT_MS = 30_000;
 
-/** Command-log label for the `fsck` phase of the Reflog tab's lost-commit scan. */
-export const FSCK_LOST_COMMITS_LABEL = "reflog.lostCommits.fsck";
+/** Command-log label for the `fsck` phase of the Deep Search tab's lost-commit scan. */
+export const FSCK_LOST_COMMITS_LABEL = "lostCommits.fsck";
 
-/** Command-log label for reading subject and date of the discovered commits. */
-export const LOST_COMMITS_DETAILS_LABEL = "reflog.lostCommits.details";
+/** Command-log label for reading the discovered commits. */
+export const LOST_COMMITS_DETAILS_LABEL = "lostCommits.details";
 
 const NUL = "\0";
 const UNIT_SEPARATOR = "\u001f";
 const MAX_STDERR_BYTES = 64 * 1024;
 const objectName = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
 
-const DETAILS_FORMAT = ["%H", "%ct", "%s"].join("%x1f");
-
 /**
- * Reads each discovered commit's hash, committer timestamp and subject in one
- * batched `git log --stdin` call, avoiding per-commit process overhead and
- * platform argv limits on large unreachable sets.
+ * Reads the discovered commits in one batched `git log --stdin` call, avoiding
+ * per-commit process overhead and platform argv limits on large unreachable
+ * sets. The body comes last, as the one field that may hold anything.
  */
-export const LOST_COMMITS_DETAILS_ARGS = [
-  "log",
-  "--no-walk=unsorted",
-  "--ignore-missing",
-  "--stdin",
-  "-z",
-  "--no-show-signature",
-  `--format=${DETAILS_FORMAT}`
-];
+export function lostCommitsDetailsArgs(dateType: DateType, useMailmap: boolean): string[] {
+  const date = dateType === "Author Date" ? "%at" : "%ct";
+  const fields = ["%H", "%P", ...authorFormatFields(useMailmap), date, "%s", "%b"];
+  return [
+    "log",
+    "--no-walk=unsorted",
+    "--ignore-missing",
+    "--stdin",
+    "-z",
+    "--no-show-signature",
+    `--format=${fields.join("%x1f")}`
+  ];
+}
 
-/** One commit reachable by neither any ref nor any reflog. */
-export type GitLostCommit = {
-  /** Full commit hash. */
-  hash: string;
-  /** Committer timestamp in Unix seconds. */
-  time: number;
-  /** First line of the commit message. */
-  subject: string;
+/** One commit no ref reaches. A reflog may still hold it (`--no-reflogs`). */
+export type GitLostCommit = GitLogEntry & {
+  /** The message after its first line, for searching the whole of it. */
+  body: string;
 };
 
 /** Result of one opt-in lost-commit scan. Never rejects. */
@@ -77,6 +76,10 @@ export type LostCommitsInput = {
   /** Resolved Git binary path (`config.gitPath()`). */
   gitPath: string;
   record?: GitCommandRecorder;
+  /** Which of a commit's two dates to read and order by. */
+  dateType: DateType;
+  /** Show names and emails as the repository's mailmap says. */
+  useMailmap?: boolean;
   /** Cancels an in-flight scan and kills its child process tree. */
   signal?: AbortSignal;
   /** Total timeout budget across `fsck` and metadata read; defaults to {@link DEFAULT_LOST_COMMITS_TIMEOUT_MS}. */
@@ -231,28 +234,31 @@ function raceWithStop<T>(
 }
 
 /**
- * Parses NUL-separated `%H<US>%ct<US>%s` records from `git log --no-walk -z`
- * into deduplicated lost commits ordered newest first.
+ * Parses the NUL-separated records of {@link lostCommitsDetailsArgs} into
+ * deduplicated lost commits ordered newest first.
  */
 export function parseLostCommitRecords(stdout: string): GitLostCommit[] {
   if (stdout === "") return [];
   const byHash = new Map<string, GitLostCommit>();
   for (const record of stdout.split(NUL)) {
     if (record === "") continue;
-    const fields = record.split(UNIT_SEPARATOR);
-    const hash = fields[0]?.trim() ?? "";
-    const time = Number.parseInt(fields[1] ?? "", 10);
-    if (!objectName.test(hash) || !Number.isFinite(time)) continue;
-    const subject = fields
-      .slice(2)
-      .join(UNIT_SEPARATOR)
-      .replace(/\r?\n$/, "");
-    if (!byHash.has(hash)) {
-      byHash.set(hash, { hash, time, subject });
-    }
+    const [rawHash, parents = "", author = "", email = "", time = "", message = "", ...body] =
+      record.split(UNIT_SEPARATOR);
+    const hash = rawHash.trim();
+    const date = Number.parseInt(time, 10);
+    if (!objectName.test(hash) || !Number.isFinite(date) || byHash.has(hash)) continue;
+    byHash.set(hash, {
+      hash,
+      parentHashes: parents === "" ? [] : parents.split(" "),
+      author,
+      email,
+      date,
+      message,
+      body: body.join(UNIT_SEPARATOR).trimEnd()
+    });
   }
   return [...byHash.values()].sort((left, right) => {
-    if (right.time !== left.time) return right.time - left.time;
+    if (right.date !== left.date) return right.date - left.date;
     return left.hash.localeCompare(right.hash);
   });
 }
@@ -275,10 +281,10 @@ function stoppedResult(reason: StopReason, timeoutMs: number, task: string): Git
 }
 
 /**
- * Opt-in read-only scan for commits that no branch, tag, remote ref, or reflog
- * reaches. Reuses the hardened `discoverUnreachableCommitHashes` (`-c
+ * Opt-in read-only scan for commits that no ref reaches, those a reflog still
+ * holds included. Reuses the hardened `discoverUnreachableCommitHashes` (`-c
  * core.commitGraph=false fsck --unreachable --no-reflogs --no-progress
- * --connectivity-only`) and then reads each commit's date and subject in one
+ * --connectivity-only`) and then reads the commits themselves in one
  * batched `git log --no-walk --stdin` call. Never passes `--lost-found` and
  * never runs `gc` or `prune`.
  */
@@ -363,6 +369,7 @@ export async function loadLostCommits(input: LostCommitsInput): Promise<GitLostC
 
   const stdin = `${validHashes.join("\n")}\n`;
   const injectedDetails = input.detailsRunner;
+  const detailsArgs = lostCommitsDetailsArgs(input.dateType, input.useMailmap === true);
 
   try {
     const stdout = await runGitCommand(
@@ -372,7 +379,7 @@ export async function loadLostCommits(input: LostCommitsInput): Promise<GitLostC
             () =>
               injectedDetails({
                 binary,
-                args: [...LOST_COMMITS_DETAILS_ARGS],
+                args: detailsArgs,
                 cwd: input.repo,
                 stdin
               }),
@@ -383,7 +390,7 @@ export async function loadLostCommits(input: LostCommitsInput): Promise<GitLostC
         }
         const run = await runBoundedGitProcess({
           binary,
-          args: [...LOST_COMMITS_DETAILS_ARGS],
+          args: detailsArgs,
           cwd: input.repo,
           stdin,
           timeoutMs: remainingMs(),
@@ -404,7 +411,7 @@ export async function loadLostCommits(input: LostCommitsInput): Promise<GitLostC
       },
       {
         label: LOST_COMMITS_DETAILS_LABEL,
-        args: [...LOST_COMMITS_DETAILS_ARGS],
+        args: detailsArgs,
         repo: input.repo,
         record: input.record
       }
