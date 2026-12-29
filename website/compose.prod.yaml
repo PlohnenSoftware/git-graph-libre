@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Production compose contract for Coolify: runs the image the release workflow
+# published. No host port is bound; set container port 3000 in the domain.
+
+name: git-graph-libre-website
+
+services:
+  website:
+    image: ghcr.io/plohnensoftware/git-graph-libre-website:latest
+    pull_policy: always
+    expose:
+      - "3000"
+    environment:
+      CUSTOM_SCRIPT_SRC: ${CUSTOM_SCRIPT_SRC:-}
+    read_only: true
+    tmpfs:
+      - "/run/site:size=64m,uid=65532,gid=65532,noexec,nosuid,nodev"
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    mem_limit: 64m

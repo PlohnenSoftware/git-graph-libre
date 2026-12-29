@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Root, port and the 404 page are set by the image and site-entry.
+
+[general]
+health = true
+# Errors only: no access log.
+log-level = "error"
+compression = true
+# The defaults cache every script for a year, but not every name is hashed.
+cache-control-headers = false
+
+[advanced]
+
+# The last matching rule wins.
+[[advanced.headers]]
+source = "**"
+headers = { Cache-Control = "no-cache" }
+
+[[advanced.headers]]
+source = "/_astro/**"
+headers = { Cache-Control = "public, max-age=31536000, immutable" }
+
+# A page that moves gets a permanent redirect here, because installed versions
+# of the extension keep linking to the old address:
+# [[advanced.redirects]]
+# source = "/docs/old-name/"
+# destination = "/docs/new-name/"
+# kind = 301

@@ -149,7 +149,7 @@ jobs:
         with:
           node-version: 24
 
-      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: corepack enable && pnpm install --frozen-lockfile --filter git-graph-libre
 
       # One VSIX carries every platform's engine and `vsce` is given no
       # `--target`, so a single artifact installs everywhere: the loader picks
@@ -313,7 +313,7 @@ jobs:
         with:
           node-version: 24
 
-      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: corepack enable && pnpm install --frozen-lockfile --filter git-graph-libre
 
       - name: Download VSIX
         uses: actions/download-artifact@v8.0.2
@@ -397,3 +397,18 @@ jobs:
         env:
           VSIX: ${{ steps.vsix.outputs.path }}
         run: pnpm exec ovsx publish --trusted-publishing --packagePath "$VSIX" --skip-duplicate
+
+  # The website follows a published stable release, so its pages never describe
+  # something that cannot be installed yet.
+  website:
+    name: Website
+    needs: [plan, release]
+    if: needs.plan.outputs.pre_release == 'false'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/website.yml
+    with:
+      tag: ${{ needs.plan.outputs.release_tag }}
+    secrets:
+      COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}

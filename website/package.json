@@ -1,0 +1,16 @@
+{
+  "name": "git-graph-libre-website",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "generate": "node scripts/generate-reference.mjs",
+    "dev": "node scripts/generate-reference.mjs && astro dev",
+    "build": "node scripts/generate-reference.mjs && astro build"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.4",
+    "astro": "7.5.4"
+  }
+}
