@@ -9,7 +9,7 @@
 
 mod hidden;
 
-pub use hidden::{has_missing_parent, other_refs, reflog_tips, unreachable_commits};
+pub use hidden::{has_missing_parent, other_refs, reflog_tips, refresh, unreachable_commits};
 
 use std::collections::VecDeque;
 

@@ -247,6 +247,7 @@ fn hidden_commits(repo: &Repo, options: &LogOptions, stashes: &[GitStash]) -> Re
     }
 
     let git = repo.borrow();
+    ggl_fsck::refresh(&git);
     let failed =
         |error| Error::unsupported(format!("Could not search for hidden commits: {error}"));
     if options.include_commits_mentioned_by_reflogs {

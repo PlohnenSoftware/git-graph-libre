@@ -166,9 +166,21 @@ fn shallow_boundary(git: &gix::Repository) -> HashSet<ObjectId> {
     }
 }
 
+/// Looks at the disk again for pack files written since the repository was opened. gix does that
+/// on a lookup that finds nothing, but by default only if it has not looked for a second, and
+/// listing all objects never looks at all.
+pub fn refresh(git: &gix::Repository) {
+    let mut git = git.clone();
+    git.objects.refresh = gix::odb::store::RefreshMode::AfterAllIndicesLoaded;
+    // No object has this name.
+    let nobody = ObjectId::from_bytes_or_panic(&vec![0xff; git.object_hash().len_in_bytes()]);
+    let _ = git.has_object(nobody);
+}
+
 /// Every commit in the object database that no ref and no worktree's `HEAD` leads to, and with
 /// `count_reflogs` no reflog either. Without it, this is `git fsck --unreachable --no-reflogs`.
 pub fn unreachable_commits(git: &gix::Repository, count_reflogs: bool) -> Result<Vec<ObjectId>> {
+    refresh(git);
     // Like `git fsck`, follow history as it is written, not as `git replace` rewrites it.
     let mut git = git.clone();
     git.objects.ignore_replacements = true;
@@ -203,12 +215,6 @@ pub fn unreachable_commits(git: &gix::Repository, count_reflogs: bool) -> Result
             roots.extend(commit.parent_ids().map(gix::Id::detach));
         }
     }
-
-    // Listing the objects reads the pack indices already loaded and does not look for new ones,
-    // but a repository kept open may have packs Git wrote since. A lookup that finds nothing
-    // makes gix look again; no object has this name.
-    let nobody = ObjectId::from_bytes_or_panic(&vec![0xff; git.object_hash().len_in_bytes()]);
-    let _ = git.has_object(nobody);
 
     let mut seen = HashSet::new();
     let mut lost = Vec::new();
