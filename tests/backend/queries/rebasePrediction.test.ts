@@ -541,6 +541,19 @@ describe("predictRebaseConflicts (real Git)", () => {
     expect((await predictRebaseConflicts(reader(repo), input)).status).toBe("clean");
   });
 
+  it("runs a used merge driver for the person's own plan, as the rebase would", async () => {
+    const repo = initRepo();
+    const input = { repo, binary: "git", ...reorder(repo) };
+    const flag = path.join(repo, ".git", "driver-ran").replaceAll("\\", "/");
+    fs.writeFileSync(path.join(repo, ".git", "info", "attributes"), "x.txt merge=mine\n");
+    // The driver refuses, as one that cannot merge these files: a conflict.
+    run(["config", "merge.mine.driver", `echo ran >> '${flag}'; false`], repo);
+    const result = await predictRebaseConflicts(reader(repo), input);
+    expect(result.status).toBe("conflict");
+    expect(result.conflictFiles).toEqual(["x.txt"]);
+    expect(fs.existsSync(flag)).toBe(true);
+  });
+
   it("starts no fetch in a partial clone for a proposed plan", async () => {
     const { repo, fetches, base, entries } = partialClone((flag) => [
       ["core.sshCommand", `echo ran >> '${flag}'; false`],
