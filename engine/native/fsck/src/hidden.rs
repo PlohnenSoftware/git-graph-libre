@@ -179,6 +179,9 @@ pub fn refresh(git: &gix::Repository) {
 
 /// Every commit in the object database that no ref and no worktree's `HEAD` leads to, and with
 /// `count_reflogs` no reflog either. Without it, this is `git fsck --unreachable --no-reflogs`.
+///
+/// Like Git, this counts a commit as unreachable when only another worktree's private ref
+/// (`refs/worktree/*`, `refs/bisect/*`) holds it: nothing visible from here names it.
 pub fn unreachable_commits(git: &gix::Repository, count_reflogs: bool) -> Result<Vec<ObjectId>> {
     refresh(git);
     // Like `git fsck`, follow history as it is written, not as `git replace` rewrites it.
@@ -190,16 +193,10 @@ pub fn unreachable_commits(git: &gix::Repository, count_reflogs: bool) -> Result
         roots.push(head.detach());
     }
     roots.extend(commit_refs(&git, |_| true)?.into_iter().map(|(_, id)| id));
-    for mut other in other_worktrees(&git) {
-        other.objects.ignore_replacements = true;
+    for other in other_worktrees(&git) {
         if let Ok(head) = other.head_id() {
             roots.push(head.detach());
         }
-        roots.extend(
-            commit_refs(&other, is_private_to_a_worktree)?
-                .into_iter()
-                .map(|(_, id)| id),
-        );
     }
     if count_reflogs {
         roots.extend(reflog_tips(&git)?);

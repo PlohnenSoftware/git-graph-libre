@@ -57,6 +57,10 @@ pub struct WalkOptions {
     pub authors: Option<Vec<String>>,
     /// Keep only commits that changed one of these repository-relative paths.
     pub filter_paths: Vec<String>,
+    /// The tips name commits that are parents of other tips, as a search for lost commits finds
+    /// them. A filtered walk in date order then has to rank as well: it could otherwise put a
+    /// parent above its child when both are of the same second.
+    pub tips_within_history: bool,
 }
 
 /// The repository-relative spelling of a filter path: a Windows separator and a leading `./`
@@ -120,7 +124,7 @@ pub(crate) fn walk_mapped(
         .as_deref()
         .map(|authors| AuthorPatterns::new(authors, mailmap));
 
-    let records = if uses_ranked_walk(options.ordering, searching) {
+    let records = if uses_ranked_walk(options, searching) {
         let page = walk_with_file(
             repo,
             &git,
@@ -162,15 +166,16 @@ pub(crate) fn walk_mapped(
     Ok(records)
 }
 
-/// Does `ordering` go through the git-shaped traversal in [`ranked`]?
+/// Does a walk go through the git-shaped traversal in [`ranked`]?
 ///
 /// Only the committer-date ordering of a filtered walk does not: it reads commits in commit-time
 /// order only as far as the page needs, which is what keeps a sparse filter from paying for the
 /// whole history. Topological and author-date order cannot be cut short that way (see
-/// [`walk_ranked`]), so every walk in those orderings, filtered or not, is ranked.
-fn uses_ranked_walk(ordering: CommitOrdering, searching: bool) -> bool {
-    match ordering {
-        CommitOrdering::Date => !searching,
+/// [`walk_ranked`]), so every walk in those orderings, filtered or not, is ranked. So is one
+/// whose tips hold parents of other tips ([`WalkOptions::tips_within_history`]).
+fn uses_ranked_walk(options: &WalkOptions, searching: bool) -> bool {
+    match options.ordering {
+        CommitOrdering::Date => !searching || options.tips_within_history,
         CommitOrdering::Topo | CommitOrdering::AuthorDate => true,
     }
 }

@@ -213,6 +213,34 @@ fn finds_work_reset_away_in_another_worktree() {
 }
 
 #[test]
+fn another_worktrees_private_ref_does_not_hide_a_commit() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    let base = repo.commit_file("a.txt", "1", "first");
+    let worktree = repo.add_worktree("other", "side");
+    let private = orphan(&repo, &base, 1, "private");
+    repo.git_in(
+        &worktree,
+        &["update-ref", "refs/worktree/mine", &private],
+        &[],
+    );
+    assert!(fsck_unreachable(&repo).contains(&private));
+
+    // Unreachable from the main worktree, and an "other" ref in the one that has it.
+    let main = load(&open(&repo), &options(false, true));
+    assert!(has(&main, &private));
+    assert!(main.iter().all(|commit| commit.others.is_empty()));
+
+    let linked = Repo::discover(&worktree).expect("the worktree opens");
+    let shown = load(&linked, &options(false, true));
+    let named = shown.iter().find(|commit| commit.hash == private);
+    assert_eq!(
+        named.map(|c| c.others.clone()),
+        Some(vec!["worktree/mine".into()])
+    );
+}
+
+#[test]
 fn searches_history_as_written_not_as_replaced() {
     require_git!();
     let mut repo = TestRepo::new();
@@ -269,4 +297,34 @@ fn finds_commits_packed_after_the_repository_was_opened() {
     assert!(!repo.path().join(loose).exists(), "gc packs the commit");
 
     assert!(has(&load(&engine, &options(false, true)), &lost));
+}
+
+/// A rebase writes its commits within one second, and once they are lost each of them is a tip of
+/// the walk. Git still lists every one of them before its parent.
+#[test]
+fn lost_commits_of_one_second_keep_their_order_with_an_author_filter() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    let base = repo.commit_file("a.txt", "1", "first");
+    let mut tip = base;
+    for number in 0..12 {
+        tip = orphan(&repo, &tip, 1, &format!("lost {number}"));
+    }
+    let author = repo.git(&["log", "-1", "--format=%an", &tip]);
+    let author = author.trim();
+
+    let mut lost = fsck_unreachable(&repo);
+    lost.sort_unstable();
+    let by_author = format!("--author={author}");
+    let mut extra = vec![by_author.as_str()];
+    extra.extend(lost.iter().map(String::as_str));
+
+    let engine = open(&repo);
+    let filtered = LogOptions {
+        authors: Some(vec![author.to_string()]),
+        ..options(false, true)
+    };
+    let shown = hashes(&load(&engine, &filtered));
+    assert_eq!(shown.len(), 13);
+    assert_eq!(shown, log_with(&repo, &extra));
 }

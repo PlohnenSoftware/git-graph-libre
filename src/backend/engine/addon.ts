@@ -81,7 +81,8 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * list and Find when asked; before, a `.mailmap` declined the graph load.
  * `2.0.5` serves a graph that includes reflog or unreachable commits, also
  * draws and names the commits only another ref holds, and links gitoxide
- * `5ead4faa`.
+ * `5ead4faa`. Following first parents only, it lists a merge before each of its
+ * parents on the page, as Git does without a commit-graph file.
  */
 export const EXPECTED_ENGINE_VERSION = "2.0.5";
 

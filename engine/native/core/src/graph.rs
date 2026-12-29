@@ -20,8 +20,9 @@ use crate::stash::read_stashes;
 use crate::stats::Mailmap;
 use crate::status;
 use crate::types::{
-    CommitOrdering, GitCommit, GitCommitData, GitCommitRemote, GitCommitStash, GitCommitTag,
-    GitRefData, GitRepoInfo, GitStash, GitTagRef, LogOptions, RefReadOptions, UNCOMMITTED,
+    CommitOrdering, CommitRecord, GitCommit, GitCommitData, GitCommitRemote, GitCommitStash,
+    GitCommitTag, GitRefData, GitRepoInfo, GitStash, GitTagRef, LogOptions, RefReadOptions,
+    UNCOMMITTED,
 };
 
 /// Everything the view's `loadRepoInfo` request needs.
@@ -60,6 +61,12 @@ pub fn repo_info(
 /// the commits carry no remote labels — the caller sends this page straight away and follows up
 /// with a complete one.
 pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> {
+    if searches_hidden_commits(options) {
+        // Before the refs are read: right after a `git gc`, the commits they name are in a pack
+        // that gix may not have seen yet.
+        ggl_fsck::refresh(&repo.borrow());
+    }
+
     let ref_options = RefReadOptions {
         show_remote_branches: options.show_remote_branches && !options.defer_remote_refs,
         show_remote_heads: options.show_remote_heads,
@@ -77,14 +84,13 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
         Vec::new()
     };
 
-    // A load of chosen branches walks from those alone.
-    let hidden = if options.branches.is_none() {
+    let hidden = if searches_hidden_commits(options) {
         hidden_commits(repo, options, &stashes)?
     } else {
         Hidden::default()
     };
-    let tips = resolve_tips(repo, options, &snapshot.ref_data, &stashes, &hidden.tips)?;
-    if tips.is_empty() {
+    let Tips { walked, held } = resolve_tips(repo, options, &snapshot.ref_data, &stashes, &hidden)?;
+    if walked.is_empty() {
         // A repository with no commits yet renders an empty graph rather than an error.
         return Ok(GitCommitData {
             head: snapshot.ref_data.head,
@@ -94,16 +100,20 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
     }
 
     // One extra commit is requested so that the view can tell whether a "Load More" button is
-    // needed, without a second query to find out.
+    // needed, without a second query to find out. The commits of the stashes are left out below.
+    let page = options.max_commits as usize + 1;
     let walk_options = WalkOptions {
-        limit: options.max_commits as usize + 1,
+        limit: page + hidden.stashed.len(),
         ordering: options.commit_ordering,
         first_parent_only: options.only_follow_first_parent,
         authors: options.authors.clone(),
         filter_paths: options.filter_paths.clone(),
+        tips_within_history: !hidden.logged.is_empty() || !hidden.searched.is_empty(),
     };
     let mailmap = Mailmap::for_request(&repo.borrow(), options.use_mailmap)?;
-    let mut records = log::walk_mapped(repo, &tips, &walk_options, mailmap.as_ref())?;
+    let records = log::walk_mapped(repo, &walked, &walk_options, mailmap.as_ref())?;
+    let mut records = without_stash_commits(records, &hidden.stashed, &held);
+    records.truncate(page);
 
     let more_commits_available = records.len() > options.max_commits as usize;
     if more_commits_available {
@@ -173,15 +183,26 @@ fn distinct_tag_names(tags: &[GitTagRef]) -> Vec<String> {
     names
 }
 
-/// The revisions the walk starts from.
+/// Where the walk of a page starts.
+struct Tips {
+    walked: Vec<gix::ObjectId>,
+    /// Those of them that `HEAD`, a worktree or a branch, tag or remote on screen names.
+    held: Vec<gix::ObjectId>,
+}
+
+/// The revisions the walk starts from, in the order the command line gives them to `git log`:
+/// among commits of the same second, the one named first is listed first.
 fn resolve_tips(
     repo: &Repo,
     options: &LogOptions,
     ref_data: &GitRefData,
     stashes: &[GitStash],
-    hidden: &[gix::ObjectId],
-) -> Result<Vec<gix::ObjectId>> {
+    hidden: &Hidden,
+) -> Result<Tips> {
     let mut revisions: Vec<String> = Vec::new();
+    // What a load of all refs starts from besides HEAD and those refs.
+    let mut worktree_heads: Vec<String> = Vec::new();
+    let mut stash_bases: Vec<String> = Vec::new();
 
     match &options.branches {
         // A specific set of branches is shown.
@@ -200,6 +221,7 @@ fn resolve_tips(
         None => {
             // Show all: the local branches always, the tags and remote-tracking branches only when
             // the view is showing them.
+            revisions.push("HEAD".to_string());
             revisions.extend(ref_data.heads.iter().map(|head| head.hash.clone()));
             if options.show_tags && options.show_commits_only_referenced_by_tags {
                 revisions.extend(ref_data.tags.iter().map(|tag| tag.hash.clone()));
@@ -209,7 +231,7 @@ fn resolve_tips(
             }
             // Stashes hang off commits that may not be reachable from any branch.
             for stash in stashes {
-                revisions.push(stash.base_hash.clone());
+                stash_bases.push(stash.base_hash.clone());
             }
             // The other worktrees' HEADs: one with a detached HEAD on a commit no
             // branch, tag or remote reaches is named by no ref above, so without
@@ -217,23 +239,41 @@ fn resolve_tips(
             // the detached entries' hashes; here every sibling HEAD is named and
             // the branch ones, already tips, are dropped as duplicates by
             // `log::resolve_tips`, so both backends walk from the same set.
-            revisions.extend(other_worktree_head_revisions(repo));
-            revisions.push("HEAD".to_string());
+            worktree_heads.extend(other_worktree_head_revisions(repo));
         }
     }
 
-    let mut tips = log::resolve_tips(repo, &revisions)?;
-    let mut seen: HashSet<gix::ObjectId> = tips.iter().copied().collect();
-    tips.extend(hidden.iter().copied().filter(|id| seen.insert(*id)));
-    Ok(tips)
+    let mut held = log::resolve_tips(repo, &revisions)?;
+    let worktree_heads = log::resolve_tips(repo, &worktree_heads)?;
+    let mut walked = held.clone();
+    walked.extend(&hidden.logged);
+    walked.extend(&worktree_heads);
+    walked.extend(log::resolve_tips(repo, &stash_bases)?);
+    walked.extend(&hidden.searched);
+    let mut seen = HashSet::new();
+    walked.retain(|id| seen.insert(*id));
+    held.extend(worktree_heads);
+    Ok(Tips { walked, held })
 }
 
 /// What a load of all refs starts from besides those refs, when asked to.
 #[derive(Default)]
 struct Hidden {
-    tips: Vec<gix::ObjectId>,
+    /// The commits the reflogs name.
+    logged: Vec<gix::ObjectId>,
+    /// The unreachable commits, and those of the `others`.
+    searched: Vec<gix::ObjectId>,
     /// The full name and commit of every ref outside heads, tags and remotes.
     others: Vec<(String, gix::ObjectId)>,
+    /// The stash commits and what Git keeps behind them, which the walk may meet.
+    stashed: HashSet<String>,
+}
+
+/// Whether this load also starts from commits no branch, tag or remote leads to. A load of chosen
+/// branches walks from those alone.
+fn searches_hidden_commits(options: &LogOptions) -> bool {
+    options.branches.is_none()
+        && (options.include_commits_mentioned_by_reflogs || options.include_unreachable_commits)
 }
 
 /// Search for the commits no branch, tag or remote leads to.
@@ -242,50 +282,72 @@ struct Hidden {
 /// could not search, and the walk here would stop short at a parent that is not there.
 fn hidden_commits(repo: &Repo, options: &LogOptions, stashes: &[GitStash]) -> Result<Hidden> {
     let mut hidden = Hidden::default();
-    if !options.include_commits_mentioned_by_reflogs && !options.include_unreachable_commits {
-        return Ok(hidden);
-    }
-
     let git = repo.borrow();
-    ggl_fsck::refresh(&git);
     let failed =
         |error| Error::unsupported(format!("Could not search for hidden commits: {error}"));
     if options.include_commits_mentioned_by_reflogs {
-        hidden
-            .tips
-            .extend(ggl_fsck::reflog_tips(&git).map_err(failed)?);
+        hidden.logged = ggl_fsck::reflog_tips(&git).map_err(failed)?;
     }
     if options.include_unreachable_commits {
-        hidden
-            .tips
-            .extend(ggl_fsck::unreachable_commits(&git, false).map_err(failed)?);
+        let mut found = ggl_fsck::unreachable_commits(&git, false).map_err(failed)?;
         hidden.others = ggl_fsck::other_refs(&git).map_err(failed)?;
-        hidden.tips.extend(hidden.others.iter().map(|(_, id)| *id));
+        found.extend(hidden.others.iter().map(|(_, id)| *id));
+        // Commits of one second, as a stash and what is behind it are, keep the order of the
+        // tips. Neither the object database nor `git fsck` has one, so both backends sort.
+        found.sort_unstable();
+        hidden.searched = found;
     }
-    if ggl_fsck::has_missing_parent(&git, &hidden.tips) {
+    if [&hidden.logged, &hidden.searched]
+        .into_iter()
+        .any(|tips| ggl_fsck::has_missing_parent(&git, tips))
+    {
         return Err(Error::unsupported("A hidden commit has a missing parent"));
     }
 
-    // A stash has a row of its own. Walked as commits, it and the two commits Git keeps behind it
-    // (the index and the untracked files) would be drawn a second time.
-    let stashed = stash_commits(&git, stashes);
-    hidden.tips.retain(|id| !stashed.contains(id));
+    hidden.stashed = stash_commits(&git, stashes);
     Ok(hidden)
 }
 
 /// Every stash commit, with the commits behind it other than the one it was taken from.
-fn stash_commits(git: &gix::Repository, stashes: &[GitStash]) -> HashSet<gix::ObjectId> {
+fn stash_commits(git: &gix::Repository, stashes: &[GitStash]) -> HashSet<String> {
     let mut stashed = HashSet::new();
     for stash in stashes {
         let Ok(id) = gix::ObjectId::from_hex(stash.hash.as_bytes()) else {
             continue;
         };
-        stashed.insert(id);
+        stashed.insert(id.to_string());
         if let Ok(commit) = git.find_commit(id) {
-            stashed.extend(commit.parent_ids().skip(1).map(gix::Id::detach));
+            stashed.extend(commit.parent_ids().skip(1).map(|parent| parent.to_string()));
         }
     }
     stashed
+}
+
+/// The page without the stash commits and what is behind them: a stash has a row of its own, and
+/// walked as commits they would be drawn a second time. One that a `held` tip or a commit that
+/// stays leads to stays too. Every order lists a commit before its parents, so one pass settles it.
+///
+/// They are walked rather than left out of the tips because the command line walks them, and among
+/// commits of the same second the base of a stash comes after the stash.
+fn without_stash_commits(
+    records: Vec<CommitRecord>,
+    stashed: &HashSet<String>,
+    held: &[gix::ObjectId],
+) -> Vec<CommitRecord> {
+    if stashed.is_empty() {
+        return records;
+    }
+    let mut held: HashSet<String> = held.iter().map(ToString::to_string).collect();
+    records
+        .into_iter()
+        .filter(|record| {
+            if stashed.contains(&record.hash) && !held.contains(&record.hash) {
+                return false;
+            }
+            held.extend(record.parents.iter().cloned());
+            true
+        })
+        .collect()
 }
 
 /// Name each ref of `others` on the commit it points at.
