@@ -11,7 +11,7 @@ summary: >-
   re-measurement, `Off`-mode hybrid CSS reality, `ResizeObserver` and layout
   thrashing), proposed setting/UI/PR details, open decisions D1–D13 to settle
   before implementation, and the review/verification checklist. Option B is
-  built on `fix/ref-badge-overflow` (`2026-12-28`, not merged) with the
+  merged into local `main` for 1.15.1 (`2026-12-29`, not pushed) with the
   recommended defaults; Option D is still to do.
 ---
 
@@ -30,7 +30,7 @@ click-saving Workflow Shortcut).
 after the holidays, in either one pull request (B + D) or two smaller pull
 requests (B first, then D). No code has been changed on `main`.
 
-## Status (`2026-12-28`): Option B built, not merged
+## Status (`2026-12-29`): Option B merged locally for 1.15.1, not pushed
 
 `sznorbert07` started from `main` `dabf8987` on `fix/ref-badge-overflow`: the
 first of two pull requests (D13), which carries `Refs`. Option D follows in the
