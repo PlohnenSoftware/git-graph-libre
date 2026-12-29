@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 //! The traversal behind `git log --topo-order`, `--date-order` and `--author-date-order`.
 //!
 //! git does this in two steps, and so does this module:
@@ -32,6 +34,9 @@ pub(super) struct Graph {
     /// into `ids`), for a visited commit; a commit that was seen but never visited has none.
     spans: Vec<(u32, u32)>,
     edges: Vec<u32>,
+    /// The parents a first-parent traversal did not follow but saw on another line. git ranks by
+    /// them too when it reads no commit-graph file, so a merge comes before each of its parents.
+    unfollowed: HashMap<u32, Vec<u32>>,
     /// Indexes of the visited commits, in visit order.
     visited: Vec<u32>,
 }
@@ -46,6 +51,8 @@ struct Discovery<'a> {
     /// Parents of the commits waiting in the queue, by index. A commit's parents are followed
     /// only when it is visited.
     waiting: HashMap<u32, Vec<ObjectId>>,
+    /// The other parents of the visited merges, in a first-parent traversal.
+    not_followed: Vec<(u32, Vec<ObjectId>)>,
     queue: BinaryHeap<(i64, Reverse<u32>, u32)>,
 }
 
@@ -57,10 +64,7 @@ impl Discovery<'_> {
             return Some(index);
         }
         let commit = self.git.find_commit(id).ok()?;
-        let mut parents = self.shallow.parents(&commit);
-        if self.first_parent_only {
-            parents.truncate(1);
-        }
+        let parents = self.shallow.parents(&commit);
         let committer = commit
             .committer()
             .ok()
@@ -89,7 +93,10 @@ impl Discovery<'_> {
         let Some((_, _, index)) = self.queue.pop() else {
             return false;
         };
-        let parents = self.waiting.remove(&index).unwrap_or_default();
+        let mut parents = self.waiting.remove(&index).unwrap_or_default();
+        if self.first_parent_only && parents.len() > 1 {
+            self.not_followed.push((index, parents.split_off(1)));
+        }
         let start = self.graph.edges.len() as u32;
         for parent in parents {
             if let Some(parent_index) = self.see(parent) {
@@ -99,6 +106,21 @@ impl Discovery<'_> {
         self.graph.spans[index as usize] = (start, self.graph.edges.len() as u32);
         self.graph.visited.push(index);
         true
+    }
+
+    /// The finished graph. Whether another line reaches a parent that was not followed is known
+    /// only now.
+    fn into_graph(mut self) -> Graph {
+        for (index, parents) in self.not_followed {
+            let seen: Vec<u32> = parents
+                .iter()
+                .filter_map(|parent| self.index_of.get(parent).copied())
+                .collect();
+            if !seen.is_empty() {
+                self.graph.unfollowed.insert(index, seen);
+            }
+        }
+        self.graph
     }
 }
 
@@ -124,9 +146,11 @@ pub(super) fn discover(
             author: Vec::new(),
             spans: Vec::new(),
             edges: Vec::new(),
+            unfollowed: HashMap::new(),
             visited: Vec::new(),
         },
         waiting: HashMap::new(),
+        not_followed: Vec::new(),
         queue: BinaryHeap::new(),
     };
     // The tips enter the queue in the order given, so equal dates keep that order.
@@ -136,7 +160,7 @@ pub(super) fn discover(
 
     let limit = window.unwrap_or(usize::MAX);
     while state.graph.visited.len() < limit && state.visit_next() {}
-    state.graph
+    state.into_graph()
 }
 
 impl Graph {
@@ -144,9 +168,13 @@ impl Graph {
         self.ids[index as usize]
     }
 
-    fn parents(&self, index: u32) -> &[u32] {
+    fn parents(&self, index: u32) -> impl Iterator<Item = u32> + '_ {
         let (start, end) = self.spans[index as usize];
-        &self.edges[start as usize..end as usize]
+        let unfollowed = self.unfollowed.get(&index).into_iter().flatten();
+        self.edges[start as usize..end as usize]
+            .iter()
+            .chain(unfollowed)
+            .copied()
     }
 
     /// The visited commits in `ordering`, produced one at a time.
@@ -158,7 +186,7 @@ impl Graph {
         // How many visited children each commit is still waiting for.
         let mut pending = vec![0u32; self.ids.len()];
         for &index in &self.visited {
-            for &parent in self.parents(index) {
+            for parent in self.parents(index) {
                 if is_visited[parent as usize] {
                     pending[parent as usize] += 1;
                 }
@@ -273,7 +301,7 @@ impl Iterator for Ranked<'_> {
 
     fn next(&mut self) -> Option<u32> {
         let next = self.ready.pop()?.index;
-        for &parent in self.graph.parents(next) {
+        for parent in self.graph.parents(next) {
             if !self.is_visited[parent as usize] {
                 continue;
             }

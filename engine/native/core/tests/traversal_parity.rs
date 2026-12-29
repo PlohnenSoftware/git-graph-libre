@@ -242,6 +242,7 @@ fn leaves(specs: &[Spec], hashes: &[String]) -> Vec<String> {
 struct Case {
     ordering: CommitOrdering,
     flag: &'static str,
+    first_parent_only: bool,
     /// Use only some of the leaves as tips, as a branch filter does.
     subset: bool,
     limit: usize,
@@ -266,6 +267,9 @@ fn expected_git_hashes(repo: &TestRepo, case: &Case, tips: &[String]) -> Vec<Str
     let limit = case.limit.to_string();
     let author = case.author.map(|name| format!("--author={name} <"));
     let mut args = vec![case.flag, "-n", limit.as_str()];
+    if case.first_parent_only {
+        args.push("--first-parent");
+    }
     if let Some(author) = &author {
         args.push(author.as_str());
     }
@@ -311,11 +315,13 @@ fn disagreement_for_seed(case: &Case, clocks: Clocks, count: usize, seed: u64) -
     let options = WalkOptions {
         limit: case.limit,
         ordering: case.ordering,
+        first_parent_only: case.first_parent_only,
         authors: case.author.map(|name| vec![name.to_string()]),
         ..Default::default()
     };
     let mut got = engine_hashes(&repo, &tips, &options);
-    if case.ordering != CommitOrdering::Date && got == expected {
+    let reads_file = case.ordering != CommitOrdering::Date && !case.first_parent_only;
+    if reads_file && got == expected {
         got = check_with_commit_graph(&repo, &hashes, &tips, &options, &expected);
     }
     (got != expected).then(|| {
@@ -365,6 +371,7 @@ fn assert_clock_parity(
                 let case = Case {
                     ordering,
                     flag,
+                    first_parent_only: false,
                     subset,
                     limit,
                     author: *author,
@@ -398,6 +405,38 @@ fn date_order_matches_git_on_generated_histories() {
     // Author filters are left out: a filtered date-order walk reads commits in commit-time order
     // only as far as its page needs and does not re-rank them (see `uses_ranked_walk`).
     assert_parity(CommitOrdering::Date, "--date-order", &[None]);
+}
+
+#[test]
+fn first_parent_orders_match_git_on_generated_histories() {
+    require_git!();
+    // Only the first parent is followed, but a merge still comes before each of its other parents
+    // that another line of the page reaches.
+    for (ordering, flag) in [
+        (CommitOrdering::Date, "--date-order"),
+        (CommitOrdering::Topo, "--topo-order"),
+        (CommitOrdering::AuthorDate, "--author-date-order"),
+    ] {
+        for clocks in [Clocks::Ticking, Clocks::Equal, Clocks::Skewed] {
+            for (count, limit) in [(40, 1000), (320, 25)] {
+                let case = Case {
+                    ordering,
+                    flag,
+                    first_parent_only: true,
+                    subset: false,
+                    limit,
+                    author: None,
+                };
+                let (bad, first) = disagreements(&case, clocks, count, 4);
+                assert_eq!(
+                    bad,
+                    0,
+                    "{flag} {clocks:?} n={count} limit={limit}: {bad}/4 pages differ ({})",
+                    first.unwrap_or_default()
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -678,6 +717,7 @@ fn assert_single_clock_author_date_parity(clocks: Clocks) {
                 let case = Case {
                     ordering: CommitOrdering::AuthorDate,
                     flag: "--author-date-order",
+                    first_parent_only: false,
                     subset,
                     limit,
                     author,
