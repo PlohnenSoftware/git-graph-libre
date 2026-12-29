@@ -1090,7 +1090,7 @@ describe.concurrent("what a reset or rebase would destroy", () => {
     write(repo, "x/b", "mine");
     const ignored = await check(repo, reset("keep", "main"));
     expect(files(ignored, "fact.overwrites-untracked")).toEqual(["x/b"]);
-    git(["reset", "-q", "--keep", "main"], repo);
+    git(["reset", "-q", "--hard", "main"], repo);
     expect(fs.readFileSync(path.join(repo, "x", "b", "c", "d"), "utf8")).toBe("changed\n");
   });
 
