@@ -85,10 +85,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   upstream again at that click: a plan made for another state is refused and
   starts nothing. A second proposal while one is open, or while any other
   dialog is open, is refused too. `ggl window proposal --id` says what became
-  of a plan. The setting's description and the setup question now say that
-  `ggl` can reach open windows in this way.
-  Its trial merges write to a temporary scratch folder, not to the repository,
-  and run no merge driver.
+  of a plan. Showing one runs no program of the repository: its conflict
+  prediction writes only to a temporary folder and is unavailable where a
+  merge driver is configured. The setting's description and the setup question
+  now say that `ggl` can reach open windows in this way.
 - **Lost work finder for coding agents.** `ggl lost` lists stashes, dropped
   ones too, and commits that no branch, tag or other ref holds any more, such as
   reset-away and amended ones, filtered by path, message or time, each with the
