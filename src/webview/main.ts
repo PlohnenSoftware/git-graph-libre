@@ -9228,6 +9228,7 @@ class GitGraphView {
   private renderShowLoading(message = l10n.statusLoadingGraph) {
     this.pendingTableRender = false;
     hideDialogAndContextMenu();
+    this.refBadgePopover.close();
     document.body.classList.remove("unableToLoad");
     this.graph.clear();
     setStatusStrip("loading", message);
@@ -9240,6 +9241,7 @@ class GitGraphView {
   private renderShowError(message: string, reason: string | null) {
     this.pendingTableRender = false;
     hideDialogAndContextMenu();
+    this.refBadgePopover.close();
     document.body.classList.add("unableToLoad");
     this.graph.clear();
     setStatusStrip("error", l10n.statusError);

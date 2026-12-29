@@ -504,6 +504,13 @@ describe("commit table styles", () => {
     );
   });
 
+  it("lets a cut badge take its height from its content, like the others", () => {
+    // At 125% a 1px border is 0.8px, so a fixed height would stand out.
+    const cut = css.match(/^#commitTable \.refBadgeCut \{[^}]+\}/m)?.[0] ?? "";
+    expect(cut).toContain("height: auto;");
+    expect(cut).not.toMatch(/height: \d/);
+  });
+
   it("cuts the name of the first badge, and its remotes before that", () => {
     expect(css.match(/^#commitTable \.refBadgeCut \{[^}]+\}/m)?.[0] ?? "").toContain(
       "text-overflow: ellipsis;"

@@ -184,7 +184,8 @@
 /* The first badge always stays; wider than the column, its name is cut. */
 #commitTable .refBadgeCut {
   box-sizing: border-box;
-  height: 20px;
+  /* Not a number: a border is thinner than 1px at some zoom levels. */
+  height: auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }

@@ -68,6 +68,10 @@ change in review; D3 and D7 are the ones to look at.
 - `ELLIPSIS` in `src/webview/utils/git.ts` is an HTML entity. It shows as
   `&#8230;` when set through `textContent`.
 
+- At a fractional zoom a 1px border is thinner than 1px (0.8px at 125%), so a
+  badge with a fixed border-box height stands out by a device pixel. Emulated
+  device scaling doesn't show this; `--force-device-scale-factor` does.
+
 ## The problem
 
 When a commit's ref badges do not fit inside the Description column:

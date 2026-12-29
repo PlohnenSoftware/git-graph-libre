@@ -78,9 +78,11 @@ export class RefBadgeLayout {
   /** Take in rows whose badges were drawn again. */
   public refreshCells(cells: readonly HTMLElement[]): void {
     for (const cell of cells) this.rows.delete(cell);
+    const hadNoWidth = this.cellWidth === 0;
     // The width may have changed since the last callback; the other rows follow it too.
     this.resize();
-    this.measure(cells);
+    // Without a width until now, that measured every row, these included.
+    if (!hadNoWidth) this.measure(cells);
   }
 
   private resize(): void {

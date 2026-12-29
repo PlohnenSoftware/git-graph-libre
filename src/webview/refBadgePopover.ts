@@ -76,6 +76,10 @@ export class RefBadgePopover {
       })
     );
     this.bindBadges(popover);
+    // They scroll the list; the graph would go to another commit's details.
+    popover.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") event.stopPropagation();
+    });
     document.body.append(popover);
     this.popover = popover;
     this.anchor = anchor;

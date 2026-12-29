@@ -379,6 +379,35 @@ describe("ref badges that don't fit in the Description column (#120)", () => {
   });
 });
 
+describe("a table that is hidden when it is rendered", () => {
+  it("is measured once, also when a tag reply comes before the resize", async () => {
+    cellWidth = 0;
+    const sent = await boot();
+    expect(document.querySelector(".refBadgeMore")).toBeNull();
+
+    // A collapsed badge has no width, so a second measurement would believe it fits.
+    WIDTHS.unshift([".refBadgeCollapsed", () => 0]);
+    try {
+      cellWidth = 300;
+      receive({
+        command: "remoteTags",
+        requestId: latest(sent, "remoteTags").requestId,
+        repo: REPO,
+        tags: {},
+        unavailableRemotes: [],
+        error: null
+      });
+      expect(shown()).toEqual(["main", "+4"]);
+
+      resizeTo(900);
+    } finally {
+      WIDTHS.shift();
+    }
+    expect(shown()).toHaveLength(5);
+    expect(document.querySelector(".refBadgeMore, .refBadgeCollapsed")).toBeNull();
+  });
+});
+
 describe("the list behind +N", () => {
   it("shows the hidden badges in the lane color without opening the commit", async () => {
     const sent = await boot();
@@ -482,6 +511,71 @@ describe("the list behind +N", () => {
     document.dispatchEvent(new Event("scroll"));
     expect(list()).toBeNull();
   });
+});
+
+describe("the list behind +N and the rest of the graph", () => {
+  function pressInList(init: KeyboardEventInit) {
+    const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+    (list() ?? document.body).dispatchEvent(event);
+    return event;
+  }
+
+  it("closes when a refresh takes the table away, and stays closed when it fails", async () => {
+    const sent = await boot();
+    openList();
+    pressInList({ key: "r", ctrlKey: true });
+    expect(document.getElementById("loadingHeader")).not.toBeNull();
+    expect(list()).toBeNull();
+
+    receive({
+      command: "loadBranches",
+      requestId: latest(sent, "loadBranches").requestId,
+      branches: [],
+      head: null,
+      hard: true,
+      isRepo: true,
+      error: { message: "fatal: broken", stderr: null, exitCode: 128, task: null },
+      worktrees: [],
+      upstreams: {}
+    });
+    expect(document.body.classList.contains("unableToLoad")).toBe(true);
+    expect(list()).toBeNull();
+  });
+
+  it("closes when a background refresh fails", async () => {
+    const sent = await boot();
+    receive({ command: "refresh" } as GGL.ResponseMessage);
+    openList();
+    receive({
+      command: "loadBranches",
+      requestId: latest(sent, "loadBranches").requestId,
+      branches: [],
+      head: null,
+      hard: false,
+      isRepo: true,
+      error: { message: "fatal: broken", stderr: null, exitCode: 128, task: null },
+      worktrees: [],
+      upstreams: {}
+    });
+
+    expect(document.body.classList.contains("unableToLoad")).toBe(true);
+    expect(list()).toBeNull();
+  });
+
+  it.each(["ArrowDown", "ArrowUp"])(
+    "scrolls with %s while commit details are open",
+    async (key) => {
+      const sent = await boot();
+      row(key === "ArrowDown" ? HEAD : TAGGED).click();
+      const details = count(sent, "commitDetails");
+      expect(details).toBe(1);
+      openList();
+
+      expect(pressInList({ key }).defaultPrevented).toBe(false);
+      expect(count(sent, "commitDetails")).toBe(details);
+      expect(list()).not.toBeNull();
+    }
+  );
 });
 
 describe("with the setting off", () => {
