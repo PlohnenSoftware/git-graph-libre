@@ -90,12 +90,6 @@ export function loadCommitsDecline(input: EngineLoadCommitsInput): GraphLoadDecl
   const refs = engineLoadCommitsRefs(input);
   // `--glob=` is not understood by the engine's tip resolution.
   if (refs?.some((ref) => ref.startsWith("--glob="))) return "globPattern";
-  if (refs !== null) return null;
-  // On a show-all load the CLI adds `--reflog` / `git fsck --unreachable`,
-  // which have no engine equivalent at all. With explicit refs the CLI
-  // ignores both flags, so those loads stay on the engine.
-  if (input.includeReflog === true) return "reflog";
-  if (input.includeUnreachableCommits === true) return "unreachableCommits";
   return null;
 }
 
@@ -137,6 +131,8 @@ export type EngineCommit = {
   tags: EngineCommitTag[];
   remotes: EngineCommitRemote[];
   stash: EngineCommitStash | null;
+  /** Refs outside heads, tags and remotes pointing here, without `refs/`; absent when none. */
+  others?: string[];
 };
 
 /**
@@ -211,7 +207,8 @@ function isEngineCommit(value: unknown): value is EngineCommit {
     (commit.tags as unknown[]).every(isEngineCommitTag) &&
     Array.isArray(commit.remotes) &&
     (commit.remotes as unknown[]).every(isEngineCommitRemote) &&
-    (commit.stash === null || isEngineCommitStash(commit.stash))
+    (commit.stash === null || isEngineCommitStash(commit.stash)) &&
+    (commit.others === undefined || isStringList(commit.others))
   );
 }
 
@@ -308,6 +305,10 @@ function orderedRefs(commit: EngineCommit): GitRef[] {
     ...commit.remotes.map((remote) => ({
       ref: { hash: commit.hash, name: remote.name, type: "remote" } satisfies GitRef,
       refName: `refs/remotes/${remote.name}`
+    })),
+    ...(commit.others ?? []).map((name) => ({
+      ref: { hash: commit.hash, name, type: "other" } satisfies GitRef,
+      refName: `refs/${name}`
     }))
   ];
   named.sort((a, b) => compareRefNames(a.refName, b.refName));
@@ -396,6 +397,7 @@ export function buildLoadCommitsOptions(input: EngineLoadCommitsInput): string {
     showRemoteHeads: true,
     deferRemoteRefs: false,
     includeCommitsMentionedByReflogs: input.includeReflog === true,
+    includeUnreachableCommits: input.includeUnreachableCommits === true,
     onlyFollowFirstParent: input.onlyFollowFirstParent === true,
     commitOrdering: input.commitOrdering ?? "date",
     remotes: [],

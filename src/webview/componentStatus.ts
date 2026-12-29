@@ -357,8 +357,6 @@ const CLI_ROUTES: Record<Exclude<GraphLoadRoute, "engine">, () => string> = {
   unverified: () => l10n.componentStatusRouteUnverified,
   unavailable: () => l10n.componentStatusRouteUnavailable,
   handedBack: () => l10n.componentStatusRouteHandedBack,
-  reflog: () => l10n.componentStatusRouteReflog,
-  unreachableCommits: () => l10n.componentStatusRouteUnreachableCommits,
   globPattern: () => l10n.componentStatusRouteGlobPattern
 };
 

@@ -706,8 +706,6 @@
   "componentStatus.route.unverified": "Git 尚未確認此存放庫",
   "componentStatus.route.unavailable": "Rust 引擎無法使用",
   "componentStatus.route.handedBack": "由 Rust 引擎交回",
-  "componentStatus.route.reflog": "包含 reflog 提交",
-  "componentStatus.route.unreachableCommits": "包含無法到達的提交",
   "componentStatus.route.globPattern": "選擇了分支 glob 模式",
   "startup.checking": "正在檢查 Git 和存放庫…",
   "startup.retry": "重試",

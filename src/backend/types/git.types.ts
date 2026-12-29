@@ -4,7 +4,8 @@
 export type GitRef = {
   hash: string;
   name: string;
-  type: "head" | "tag" | "remote";
+  /** `other` is a ref outside heads, tags and remotes, named without its `refs/`. */
+  type: "head" | "tag" | "remote" | "other";
   /**
    * Only set on `tag` refs. `true` when the tag is an annotated tag object that
    * carries a signature block. Lightweight tags have no tag object and can never

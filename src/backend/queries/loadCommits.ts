@@ -215,11 +215,36 @@ export function toGitRef(
   return toGitTagRef(record, remoteTag.name);
 }
 
+/** Namespaces that are not "other": drawn anyway, or Git's own bookkeeping. */
+const notOtherRefPrefixes = [
+  "refs/heads/",
+  "refs/tags/",
+  remoteRefPrefix,
+  "refs/notes/",
+  "refs/prefetch/",
+  "refs/replace/"
+];
+
+/**
+ * A label for a ref outside heads, tags and remotes, such as a tool's backup
+ * under `refs/original/`; null for every other ref. The stash has rows of its
+ * own. The engine applies the same rule.
+ */
+function toOtherRef({ objectHash, peeledHash, refName }: ParsedRefRecord): GitRef | null {
+  if (refName === "refs/stash" || notOtherRefPrefixes.some((p) => refName.startsWith(p))) {
+    return null;
+  }
+  return { hash: peeledHash || objectHash, name: refName.substring(5), type: "other" };
+}
+
+/** Which refs a listing without patterns keeps, besides the branches. */
+type RefScope = { tags: boolean; remotes: boolean; others: boolean };
+
 function parseRefLines(
   stdout: string,
   hiddenRemotes: string[] | undefined,
   hiddenBranches: HiddenBranchMatcher,
-  tagsScanned: boolean
+  scope: RefScope
 ): GitRef[] {
   const records: ParsedRefRecord[] = [];
   const localTagObjects = new Map<string, string>();
@@ -227,6 +252,8 @@ function parseRefLines(
     if (line === "") continue;
     const record = parseRefRecord(line);
     if (record === null) continue;
+    if (!scope.tags && record.refName.startsWith("refs/tags/")) continue;
+    if (!scope.remotes && record.refName.startsWith(remoteRefPrefix)) continue;
     records.push(record);
     if (record.refName.startsWith("refs/tags/")) {
       localTagObjects.set(record.refName.substring(10), record.objectHash);
@@ -236,8 +263,10 @@ function parseRefLines(
   for (const record of records) {
     // Without the tag scan the local tags are unknown, and the engine shows no
     // tags at all then, so neither backend shows a remote-tracking one.
-    if (!tagsScanned && remoteTagNames(record.refName) !== null) continue;
-    const ref = toGitRef(record, hiddenRemotes, localTagObjects, hiddenBranches);
+    if (!scope.tags && remoteTagNames(record.refName) !== null) continue;
+    const ref =
+      toGitRef(record, hiddenRemotes, localTagObjects, hiddenBranches) ??
+      (scope.others ? toOtherRef(record) : null);
     if (ref !== null) refs.push(ref);
   }
   return refs;
@@ -249,12 +278,17 @@ async function getRefs(
   hiddenRemotes: string[] | undefined,
   hiddenBranches: string[] | undefined,
   showTags: boolean,
+  withOtherRefs: boolean,
   context: GitQueryContext
 ): Promise<QueryValue<GitRefData>> {
   try {
-    const refsArgs = ["for-each-ref", `--format=${buildRefFormat()}`, "refs/heads"];
-    if (showTags) refsArgs.push("refs/tags");
-    if (showRemoteBranches) refsArgs.push("refs/remotes");
+    const refsArgs = ["for-each-ref", `--format=${buildRefFormat()}`];
+    // Other refs have no pattern of their own: list everything and sort it out.
+    if (!withOtherRefs) {
+      refsArgs.push("refs/heads");
+      if (showTags) refsArgs.push("refs/tags");
+      if (showRemoteBranches) refsArgs.push("refs/remotes");
+    }
     const [headStdout, refsStdout] = await Promise.all([
       runGitRaw(git, {
         label: "loadCommits.head",
@@ -276,7 +310,7 @@ async function getRefs(
           refsStdout,
           hiddenRemotes,
           hiddenBranchMatcher(hiddenBranches),
-          showTags
+          { tags: showTags, remotes: showRemoteBranches, others: withOtherRefs }
         )
       },
       error: null
@@ -555,18 +589,34 @@ export async function loadCommits(
     readWorktrees: input.readWorktrees
   };
 
+  // "Unreachable" means reached by no branch, tag or remote, so a load of all
+  // refs with it on also starts from, and labels, the other refs.
+  const withOtherRefs = includeUnreachableCommits && refs === null;
   const refsPromise = getRefs(
     git,
     showRemoteBranches,
     hiddenRemotes,
     hiddenBranches,
     showTags || selectedTags !== null,
+    withOtherRefs,
     context
   );
-  const [unreachableHashes, worktreeHeadTips] = await Promise.all([
+  const stashPromise = loadStashGraphData(git, input, context);
+  const [unreachableHashes, worktreeHeadTips, otherRefTips] = await Promise.all([
     getUnreachableCommitHashes(includeUnreachableCommits, refs, context),
-    getOtherWorktreeHeadTips(git, refs, context)
+    getOtherWorktreeHeadTips(git, refs, context),
+    withOtherRefs
+      ? refsPromise.then((result) =>
+          result.value.refs.filter((ref) => ref.type === "other").map((ref) => ref.hash)
+        )
+      : []
   ]);
+  // A stash has a row of its own. A walk that reaches the stash commits would
+  // draw them, and what Git keeps behind them, a second time.
+  const stashResult = await stashPromise;
+  const behindStashes = new Set(
+    refs === null && (includeReflog || includeUnreachableCommits) ? stashResult.behind : []
+  );
   const sharedLogOptions = {
     authors: input.authors ?? null,
     useMailmap: input.useMailmap === true,
@@ -585,13 +635,16 @@ export async function loadCommits(
       ...sharedLogOptions,
       label: "loadCommits.log",
       refs,
-      maxCommits: maxCommits + 1,
-      additionalRefs: [...unreachableHashes, ...worktreeHeadTips]
+      maxCommits: maxCommits + 1 + behindStashes.size,
+      additionalRefs: [...new Set([...unreachableHashes, ...worktreeHeadTips, ...otherRefTips])]
     }),
     refsPromise
   ]);
   const refData = refsResult.value;
-  let rawCommits = logResult.value;
+  let rawCommits = withoutCommitsBehindStashes(logResult.value, behindStashes).slice(
+    0,
+    maxCommits + 1
+  );
   let detachedHeadError: GitQueryError | null = null;
   if (refs === null && refData.head !== null) {
     if (!hasLoadedHead(rawCommits, refData.head)) {
@@ -619,8 +672,7 @@ export async function loadCommits(
 
   await addUnsavedChangesCommit(git, commits, refData, showUncommittedChanges, context);
   const commitNodes = createCommitNodes(commits, refData);
-  const stashNodes = await loadStashGraphNodes(git, input, context);
-  const nodesWithStashes = insertStashNodes(commitNodes, stashNodes);
+  const nodesWithStashes = insertStashNodes(commitNodes, stashResult.value);
 
   return {
     commits: nodesWithStashes,
@@ -638,14 +690,25 @@ export async function loadCommits(
  * `loadRepoInfo` load, and losing the whole graph over a pendant row would be
  * the wrong trade.
  */
-async function loadStashGraphNodes(
+async function loadStashGraphData(
   git: SimpleGit,
   input: LoadCommitsInput,
   context: GitQueryContext
-): Promise<GitStash[]> {
-  if (input.showStashes !== true) return [];
-  const result = await loadStashes(git, context, "loadCommits.stashes");
-  return result.value;
+): Promise<{ value: GitStash[]; behind: string[] }> {
+  if (input.showStashes !== true) return { value: [], behind: [] };
+  return loadStashes(git, context, "loadCommits.stashes");
+}
+
+/**
+ * The walk without the stash commits and what is behind them, except where a
+ * commit that stays builds on one.
+ */
+function withoutCommitsBehindStashes(commits: GitLogEntry[], behind: Set<string>): GitLogEntry[] {
+  if (behind.size === 0) return commits;
+  const builtOn = new Set(
+    commits.filter((commit) => !behind.has(commit.hash)).flatMap((commit) => commit.parentHashes)
+  );
+  return commits.filter((commit) => !behind.has(commit.hash) || builtOn.has(commit.hash));
 }
 
 /**

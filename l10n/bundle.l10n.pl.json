@@ -706,8 +706,6 @@
   "componentStatus.route.unverified": "Git jeszcze nie potwierdził tego repozytorium",
   "componentStatus.route.unavailable": "silnik Rust niedostępny",
   "componentStatus.route.handedBack": "przekazane z powrotem przez silnik Rust",
-  "componentStatus.route.reflog": "uwzględniane są commity z refloga",
-  "componentStatus.route.unreachableCommits": "uwzględniane są nieosiągalne commity",
   "componentStatus.route.globPattern": "wybrano wzorzec glob gałęzi",
   "startup.checking": "Sprawdzanie Git i repozytoriów…",
   "startup.retry": "Spróbuj ponownie",

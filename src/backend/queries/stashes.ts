@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import type { SimpleGit } from "simple-git";
 
 import type { GitQueryError, GitStash } from "@/backend/types";
@@ -15,6 +17,11 @@ type StashQueryContext = {
 
 export type StashQueryResult = {
   value: GitStash[];
+  /**
+   * Every stash commit and the commits Git keeps behind it (the index and the
+   * untracked files). A graph that draws stash rows leaves these out of its walk.
+   */
+  behind: string[];
   error: GitQueryError | null;
 };
 
@@ -25,10 +32,11 @@ export function parseStashIndex(ref: string): number | null {
   return Number.isNaN(index) ? null : index;
 }
 
-function parseStashes(stdout: string): GitStash[] {
+function parseStashes(stdout: string): Omit<StashQueryResult, "error"> {
   const fields = stdout.split(gitFieldSeparatorOutput);
   if (fields.at(-1) === "") fields.pop();
   const stashes: GitStash[] = [];
+  const behind: string[] = [];
   for (let i = 0; i + stashFieldCount - 1 < fields.length; i += stashFieldCount) {
     const ref = fields[i];
     const index = parseStashIndex(ref);
@@ -38,7 +46,8 @@ function parseStashes(stdout: string): GitStash[] {
     // The parent list leads with the commit the stash was taken from; the
     // index and untracked commits behind it are deliberately not linked (see
     // the stash-row injection in loadCommits).
-    const sourceHash = fields[i + 4].split(" ")[0];
+    const [sourceHash, ...rest] = fields[i + 4].split(" ");
+    behind.push(fields[i + 1], ...rest);
     stashes.push({
       index,
       ref,
@@ -48,7 +57,7 @@ function parseStashes(stdout: string): GitStash[] {
       sourceHash: sourceHash === "" || sourceHash === undefined ? null : sourceHash
     });
   }
-  return stashes;
+  return { value: stashes, behind };
 }
 
 /**
@@ -76,8 +85,8 @@ export async function loadStashes(
       repo: context.repo,
       record: context.record
     });
-    return { value: parseStashes(stdout), error: null };
+    return { ...parseStashes(stdout), error: null };
   } catch (error: unknown) {
-    return { value: [], error: toGitQueryError(error, "Unable to load repository stashes") };
+    return { value: [], behind: [], error: toGitQueryError(error, "Unable to load repository stashes") };
   }
 }

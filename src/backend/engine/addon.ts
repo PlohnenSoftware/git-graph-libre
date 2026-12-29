@@ -79,8 +79,11 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * history, and declines textconv drivers and `diff.indentHeuristic=false`.
  * It shows names as the mailmap says in the graph, the details, the author
  * list and Find when asked; before, a `.mailmap` declined the graph load.
+ * `2.0.5` serves a graph that includes reflog or unreachable commits, also
+ * draws and names the commits only another ref holds, and links gitoxide
+ * `5ead4faa`.
  */
-export const EXPECTED_ENGINE_VERSION = "2.0.4";
+export const EXPECTED_ENGINE_VERSION = "2.0.5";
 
 /**
  * The napi surface slice 16.3 uses. Extended read by read in later slices —
