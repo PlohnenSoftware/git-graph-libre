@@ -49,7 +49,7 @@ export type RefBadgeLayoutHost = {
 };
 
 export class RefBadgeLayout {
-  private rows = new Map<HTMLElement, MeasuredRow>();
+  private readonly rows = new Map<HTMLElement, MeasuredRow>();
   private markerWidths: MarkerWidths = { ellipsis: 0, byDigits: [] };
   private cellPadding = 0;
   private badgeGap = 0;
