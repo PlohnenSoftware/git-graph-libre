@@ -57,7 +57,8 @@ vi.mock("@/avatarManager", () => ({
   }
 }));
 
-vi.mock("@/backend/gitClient", () => ({
+vi.mock("@/backend/gitClient", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/backend/gitClient")>()),
   gitClientFactory: () => ({ setGitPath: vi.fn(), getInstance: {} })
 }));
 
