@@ -397,6 +397,41 @@ describe.concurrent("check against the accepted rules", () => {
     );
   });
 
+  it("does not guess what an old file does with a named branch either", async () => {
+    const repo = freshRepo();
+    await accept(repo, { protectedBranches: ["origin/main"] });
+    git(["remote", "remove", "origin"], repo);
+    fs.mkdirSync(path.join(repo, ".git", "remotes"));
+    write(repo, ".git/remotes/origin", "URL: ../origin.git\nPush: +refs/heads/*:refs/heads/*\n");
+    const steps: Step[] = [
+      { operation: "push", to: "main", force: "plain" },
+      { operation: "push", remote: "origin", to: "main", force: "plain" },
+      { operation: "push", to: "main", delete: true }
+    ];
+    for (const step of steps) {
+      const result = await check(repo, step);
+      expect(result).toMatchObject({ policyAllows: false, branches: null });
+      expect(rulesOf(result)).toContain("fact.destination");
+    }
+  });
+
+  it("pushes a named branch to a named remote, whatever push.default says", async () => {
+    const repo = freshRepo();
+    await accept(repo, PROTECT_MAIN);
+    git(["switch", "-q", "-c", "topic"], repo);
+    git(["config", "push.default", "matching"], repo);
+    expect((await check(repo, { operation: "push" })).branches).toBeNull();
+    const named = await check(repo, { operation: "push", branch: "topic", remote: "origin" });
+    expect(named).toMatchObject({ policyAllows: true, branches: ["topic", "origin/topic"] });
+    const forced = await check(repo, {
+      operation: "push",
+      branch: "main",
+      remote: "origin",
+      force: "plain"
+    });
+    expect(forced.policyAllows).toBe(false);
+  });
+
   it("says when a delete on the remote takes commits that nothing else holds", async () => {
     const repo = freshRepo();
     const step: Step = { operation: "push", to: "topic", delete: true };

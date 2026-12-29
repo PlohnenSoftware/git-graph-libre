@@ -595,9 +595,6 @@ async function configuredDestination(
   if (refspecs !== null) {
     return { unknown: `remote.${remote}.push decides what is pushed`, forces: true };
   }
-  if (await isInOldFile(session, remote)) {
-    return { unknown: `${remote} is set up in an old file, which is not read`, forces: true };
-  }
   if (branch === null) return { unknown: "HEAD is detached; name the branch with --to" };
   const mode = (await configValue(session, "push.default"))?.toLowerCase() ?? "simple";
   const merge = await configValue(session, `branch.${branch}.merge`);
@@ -617,9 +614,13 @@ async function configuredDestination(
       `the upstream is ${remote}/${upstream}: Git refuses a plain push when the names differ`
     );
   }
-  // Git pushes a symbolic ref under the name of the branch that it stands for.
+  return { branch: await pushedName(session, branch) };
+}
+
+/** The name a branch is pushed under: a symbolic ref goes by what it stands for. */
+async function pushedName(session: Session, branch: string): Promise<string> {
   const ref = await refOf(session, branch);
-  return { branch: ref.startsWith("refs/heads/") ? shortName(ref) : branch };
+  return ref.startsWith("refs/heads/") ? shortName(ref) : branch;
 }
 
 async function givenDestination(session: Session, to: string): Promise<Destination> {
@@ -708,7 +709,13 @@ async function pushFacts(
   if (step.branch === undefined && session.stopped?.kind === "rebase") noteStopped(session);
   const remote = step.remote ?? (await pushRemote(session, branch));
   const remotes = (await session.git(["remote"])).split("\n").filter(Boolean);
-  if (step.remote !== undefined && step.remote !== "." && !remotes.includes(step.remote)) {
+  const oldFile = await isInOldFile(session, remote);
+  if (
+    step.remote !== undefined &&
+    step.remote !== "." &&
+    !remotes.includes(step.remote) &&
+    !oldFile
+  ) {
     throw new AgentError("bad_input", `Not a remote of this repository: ${step.remote}`);
   }
   // Git's configuration can hold a URL or a folder in place of a name.
@@ -721,9 +728,18 @@ async function pushFacts(
   let destination: Destination;
   if (mirror) {
     destination = { unknown: `${remote} is a mirror: every ref is overwritten`, forces: true };
+  } else if (oldFile) {
+    // Its own lines can send a named branch elsewhere, or force it.
+    destination = {
+      unknown: `${remote} is set up in an old file, which is not read`,
+      forces: true
+    };
   } else if (step.to !== undefined) destination = await givenDestination(session, step.to);
   else if (deleting && branch !== null) destination = { branch };
-  else destination = await configuredDestination(session, remote, branch);
+  else if (step.branch !== undefined && step.remote !== undefined && branch !== null) {
+    // `git push <remote> <branch>` names what goes where; nothing else decides.
+    destination = { branch: await pushedName(session, branch) };
+  } else destination = await configuredDestination(session, remote, branch);
 
   let force: Facts["force"] = deleting ? null : (step.force ?? null);
   if (force !== null) {
