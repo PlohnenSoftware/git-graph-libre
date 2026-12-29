@@ -6,7 +6,7 @@ summary: >-
 
 # AT13 — Handoff package
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT07, AT09
 
@@ -36,12 +36,12 @@ Each part's limit and failure shows; the purpose is marked as the caller's.
   Sonnet 5.6 run wrote the code, tests and README and CHANGELOG text and was
   interrupted; this run reviewed, verified and fixed them.
 - **Branch and commits:** `agent/AT13`
-  - `79d6d350 G docs(agents): claim the handoff package slice (AT13)`
-  - `9d6409bd G feat(agents): build a handoff package with ggl (AT13)`
-  - `e247ace6 G docs(agents): describe ggl handoff (AT13)`
-  - `e99a946e G fix(agents): keep the handoff text whole for odd repository data (AT13)`
-  - `d2560e80 G docs(agents): report the handoff package slice (AT13)`
-  - `135b6c60 G fix(agents): show the work that HEAD hides in a handoff (AT13)`
+  - `dcd3248d G docs(agents): claim the handoff package slice (AT13)`
+  - `95ea8b7d G feat(agents): build a handoff package with ggl (AT13)`
+  - `a4ca8ac9 G docs(agents): describe ggl handoff (AT13)`
+  - `03e75169 G fix(agents): keep the handoff text whole for odd repository data (AT13)`
+  - `be8e361e G docs(agents): report the handoff package slice (AT13)`
+  - `64635741 G fix(agents): show the work that HEAD hides in a handoff (AT13)`
   - this report's commit
 - **Pull request:** none; this run does not push.
 - **Changelog and docs:** "Handoff packages for coding agents" under
@@ -53,10 +53,10 @@ Each part's limit and failure shows; the purpose is marked as the caller's.
 - **Tests added or changed:** `handoff.test.ts`, 39 tests, new; the command and
   tool lists in `cli.test.ts` and `mcp.test.ts`. `tests/backend/agent`: 393
   tests in 20 files after the change.
-- **Review:** an independent Claude Opus review of `d2560e80` (passed on by the
+- **Review:** an independent Claude Opus review of `be8e361e` (passed on by the
   coordinating agent) found four must-fix points and several minor ones; fixed
-  in `135b6c60`. 13 tests of that commit fail on the code before it.
-- **Gates**, at `135b6c60`:
+  in `64635741`. 13 tests of that commit fail on the code before it.
+- **Gates**, at `64635741`:
   - `vitest run --project backend tests/backend/agent` on Linux: 393 passed;
   - `handoff.test.ts` on Windows: 39 passed;
   - `tsc --noEmit` for `src`, `src/webview` and `tests` (Windows): passed;
