@@ -12548,6 +12548,7 @@ function showDialog(
   const replaced = dialogDismissCallback;
   dialogDismissCallback = null;
   replaced?.();
+  settleDialogFocus();
   dialogBacking.className = "active";
   dialog.className = "active";
   const dismissClass = actionName === null ? "dialogBtn dialogBtnPrimary" : "dialogBtn";
@@ -12566,8 +12567,18 @@ function showDialog(
   dialogMenuSource = sourceElem;
   if (dialogMenuSource !== null) dialogMenuSource.classList.add("dialogActive");
 }
+/**
+ * Takes the focus out of the dialog before its content is removed. Removing a
+ * focused field that was edited makes Chromium fire its `change` right then,
+ * and the form's handler would mark the emptied dialog as open again.
+ */
+function settleDialogFocus() {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && dialog.contains(active)) active.blur();
+}
 function hideDialog() {
   destroyActiveRebaseEditor();
+  settleDialogFocus();
   dialogBacking.className = "";
   dialog.className = "";
   dialog.innerHTML = "";

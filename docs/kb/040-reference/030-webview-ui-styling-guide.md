@@ -162,6 +162,11 @@ may not define the token):
   when the graph tab is shown again. A change to an object captured earlier is
   sent but not shown, and the next save overwrites it. Capture the repository's
   path and call `updateRepoState(repo, update)`.
+- **A dialog gives up the focus before it is emptied** (`2026-12-29`,
+  `settleDialogFocus()`). Chromium fires `change` on an edited, focused field
+  while it is being removed. Handled after the dialog was hidden, that event
+  marked it active again and left an empty panel after Esc. The test DOM doesn't
+  fire it, so check changes here in a real browser.
 - **Picking several of many uses the `checklist` input** (`2026-12-05`,
   multi-merge; `src/webview/dialogChecklist.ts`). A filter field sits over a
   capped (220px), scrolling block of shared `.checkRow` rows, so the dialog's

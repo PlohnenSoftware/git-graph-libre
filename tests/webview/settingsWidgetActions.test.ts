@@ -654,6 +654,29 @@ describe("repository settings dialogs", () => {
     });
   }
 
+  // Chromium fires `change` when an edited field loses the focus, also when that
+  // is because the field is being removed. Only the blur exists in this DOM.
+  it("stays closed when Escape is pressed in an edited field", async () => {
+    await bootWithSettingsOpen();
+    click("settingsEditIssueLinking");
+    const input = field(0);
+    const dialog = document.getElementById("dialog");
+    let openAtChange: string | undefined;
+    input.addEventListener("blur", () => {
+      openAtChange = dialog?.className;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    input.focus();
+    enter(0, "#(\\d+)x");
+    input.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape", bubbles: true }));
+
+    expect(openAtChange).toBe("active");
+    expect(dialog?.className).toBe("");
+    expect(document.getElementById("dialogBacking")?.className).toBe("");
+    expect(dialogIsOpen()).toBe(false);
+    expect(saves()).toHaveLength(0);
+  });
+
   it.each([
     ["settingsEditRepoName", 0, "Renamed"],
     ["settingsEditIssueLinking", 1, "https://new.test/issues/$1"],
