@@ -6,7 +6,7 @@ summary: >-
 
 # AT18 — Propose a rebase
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT17
 
@@ -100,16 +100,16 @@ default (the README says so).
 ## Report
 
 - **Agent / date:** Claude Opus 5.6 (claim, design and the implementation in
-  `9b17077a`, interrupted), finished and verified by Muse Code Wonder-Full
+  `a14c9b47`, interrupted), finished and verified by Muse Code Wonder-Full
   (`muse-wonder-full-1.0`), 2026-12-28 21:58
 - **Branch and commits:** `agent/AT18`
-  - `0ff0eef2 G` docs(kb): claim the propose-rebase slice (AT18)
-  - `7e07f8cc G` docs(kb): write down how a proposed rebase travels (AT18)
-  - `9b17077a G` WIP interupted session (the implementation; kept as it was)
-  - `f7c43020 G` test(agents): give the proposed-rebase commits a change each (AT18)
-  - `7a7d4c4c G` docs(agents): describe the proposed rebase in the README (AT18)
-  - `7ccfd8ec G` docs(changelog): note the proposed rebase for agents (AT18)
-  - `06d98deb G` docs(kb): name the proposal desk in the layer map (AT18)
+  - `3e078785 G` docs(kb): claim the propose-rebase slice (AT18)
+  - `1a6631f4 G` docs(kb): write down how a proposed rebase travels (AT18)
+  - `a14c9b47 G` WIP interupted session (the implementation; kept as it was)
+  - `685015d2 G` test(agents): give the proposed-rebase commits a change each (AT18)
+  - `57bc0d8c G` docs(agents): describe the proposed rebase in the README (AT18)
+  - `9e8d5fbe G` docs(changelog): note the proposed rebase for agents (AT18)
+  - `cab9734f G` docs(kb): name the proposal desk in the layer map (AT18)
   - the commit with this report
 - **Pull request:** none; the target is `agents`, and nothing was pushed
 - **Changelog and docs:** `CHANGELOG.md` `[Unreleased]` "An agent can propose
@@ -155,7 +155,7 @@ default (the README says so).
   all five bundles); `docs/kb/housekeeping.mjs --check`, passes;
   `node esbuild.js`, builds. Not run: coverage (the integrator's wave gate),
   the engine arm (no engine change). Sonar: integrator
-  - Linux laptop, at `06d98deb`: `tests/backend/agent`, 442 passed
+  - Linux laptop, at `cab9734f`: `tests/backend/agent`, 442 passed
     (20 files); `tests/webview/rebaseEditor`,
     `tests/webview/webviewPanel.test.ts`,
     `tests/backend/extension/rebaseEditorHandler.test.ts` and
@@ -172,7 +172,7 @@ default (the README says so).
   - First run of the interrupted work: the end-to-end click test failed
     because its commits were empty and the runner's message amend refuses a
     commit that would be empty (reproduced with plain Git); fixed by
-    `f7c43020`, see Deviations
+    `685015d2`, see Deviations
 - **Acceptance:** "A moved HEAD, a changed ref, a closed dialog, a second
   proposal and injected verbs are each refused and tested."
   - Moved HEAD: met — refused on arrival (`changed`) and at the click
@@ -206,7 +206,7 @@ default (the README says so).
     the workspace's trust and the trust list, on arrival and again at the
     click. Wiring the accepted policy in there is owed when AT10 lands
     (wave 4, before this slice's wave 5)
-  - The interrupted commit `9b17077a` touches files outside the *Touch*
+  - The interrupted commit `a14c9b47` touches files outside the *Touch*
     list, and was kept as it was: the channel's client and server, the
     `window` command and its new `windowNotes.ts`, `batch` and the command
     type (`asksPerson`), `mcp.ts`, the agent instructions, `extension.ts`,
@@ -225,9 +225,9 @@ default (the README says so).
     editor; whether the amend should carry `--allow-empty` is left below
   - The WIP commit's subject follows no slice format; the commits were to
     stay as they are
-- **Review round (after `06bc57f1`):** fixed by Muse Code Wonder-Full in
-  `f63fd077`, `eb89f1c9`, `52150d10`, `e4626ddb`, `e798b264`, `37d31f87` and
-  the formatting in `46f30f00` (29 files, +1,046/−107 over the session's
+- **Review round (after `09e4cc48`):** fixed by Muse Code Wonder-Full in
+  `90f64991`, `1d33970d`, `b5b80b75`, `34da96d6`, `4b5e244d`, `e076eb13` and
+  the formatting in `c544e7a5` (29 files, +1,046/−107 over the session's
   starting commit, this page and `CHANGELOG.md` excluded). The five must-fix
   findings and minors 6 to 14 are addressed as described under Design, each
   with a test that fails without it; no listed minor was left unfixed.
@@ -242,10 +242,10 @@ default (the README says so).
   (534 passed, 10 skipped of 544) and `tests/webview/rebaseEditor`
   (112 passed). The last two commits before this page were verified locally
   only; their laptop run is still owed
-- **Re-review round (after `c85aaf50`, `2026-12-29`):** Muse Code
+- **Re-review round (after `08271354`, `2026-12-29`):** Muse Code
   Wonder-Full took over the minor findings from uncommitted work in this
-  worktree, checked it, finished it and committed it as `db62f321`,
-  `17631358`, `c31086f4`, `6bf3f478` and `fa91c63b` (22 files, +251/−69,
+  worktree, checked it, finished it and committed it as `0b63a64f`,
+  `58946277`, `cface9b3`, `690684cc` and `26ae8b2d` (22 files, +251/−69,
   this page excluded), each `G`. Fixed: the click compares the tree and
   the stored message of every range commit; plan files and standard
   input accept UTF-8 or UTF-16 with their byte order mark and refuse
@@ -254,7 +254,7 @@ default (the README says so).
   as HEAD; a commit or checkout in the gap now reaches the agent as
   `refused` with reason `head` or `branch`, explained in words, and the
   person reads the matching refusal. Not fixed in code, because
-  `c85aaf50` had already done them: the merge-driver refusal, the
+  `08271354` had already done them: the merge-driver refusal, the
   scratch object folder and the no-fetch rule are scoped to proposed
   plans, so the person's own prediction merges as the rebase would, with
   the right text instead of "requires Git 2.45", and a partial clone

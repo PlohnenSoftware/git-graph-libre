@@ -4,13 +4,14 @@ summary: >-
   AT21 build the 25 ideas of "Tools for AI coding agents", and the other
   unfinished slices (RM3, RM4, RM8, OI3, OI5) are placed in the same order.
   Holds the slice table, dependencies, shared files, PR order, gates and the
-  integration log. AT00 to AT09, AT11, AT12 and AT14 to AT17 are integrated on `agents`.
+  integration log. AT00 to AT18 are integrated on `agents`.
 ---
 
 # Agent tools (GGL4Agents)
 
-Status: in progress (`2026-12-28`). AT00 to AT09, AT11, AT12 and AT14 to
-AT17 are integrated on `agents`. AT10, AT13 and AT18 are being built. The
+Status: in progress (`2026-12-29`). AT00 to AT18 are integrated on `agents`;
+AT19 and AT20 are next. Owed: the AT10 policy in the AT18 proposal desk, and
+the wave gate with coverage and SonarQube. The
 maintainer asked for
 multi-agent implementation, which replaces "no slices for now" in the memorandum
 "Tools for AI coding agents (`2026-12-25`)" (Future work). That page stays the
@@ -136,6 +137,7 @@ Slices before `2026-12-28` were integrated without an entry here.
 | `2026-12-28` | AT09 | `6d967b6c` | Claude Sonnet 5.6, fixes too | Independent review (Claude Opus 5.6) with 5,710 generated histories: 2 must-fix findings, the worst a false `likely` when the target moved a file to a name with `merge=union`. The integrator repeated the reviewer's probes on the fixed code |
 | `2026-12-29` | AT10 | `ec34a685` | Claude Sonnet and Opus 5.6; fixes by Claude Opus 5.6 and Muse Code | Claude Opus 5.6 review: 6 must-fix findings, the worst a force push of a protected branch allowed under an alias. Muse Code review of the fixes: more of the same, the worst a protected branch deleted on the remote. The last fixes had no independent review; `tests/backend/agent` passed on Linux (470, 2 skipped) |
 | `2026-12-29` | AT13 | `38ad0daa` | Muse Code and Claude Sonnet 5.6; see its report | Claude review: the findings were fixed and reported; the fixes had no second review. `tests/backend/agent` passed on Linux (509, 2 skipped) |
+| `2026-12-29` | AT18 | `5188cc7b` | Muse Code; fixes by Muse Code and Claude Opus 5.6 | Claude Opus 5.6 reviewed twice (5 and then 3 must-fix findings); Muse Code reviewed the last fixes and rated them ready. Owed: `propose-rebase` does not yet apply the AT10 policy |
 
 On Linux with Git 2.98.0, `tests/backend/agent` passes after AT12 (258 tests),
 and with `agentTools` and `gitPathRescan` after AT17 (343 tests).
