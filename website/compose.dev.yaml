@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Local use only. From the repository root:
+#   docker compose -f website/compose.dev.yaml up              live reload, http://127.0.0.1:3000
+#   docker compose -f website/compose.dev.yaml up --build preview   release image, http://127.0.0.1:3001
+# The container's packages live in volumes, so they never replace the host's
+# node_modules.
+
+name: git-graph-libre-website-dev
+
+services:
+  dev:
+    image: node:24-alpine
+    working_dir: /repo
+    environment:
+      CI: "true"
+      ASTRO_TELEMETRY_DISABLED: "1"
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      # File change events don't cross a Windows or macOS bind mount.
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "500"
+    command:
+      - sh
+      - -c
+      - >-
+        corepack enable &&
+        pnpm install --frozen-lockfile --filter git-graph-libre-website --store-dir /pnpm-store --ignore-scripts &&
+        cd website &&
+        node scripts/generate-reference.mjs &&
+        exec node_modules/.bin/astro dev --host 0.0.0.0 --port 3000
+    init: true
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ..:/repo
+      - root_modules:/repo/node_modules
+      - website_modules:/repo/website/node_modules
+      - pnpm_store:/pnpm-store
+
+  # The image a release publishes, built from the working tree.
+  preview:
+    profiles: [preview]
+    build:
+      context: ..
+      dockerfile: website/Dockerfile
+    environment:
+      CUSTOM_SCRIPT_SRC: ${CUSTOM_SCRIPT_SRC:-}
+    read_only: true
+    tmpfs:
+      - "/run/site:size=64m,uid=65532,gid=65532,noexec,nosuid,nodev"
+    ports:
+      - "127.0.0.1:3001:3000"
+
+volumes:
+  root_modules:
+  website_modules:
+  pnpm_store:

@@ -4,6 +4,26 @@ The documentation site, built with Astro Starlight into a static image. Pages
 are in `src/content/docs/`. The settings and commands pages are generated from
 the extension's `package.json` and are not committed.
 
+To read and edit the site with live reload, run this from the repository root
+and open <http://127.0.0.1:3000>. It only needs Docker:
+
+```bash
+docker compose -f website/compose.dev.yaml up
+```
+
+Stop it with Ctrl+C. `docker compose -f website/compose.dev.yaml --profile
+preview down` removes the containers. The first start installs the packages into Docker volumes, so the host's
+`node_modules` stays as it is. The settings and commands pages are generated at
+start: restart after changing the extension's manifest or strings.
+
+To see the image a release publishes, on <http://127.0.0.1:3001>:
+
+```bash
+docker compose -f website/compose.dev.yaml up --build preview
+```
+
+Without Docker Compose:
+
 ```bash
 pnpm install
 pnpm --filter git-graph-libre-website run dev      # local preview
