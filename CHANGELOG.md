@@ -17,6 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   branch at the commit, compares it, or copies the full ref name — there is
   nothing to check out, push or delete.
 
+### Changed
+
+- The Rust engine now serves graph loads with **Include reflog** and
+  **Include unreachable commits** on.
+
+### Fixed
+
+- A stash whose base is on no branch is drawn.
+- A stash commit that a branch holds is drawn once.
+- A damaged unreachable commit no longer empties the graph.
+- **Follow First Parent Only** lists a merge before its other parents.
+
 ## [1.15.1] - 2026-12-30
 
 ### Fixed
