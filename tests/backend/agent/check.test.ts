@@ -323,6 +323,46 @@ describe.concurrent("check against the accepted rules", () => {
     expect((await check(repo, steps[0])).policyAllows).toBe(false);
   });
 
+  it("protects a branch on the remote under the names that stand for it here", async () => {
+    const repo = freshRepo();
+    git(["init", "-q", "--bare", "../origin.git"], repo);
+    await accept(repo, { protectedBranches: ["trunk"] });
+    git(["symbolic-ref", "refs/heads/middle", "refs/heads/main"], repo);
+    git(["symbolic-ref", "refs/heads/trunk", "refs/heads/middle"], repo);
+    // Deleting `main` or `middle` there deletes the branch `trunk` names here.
+    for (const to of ["main", "middle", "trunk"]) {
+      const result = await check(repo, { operation: "push", to, delete: true });
+      expect(result.policyAllows).toBe(false);
+      expect(result.branches).toEqual(expect.arrayContaining(["trunk", "origin/trunk"]));
+    }
+    expect(
+      (await check(repo, { operation: "push", to: "main", force: "plain" })).policyAllows
+    ).toBe(false);
+
+    // The name of a stand-in is a branch of its own on the remote, not its target.
+    await accept(repo, PROTECT_MAIN);
+    git(["switch", "-q", "-c", "topic"], repo);
+    git(["push", "-q", "origin", "main", "topic:trunk"], repo);
+    const pushed = await check(repo, { operation: "push", to: "trunk", force: "plain" });
+    expect(pushed).toMatchObject({ policyAllows: true, branches: ["trunk", "origin/trunk"] });
+    const deleting = await check(repo, { operation: "push", to: "trunk", delete: true });
+    expect(deleting).toMatchObject({ policyAllows: true, branches: ["trunk", "origin/trunk"] });
+    git(["push", "-q", "origin", ":trunk"], repo);
+    expect(output(repo, ["ls-remote", "origin"])).toMatch(/refs\/heads\/main$/);
+    expect(output(repo, ["ls-remote", "origin"])).not.toContain("trunk");
+  });
+
+  it("protects a branch with no commit yet under a name that stands for it", async () => {
+    const repo = gitPath(tempDir(), "work");
+    git(["init", "-q", "-b", "main", repo], tempDir());
+    await accept(repo, { protectedBranches: ["trunk"], forbidOnProtected: ["commit"] });
+    expect((await check(repo, { operation: "commit" })).policyAllows).toBe(true);
+    // No ref can be listed before the first commit, the stand-in included.
+    git(["symbolic-ref", "refs/heads/trunk", "refs/heads/main"], repo);
+    const result = await check(repo, { operation: "commit" });
+    expect(result).toMatchObject({ policyAllows: false, branches: ["main", "trunk"] });
+  });
+
   it("knows a remote under its other names", async () => {
     const repo = freshRepo();
     await accept(repo, { protectedBranches: ["origin/main"], forbidOnProtected: ["push"] });

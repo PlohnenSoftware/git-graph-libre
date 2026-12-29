@@ -246,26 +246,123 @@ async function refOf(session: Session, branch: string): Promise<string> {
   return (await readOptional(session.git, ["symbolic-ref", "-q", ref], [1, 128]))?.trim() ?? ref;
 }
 
+/** Loose branch refs read for the ones a listing omits; above this the answer is "not known". */
+const LOOSE_REF_LIMIT = 10_000;
+
+const refKey = (ref: string) => ref.toLowerCase();
+
+const shortNames = (names: string[]) => [
+  ...new Set(names.map((name) => shortName(name).replace(/^refs\/remotes\//, "")))
+];
+
 /**
- * Every name of a local branch: a commit under one of them moves all. These are
- * the name itself, the ref it stands for, and the branches that stand for that.
+ * The symbolic branch refs, each with the ref it stands for next; null when they
+ * can't all be read. A listing omits one whose branch has no commit and says
+ * only what it stands for in the end, so the loose files are read too: a
+ * symbolic ref is never packed, and its file names the next ref.
  */
-async function namesOf(session: Session, branch: string): Promise<string[]> {
-  const { git, head } = session;
-  const ref = await refOf(session, branch);
-  const names = [branch, ref];
-  const listed = await git(["for-each-ref", "--format=%(symref) %(refname)", "refs/heads"]);
+async function symrefs(session: Session): Promise<Map<string, string> | null> {
+  const found = new Map<string, string>();
+  const folder = path.join(session.repo.commonDir, "refs", "heads");
+  const folders = [""];
+  let seen = 0;
+  for (let at = folders.pop(); at !== undefined; at = folders.pop()) {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(path.join(folder, at), { withFileTypes: true });
+    } catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT" && at === "") break;
+      return null;
+    }
+    for (const entry of entries) {
+      const name = at === "" ? entry.name : `${at}/${entry.name}`;
+      if (entry.isDirectory()) folders.push(name);
+      else if (entry.isFile()) {
+        if (++seen > LOOSE_REF_LIMIT) return null;
+        let first: string;
+        try {
+          first = fs.readFileSync(path.join(folder, name), "utf8").split("\n")[0];
+        } catch {
+          return null;
+        }
+        if (first.startsWith("ref: ")) found.set(`refs/heads/${name}`, first.slice(5).trim());
+      }
+    }
+  }
+  const listed = await session.git(["for-each-ref", "--format=%(symref) %(refname)", "refs/heads"]);
   for (const line of listed.split("\n")) {
     const [target, name] = line.split(" ");
-    // One file can hold a ref whose names differ in case.
-    if (target.toLowerCase() === ref.toLowerCase()) names.push(name);
+    if (target === "" || name === undefined) continue;
+    if ([...found.keys()].some((known) => refKey(known) === refKey(name))) continue;
+    // The listing names what it stands for in the end; ask for the next ref.
+    const next = ["symbolic-ref", "-q", "--no-recurse", name];
+    found.set(name, (await readOptional(session.git, next, [1, 128, 129]))?.trim() ?? target);
+  }
+  return found;
+}
+
+/** What a ref stands for in the end, by the symbolic refs that were read. */
+function resolver(byName: Map<string, string>): (ref: string) => string {
+  const next = new Map([...byName].map(([name, target]) => [refKey(name), target]));
+  return (ref) => {
+    let at = ref;
+    const seen = new Set<string>();
+    for (;;) {
+      const on = next.get(refKey(at));
+      if (on === undefined || seen.has(refKey(at))) return at;
+      seen.add(refKey(at));
+      at = on;
+    }
+  };
+}
+
+/**
+ * Every name of a local branch: a commit under one of them moves all. These are
+ * the name itself, the ref it stands for, and the branches that stand for that,
+ * through as many symbolic refs as there are. Null when they can't all be read.
+ */
+async function namesOf(session: Session, branch: string): Promise<string[] | null> {
+  const { git, head } = session;
+  const byName = await symrefs(session);
+  if (byName === null) return null;
+  const resolve = resolver(byName);
+  const ref = await refOf(session, branch);
+  const names = [branch, ref];
+  // One file can hold a ref whose names differ in case.
+  for (const name of byName.keys()) {
+    if (refKey(resolve(name)) === refKey(ref)) names.push(name);
   }
   if (head.oid === null && branch === head.branch) {
     // Refs without a commit are not listed. Older versions of Git lack the option.
     const own = ["symbolic-ref", "-q", "--no-recurse", "HEAD"];
     names.push((await readOptional(git, own, [1, 128, 129]))?.trim() ?? branch);
   }
-  return [...new Set(names.map((name) => shortName(name).replace(/^refs\/remotes\//, "")))];
+  return shortNames(names);
+}
+
+/**
+ * A branch name on a remote, and the names here that stand for it, through as
+ * many symbolic refs as there are. What the name itself stands for here does
+ * not count: that ref on the remote is a branch of its own. Null when the
+ * symbolic refs can't all be read.
+ */
+async function standInsOf(session: Session, branch: string): Promise<string[] | null> {
+  const byName = await symrefs(session);
+  if (byName === null) return null;
+  const start = branch.startsWith("refs/") ? branch : `refs/heads/${branch}`;
+  const found = new Set([refKey(start)]);
+  const names = [start];
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [name, target] of byName) {
+      if (!found.has(refKey(name)) && found.has(refKey(target))) {
+        found.add(refKey(name));
+        names.push(name);
+        grew = true;
+      }
+    }
+  }
+  return shortNames(names);
 }
 
 /** Whether refs hold a commit that don't go or move with `ref`. */
@@ -655,12 +752,18 @@ async function pushFacts(
   }
   let branches: string[] | null = null;
   if (!("unknown" in destination)) {
-    // A delete on a remote is the one step that takes a name for itself alone.
-    const alone = deleting && remote !== ".";
-    const names = alone ? [destination.branch] : await namesOf(session, destination.branch);
-    // An address can be that of any remote.
-    const on = byAddress ? remotes : await namesOfRemote(session, remote, remotes);
-    branches = names.flatMap((name) => [name, ...on.map((of) => `${of}/${name}`)]);
+    // A name given for a remote, or deleted there, is that ref alone: the names
+    // that stand for it here count, what it stands for here does not. A push to
+    // this repository moves the branch here under every name of it.
+    const literal = (deleting || step.to !== undefined) && remote !== ".";
+    const names = literal
+      ? await standInsOf(session, destination.branch)
+      : await namesOf(session, destination.branch);
+    if (names !== null) {
+      // An address can be that of any remote.
+      const on = byAddress ? remotes : await namesOfRemote(session, remote, remotes);
+      branches = names.flatMap((name) => [name, ...on.map((of) => `${of}/${name}`)]);
+    }
   }
   return {
     ...NO_FACTS,
@@ -952,7 +1055,7 @@ async function rebaseFacts(
   return {
     ...NO_FACTS,
     operation: "rebase",
-    branches: [...new Set([...own, ...along])],
+    branches: own === null ? null : [...new Set([...own, ...along])],
     keeps,
     ...dirtiness(session, "rebase", tree)
   };
