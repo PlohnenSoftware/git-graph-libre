@@ -123,10 +123,10 @@ describe("the older lifecycle", () => {
       expect(tool.inputSchema.additionalProperties).toBe(false);
       expect(tool.annotations.readOnlyHint, tool.name).toBe(tool.name !== "propose-rebase");
     }
-    const proposal = tools[14];
-    expect(proposal.description).toMatch(/only they can start it.*never means that it ran/);
-    expect(proposal.inputSchema.required).toEqual(["repo", "entries"]);
-    expect(proposal.inputSchema.properties.entries).toMatchObject({
+    const proposal = tools.find((tool) => tool.name === "propose-rebase");
+    expect(proposal?.description).toMatch(/only they can start it.*never means that it ran/);
+    expect(proposal?.inputSchema.required).toEqual(["repo", "entries"]);
+    expect(proposal?.inputSchema.properties.entries).toMatchObject({
       type: "array",
       items: { additionalProperties: false }
     });
