@@ -3,7 +3,14 @@
 import type { RefBadgeOverflowMode } from "@/refBadgeOverflowMode";
 
 /** What a badge stands for, from the most to the least important to keep visible. */
-export const REF_BADGE_KINDS = ["checkedOut", "local", "remote", "worktreeHead", "tag"] as const;
+export const REF_BADGE_KINDS = [
+  "checkedOut",
+  "local",
+  "remote",
+  "worktreeHead",
+  "tag",
+  "other"
+] as const;
 
 export type RefBadgeKind = (typeof REF_BADGE_KINDS)[number];
 

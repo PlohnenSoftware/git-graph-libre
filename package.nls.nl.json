@@ -73,7 +73,7 @@
   "config.repository.showTags.title": "Tags weergeven",
   "config.repository.includeReflog": "Commits die alleen in reflog-vermeldingen voorkomen standaard meenemen. Repository-instellingen kunnen dit per repository overschrijven.",
   "config.repository.includeReflog.title": "Reflog-commits meenemen",
-  "config.repository.includeUnreachableCommits": "Onbereikbare commitobjecten opsporen en meenemen bij het weergeven van alle branches. Hierbij wordt de Git-objectdatabase gescand, wat langzamer kan zijn bij grote repository's. Repository-instellingen kunnen dit per repository overschrijven.",
+  "config.repository.includeUnreachableCommits": "Onbereikbare commitobjecten en commits die alleen worden vastgehouden door refs buiten branches, tags en remotes (zoals `refs/original/*`) opsporen en meenemen bij het weergeven van alle branches. Hierbij wordt de Git-objectdatabase gescand, wat langzamer kan zijn bij grote repository's. Repository-instellingen kunnen dit per repository overschrijven.",
   "config.repository.includeUnreachableCommits.title": "Onbereikbare commits meenemen",
   "config.repository.onlyFollowFirstParent": "Standaard alleen de eerste parent van commits volgen. Repository-instellingen kunnen dit per repository overschrijven.",
   "config.repository.onlyFollowFirstParent.title": "Alleen eerste parent volgen",

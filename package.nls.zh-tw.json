@@ -73,7 +73,7 @@
   "config.repository.showTags.title": "顯示標籤",
   "config.repository.includeReflog": "預設包含僅由 reflog 提到的提交。存放庫設定可依存放庫覆寫此值。",
   "config.repository.includeReflog.title": "包含 reflog 提交",
-  "config.repository.includeUnreachableCommits": "顯示所有分支時，探索並包含無法到達的提交物件。此操作會掃描 Git 物件資料庫，在大型存放庫中可能較慢。存放庫設定可依存放庫覆寫此值。",
+  "config.repository.includeUnreachableCommits": "顯示所有分支時，探索並包含無法到達的提交物件，以及僅由分支、標籤和遠端之外的引用（例如 `refs/original/*`）保留的提交。此操作會掃描 Git 物件資料庫，在大型存放庫中可能較慢。存放庫設定可依存放庫覆寫此值。",
   "config.repository.includeUnreachableCommits.title": "包含無法到達的提交",
   "config.repository.onlyFollowFirstParent": "預設僅跟隨提交的第一個父提交。存放庫設定可依存放庫覆寫此值。",
   "config.repository.onlyFollowFirstParent.title": "僅跟隨第一個父提交",

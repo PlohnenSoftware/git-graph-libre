@@ -304,6 +304,7 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     copyTagHash: translate("action.copyTagHash"),
     copyTagMessage: translate("action.copyTagMessage"),
     copyBranchName: translate("action.copyBranchName"),
+    copyRefName: translate("action.copyRefName"),
     copyStashName: translate("action.copyStashName"),
     copyStashHash: translate("action.copyStashHash"),
     copyFilePath: translate("action.copyFilePath"),

@@ -234,6 +234,7 @@
   "action.copyTagHash": "複製物件雜湊",
   "action.copyTagMessage": "複製標籤訊息",
   "action.copyBranchName": "複製分支名稱到剪貼簿",
+  "action.copyRefName": "複製引用名稱到剪貼簿",
   "action.copyStashName": "複製貯藏名稱到剪貼簿",
   "action.copyStashHash": "複製貯藏雜湊到剪貼簿",
   "action.copyFilePath": "複製檔案路徑到剪貼簿",

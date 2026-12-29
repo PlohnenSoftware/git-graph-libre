@@ -601,6 +601,12 @@
                 "type": "boolean"
               }
             },
+            "otherRef": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "boolean"
+              }
+            },
             "remoteBranch": {
               "type": "object",
               "additionalProperties": {

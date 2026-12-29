@@ -13,6 +13,7 @@ const ICON_NAMES = [
   "arrow-right",
   "arrow-switch",
   "arrow-up",
+  "bookmark",
   "check",
   "copy",
   "crosshairs",

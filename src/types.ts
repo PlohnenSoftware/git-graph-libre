@@ -164,6 +164,12 @@ export type ContextMenuActionsVisibility = {
     multiMergeSelection: boolean;
   };
   commitDetailsViewFile: CommitDetailsViewFileContextMenuActionsVisibility;
+  otherRef: {
+    createBranch: boolean;
+    compareWithHead: boolean;
+    compareWith: boolean;
+    copyName: boolean;
+  };
   remoteBranch: {
     checkout: boolean;
     delete: boolean;

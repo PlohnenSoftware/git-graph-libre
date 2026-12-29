@@ -64,6 +64,17 @@ describe("which ref badges fit", () => {
     ]);
   });
 
+  it("collapses an other ref before a tag when prioritized", () => {
+    expect(fitRefBadges(["other", "tag"], [50, 50], space(160), "prioritized")).toEqual([
+      false,
+      true
+    ]);
+    expect(fitRefBadges(["other", "tag"], [50, 50], space(400), "prioritized")).toEqual([
+      true,
+      true
+    ]);
+  });
+
   it("keeps the order of badges of the same kind", () => {
     const tags: RefBadgeKind[] = ["tag", "tag", "tag"];
     expect(fitRefBadges(tags, [50, 50, 50], space(175), "prioritized")).toEqual([

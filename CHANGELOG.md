@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Commits held only by other refs.** With **Include unreachable commits**
+  on, the graph now also draws the commits that only a ref outside branches,
+  tags and remotes holds on to, such as a tool's backup under
+  `refs/original/*`. Each one is labeled with that ref, marked with a bookmark
+  and a dashed border so it reads as no branch or tag. Its menu creates a
+  branch at the commit, compares it, or copies the full ref name — there is
+  nothing to check out, push or delete.
+
 ## [1.15.1] - 2026-12-30
 
 ### Fixed

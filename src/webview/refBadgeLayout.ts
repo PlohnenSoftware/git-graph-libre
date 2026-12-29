@@ -228,6 +228,7 @@ function refBadgeKind(badge: HTMLElement): RefBadgeKind {
   // A group is what its first badge is: a local branch with its remotes, or a tag.
   const ref = badge.classList.contains("gitRef") ? badge : badge.querySelector(".gitRef");
   if (ref?.classList.contains("head")) return "local";
+  if (ref?.classList.contains("other")) return "other";
   return ref?.classList.contains("tag") ? "tag" : "remote";
 }
 

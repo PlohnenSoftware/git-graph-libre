@@ -10,7 +10,7 @@
 - **Badges that don't fit**: In a narrow Description column, extra branch and
   tag badges collapse into **+N**, so the commit message stays readable. Click
   **+N** for the others; `repository.refBadgeOverflow` changes what stays
-- **History recovery**: Keep detached HEAD visible and optionally discover unreachable commits
+- **History recovery**: Keep detached HEAD visible and optionally discover unreachable commits, including commits held only by refs outside branches, tags and remotes (such as `refs/original/*`), each labeled with a bookmark badge whose menu creates a branch there, compares it, or copies the full ref name
 - **Blame view**: **Show Blame for Current File** groups a file's lines by the
   commit that last changed them, like GitHub's blame view, with each commit's
   summary, author, hash and date. Plain revision blame runs through the built-in
@@ -296,7 +296,7 @@ All settings use the `git-graph-libre` prefix.
 | `repository.colorCommitTypes`                  | `false`         | Color leading commit type words (`feat`, `fix`, `docs`, `test`, `refactor`, `perf`) in the graph (opt-in) |
 | `repository.fetchTagsByDefault`                | `true`          | Pre-check "Fetch all tags" in the Fetch dialog   |
 | `repository.includeReflog`                     | `false`         | Include commits referenced only by reflogs       |
-| `repository.includeUnreachableCommits`         | `false`         | Scan for unreachable commits in Show All         |
+| `repository.includeUnreachableCommits`         | `false`         | Scan for unreachable commits and commits held only by other refs (outside branches, tags and remotes) in Show All |
 | `repository.order`                             | `"path"`        | Order of the repository list: `"path"`, `"name"`, or `"lastUsed"` (the one opened last first, the others by path); worktrees and nested repositories stay below their repository |
 | `repository.muteMergeCommits`                  | `false`         | Mute merge commit messages (opt-in)              |
 | `repository.showTagRemotes`                    | `"origin"`      | Remotes checked for tag badges: `"off"`, `"origin"` or `"all"` |

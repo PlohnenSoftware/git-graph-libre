@@ -56,6 +56,12 @@ export const DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY = {
     copyAbsoluteFilePath: true,
     copyRelativeFilePath: true
   },
+  otherRef: {
+    createBranch: true,
+    compareWithHead: true,
+    compareWith: true,
+    copyName: true
+  },
   remoteBranch: {
     checkout: true,
     delete: true,

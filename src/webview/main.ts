@@ -6163,6 +6163,9 @@ class GitGraphView {
       const hash = row?.dataset.hash;
       return hash === undefined ? [] : this.buildStashContextMenu(refName, hash, sourceElem);
     }
+    if (sourceElem.classList.contains("other")) {
+      return this.buildOtherRefContextMenu(sourceElem, refName);
+    }
     const isTag = sourceElem.classList.contains("tag");
     const menu = isTag
       ? this.buildTagContextMenu(refName)
@@ -6186,6 +6189,40 @@ class GitGraphView {
         title: copyTitle,
         onClick: () => {
           sendMessage({ command: "copyToClipboard", type: copyType, data: refName });
+        }
+      });
+    }
+    return menu;
+  }
+  /**
+   * A ref outside heads, tags and remotes is no branch and no tag: it cannot be
+   * checked out, pushed or deleted from here. What stays is recovering its
+   * commit onto a branch, comparing it, and copying its full name.
+   */
+  private buildOtherRefContextMenu(sourceElem: HTMLElement, refName: string) {
+    const menu: ContextMenuElement[] = [];
+    const refCommitHash = this.getCommitHashForElement(sourceElem);
+    if (refCommitHash !== null) {
+      menu.push(
+        this.visibleContextMenuItem("otherRef", "createBranch", {
+          title: l10n.createBranch + ELLIPSIS,
+          onClick: () => this.showCreateBranchDialog(refCommitHash, sourceElem)
+        })
+      );
+      const compareWithHeadItem = this.buildCompareWithHeadMenuItem(
+        refCommitHash,
+        sourceElem,
+        refName
+      );
+      if (compareWithHeadItem !== null) menu.push(compareWithHeadItem);
+      const compareWithItem = this.buildCompareWithMenuItem(refCommitHash, sourceElem, refName);
+      if (compareWithItem !== null) menu.push(compareWithItem);
+    }
+    if (this.isContextMenuActionVisible("otherRef", "copyName")) {
+      menu.push(null, {
+        title: l10n.copyRefName,
+        onClick: () => {
+          sendMessage({ command: "copyToClipboard", type: "Ref Name", data: `refs/${refName}` });
         }
       });
     }
@@ -6314,10 +6351,12 @@ class GitGraphView {
     isTag: boolean
   ): keyof GGL.ContextMenuActionsVisibility {
     if (isTag) return "tag";
+    if (sourceElem.classList.contains("other")) return "otherRef";
     if (sourceElem.classList.contains("remote")) return "remoteBranch";
     return "branch";
   }
   private contextMenuGroupForRef(sourceElem: HTMLElement): keyof GGL.ContextMenuActionsVisibility {
+    if (sourceElem.classList.contains("other")) return "otherRef";
     if (sourceElem.classList.contains("tag")) return "tag";
     if (sourceElem.classList.contains("remote")) return "remoteBranch";
     if (sourceElem.classList.contains("head")) return "branch";
@@ -8522,6 +8561,8 @@ class GitGraphView {
         const refName = sourceElem?.dataset.name;
         if (sourceElem === null || refName === undefined) return;
         if (sourceElem.classList.contains("stash")) return;
+        // An other ref is no branch to switch to; its menu creates one instead.
+        if (sourceElem.classList.contains("other")) return;
         this.checkoutBranchAction(sourceElem, unescapeHtml(refName));
       },
       root
@@ -8806,8 +8847,10 @@ class GitGraphView {
     const worktreeText = holders
       .map((worktree) => describeWorktreeCheckout(worktree, l10n))
       .join("; ");
+    // An other ref's name drops its `refs/`; the tooltip keeps the full name.
+    const titleName = ref.type === "other" ? `refs/${ref.name}` : ref.name;
     const title = escapeHtml(
-      [ref.name, signed ? l10n.signedTagTooltip : "", worktreeText, remoteTag?.status]
+      [titleName, signed ? l10n.signedTagTooltip : "", worktreeText, remoteTag?.status]
         .filter(Boolean)
         .join(" — ")
     );
@@ -8863,7 +8906,8 @@ class GitGraphView {
     return { remotes: [], status: unavailable ? l10n.tagOriginUnavailable : l10n.tagNotOnOrigin };
   }
   private refIcon(type: GitCommitNode["refs"][number]["type"]) {
-    return type === "tag" ? svgIcons.tag : svgIcons.branch;
+    if (type === "tag") return svgIcons.tag;
+    return type === "other" ? svgIcons.bookmark : svgIcons.branch;
   }
   private renderCommitAvatar(commit: GitCommitNode) {
     if (!this.config.fetchAvatars) return "";

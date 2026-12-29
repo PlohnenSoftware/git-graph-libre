@@ -234,6 +234,7 @@
   "action.copyTagHash": "Kopiuj hash obiektu",
   "action.copyTagMessage": "Kopiuj wiadomość tagu",
   "action.copyBranchName": "Kopiuj nazwę gałęzi do schowka",
+  "action.copyRefName": "Kopiuj nazwę ref do schowka",
   "action.copyStashName": "Kopiuj nazwę stasha do schowka",
   "action.copyStashHash": "Kopiuj hash stasha do schowka",
   "action.copyFilePath": "Kopiuj ścieżkę pliku do schowka",

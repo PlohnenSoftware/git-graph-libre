@@ -234,6 +234,7 @@
   "action.copyTagHash": "Copy Object Hash",
   "action.copyTagMessage": "Copy Tag Message",
   "action.copyBranchName": "Copy Branch Name to Clipboard",
+  "action.copyRefName": "Copy Ref Name to Clipboard",
   "action.copyStashName": "Copy Stash Name to Clipboard",
   "action.copyStashHash": "Copy Stash Hash to Clipboard",
   "action.copyFilePath": "Copy File Path to Clipboard",

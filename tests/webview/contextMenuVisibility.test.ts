@@ -59,6 +59,22 @@ describe("context menu action visibility", () => {
     expect(normalized.branch.multiMerge).toBe(true);
   });
 
+  it("defaults the otherRef actions to visible and honors hiding them", () => {
+    expect(normalizeContextMenuActionsVisibility({}).otherRef).toEqual({
+      createBranch: true,
+      compareWithHead: true,
+      compareWith: true,
+      copyName: true
+    });
+
+    const normalized = normalizeContextMenuActionsVisibility({
+      otherRef: { createBranch: false }
+    });
+
+    expect(normalized.otherRef.createBranch).toBe(false);
+    expect(normalized.otherRef.copyName).toBe(true);
+  });
+
   it("ignores unknown groups, unknown actions, and non-boolean values", () => {
     const normalized = normalizeContextMenuActionsVisibility({
       unknownGroup: { copyHash: false },

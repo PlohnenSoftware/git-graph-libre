@@ -73,7 +73,7 @@
   "config.repository.showTags.title": "Pokazywanie tagów",
   "config.repository.includeReflog": "Domyślnie uwzględniaj commity wspomniane tylko w reflogu. Ustawienia repozytorium mogą nadpisać to dla konkretnego repozytorium.",
   "config.repository.includeReflog.title": "Uwzględnianie commitów z refloga",
-  "config.repository.includeUnreachableCommits": "Wykrywaj i uwzględniaj nieosiągalne obiekty commitów podczas wyświetlania wszystkich gałęzi. Skanuje to bazę obiektów Git i może działać wolniej w dużych repozytoriach. Ustawienia repozytorium mogą nadpisać to dla konkretnego repozytorium.",
+  "config.repository.includeUnreachableCommits": "Wykrywaj i uwzględniaj nieosiągalne obiekty commitów oraz commity utrzymywane tylko przez refy spoza gałęzi, tagów i gałęzi zdalnych (np. `refs/original/*`) podczas wyświetlania wszystkich gałęzi. Skanuje to bazę obiektów Git i może działać wolniej w dużych repozytoriach. Ustawienia repozytorium mogą nadpisać to dla konkretnego repozytorium.",
   "config.repository.includeUnreachableCommits.title": "Uwzględnianie nieosiągalnych commitów",
   "config.repository.onlyFollowFirstParent": "Domyślnie podążaj tylko za pierwszym rodzicem commitów. Ustawienia repozytorium mogą nadpisać to dla konkretnego repozytorium.",
   "config.repository.onlyFollowFirstParent.title": "Podążanie tylko za pierwszym rodzicem",

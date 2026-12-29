@@ -19,6 +19,12 @@
 .gitRef.active {
   border-color: var(--git-graph-color);
 }
+/* A ref outside heads, tags and remotes (such as a tool's backup under
+   `refs/original/`): the dashed border says it is no branch or tag, like the
+   detached worktree HEAD marker below, and the bookmark icon names the kind. */
+.gitRef.other {
+  border-style: dashed;
+}
 .gitRefGroup {
   display: inline-flex;
   height: 18px;

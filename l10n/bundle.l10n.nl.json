@@ -234,6 +234,7 @@
   "action.copyTagHash": "Objecthash kopiëren",
   "action.copyTagMessage": "Tagbericht kopiëren",
   "action.copyBranchName": "Branchnaam naar klembord kopiëren",
+  "action.copyRefName": "Refnaam naar klembord kopiëren",
   "action.copyStashName": "Stashnaam naar klembord kopiëren",
   "action.copyStashHash": "Stash-hash naar klembord kopiëren",
   "action.copyFilePath": "Bestandspad naar klembord kopiëren",

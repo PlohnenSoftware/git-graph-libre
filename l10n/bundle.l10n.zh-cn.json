@@ -234,6 +234,7 @@
   "action.copyTagHash": "复制对象哈希",
   "action.copyTagMessage": "复制标签消息",
   "action.copyBranchName": "复制分支名到剪贴板",
+  "action.copyRefName": "复制引用名到剪贴板",
   "action.copyStashName": "复制贮藏名称到剪贴板",
   "action.copyStashHash": "复制贮藏哈希到剪贴板",
   "action.copyFilePath": "复制文件路径到剪贴板",

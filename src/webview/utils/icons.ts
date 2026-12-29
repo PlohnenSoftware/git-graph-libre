@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
+
 import { octicon } from "@/octicons";
 
 // Shared inline-SVG icons for the webview. All icons are octicons rendered
@@ -7,6 +9,7 @@ export const svgIcons = {
   alert: octicon("alert"),
   check: octicon("check"),
   branch: octicon("git-branch"),
+  bookmark: octicon("bookmark"),
   stash: octicon("inbox"),
   copy: octicon("copy", "fileActionIcon copyIcon"),
   info: octicon("info"),
