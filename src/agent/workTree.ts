@@ -252,7 +252,7 @@ async function hiddenChanges(
 }
 
 /** A path that is written: a file, or the folder of a submodule. */
-type Wanted = { path: string; submodule: boolean; status: string };
+type Wanted = { path: string; submodule: boolean };
 
 /** The paths of `--raw -z`, with the mode before (0) or after (1) the change. */
 function rawPaths(output: string, side: 0 | 1): Wanted[] {
@@ -261,14 +261,16 @@ function rawPaths(output: string, side: 0 | 1): Wanted[] {
   for (let i = 0; i + 1 < fields.length; i++) {
     if (!fields[i].startsWith(":")) continue;
     const record = fields[i].slice(1).split(" ");
-    wanted.push({ path: fields[++i], submodule: record[side] === SUBMODULE, status: record[4] });
+    wanted.push({ path: fields[++i], submodule: record[side] === SUBMODULE });
   }
   return wanted;
 }
 
 /**
  * Files and submodules of a commit that the index lacks, or holds as something
- * else. A changed submodule is one more: Git writes it over a file in its place.
+ * else or with other contents: writing any of them can meet a file where one
+ * of its folders belongs. A changed submodule counts too: Git writes it over
+ * a file in its place.
  */
 async function missingFromIndex(git: AgentGit, target: string): Promise<Wanted[]> {
   const output = await git([
@@ -285,7 +287,7 @@ async function missingFromIndex(git: AgentGit, target: string): Promise<Wanted[]
     target,
     "--"
   ]);
-  return rawPaths(output, 0).filter(({ status, submodule }) => status !== "M" || submodule);
+  return rawPaths(output, 0);
 }
 
 /** Whatever one of the commits adds or changes, also if a later one removes it again. */

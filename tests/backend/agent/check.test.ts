@@ -1063,6 +1063,37 @@ describe.concurrent("what a reset or rebase would destroy", () => {
     expect(rulesOf(await check(repo, reset("hard", "HEAD~1")))).toEqual(["fact.drops-commits"]);
   });
 
+  it("names a file where the folder of a changed file belongs", async () => {
+    const repo = freshRepo();
+    fs.mkdirSync(path.join(repo, "x", "b", "c"), { recursive: true });
+    write(repo, "x/b/c/d", "tracked\n");
+    git(["add", "."], repo);
+    git(["commit", "-qm", "deep"], repo);
+    git(["branch", "-q", "before"], repo);
+    write(repo, "x/b/c/d", "changed\n");
+    git(["commit", "-qam", "changed"], repo);
+    git(["switch", "-q", "before"], repo);
+    const deep = output(repo, ["rev-parse", "HEAD"]);
+    fs.rmSync(path.join(repo, "x", "b"), { recursive: true });
+    write(repo, "x/b", "mine");
+    for (const mode of ["hard", "merge", "keep"] as const) {
+      const result = await check(repo, reset(mode, "main"));
+      expect(files(result, "fact.overwrites-untracked")).toEqual(["x/b"]);
+    }
+    git(["reset", "-q", "--merge", "main"], repo);
+    expect(fs.readFileSync(path.join(repo, "x", "b", "c", "d"), "utf8")).toBe("changed\n");
+
+    // Ignored, it is just as much in the way.
+    git(["switch", "-q", "-c", "again", deep], repo);
+    fs.writeFileSync(path.join(repo, ".git", "info", "exclude"), "x/b\n");
+    fs.rmSync(path.join(repo, "x", "b"), { recursive: true });
+    write(repo, "x/b", "mine");
+    const ignored = await check(repo, reset("keep", "main"));
+    expect(files(ignored, "fact.overwrites-untracked")).toEqual(["x/b"]);
+    git(["reset", "-q", "--keep", "main"], repo);
+    expect(fs.readFileSync(path.join(repo, "x", "b", "c", "d"), "utf8")).toBe("changed\n");
+  });
+
   it("names staged work that a reset gives up", async () => {
     const repo = freshRepo();
     write(repo, "a", "staged\n");
