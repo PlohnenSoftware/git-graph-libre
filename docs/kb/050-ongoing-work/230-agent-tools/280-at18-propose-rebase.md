@@ -84,13 +84,18 @@ and the window reads a proposed range by count first and then with the
 hardened, time-limited Git of the agent reads. A proposed plan can only
 `drop` a merge commit. The text of every message box is what is stored
 (the runner amends with `--cleanup=verbatim`), the range is compared with
-the recorded one at the click so a later `git replace` is noticed, and the
-sequence editor checks HEAD before it copies the todo, so a commit made in
-the last gap is not lost. An outcome whose stash did not reapply reads
+the recorded one at the click, tree included, so a later `git replace` is
+noticed even when it keeps the message, and the sequence editor checks
+HEAD and the branch before it copies the todo, so a commit made in the
+last gap is not lost and no other branch is rebased; the agent then hears
+`refused` with the reason `head` or `branch`, in words. An outcome whose
+stash did not reapply reads
 `autostashConflict`, and an invalid todo that left rebase state behind reads
 `stopped`. The range log is read as a fixed count of NUL-separated fields.
 `propose-rebase` also takes the list from `--entries-file` or from standard
-input (`--entries -`).
+input (`--entries -`), in UTF-8 or UTF-16; under Windows PowerShell 5.1
+the file is the reliable way, since its standard input is ASCII by
+default (the README says so).
 
 ## Report
 
@@ -237,6 +242,52 @@ input (`--entries -`).
   (534 passed, 10 skipped of 544) and `tests/webview/rebaseEditor`
   (112 passed). The last two commits before this page were verified locally
   only; their laptop run is still owed
+- **Re-review round (after `c85aaf50`, `2026-12-29`):** Muse Code
+  Wonder-Full took over the minor findings from uncommitted work in this
+  worktree, checked it, finished it and committed it as `db62f321`,
+  `17631358`, `c31086f4`, `6bf3f478` and `fa91c63b` (22 files, +251/−69,
+  this page excluded), each `G`. Fixed: the click compares the tree and
+  the stored message of every range commit; plan files and standard
+  input accept UTF-8 or UTF-16 with their byte order mark and refuse
+  other text, and the README tells Windows PowerShell 5.1 users to
+  prefer the file; the guarded sequence editor holds the branch as well
+  as HEAD; a commit or checkout in the gap now reaches the agent as
+  `refused` with reason `head` or `branch`, explained in words, and the
+  person reads the matching refusal. Not fixed in code, because
+  `c85aaf50` had already done them: the merge-driver refusal, the
+  scratch object folder and the no-fetch rule are scoped to proposed
+  plans, so the person's own prediction merges as the rebase would, with
+  the right text instead of "requires Git 2.45", and a partial clone
+  fetches what it lacks once and keeps it. This round only adds the
+  used-driver test for the person's own prediction and corrects the
+  changelog sentence that still described every prediction as scratch
+  work. Each new test was seen failing with its fix taken out: tree
+  dropped from the comparison, UTF-16 not decoded, branch test removed
+  from the editor, gap move not named, and the driver refusal applied
+  to every plan. Verified on Windows: `tsc` for `src`, `src/webview`
+  and `tests`, clean; strict Biome (`biome.strict.jsonc`,
+  `--error-on-warnings`, lint and format) on the touched files, clean;
+  `node scripts/check-l10n.js`, complete (1,356 bundle keys and 185
+  package keys at 100%, unchanged in this round);
+  `node docs/kb/housekeeping.mjs --check`, passes; `node esbuild.js`,
+  builds; `tests/backend/agent`, `tests/backend/queries/rebaseRange.test.ts`,
+  `rebasePrediction.test.ts` and `rebaseReplay.test.ts`,
+  `tests/backend/actions/rebaseInteractive.test.ts` and
+  `tests/backend/extension/rebaseEditorHandler.test.ts`: 562 passed, 10
+  skipped, 1 failed of 573; `tests/webview/rebaseEditor`: 113 passed.
+  The one failure is this sandbox, not the code: "starts no fetch in a
+  partial clone for a proposed plan" counts fetches through the test
+  repository's `core.sshCommand`, which the sandbox's
+  `GIT_SSH_COMMAND` environment overrides, so the person's fetch it
+  then expects never reaches the test's flag; its proposal half (no
+  fetch, an error) passes, and that test and the code it drives did
+  not change in this round (its file only gained the used-driver
+  test). The Linux run is the coordinator's; the engine arm
+  did not run (no engine change), and full coverage stays with the
+  integrator. Sonar: integrator. Left as they are: a UTF-16 list
+  without its byte order mark is refused as not JSON (the Windows
+  programs in question write the mark), and everything under Open
+  questions below
 - **Open questions / follow-ups:**
   - Wire AT10's accepted policy into `permitted()` when AT10 is integrated,
     and test a refused proposal against it there
