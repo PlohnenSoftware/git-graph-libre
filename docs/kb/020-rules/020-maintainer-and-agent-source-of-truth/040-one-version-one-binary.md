@@ -88,6 +88,10 @@ extension 1.12.4), and open to change by the maintainer:
   random ID of the debug information, no machine code. macOS gets a random ID as
   well ("Experiment: one Linux binary for both C libraries"). So compare hashes
   of two such builds only on Linux.
+- **The website alone doesn't count (maintainer, `2026-12-29`).** An update of
+  only the packages or base images of `website/` needs no new extension
+  version: nothing from them is in the VSIX, and every release image is built
+  from a tag that has its own version.
 - **Local development builds are exempt.** They change with every compile and
   stay on the machine that made them.
 - **GitHub Actions updates don't count.** Nothing from them ships.

@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: website
+
+# Builds the website image from a stable release tag, pushes it to GHCR and
+# tells Coolify to deploy it, through PlohnenSoftware's own
+# Docker-Build-and-Coolify-Deploy action. `publish.yml` calls this after a stable release
+# has been published. Run it by hand to rebuild an existing tag. It never
+# builds a branch, so the site always describes a released version.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Stable release tag, v<major>.<minor>.<patch>
+        type: string
+        required: true
+    secrets:
+      COOLIFY_TOKEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable release tag to rebuild, such as v1.16.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# Two runs would race for `latest`.
+concurrency:
+  group: website-image
+
+jobs:
+  website:
+    name: Build and deploy the website
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Require a stable tag
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' is not a stable release tag"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+
+      # `latest` is what Coolify runs, so rebuilding an older tag leaves it and
+      # deploys nothing. The names and labels come from the tag, not from the
+      # ref that started the run.
+      - name: Resolve the release
+        id: release
+        run: |
+          newest="$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort --version-sort | tail -n 1)"
+          latest=false
+          if [ "$TAG" = "$newest" ]; then
+            latest=true
+          else
+            echo "::notice::$newest is newer than $TAG, so latest stays and nothing is deployed"
+          fi
+          {
+            echo "version=${TAG#v}"
+            echo "latest=$latest"
+            echo "revision=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+      # The action pushes what it builds, so the image is tried first, with
+      # the restrictions of website/compose.prod.yaml.
+      - name: Check that the image serves the site
+        run: |
+          docker build --file website/Dockerfile --tag site-check .
+          docker run --detach --name site --read-only \
+            --tmpfs /run/site:size=64m,uid=65532,gid=65532,noexec,nosuid,nodev \
+            --cap-drop ALL --security-opt no-new-privileges:true --memory 64m \
+            --env CUSTOM_SCRIPT_SRC=https://example.com/check.js \
+            --publish 127.0.0.1:3000:3000 site-check
+          if ! curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors \
+            http://127.0.0.1:3000/docs/ | grep --quiet 'https://example.com/check.js'; then
+            docker logs site
+            exit 1
+          fi
+          docker rm --force site
+
+      - name: Build, push and deploy
+        uses: PlohnenSoftware/Docker-Build-and-Coolify-Deploy@v1
+        with:
+          image: plohnensoftware/git-graph-libre-website
+          context: "."
+          file: website/Dockerfile
+          tags: |
+            type=raw,value=${{ steps.release.outputs.version }}
+            type=raw,value=latest,enable=${{ steps.release.outputs.latest }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.release.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.release.outputs.revision }}
+          coolify_webhook_url: ${{ vars.COOLIFY_WEBHOOK_URL }}
+          coolify_deploy_api_key: ${{ secrets.COOLIFY_TOKEN }}
+          deploy: ${{ steps.release.outputs.latest == 'true' && 'auto' || 'false' }}

@@ -33,6 +33,14 @@ updates:
       # deliberate re-sync of the port, the fixtures and both NOTICE files.
       - dependency-name: "@vscode/diff"
 
+  # The base images of the website image. Nothing from them is in the VSIX.
+  - package-ecosystem: "docker"
+    directory: "/website"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+
   # The Rust engine. rust-toolchain.toml is left out on purpose: raising the
   # channel is a deliberate act (see that file).
   - package-ecosystem: "cargo"
