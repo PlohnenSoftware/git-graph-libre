@@ -6,7 +6,7 @@ summary: >-
 
 # AT10 — Safety check and policy
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT09
 
@@ -39,13 +39,13 @@ Each rule and each tamper case is tested; a broken file refuses, not allows.
 - **Agent / date:** Claude Sonnet 5.6 (claim and first version, interrupted),
   Claude Opus 5.6 (review, fixes, docs), Muse Code Wonder-Full (second review,
   fixes), 2026-12-28 and 2026-12-29.
-- **Branch and commits:** `agent/AT10` — `f4399473 G` claim, `7d359348 G` first
-  version (committed unverified), `6542d843 G`, `f852dc6a G`, `41deaca3 G`,
-  `c281faa8 G` and `4d42613c G` fixes with tests, `8a85903f G` docs, `90091c0c G`
-  report. After the review: `7cfa4419 G`, `c385d34e G`, `d5f2cbed G` and
-  `4031ae3b G`, report `9997ab23 G`. After the second review: `d347c9d5 G`,
-  `fa4f85d2 G`, `cc635271 G`, `02a1840c G` and `8744ab32 G`, then this report.
-  `7877c63b G` is an empty `amend!` commit for the integrator's `--autosquash`.
+- **Branch and commits:** `agent/AT10` — `f4399473 G` claim, `8b84a000 G` first
+  version (committed unverified), `701e3a42 G`, `a703297b G`, `f599eb38 G`,
+  `141d3567 G` and `1d3b400b G` fixes with tests, `0c80d0cc G` docs, `6aacf931 G`
+  report. After the review: `739a573e G`, `14326fd9 G`, `350a1460 G` and
+  `05fd7fa2 G`, report `831f3ba7 G`. After the second review: `678de7cc G`,
+  `9d652620 G`, `3e5c2820 G`, `9a46faaf G` and `94eb0891 G`, then this report.
+  The integrator autosquashed the reword of the first version's subject.
 - **Pull request:** none; an `agents` target is integrated directly.
 - **Changelog and docs:** `[Unreleased]` entry; README, "Command line for coding
   agents", new "Safety policy" and the MCP tool list; the contract page names the
@@ -63,7 +63,7 @@ Each rule and each tamper case is tested; a broken file refuses, not allows.
 
 ### Wrong answers in the first version
 
-Each has a test that fails on `7d359348` (15 of the 93 tests of that time do). The
+Each has a test that fails on `8b84a000` (15 of the 93 tests of that time do). The
 first two groups were first tried by hand with real Git.
 
 - **Policy allowed it:** a commit on a protected branch that someone checked out
@@ -84,7 +84,7 @@ first two groups were first tried by hand with real Git.
 
 ### What the review found
 
-An independent review of `90091c0c` found these. 20 of the now 110 tests fail on
+An independent review of `6aacf931` found these. 20 of the now 110 tests fail on
 its sources, and with each of 24 parts of the fixes taken out one at a time, a
 test failed.
 
@@ -110,8 +110,8 @@ test failed.
 
 ### What the second review found
 
-A second independent review of `9997ab23`, again with real Git. Each item has a
-test; all 8 new tests fail on the sources of `9997ab23` (checked by running
+A second independent review of `831f3ba7`, again with real Git. Each item has a
+test; all 8 new tests fail on the sources of `831f3ba7` (checked by running
 them against those sources) and pass now.
 
 - **Policy allowed it:** deleting `main` on a remote while a protected `trunk`
@@ -155,7 +155,7 @@ them against those sources) and pass now.
   apart from a push that Git variables in the environment redirect (only
   `limits` names them).
 - **Generated repositories,** compared with what Git then did (scripts outside the
-  repository, Linux, Git 2.98.0, code of `4031ae3b`):
+  repository, Linux, Git 2.98.0, code of `05fd7fa2`):
   - The review's script, with submodules, other versions of them and sparse
     checkouts: 2,650 resets and rebases in 530 work trees. Every loss was named,
     apart from two steps that ended in an error, which counts as a refusal. The
@@ -170,9 +170,9 @@ them against those sources) and pass now.
 - **Linux,** Git 2.98.0, `tests/backend/agent` and `agentTools.test.ts`: 478
   passed, 1 skipped (Windows only). After the second review the Linux run is
   the coordinator's; not run again here.
-- **Windows,** Git 2.56.1, the same tests at `d5f2cbed`: 471 passed, 10 skipped;
-  `check.test.ts` at `4031ae3b`: 110 passed. After the second review, at
-  `8744ab32`: 479 passed, 10 skipped; `check.test.ts` holds 118 tests.
+- **Windows,** Git 2.56.1, the same tests at `350a1460`: 471 passed, 10 skipped;
+  `check.test.ts` at `05fd7fa2`: 110 passed. After the second review, at
+  `94eb0891`: 479 passed, 10 skipped; `check.test.ts` holds 118 tests.
 - `tsc --noEmit` for `src` and `tests`, strict Biome on the touched files,
   `node esbuild.js` and `kb:check`: clean. The built command was run on the
   README's example. After the second review: `tsc --noEmit` for `src`,

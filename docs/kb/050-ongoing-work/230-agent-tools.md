@@ -134,6 +134,7 @@ Slices before `2026-12-28` were integrated without an entry here.
 | `2026-12-28` | AT17 | `0075de09` | Claude Opus 5.6, fixes too | Independent security review (Claude Opus 5.6): authentication, limits and trust held; 2 must-fix findings in cleaning up files on Windows. The window's own token is now stored only as a hash |
 | `2026-12-28` | AT16 | `8b71a6fe` | Claude Sonnet 5.6, fixes too | Independent review (Claude Opus 5.6): 4 must-fix findings, the worst that a worktree on an unreachable share stopped the extension host for 18 seconds |
 | `2026-12-28` | AT09 | `6d967b6c` | Claude Sonnet 5.6, fixes too | Independent review (Claude Opus 5.6) with 5,710 generated histories: 2 must-fix findings, the worst a false `likely` when the target moved a file to a name with `merge=union`. The integrator repeated the reviewer's probes on the fixed code |
+| `2026-12-29` | AT10 | `ec34a685` | Claude Sonnet and Opus 5.6; fixes by Claude Opus 5.6 and Muse Code | Claude Opus 5.6 review: 6 must-fix findings, the worst a force push of a protected branch allowed under an alias. Muse Code review of the fixes: more of the same, the worst a protected branch deleted on the remote. The last fixes had no independent review; `tests/backend/agent` passed on Linux (470, 2 skipped) |
 
 On Linux with Git 2.98.0, `tests/backend/agent` passes after AT12 (258 tests),
 and with `agentTools` and `gitPathRescan` after AT17 (343 tests).
