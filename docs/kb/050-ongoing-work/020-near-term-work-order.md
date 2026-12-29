@@ -44,8 +44,15 @@ pull requests and the commits on `main`.
   passed (Rust tests 492 passed; TypeScript unchanged).
 - **Agent tools:** they continue on the `agents` branch.
 
-**Known bugs without a slice (`2026-12-28`):**
+**Known bugs without a slice (`2026-12-29`):**
 
+- Deleting an orphan remote-tracking branch such as `pr/172`
+  (`refs/remotes/pr/…`, a fetched pull-request head with no `remote.pr`
+  behind it) ends in "'pr' does not appear to be a git repository":
+  `parseRemoteBranchName` guesses the first name segment as the remote and
+  the delete pushes to it unverified. Diagnosis and the two fix scopes:
+  "Deleting an orphan remote-tracking branch" (Ongoing work). Workaround:
+  `git branch -dr pr/172`.
 - The Staged folder tree still shows list bullets. The reset in
   `media/commit-details.css` names only `#commitDetailsFilesBody`, the Unstaged pane.
 - With `repository.useMailmap` off, filtering by an author whom a mailmap renames
