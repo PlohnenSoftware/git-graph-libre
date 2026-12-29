@@ -29,10 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the first badges instead, or to `off` for a plain "…" without a button.
   Thanks to @sznorbert07
   ([#120](https://github.com/PlohnenSoftware/git-graph-libre/issues/120)).
+- **Typing in dialogs opened with the mouse.** A dialog that starts with a text
+  field, such as **Edit** under Issue Linking, now puts the caret in that field.
+  Before, the focus stayed on the button, so you had to click the field first.
 - **Enter in dialogs opened with the mouse.** After clicking **Fetch**, **Pull**
   or another button, pressing Enter did not confirm the dialog, because the
   button behind it still had the keyboard focus. Enter now confirms, and the
   focus returns to the button when the dialog closes.
+- **Issue linking keeps what you enter.** If the issue pattern or URL template is
+  wrong, the dialog now stays open with your text and says why. Before, it closed
+  and dropped what you typed. The pull request dialog does the same.
 - **Settings saved after switching tabs.** The repository name, issue linking and
   pull request settings are now applied if you leave the graph tab and come back
   while their dialog is open. Before, the old value stayed on screen and could

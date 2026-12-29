@@ -654,6 +654,52 @@ describe("repository settings dialogs", () => {
     });
   }
 
+  it.each(["settingsEditRepoName", "settingsEditIssueLinking", "settingsEditUserDetails"])(
+    "%s puts the caret in the first field and keeps it there",
+    async (button) => {
+      await bootWithSettingsOpen();
+      document.getElementById(button)?.focus();
+      click(button);
+      expect(document.activeElement).toBe(field(0));
+      expect(field(0).selectionStart).toBe(field(0).value.length);
+
+      reloadRepos();
+      expect(document.activeElement).toBe(field(0));
+
+      click("dialogDismiss");
+      expect(document.activeElement?.id).toBe(button);
+    }
+  );
+
+  const note = () => document.querySelector(".dialogFormNote");
+
+  it("keeps a pasted issue link and says what is wrong", async () => {
+    await bootWithSettingsOpen();
+    click("settingsEditIssueLinking");
+    expect(note()?.classList.contains("error")).toBe(false);
+
+    enter(1, "https://github.com/o/r/issues/123");
+    click("dialogAction");
+    expect(saves()).toHaveLength(0);
+    expect(field(1).value).toBe("https://github.com/o/r/issues/123");
+    expect(note()?.classList.contains("error")).toBe(true);
+    expect(note()?.getAttribute("role")).toBe("alert");
+  });
+
+  it.each([
+    ["", "https://example.test/$1", "Issue pattern and URL template cannot be empty."],
+    ["#(\\d+)", "example.test/$1", "URL must use http or https."],
+    ["(", "https://example.test/$1", "Invalid regular expression"]
+  ])("blocks issue pattern %j with template %j", async (pattern, template, message) => {
+    await bootWithSettingsOpen();
+    click("settingsEditIssueLinking");
+    enter(0, pattern);
+    enter(1, template);
+    click("dialogAction");
+    expect(saves()).toHaveLength(0);
+    expect(note()?.textContent).toContain(message);
+  });
+
   // Chromium fires `change` when an edited field loses the focus, also when that
   // is because the field is being removed. Only the blur exists in this DOM.
   it("stays closed when Escape is pressed in an edited field", async () => {
@@ -675,6 +721,16 @@ describe("repository settings dialogs", () => {
     expect(document.getElementById("dialogBacking")?.className).toBe("");
     expect(dialogIsOpen()).toBe(false);
     expect(saves()).toHaveLength(0);
+  });
+
+  it("keeps the pull request dialog open while its URL is wrong", async () => {
+    await bootWithSettingsOpen();
+    click("settingsEditPullRequest");
+    enter(2, "example.test/compare");
+    click("dialogAction");
+    expect(saves()).toHaveLength(0);
+    expect(field(2).value).toBe("example.test/compare");
+    expect(note()?.textContent).toBe("URL must use http or https.");
   });
 
   it.each([

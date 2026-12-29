@@ -3762,7 +3762,8 @@ class GitGraphView {
       if (inputSelectionStart !== null && inputSelectionEnd !== null) {
         restoredTextInput.setSelectionRange(inputSelectionStart, inputSelectionEnd);
       }
-    } else {
+    } else if (!isDialogActive()) {
+      // An open dialog lies over the popup and keeps the focus.
       this.settingsWidgetElem.focus({ preventScroll: true });
     }
     this.bindSettingsWidget();
@@ -4447,17 +4448,16 @@ class GitGraphView {
           name: l10n.dialogIssueLinkingUrlTemplate,
           default: current?.urlTemplate ?? "https://example.test/issues/$1",
           placeholder: null
+        },
+        {
+          type: "note",
+          live: (values) => this.issueLinkingNote(values[0].trim(), values[1].trim())
         }
       ],
       l10n.dialogIssueLinkingSubmit,
       (values) => {
         const pattern = values[0].trim();
         const urlTemplate = values[1].trim();
-        const validationError = this.validateIssueLinking(pattern, urlTemplate);
-        if (validationError !== null) {
-          showErrorDialog(validationError, null, this.settingsWidgetElem);
-          return;
-        }
         this.updateRepoState(repo, (state) => {
           state.issueLinking = { pattern, urlTemplate };
         });
@@ -4467,6 +4467,11 @@ class GitGraphView {
       },
       this.settingsWidgetElem
     );
+  }
+
+  private issueLinkingNote(pattern: string, urlTemplate: string): DialogLiveNoteState {
+    const error = this.validateIssueLinking(pattern, urlTemplate);
+    return error === null ? { text: l10n.dialogIssueLinkingHint } : { text: error, error: true };
   }
 
   private validateIssueLinking(pattern: string, urlTemplate: string) {
@@ -4534,6 +4539,19 @@ class GitGraphView {
           type: "checkbox",
           name: l10n.dialogPullRequestPushBeforeCreate,
           value: current?.pushBeforeCreate ?? true
+        },
+        {
+          type: "note",
+          live: (values) => {
+            const error = this.validatePullRequestSettings(
+              values[0],
+              values[1].trim(),
+              values[2].trim()
+            );
+            return error === null
+              ? { text: l10n.dialogPullRequestHint }
+              : { text: error, error: true };
+          }
         }
       ],
       l10n.dialogPullRequestSubmit,
@@ -4541,16 +4559,6 @@ class GitGraphView {
         const remoteName = values[0];
         const baseBranch = values[1].trim();
         const urlTemplate = values[2].trim();
-        const validationError = this.validatePullRequestSettings(
-          remoteName,
-          baseBranch,
-          urlTemplate
-        );
-        if (validationError !== null) {
-          showErrorDialog(validationError, null, this.settingsWidgetElem);
-          return;
-        }
-
         this.updateRepoState(repo, (state) => {
           state.pullRequest = {
             remoteName,
@@ -4598,8 +4606,8 @@ class GitGraphView {
   }
 
   private assertHttpUrl(value: string) {
-    const url = new URL(value);
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
+    const protocol = URL.canParse(value) ? new URL(value).protocol : null;
+    if (protocol !== "http:" && protocol !== "https:") {
       throw new Error(l10n.dialogUrlMustBeHttp);
     }
   }
@@ -12076,6 +12084,15 @@ function showFormDialog(
     const container = document.getElementById(`dialogInput${index}`);
     if (input.type === "checklist" && container !== null) bindDialogChecklistFilter(container);
   }
+  if (textRefInput === -1) focusLeadingTextField(inputs);
+}
+/** Puts the caret in a form that starts with a text field, so typing works at once. */
+function focusLeadingTextField(inputs: DialogInput[]) {
+  if (inputs[0]?.type !== "text") return;
+  const field = document.getElementById("dialogInput0") as HTMLInputElement | null;
+  if (field === null) return;
+  field.focus();
+  field.setSelectionRange(field.value.length, field.value.length);
 }
 /** The folder field a Browse click is filling, until the picker answers (W22F). */
 let pendingFolderPick: {
@@ -12366,6 +12383,9 @@ function dialogNoteContent(input: DialogNoteInput, inputs: DialogInput[]): strin
   if ("live" in input) return escapeHtml(input.live(inputs.map(getDialogInputFallbackValue)).text);
   return escapeHtml(input.text);
 }
+function isBlockingNoteState(state: DialogLiveNoteState): boolean {
+  return state.blocking === true || state.error === true;
+}
 /** Whether a shown live note holds the action back, like an unfilled required field. */
 function hasBlockingLiveNote(inputs: DialogInput[]): boolean {
   const values = getDialogFormValues(inputs);
@@ -12373,7 +12393,7 @@ function hasBlockingLiveNote(inputs: DialogInput[]): boolean {
     (input) =>
       isLiveDialogNote(input) &&
       isDialogInputVisible(inputs, input) &&
-      input.live(values).blocking === true
+      isBlockingNoteState(input.live(values))
   );
 }
 function getFormDialogInputState(inputs: DialogInput[]) {
@@ -12476,14 +12496,22 @@ function bindLiveDialogNotes(inputs: DialogInput[], refreshActionState: () => vo
     elem?.addEventListener("change", refresh);
     elem?.addEventListener("input", refresh);
   }
+  // The first render is text only; this adds an error's look.
+  updateLiveDialogNotes(inputs);
 }
 function updateLiveDialogNotes(inputs: DialogInput[]) {
   const values = getDialogFormValues(inputs);
   for (const [index, input] of inputs.entries()) {
     if (!isLiveDialogNote(input)) continue;
     const note = document.querySelector(`#dialogInputRow${index} .dialogFormNote`);
-    if (note !== null) note.textContent = input.live(values).text;
+    if (note !== null) renderLiveDialogNote(note, input.live(values));
   }
+}
+function renderLiveDialogNote(note: Element, state: DialogLiveNoteState) {
+  note.classList.toggle("error", state.error === true);
+  if (state.error === true) note.setAttribute("role", "alert");
+  else note.removeAttribute("role");
+  note.textContent = state.text;
 }
 function getTextRefDialogClassName(noInput: boolean, invalidInput: boolean) {
   if (noInput) return "active noInput";

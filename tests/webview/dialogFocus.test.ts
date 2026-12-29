@@ -64,6 +64,17 @@ describe("createDialogFocus", () => {
     expect(document.activeElement).toBe(element("other"));
   });
 
+  it("returns the focus to a re-rendered opener", () => {
+    const focus = createDialogFocus(element("dialog"));
+    element("opener").focus();
+    focus.take();
+    element("opener").outerHTML = '<button id="opener"></button>';
+
+    focus.restore();
+
+    expect(document.activeElement).toBe(element("opener"));
+  });
+
   it("does nothing when the opener is gone", () => {
     const focus = createDialogFocus(element("dialog"));
     element("opener").focus();

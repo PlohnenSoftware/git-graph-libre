@@ -27,7 +27,10 @@ export function createDialogFocus(dialog: HTMLElement) {
      * the dialog was open. Call it before the dialog is emptied and hidden.
      */
     restore(): void {
-      const target = returnTo;
+      // A re-render behind the dialog may have replaced the opener.
+      const target = returnTo?.isConnected
+        ? returnTo
+        : dialog.ownerDocument.getElementById(returnTo?.id ?? "");
       returnTo = null;
       if (target?.isConnected && isUnclaimed(dialog.ownerDocument.activeElement)) {
         target.focus({ preventScroll: true });

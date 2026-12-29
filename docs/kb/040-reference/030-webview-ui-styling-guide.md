@@ -156,6 +156,9 @@ may not define the token):
   dialog. The handler must `preventDefault()`: the focus is back on the opener
   before the browser's `keypress`, which would click it. jsdom does not
   simulate that click, so tests assert `defaultPrevented`.
+  A form that starts with a `text` input gets the caret there (`2026-12-29`).
+  A re-render behind an open dialog, such as `renderSettingsWidget()`, must not
+  focus its own element; `restore()` finds a replaced opener by its id.
 - **A note that follows several inputs is a live note** (`2026-11-29`).
   `{ type: "note", live: (values) => ({ text, blocking? }) }` is asked again
   whenever any input of the form changes, with every input's value (the same
@@ -167,6 +170,11 @@ may not define the token):
   it stays the way to show or hide a row for one input's value. Never set
   `dialog.className` by hand to block a form dialog; the form re-derives it on
   its next change, so a hand-set class lasts only until then.
+- **A form that can be wrong says so in the form** (`2026-12-29`). Return
+  `error: true` from a live note: it blocks the action like `blocking` and
+  draws the note in the error color. Do not validate in the confirm
+  callback and call `showErrorDialog()`: the form is already closed by then, so
+  the user's text is lost. The issue linking and pull request dialogs did that.
 - **Look up the repository state when the dialog is confirmed, not when it
   opens** (`2026-12-29`). `loadRepos` replaces every state object, for example
   when the graph tab is shown again. A change to an object captured earlier is

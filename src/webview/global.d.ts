@@ -159,6 +159,8 @@ declare global {
      * empty: the confirm button is blocked and says why through this text.
      */
     blocking?: boolean;
+    /** The values are wrong: blocks the action and draws the note as an error. */
+    error?: boolean;
   }
   type DialogNoteInput =
     | {

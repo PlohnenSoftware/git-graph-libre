@@ -465,6 +465,11 @@ dl.tagDetailsFields dd {
   font-size: 12px;
   line-height: 16px;
 }
+/* The form's values are wrong: the note says why. */
+#dialog table.dialogForm .dialogFormNote.error {
+  border-left-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+  color: var(--vscode-inputValidation-errorForeground, var(--vscode-errorForeground));
+}
 /* One list block for dialogs: body size, its own height cap and scroll, so a
    long list never scrolls the dialog's buttons away with it. It replaced
    lists pasted into the title, which took the title's size and the browser's
