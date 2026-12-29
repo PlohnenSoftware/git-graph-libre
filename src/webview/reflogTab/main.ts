@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { ReflogHostMessage, ReflogWebviewMessage } from "@/reflogTabTypes";
 
 import { normalizeColumnWidths, savedColumnWidths } from "./columnResize";
@@ -93,8 +95,8 @@ const view = createReflogView(root, {
   onCopyHash: (hash) => {
     host.postMessage({ command: "copyHash", hash });
   },
-  onShowInGraph: (hash, enableIncludeReflog) => {
-    host.postMessage({ command: "showInGraph", hash, enableIncludeReflog });
+  onShowInGraph: (hash, enable) => {
+    host.postMessage({ command: "showInGraph", hash, enable });
   }
 });
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ReflogHostMessage, ReflogWebviewMessage } from "@/reflogTabTypes";
@@ -201,7 +203,7 @@ describe("reflog tab webview", () => {
     expect(posted.at(-1)).toEqual({
       command: "showInGraph",
       hash: "0123456789abcdef0123456789abcdef01234567",
-      enableIncludeReflog: true
+      enable: "includeReflog"
     });
 
     tr.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 20, clientY: 20 }));

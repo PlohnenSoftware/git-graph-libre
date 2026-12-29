@@ -7,7 +7,7 @@
  * types only carry one page of it across the webview boundary.
  */
 
-import type { DateFormat } from "./types";
+import type { DateFormat, GraphRevealSetting } from "./types";
 
 /** One reflog entry as the tab draws it: the F1-01 entry, classified, with its F1-02 state. */
 export type ReflogRow = {
@@ -345,6 +345,52 @@ export function normalizeReflogRecoveryAction(value: unknown): ReflogRecoveryAct
   return null;
 }
 
+/**
+ * The words of the commit menu and its dialogs (F1-06), shared by every tab
+ * whose rows are commits.
+ */
+export type CommitMenuLabels = {
+  /** The heading over the disabled menu of a commit Git no longer has. */
+  objectMissing: string;
+  menuCreateBranch?: string;
+  menuCreateTag?: string;
+  menuCheckoutDetached?: string;
+  menuCopyHash?: string;
+  menuShowInGraph?: string;
+  menuResetBranch?: string;
+  menuMissingNote?: string;
+  dialogCreateBranchTitle?: string;
+  dialogCreateBranchSubmit?: string;
+  dialogAddTagTitle?: string;
+  dialogAddTagName?: string;
+  dialogAddTagType?: string;
+  dialogAddTagMessage?: string;
+  dialogAddTagTypeAnnotated?: string;
+  dialogAddTagTypeLightweight?: string;
+  dialogAddTagLightweightNote?: string;
+  dialogAddTagOptional?: string;
+  dialogAddTagSubmit?: string;
+  dialogCheckoutConfirm?: string;
+  dialogResetConfirm?: string;
+  labelCurrentBranch?: string;
+  dialogResetSoft?: string;
+  dialogResetMixed?: string;
+  dialogResetKeep?: string;
+  dialogResetHard?: string;
+  dialogYesReset?: string;
+  dialogResetHardConfirm?: string;
+  dialogYes?: string;
+  dialogCancel?: string;
+  dialogDismiss?: string;
+  errorInvalidCharacters?: string;
+  errorUnableToCreateBranch?: string;
+  errorUnableToAddTag?: string;
+  errorUnableToCheckoutCommit?: string;
+  errorUnableToReset?: string;
+  errorUnableToCopyToClipboard?: string;
+  typeCommitHash?: string;
+};
+
 /** The tab's localized text; `loadError`, `searchCapped` and `title` keep their `{0}`. */
 export type ReflogLabels = {
   title: string;
@@ -358,7 +404,6 @@ export type ReflogLabels = {
   noMatches: string;
   searchCapped: string;
   onlyInReflog: string;
-  objectMissing: string;
   /** Why a bare repository has no `HEAD` reflog to show (F1-08). */
   bareHeadNote: string;
   /** The graph's own `ui.worktreeHead` words, "HEAD of worktree {0}" (F1-08). */
@@ -397,48 +442,11 @@ export type ReflogLabels = {
     error: string;
     createBranch: string;
   };
-  /** Context-menu and dialog labels for the entry recovery actions (F1-06). */
-  menuCreateBranch?: string;
-  menuCreateTag?: string;
-  menuCheckoutDetached?: string;
-  menuCopyHash?: string;
-  menuShowInGraph?: string;
-  menuResetBranch?: string;
-  menuMissingNote?: string;
-  dialogCreateBranchTitle?: string;
-  dialogCreateBranchSubmit?: string;
-  dialogAddTagTitle?: string;
-  dialogAddTagName?: string;
-  dialogAddTagType?: string;
-  dialogAddTagMessage?: string;
-  dialogAddTagTypeAnnotated?: string;
-  dialogAddTagTypeLightweight?: string;
-  dialogAddTagLightweightNote?: string;
-  dialogAddTagOptional?: string;
-  dialogAddTagSubmit?: string;
-  dialogCheckoutConfirm?: string;
-  dialogResetConfirm?: string;
-  labelCurrentBranch?: string;
-  dialogResetSoft?: string;
-  dialogResetMixed?: string;
-  dialogResetKeep?: string;
-  dialogResetHard?: string;
-  dialogYesReset?: string;
-  dialogResetHardConfirm?: string;
-  dialogShowInGraphConfirm?: string;
-  dialogShowInGraphNote?: string;
-  dialogShowInGraphSubmit?: string;
-  dialogYes?: string;
-  dialogCancel?: string;
-  dialogDismiss?: string;
-  errorInvalidCharacters?: string;
-  errorUnableToCreateBranch?: string;
-  errorUnableToAddTag?: string;
-  errorUnableToCheckoutCommit?: string;
-  errorUnableToReset?: string;
-  errorUnableToCopyToClipboard?: string;
-  typeCommitHash?: string;
-};
+  /** "Show in Graph" on a commit only the reflog reaches (F1-06). */
+  dialogShowInGraphConfirm: string;
+  dialogShowInGraphNote: string;
+  dialogShowInGraphSubmit: string;
+} & CommitMenuLabels;
 
 /** One unreachable commit discovered by the opt-in lost-commit scan (F1-07). */
 export type ReflogLostCommit = {
@@ -600,4 +608,4 @@ export type ReflogWebviewMessage =
   | { command: "createLostCommitBranch"; hash: string }
   | { command: "action"; action: ReflogRecoveryAction }
   | { command: "copyHash"; hash: string }
-  | { command: "showInGraph"; hash: string; enableIncludeReflog: boolean };
+  | { command: "showInGraph"; hash: string; enable: GraphRevealSetting | null };

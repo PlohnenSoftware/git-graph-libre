@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { openReflogTab, type ReflogWatcher } from "@/extension/reflogTab/reflogTabPanel";
 import type { ReflogHostMessage, ReflogPage, ReflogSource } from "@/reflogTabTypes";
 import { TAB_FEATURE_REFLOG } from "@/telemetry/tabOpen";
+import type { GraphRevealSetting } from "@/types";
 import { resetVscodeMock, setConfigurationValue } from "./__mocks__/vscode";
 import { lostCommit, page, row } from "./reflogTab/fixtures";
 
@@ -982,7 +983,8 @@ describe("openReflogTab", () => {
     });
 
     it("reveals a commit in the graph and enables includeReflog on confirmation", async () => {
-      const shown: Array<{ repo: string; commitHash: string; enableIncludeReflog: boolean }> = [];
+      const shown: Array<{ repo: string; commitHash: string; enable: GraphRevealSetting | null }> =
+        [];
       const setRepoState = vi.fn();
       const repoState: Record<string, { columnWidths: null; includeReflog?: "enabled" }> = {
         "/repos/one": { columnWidths: null }
@@ -1001,26 +1003,24 @@ describe("openReflogTab", () => {
             setRepoState(repo, state);
           }
         },
-        showInGraph: (repo, commitHash, enableIncludeReflog) => {
-          shown.push({ repo, commitHash, enableIncludeReflog });
+        showInGraph: (repo, commitHash, enable) => {
+          shown.push({ repo, commitHash, enable });
         }
       });
       const panel = onlyPanel();
       panel.send({ command: "ready" });
       await flush();
 
-      panel.send({ command: "showInGraph", hash: "a".repeat(40), enableIncludeReflog: false });
-      expect(shown).toEqual([
-        { repo: "/repos/one", commitHash: "a".repeat(40), enableIncludeReflog: false }
-      ]);
+      panel.send({ command: "showInGraph", hash: "a".repeat(40), enable: null });
+      expect(shown).toEqual([{ repo: "/repos/one", commitHash: "a".repeat(40), enable: null }]);
       expect(setRepoState).not.toHaveBeenCalled();
 
-      panel.send({ command: "showInGraph", hash: "b".repeat(40), enableIncludeReflog: true });
+      panel.send({ command: "showInGraph", hash: "b".repeat(40), enable: "includeReflog" });
       expect(shown).toHaveLength(2);
       expect(shown[1]).toEqual({
         repo: "/repos/one",
         commitHash: "b".repeat(40),
-        enableIncludeReflog: true
+        enable: "includeReflog"
       });
       expect(setRepoState).toHaveBeenCalledWith("/repos/one", {
         columnWidths: null,
@@ -1036,7 +1036,8 @@ describe("openReflogTab", () => {
     });
 
     it("targets the picked worktree for Show in Graph when that worktree is registered (F1-08)", async () => {
-      const shown: Array<{ repo: string; commitHash: string; enableIncludeReflog: boolean }> = [];
+      const shown: Array<{ repo: string; commitHash: string; enable: GraphRevealSetting | null }> =
+        [];
       const setRepoState = vi.fn();
       const repoState: Record<string, { columnWidths: null; includeReflog?: "enabled" }> = {
         "/repos/one": { columnWidths: null },
@@ -1056,8 +1057,8 @@ describe("openReflogTab", () => {
             setRepoState(repo, state);
           }
         },
-        showInGraph: (repo, commitHash, enableIncludeReflog) => {
-          shown.push({ repo, commitHash, enableIncludeReflog });
+        showInGraph: (repo, commitHash, enable) => {
+          shown.push({ repo, commitHash, enable });
         }
       });
       const panel = onlyPanel();
@@ -1076,13 +1077,13 @@ describe("openReflogTab", () => {
       });
       await flush();
 
-      panel.send({ command: "showInGraph", hash: "c".repeat(40), enableIncludeReflog: true });
+      panel.send({ command: "showInGraph", hash: "c".repeat(40), enable: "includeReflog" });
       expect(setRepoState).toHaveBeenCalledWith("/repos/linked", {
         columnWidths: null,
         includeReflog: "enabled"
       });
       expect(shown).toEqual([
-        { repo: "/repos/linked", commitHash: "c".repeat(40), enableIncludeReflog: true }
+        { repo: "/repos/linked", commitHash: "c".repeat(40), enable: "includeReflog" }
       ]);
     });
 

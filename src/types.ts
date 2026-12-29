@@ -681,16 +681,19 @@ export type ResponseShowPruneWorktrees = {
   command: "showPruneWorktrees";
 };
 
+/** A repository setting that a commit off every branch needs before the graph draws it. */
+export type GraphRevealSetting = "includeReflog" | "includeUnreachableCommits";
+
 /**
- * Sent to the graph when the Reflog tab runs "Show in Graph" (F1-06): reveals
- * `commitHash` in `repo`, or turns on `includeReflog` for `repo` and reloads
- * when the user confirmed it.
+ * Sent to the graph when the Reflog or Deep Search tab runs "Show in Graph"
+ * (F1-06): reveals `commitHash` in `repo`. `enable` names the setting the user
+ * agreed to turn on for `repo` first, or is null when none is needed.
  */
 export type ResponseShowCommit = {
   command: "showCommit";
   repo: string;
   commitHash: string;
-  enableIncludeReflog: boolean;
+  enable: GraphRevealSetting | null;
 };
 
 /**

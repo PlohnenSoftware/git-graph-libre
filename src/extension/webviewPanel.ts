@@ -7,7 +7,7 @@ import type { ExtensionState } from "@/extensionState";
 import type { RepoFileWatcher } from "@/repoFileWatcher";
 import type { TelemetryReporter } from "@/telemetry";
 import { isConsentPending } from "@/telemetry/consentPrompt";
-import type { GitRepoSet, RepoLayout } from "@/types";
+import type { GitRepoSet, GraphRevealSetting, RepoLayout } from "@/types";
 
 import { buildComponentStatus, describeEngineStatus } from "./componentStatus";
 import type { RepoManager } from "./repoManager";
@@ -20,7 +20,7 @@ import type { RepoSearch } from "./workspaceSearch";
 
 let currentWebviewPanel:
   | {
-      showCommit(repo: string, commitHash: string, enableIncludeReflog?: boolean): void;
+      showCommit(repo: string, commitHash: string, enable?: GraphRevealSetting | null): void;
     }
   | undefined;
 
@@ -31,10 +31,10 @@ let currentWebviewPanel:
 export function showCommitInGraph(
   repo: string,
   commitHash: string,
-  enableIncludeReflog = false
+  enable: GraphRevealSetting | null = null
 ): boolean {
   if (currentWebviewPanel === undefined) return false;
-  currentWebviewPanel.showCommit(repo, commitHash, enableIncludeReflog);
+  currentWebviewPanel.showCommit(repo, commitHash, enable);
   return true;
 }
 
@@ -100,7 +100,7 @@ export function createWebviewPanel(opts: {
   let pendingShowCommit: {
     repo: string;
     commitHash: string;
-    enableIncludeReflog: boolean;
+    enable: GraphRevealSetting | null;
   } | null = null;
   const recovery = opts.repoSearch
     ? registerRepositoryRecovery(bridge, {
@@ -278,25 +278,25 @@ export function createWebviewPanel(opts: {
     },
     /**
      * Reveals a commit in the graph tab (F1-06 "Show in Graph"): brings the
-     * panel to the front, turns on `includeReflog` for the repository when
-     * confirmed, and tells the graph to focus the commit. A graph that has
+     * panel to the front, turns on the setting the commit needs when the
+     * user confirmed that, and tells the graph to focus the commit. A graph that has
      * just been built, such as one opened for this very request, is not
      * listening yet, so the request is held until it says so.
      */
-    showCommit(repo: string, commitHash: string, enableIncludeReflog = false) {
-      if (enableIncludeReflog) {
+    showCommit(repo: string, commitHash: string, enable: GraphRevealSetting | null = null) {
+      if (enable !== null) {
         const existing = repoManager.getRepos()[repo];
         if (existing !== undefined) {
-          repoManager.setRepoState?.(repo, { ...existing, includeReflog: "enabled" });
+          repoManager.setRepoState?.(repo, { ...existing, [enable]: "enabled" });
         }
       }
       panel.reveal();
       if (!isGraphViewLoaded) return;
       if (!webviewReady) {
-        pendingShowCommit = { repo, commitHash, enableIncludeReflog };
+        pendingShowCommit = { repo, commitHash, enable };
         return;
       }
-      bridge.post({ command: "showCommit", repo, commitHash, enableIncludeReflog });
+      bridge.post({ command: "showCommit", repo, commitHash, enable });
     },
     /**
      * Pushes fresh component status to the graph unasked. Called when the

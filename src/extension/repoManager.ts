@@ -49,11 +49,11 @@ export function createRepoManager(
   const unavailable = new Set<string>();
   type ViewCallback = (repos: GitRepoSet, numRepos: number, layout: RepoLayout) => void;
   let viewCallback: ViewCallback | null = null;
-  // The Reflog tab's hook (F1-08): a panel bound to one repository closes
-  // when that repository leaves the list, the way the graph drops it from
-  // its dropdown. One slot, like the view callback: one tab at a time.
+  // The hook of the tabs bound to one repository (F1-08): such a tab closes
+  // when its repository leaves the list, the way the graph drops it from its
+  // dropdown. The Reflog and Deep Search tabs can both be open.
   type RepoRemovedCallback = (repo: string) => void;
-  let repoRemovedCallback: RepoRemovedCallback | null = null;
+  const repoRemovedCallbacks = new Set<RepoRemovedCallback>();
   // What `git worktree list` said at the last scan, for branch labels and the
   // worktrees outside the workspace. The grouping itself needs neither.
   let worktreeDetails: ReadonlyMap<string, WorktreeDetails> = new Map();
@@ -113,9 +113,10 @@ export function createRepoManager(
     // dropped in exactly one place. Best effort: removal must succeed
     // whether or not the engine cooperates.
     closeEngineRepository(repo);
-    // A tab bound to the removed repository closes with it (F1-08). The
+    // The tabs bound to the removed repository close with it (F1-08). The
     // handle is already dropped above, so nothing the tab opened leaks.
-    repoRemovedCallback?.(repo);
+    // Copied first: a tab that closes deregisters itself meanwhile.
+    for (const callback of [...repoRemovedCallbacks]) callback(repo);
   }
 
   function registerViewCallback(cb: ViewCallback) {
@@ -127,11 +128,11 @@ export function createRepoManager(
   }
 
   function registerRepoRemovedCallback(cb: RepoRemovedCallback) {
-    repoRemovedCallback = cb;
+    repoRemovedCallbacks.add(cb);
   }
 
-  function deregisterRepoRemovedCallback() {
-    repoRemovedCallback = null;
+  function deregisterRepoRemovedCallback(cb: RepoRemovedCallback) {
+    repoRemovedCallbacks.delete(cb);
   }
 
   function isDirectoryWithinRepos(path: string) {

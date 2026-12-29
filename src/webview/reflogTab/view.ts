@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { abbrevCommit } from "@/backend/utils/string";
 import {
   isReflogFiltered,
@@ -6,12 +8,16 @@ import {
   type ReflogActionResultMessage,
   type ReflogLabels,
   type ReflogQuery,
-  type ReflogRecoveryAction,
   type ReflogRefOption,
   type ReflogRow,
   refOptionMatchesQuery,
   repoRefOption
 } from "@/reflogTabTypes";
+import {
+  type CommitMenuCallbacks,
+  type CommitMenuTarget,
+  createCommitMenu
+} from "@/webview/commitMenu";
 
 import { kindClass, kindLabel, subIntentClass, subLabel } from "./actionStyle";
 import {
@@ -20,26 +26,20 @@ import {
   MIN_COLUMN_WIDTH,
   resizeColumnWidths
 } from "./columnResize";
-import { createReflogDialogs } from "./dialogs";
 import { type LostCommitsViewCallbacks, renderLostCommitsSection } from "./lostCommitsView";
 import { badgeFor, entryDate, type ReflogViewState, selectorFor } from "./rowModel";
 
-export type ReflogViewCallbacks = LostCommitsViewCallbacks & {
-  onLoadMore: () => void;
-  /** A column drag ended with these widths; the caller keeps them per repo. */
-  onColumnWidthsChange?: (widths: number[]) => void;
-  /**
-   * A filter control changed the query. `search` is one keystroke in the
-   * search box (the caller debounces it); `instant` acts at once.
-   */
-  onQueryChange?: (query: ReflogQuery, mode: "search" | "instant") => void;
-  /** Runs one of the recovery actions on an entry (F1-06). */
-  onAction?: (action: ReflogRecoveryAction) => void;
-  /** Copies an entry's full commit hash to the clipboard (F1-06). */
-  onCopyHash?: (hash: string) => void;
-  /** Reveals an entry's commit in the graph tab (F1-06). */
-  onShowInGraph?: (hash: string, enableIncludeReflog: boolean) => void;
-};
+export type ReflogViewCallbacks = LostCommitsViewCallbacks &
+  CommitMenuCallbacks & {
+    onLoadMore: () => void;
+    /** A column drag ended with these widths; the caller keeps them per repo. */
+    onColumnWidthsChange?: (widths: number[]) => void;
+    /**
+     * A filter control changed the query. `search` is one keystroke in the
+     * search box (the caller debounces it); `instant` acts at once.
+     */
+    onQueryChange?: (query: ReflogQuery, mode: "search" | "instant") => void;
+  };
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -400,14 +400,31 @@ function attachColumnResizing(
   return fitToContainer;
 }
 
-/** Opens the context menu of an entry row. */
-type OpenRowMenu = (
-  event: MouseEvent,
+/** What the commit menu acts on for one entry, in the worktree the entry came from. */
+function menuTarget(
   row: ReflogRow,
   state: ReflogViewState,
-  labels: ReflogLabels,
-  sourceElem: HTMLElement
-) => void;
+  labels: ReflogLabels
+): CommitMenuTarget {
+  const inGraph = row.state !== "reflogOnly" || state.display.includeReflog === true;
+  return {
+    hash: row.hash,
+    shortHashLength: state.display.shortHashLength,
+    worktreePath: state.query.worktreePath,
+    missing: row.state === "missing",
+    hidden: inGraph
+      ? null
+      : {
+          setting: "includeReflog",
+          confirm: labels.dialogShowInGraphConfirm,
+          note: labels.dialogShowInGraphNote,
+          submit: labels.dialogShowInGraphSubmit
+        }
+  };
+}
+
+/** Opens the context menu of an entry row. */
+type OpenRowMenu = ReturnType<typeof createCommitMenu>["openMenu"];
 
 function table(
   state: ReflogViewState,
@@ -437,7 +454,9 @@ function table(
   const body = document.createElement("tbody");
   for (const row of state.rows) {
     body.append(
-      rowElement(row, state, labels, now, (event, tr) => openRowMenu(event, row, state, labels, tr))
+      rowElement(row, state, labels, now, (event, tr) =>
+        openRowMenu(event, menuTarget(row, state, labels), labels, tr)
+      )
     );
   }
   tableNode.append(head, body);
@@ -598,7 +617,7 @@ function restoreFocus(
  */
 export function createReflogView(root: HTMLElement, callbacks: ReflogViewCallbacks) {
   root.classList.add("ggl-reflog");
-  const dialogs = createReflogDialogs(root, callbacks);
+  const dialogs = createCommitMenu(root, callbacks);
   // Rendering replaces the whole document, controls included, so the
   // focused control (and a not-yet-sent search text) is carried across
   // a render by its id, or typing would lose its place on every reply.
@@ -645,7 +664,7 @@ export function createReflogView(root: HTMLElement, callbacks: ReflogViewCallbac
       }
       children.push(
         ...searchCapNotes(state, labels),
-        ...bodyBlocks(state, labels, now, callbacks, dialogs.openRowMenu, registerFit)
+        ...bodyBlocks(state, labels, now, callbacks, dialogs.openMenu, registerFit)
       );
       root.replaceChildren(...children, ...dialogs.overlays);
       // Only now is the table laid out, so only now can its widths be

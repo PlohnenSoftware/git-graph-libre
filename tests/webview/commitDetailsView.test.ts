@@ -1270,7 +1270,7 @@ describe("parent links in the graph view", () => {
       command: "showCommit",
       repo: REPO,
       commitHash: unreachable,
-      enableIncludeReflog: false
+      enable: null
     });
     receive({
       command: "loadCommits",
@@ -1305,7 +1305,7 @@ describe("parent links in the graph view", () => {
       command: "showCommit",
       repo: REPO,
       commitHash: hiddenParent,
-      enableIncludeReflog: false
+      enable: null
     });
     receive({
       command: "loadCommits",
@@ -1335,7 +1335,7 @@ describe("parent links in the graph view", () => {
         command: "showCommit",
         repo: REPO,
         commitHash: TAG_HASH,
-        enableIncludeReflog: false
+        enable: null
       });
       vi.advanceTimersByTime(SHORT_REVEAL_HIGHLIGHT_MS * 4);
       expect(graphRow(TAG_HASH).classList.contains("blinking")).toBe(true);

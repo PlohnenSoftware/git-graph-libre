@@ -9,7 +9,7 @@ vi.mock("vscode", () => ({
 import { createRepoManager } from "@/extension/repoManager";
 import type { GitRepoSet } from "@/types";
 
-// Slice F1-08: the Reflog tab closes when its repository leaves the list,
+// Slice F1-08: a tab bound to a repository closes when it leaves the list,
 // through the removal hook every removal path funnels into.
 
 function makeManager(initialRepos: GitRepoSet = {}) {
@@ -57,21 +57,25 @@ describe("repoManager removal hook (F1-08)", () => {
     expect(removed.toSorted()).toEqual(["/ws/a", "/ws/a/nested"]);
   });
 
-  it("stays silent after deregistering, and a new registration replaces the old", () => {
+  it("tells every open tab, and stays silent for one that deregistered", () => {
     const { manager } = makeManager({
       "/ws/a": { columnWidths: null },
-      "/ws/b": { columnWidths: null },
-      "/ws/c": { columnWidths: null }
+      "/ws/b": { columnWidths: null }
     });
     const first: string[] = [];
     const second: string[] = [];
-    manager.registerRepoRemovedCallback((repo) => first.push(repo));
+    // A tab deregisters itself while it closes, in the middle of the round.
+    const closing = (repo: string) => {
+      first.push(repo);
+      manager.deregisterRepoRemovedCallback(closing);
+    };
+    manager.registerRepoRemovedCallback(closing);
     manager.registerRepoRemovedCallback((repo) => second.push(repo));
     manager.removeRepo("/ws/a");
-    expect(first).toEqual([]);
+    expect(first).toEqual(["/ws/a"]);
     expect(second).toEqual(["/ws/a"]);
-    manager.deregisterRepoRemovedCallback();
     manager.removeRepo("/ws/b");
-    expect(second).toEqual(["/ws/a"]);
+    expect(first).toEqual(["/ws/a"]);
+    expect(second).toEqual(["/ws/a", "/ws/b"]);
   });
 });

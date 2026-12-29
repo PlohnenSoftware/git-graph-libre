@@ -577,17 +577,17 @@ describe("createWebviewPanel", () => {
     // The webview is listening, as it is once it has said graphReady.
     send("graphReady", { command: "graphReady" });
 
-    expect(showCommitInGraph("/repo", "a".repeat(40), false)).toBe(true);
+    expect(showCommitInGraph("/repo", "a".repeat(40))).toBe(true);
     expect(panel.reveal).toHaveBeenCalledTimes(1);
     expect(repoManager.setRepoState).not.toHaveBeenCalled();
     expect(bridge.post).toHaveBeenCalledWith({
       command: "showCommit",
       repo: "/repo",
       commitHash: "a".repeat(40),
-      enableIncludeReflog: false
+      enable: null
     });
 
-    expect(showCommitInGraph("/repo", "b".repeat(40), true)).toBe(true);
+    expect(showCommitInGraph("/repo", "b".repeat(40), "includeReflog")).toBe(true);
     expect(repoManager.setRepoState).toHaveBeenCalledWith("/repo", {
       columnWidths: null,
       includeReflog: "enabled"
@@ -596,11 +596,11 @@ describe("createWebviewPanel", () => {
       command: "showCommit",
       repo: "/repo",
       commitHash: "b".repeat(40),
-      enableIncludeReflog: true
+      enable: "includeReflog"
     });
 
     disposeHandler()?.();
-    expect(showCommitInGraph("/repo", "c".repeat(40), false)).toBe(false);
+    expect(showCommitInGraph("/repo", "c".repeat(40))).toBe(false);
   });
 
   it("holds a reveal until a freshly built graph says it is listening", () => {
@@ -608,7 +608,7 @@ describe("createWebviewPanel", () => {
 
     // A graph that has just been built, such as one opened for this very
     // request, is not listening yet, and a message posted to it is lost.
-    expect(showCommitInGraph("/repo", "a".repeat(40), false)).toBe(true);
+    expect(showCommitInGraph("/repo", "a".repeat(40))).toBe(true);
     expect(panel.reveal).toHaveBeenCalledTimes(1);
     expect(bridge.post).not.toHaveBeenCalled();
 
@@ -618,21 +618,21 @@ describe("createWebviewPanel", () => {
       command: "showCommit",
       repo: "/repo",
       commitHash: "a".repeat(40),
-      enableIncludeReflog: false
+      enable: null
     });
 
     // It is delivered once, and later requests go straight through.
     send("graphReady", { command: "graphReady" });
     expect(bridge.post).toHaveBeenCalledTimes(1);
-    showCommitInGraph("/repo", "b".repeat(40), false);
+    showCommitInGraph("/repo", "b".repeat(40));
     expect(bridge.post).toHaveBeenCalledTimes(2);
   });
 
   it("keeps only the latest of several reveals asked for before the graph is listening", () => {
     const { bridge, send } = createHarness();
 
-    showCommitInGraph("/repo", "a".repeat(40), false);
-    showCommitInGraph("/repo", "b".repeat(40), true);
+    showCommitInGraph("/repo", "a".repeat(40));
+    showCommitInGraph("/repo", "b".repeat(40), "includeReflog");
     expect(bridge.post).not.toHaveBeenCalled();
 
     send("graphReady", { command: "graphReady" });
@@ -641,14 +641,14 @@ describe("createWebviewPanel", () => {
       command: "showCommit",
       repo: "/repo",
       commitHash: "b".repeat(40),
-      enableIncludeReflog: true
+      enable: "includeReflog"
     });
   });
 
   it("holds no reveal for a startup screen, which has no graph to receive it", () => {
     const { bridge, panel, send } = createHarness({ initialIsGraphLoaded: false });
 
-    expect(showCommitInGraph("/repo", "a".repeat(40), false)).toBe(true);
+    expect(showCommitInGraph("/repo", "a".repeat(40))).toBe(true);
     expect(panel.reveal).toHaveBeenCalledTimes(1);
     send("graphReady", { command: "graphReady" });
     expect(bridge.post).not.toHaveBeenCalled();
@@ -657,7 +657,7 @@ describe("createWebviewPanel", () => {
   it("forgets a held reveal when the document is rebuilt into the startup screen", () => {
     const { bridge, emitRepos, send } = createHarness();
 
-    showCommitInGraph("/repo", "a".repeat(40), false);
+    showCommitInGraph("/repo", "a".repeat(40));
     // Losing every repository swaps the graph for the startup screen.
     mocks.buildWebviewHtml.mockImplementationOnce(() => ({
       html: "<html>placeholder</html>",

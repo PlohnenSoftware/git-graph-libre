@@ -1114,7 +1114,7 @@ describe("reflog safe recovery actions (F1-06)", () => {
     // Reachable commit -> revealed at once without prompting.
     openContextMenu(root, 0);
     clickMenuItem(root, "showInGraph");
-    expect(onShowInGraph).toHaveBeenCalledWith("a".repeat(40), false);
+    expect(onShowInGraph).toHaveBeenCalledWith("a".repeat(40), null);
     expect(root.querySelector("#dialog")?.className).toBe("");
 
     // Reflog-only commit while includeReflog is off -> visible note dialog first, never silent.
@@ -1135,7 +1135,7 @@ describe("reflog safe recovery actions (F1-06)", () => {
     openContextMenu(root, 1);
     clickMenuItem(root, "showInGraph");
     dialog.querySelector<HTMLElement>("#dialogAction")?.click();
-    expect(onShowInGraph).toHaveBeenLastCalledWith(HASH, true);
+    expect(onShowInGraph).toHaveBeenLastCalledWith(HASH, "includeReflog");
   });
 
   it("defaults Reset Current Branch to mixed and requires the second confirmation for hard reset", () => {

@@ -5,10 +5,16 @@ import * as vscode from "vscode";
 import { DEFAULT_REFLOG_PAGE_SIZE, MAX_REFLOG_PAGE_SIZE } from "@/backend/queries/reflog";
 import { buildExtensionUri } from "@/backend/utils/path";
 import { config } from "@/config";
+import {
+  copyCommitHash,
+  type GraphRevealDeps,
+  isRevealSettingOn,
+  readCommitDisplay,
+  readCommitMenuLabels,
+  revealCommitInGraph
+} from "@/extension/commitMenu";
 import type { RepoManager } from "@/extension/repoManager";
 import { tabIconPaths } from "@/extension/tabIcon";
-import { copyToClipboard } from "@/extension/utils/clipboard";
-import { showCommitInGraph } from "@/extension/webviewPanel";
 import * as l10n from "@/l10n";
 import {
   defaultReflogQuery,
@@ -39,7 +45,7 @@ import { buildReflogTabHtml } from "./reflogTabHtml";
 /** The file watcher's part the panel uses; tests substitute their own. */
 export type ReflogWatcher = Pick<RepoFileWatcher, "start" | "stop">;
 
-export type ReflogTabDeps = {
+export type ReflogTabDeps = Pick<GraphRevealDeps, "showInGraph"> & {
   extensionPath: string;
   outputChannel: Pick<vscode.OutputChannel, "appendLine">;
   /** Reports each open's outcome, once (T1); see `src/telemetry/tabOpen.ts`. */
@@ -59,11 +65,6 @@ export type ReflogTabDeps = {
   promptBranchName?: (options: vscode.InputBoxOptions) => Thenable<string | undefined>;
   /** Writes text to the clipboard (F1-06 "Copy Hash"); defaults to VS Code's. */
   copyText?: (text: string) => Promise<boolean>;
-  /**
-   * Reveals a commit in the graph tab (F1-06 "Show in Graph"); defaults
-   * to the open graph panel.
-   */
-  showInGraph?: (repo: string, commitHash: string, enableIncludeReflog: boolean) => void;
 };
 
 // One tab at a time, reused like the GGL Diff tab.
@@ -225,45 +226,18 @@ function createReflogTab(deps: ReflogTabDeps) {
     }
   };
 
-  const copyCommitHash = async (rawHash: unknown): Promise<void> => {
-    if (typeof rawHash !== "string" || !/^[0-9a-f]{4,64}$/i.test(rawHash)) return;
-    const ok = await (deps.copyText ?? copyToClipboard)(rawHash);
-    if (disposed || ok || !ready) return;
-    const reply: ReflogActionResultMessage = {
-      command: "reflogActionResult",
-      action: "copyHash",
-      error: l10n.t("error.unableToCopyToClipboard", l10n.t("type.commitHash"))
-    };
-    void panel.webview.postMessage(reply);
+  const copyHash = async (rawHash: unknown): Promise<void> => {
+    const reply = await copyCommitHash(rawHash, deps.copyText);
+    if (reply !== null && !disposed && ready) void panel.webview.postMessage(reply);
   };
 
   const revealInGraph = (rawHash: unknown, rawEnable: unknown): void => {
-    if (repo === "" || typeof rawHash !== "string" || !/^[0-9a-f]{4,64}$/i.test(rawHash)) return;
-    const enableIncludeReflog = rawEnable === true;
+    if (repo === "") return;
     const targetRepo = displayRepoFor(repo, query);
-    if (enableIncludeReflog) {
-      const existing = deps.repoManager?.getRepos?.()[targetRepo];
-      if (existing !== undefined) {
-        deps.repoManager?.setRepoState?.(targetRepo, { ...existing, includeReflog: "enabled" });
-      }
-      if (last !== undefined) {
-        last = { ...last, display: readDisplay(targetRepo, deps) };
-        if (ready) void panel.webview.postMessage(last);
-      }
-    }
-    if (deps.showInGraph !== undefined) {
-      deps.showInGraph(targetRepo, rawHash, enableIncludeReflog);
-      return;
-    }
-    if (!showCommitInGraph(targetRepo, rawHash, enableIncludeReflog)) {
-      void Promise.resolve(
-        vscode.commands.executeCommand("git-graph-libre.view", {
-          rootUri: { fsPath: targetRepo }
-        })
-      ).then(() => {
-        showCommitInGraph(targetRepo, rawHash, enableIncludeReflog);
-      });
-    }
+    const enabled = revealCommitInGraph(targetRepo, rawHash, rawEnable, deps);
+    if (enabled === null || last === undefined) return;
+    last = { ...last, display: readDisplay(targetRepo, deps) };
+    if (ready) void panel.webview.postMessage(last);
   };
 
   // The panel follows the repository the way the graph does: the same
@@ -335,9 +309,9 @@ function createReflogTab(deps: ReflogTabDeps) {
     } else if (message.command === "action") {
       void runRecoveryAction(message.action);
     } else if (message.command === "copyHash") {
-      void copyCommitHash(message.hash);
+      void copyHash(message.hash);
     } else if (message.command === "showInGraph") {
-      revealInGraph(message.hash, message.enableIncludeReflog);
+      revealInGraph(message.hash, message.enable);
     }
   });
   // The tab follows the graph's display settings and `includeReflog` live: a
@@ -355,57 +329,28 @@ function createReflogTab(deps: ReflogTabDeps) {
   // The tab closes with its repository (F1-08): a removal drops the
   // repository from every surface, this one included. Disposing runs
   // the cleanup below, so no handle the reads opened outlives it.
-  deps.repoManager?.registerRepoRemovedCallback((removed) => {
+  const closeWithRepo = (removed: string) => {
     if (removed === repo && !disposed) panel.dispose();
-  });
+  };
+  deps.repoManager?.registerRepoRemovedCallback(closeWithRepo);
   panel.onDidDispose(() => {
     disposed = true;
     lostCommits.dispose();
     received.dispose();
     settings.dispose();
     watcher.stop();
-    deps.repoManager?.deregisterRepoRemovedCallback();
+    deps.repoManager?.deregisterRepoRemovedCallback(closeWithRepo);
     source?.releaseWorktrees?.();
     if (current === show) current = undefined;
   });
   return show;
 }
 
-/**
- * The graph's display settings for one load, through the same validated
- * `config` accessors and bundle keys the graph's boot config reads
- * (`webviewHtml.ts`, `webviewL10n.ts`).
- */
+/** The graph's display settings for one load, and whether the graph shows reflog-only commits. */
 function readDisplay(activeRepo: string, deps: ReflogTabDeps): ReflogDisplay {
-  const override = deps.repoManager?.getRepos?.()[activeRepo]?.includeReflog;
-  let includeReflog: boolean;
-  if (override === "enabled") {
-    includeReflog = true;
-  } else if (override === "disabled") {
-    includeReflog = false;
-  } else {
-    includeReflog = config.includeReflog();
-  }
   return {
-    shortHashLength: config.shortHashLength(),
-    dateFormat: config.dateFormat(),
-    datePattern: l10n.t("time.dateformat"),
-    needMonthName: l10n.t("time.needFormatMonth") === "true",
-    months: [
-      l10n.t("month.jan"),
-      l10n.t("month.feb"),
-      l10n.t("month.mar"),
-      l10n.t("month.apr"),
-      l10n.t("month.may"),
-      l10n.t("month.jun"),
-      l10n.t("month.jul"),
-      l10n.t("month.aug"),
-      l10n.t("month.sep"),
-      l10n.t("month.oct"),
-      l10n.t("month.nov"),
-      l10n.t("month.dec")
-    ],
-    includeReflog
+    ...readCommitDisplay(),
+    includeReflog: isRevealSettingOn(activeRepo, "includeReflog", deps.repoManager)
   };
 }
 
@@ -422,7 +367,6 @@ function readLabels(): ReflogLabels {
     noMatches: l10n.t("reflog.noMatches"),
     searchCapped: l10n.t("reflog.searchCapped"),
     onlyInReflog: l10n.t("reflog.onlyInReflog"),
-    objectMissing: l10n.t("reflog.objectMissing"),
     bareHeadNote: l10n.t("reflog.bareHeadNote"),
     worktreeHead: l10n.t("ui.worktreeHead"),
     worktreeLocked: l10n.t("ui.worktreeLocked"),
@@ -455,45 +399,9 @@ function readLabels(): ReflogLabels {
       error: l10n.t("reflog.lostCommits.error"),
       createBranch: l10n.t("reflog.lostCommits.createBranch")
     },
-    menuCreateBranch: l10n.t("reflog.menu.createBranch"),
-    menuCreateTag: l10n.t("reflog.menu.createTag"),
-    menuCheckoutDetached: l10n.t("reflog.menu.checkoutDetached"),
-    menuCopyHash: l10n.t("reflog.menu.copyHash"),
-    menuShowInGraph: l10n.t("reflog.menu.showInGraph"),
-    menuResetBranch: l10n.t("reflog.menu.resetBranch"),
-    menuMissingNote: l10n.t("reflog.menu.missingNote"),
-    dialogCreateBranchTitle: l10n.t("dialog.createBranch.title"),
-    dialogCreateBranchSubmit: l10n.t("dialog.createBranch.submit"),
-    dialogAddTagTitle: l10n.t("dialog.addTag.title"),
-    dialogAddTagName: l10n.t("dialog.addTag.name"),
-    dialogAddTagType: l10n.t("dialog.addTag.type"),
-    dialogAddTagMessage: l10n.t("dialog.addTag.message"),
-    dialogAddTagTypeAnnotated: l10n.t("dialog.addTag.typeAnnotated"),
-    dialogAddTagTypeLightweight: l10n.t("dialog.addTag.typeLightweight"),
-    dialogAddTagLightweightNote: l10n.t("dialog.addTag.lightweightNote"),
-    dialogAddTagOptional: l10n.t("dialog.addTag.optional"),
-    dialogAddTagSubmit: l10n.t("dialog.addTag.submit"),
-    dialogCheckoutConfirm: l10n.t("dialog.checkout.confirm"),
-    dialogResetConfirm: l10n.t("dialog.reset.confirm"),
-    labelCurrentBranch: l10n.t("label.currentBranch"),
-    dialogResetSoft: l10n.t("dialog.reset.soft"),
-    dialogResetMixed: l10n.t("dialog.reset.mixed"),
-    dialogResetKeep: l10n.t("dialog.reset.keep"),
-    dialogResetHard: l10n.t("dialog.reset.hard"),
-    dialogYesReset: l10n.t("dialog.yesReset"),
-    dialogResetHardConfirm: l10n.t("reflog.resetHard.confirm"),
     dialogShowInGraphConfirm: l10n.t("reflog.showInGraph.confirm"),
     dialogShowInGraphNote: l10n.t("reflog.showInGraph.note"),
     dialogShowInGraphSubmit: l10n.t("reflog.showInGraph.submit"),
-    dialogYes: l10n.t("dialog.yes"),
-    dialogCancel: l10n.t("dialog.cancel"),
-    dialogDismiss: l10n.t("dialog.dismiss"),
-    errorInvalidCharacters: l10n.t("error.invalidCharacters"),
-    errorUnableToCreateBranch: l10n.t("error.unableToCreateBranch"),
-    errorUnableToAddTag: l10n.t("error.unableToAddTag"),
-    errorUnableToCheckoutCommit: l10n.t("error.unableToCheckoutCommit"),
-    errorUnableToReset: l10n.t("error.unableToReset"),
-    errorUnableToCopyToClipboard: l10n.t("error.unableToCopyToClipboard"),
-    typeCommitHash: l10n.t("type.commitHash")
+    ...readCommitMenuLabels()
   };
 }

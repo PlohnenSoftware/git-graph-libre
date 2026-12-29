@@ -2,23 +2,39 @@
 
 import { abbrevCommit } from "@/backend/utils/string";
 import type {
+  CommitMenuLabels,
   ReflogActionResultMessage,
-  ReflogLabels,
   ReflogRecoveryAction,
-  ReflogResetMode,
-  ReflogRow
+  ReflogResetMode
 } from "@/reflogTabTypes";
+import type { GraphRevealSetting } from "@/types";
 import { createDialogFocus, isDialogConfirmKey } from "@/webview/dialogFocus";
 import { refInvalid } from "@/webview/utils/git";
 import { escapeHtml } from "@/webview/utils/html";
 import { svgIcons } from "@/webview/utils/icons";
 
-import type { ReflogViewState } from "./rowModel";
-
-export type ReflogDialogCallbacks = {
+export type CommitMenuCallbacks = {
+  /** Runs one of the recovery actions on the commit (F1-06). */
   onAction?: (action: ReflogRecoveryAction) => void;
+  /** Copies the commit's full hash to the clipboard (F1-06). */
   onCopyHash?: (hash: string) => void;
-  onShowInGraph?: (hash: string, enableIncludeReflog: boolean) => void;
+  /** Reveals the commit in the graph tab, turning `enable` on first when the user agreed (F1-06). */
+  onShowInGraph?: (hash: string, enable: GraphRevealSetting | null) => void;
+};
+
+/** The commit a menu acts on, whichever tab's list its row is in. */
+export type CommitMenuTarget = {
+  hash: string;
+  shortHashLength: number;
+  /** The other worktree the actions run in (F1-08); null is the tab's own repository. */
+  worktreePath: string | null;
+  /** The object is gone from Git: the menu says so and offers nothing. */
+  missing: boolean;
+  /**
+   * Set when the graph does not draw this commit until a setting is on:
+   * "Show in Graph" then asks before turning it on. `confirm` keeps its `{0}`.
+   */
+  hidden: { setting: GraphRevealSetting; confirm: string; note: string; submit: string } | null;
 };
 
 type MenuActionId =
@@ -40,7 +56,7 @@ function boldCode(text: string): string {
 
 function errorTitleFor(
   action: ReflogActionResultMessage["action"],
-  labels: ReflogLabels | null
+  labels: CommitMenuLabels | null
 ): string {
   switch (action) {
     case "createBranch":
@@ -59,7 +75,7 @@ function errorTitleFor(
   }
 }
 
-function renderMissingMenuHeader(labels: ReflogLabels): string {
+function renderMissingMenuHeader(labels: CommitMenuLabels): string {
   const note = labels.menuMissingNote ?? "";
   const caption =
     note === "" ? "" : `<span class="contextMenuHeaderCaption">${escapeHtml(note)}</span>`;
@@ -94,11 +110,12 @@ function positionContextMenu(menu: HTMLElement, clientX: number, clientY: number
 }
 
 /**
- * Owns the Reflog tab's context menu and modal dialogs (`#contextMenu`,
- * `#dialogBacking`, `#dialog`), reusing the graph's existing dialog markup
- * and `media/dialogs.css` rules (F1-06).
+ * Owns the context menu and modal dialogs (`#contextMenu`, `#dialogBacking`,
+ * `#dialog`) of a tab that lists commits, reusing the graph's existing dialog
+ * markup and `media/dialogs.css` rules (F1-06). The Reflog and Deep Search
+ * tabs share it, so a commit offers the same actions in both.
  */
-export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCallbacks) {
+export function createCommitMenu(root: HTMLElement, callbacks: CommitMenuCallbacks) {
   const doc = root.ownerDocument;
   const contextMenu = doc.createElement("ul");
   contextMenu.id = "contextMenu";
@@ -170,7 +187,7 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
   const bindRefInputValidation = (
     input: HTMLInputElement,
     actionName: string,
-    labels: ReflogLabels
+    labels: CommitMenuLabels
   ) => {
     const actionBtn = dialog.querySelector<HTMLElement>("#dialogAction");
     const refresh = () => {
@@ -203,12 +220,11 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
     dialog.className === "active noInput" || dialog.className === "active inputInvalid";
 
   const openCreateBranchDialog = (
-    row: ReflogRow,
-    state: ReflogViewState,
-    labels: ReflogLabels,
+    target: CommitMenuTarget,
+    labels: CommitMenuLabels,
     sourceElem: HTMLElement
   ): void => {
-    const shortHash = abbrevCommit(row.hash, state.display.shortHashLength);
+    const shortHash = abbrevCommit(target.hash, target.shortHashLength);
     const title = (labels.dialogCreateBranchTitle ?? "Enter the name of the branch {0}").replace(
       "{0}",
       () => boldCode(shortHash)
@@ -229,9 +245,9 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
         hideDialog();
         callbacks.onAction?.({
           kind: "createBranch",
-          commitHash: row.hash,
+          commitHash: target.hash,
           branchName,
-          worktreePath: state.query.worktreePath
+          worktreePath: target.worktreePath
         });
       },
       sourceElem
@@ -241,12 +257,11 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
   };
 
   const openCreateTagDialog = (
-    row: ReflogRow,
-    state: ReflogViewState,
-    labels: ReflogLabels,
+    target: CommitMenuTarget,
+    labels: CommitMenuLabels,
     sourceElem: HTMLElement
   ): void => {
-    const shortHash = abbrevCommit(row.hash, state.display.shortHashLength);
+    const shortHash = abbrevCommit(target.hash, target.shortHashLength);
     const title = (labels.dialogAddTagTitle ?? "Add tag to commit {0}").replace("{0}", () =>
       boldCode(shortHash)
     );
@@ -269,11 +284,11 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
         hideDialog();
         callbacks.onAction?.({
           kind: "addTag",
-          commitHash: row.hash,
+          commitHash: target.hash,
           tagName,
           lightweight,
           ...(lightweight ? {} : { message }),
-          worktreePath: state.query.worktreePath
+          worktreePath: target.worktreePath
         });
       },
       sourceElem
@@ -291,12 +306,11 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
   };
 
   const openCheckoutDetachedDialog = (
-    row: ReflogRow,
-    state: ReflogViewState,
-    labels: ReflogLabels,
+    target: CommitMenuTarget,
+    labels: CommitMenuLabels,
     sourceElem: HTMLElement
   ): void => {
-    const shortHash = abbrevCommit(row.hash, state.display.shortHashLength);
+    const shortHash = abbrevCommit(target.hash, target.shortHashLength);
     const title = (
       labels.dialogCheckoutConfirm ??
       "Are you sure you want to checkout commit {0}? This will result in a 'detached HEAD' state."
@@ -309,8 +323,8 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
         hideDialog();
         callbacks.onAction?.({
           kind: "checkoutCommit",
-          commitHash: row.hash,
-          worktreePath: state.query.worktreePath
+          commitHash: target.hash,
+          worktreePath: target.worktreePath
         });
       },
       sourceElem
@@ -318,45 +332,38 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
   };
 
   const openShowInGraphDialog = (
-    row: ReflogRow,
-    state: ReflogViewState,
-    labels: ReflogLabels,
+    target: CommitMenuTarget,
+    labels: CommitMenuLabels,
     sourceElem: HTMLElement
   ): void => {
-    if (row.state !== "reflogOnly" || state.display.includeReflog === true) {
-      callbacks.onShowInGraph?.(row.hash, false);
+    const { hidden } = target;
+    if (hidden === null) {
+      callbacks.onShowInGraph?.(target.hash, null);
       return;
     }
-    const shortHash = abbrevCommit(row.hash, state.display.shortHashLength);
-    const title = (
-      labels.dialogShowInGraphConfirm ??
-      "Commit {0} is only in the reflog, so it is not shown in the graph."
-    ).replace("{0}", () => boldCode(shortHash));
-    const note =
-      labels.dialogShowInGraphNote ??
-      'Turn on "Include reflog" for this repository to include reflog-only commits in the graph and reveal this commit.';
+    const shortHash = abbrevCommit(target.hash, target.shortHashLength);
+    const title = hidden.confirm.replace("{0}", () => boldCode(shortHash));
     const html =
       dialogTitleHtml(title) +
-      `<table class="dialogForm single"><tr id="dialogInputRow0"><td colspan="2" class="dialogFormNoteCell"><span class="dialogFormNote">${escapeHtml(note)}</span></td></tr></table>`;
+      `<table class="dialogForm single"><tr id="dialogInputRow0"><td colspan="2" class="dialogFormNoteCell"><span class="dialogFormNote">${escapeHtml(hidden.note)}</span></td></tr></table>`;
     showDialog(
       html,
-      labels.dialogShowInGraphSubmit ?? "Turn On Include Reflog",
+      hidden.submit,
       labels.dialogCancel ?? "Cancel",
       () => {
         hideDialog();
-        callbacks.onShowInGraph?.(row.hash, true);
+        callbacks.onShowInGraph?.(target.hash, hidden.setting);
       },
       sourceElem
     );
   };
 
   const openResetHardConfirmDialog = (
-    row: ReflogRow,
-    state: ReflogViewState,
-    labels: ReflogLabels,
+    target: CommitMenuTarget,
+    labels: CommitMenuLabels,
     sourceElem: HTMLElement
   ): void => {
-    const shortHash = abbrevCommit(row.hash, state.display.shortHashLength);
+    const shortHash = abbrevCommit(target.hash, target.shortHashLength);
     const title = (
       labels.dialogResetHardConfirm ??
       "Hard reset to commit {0} will permanently discard all uncommitted staged and working-tree changes. Reset anyway?"
@@ -369,9 +376,9 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
         hideDialog();
         callbacks.onAction?.({
           kind: "resetToCommit",
-          commitHash: row.hash,
+          commitHash: target.hash,
           resetMode: "hard",
-          worktreePath: state.query.worktreePath
+          worktreePath: target.worktreePath
         });
       },
       sourceElem
@@ -379,12 +386,11 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
   };
 
   const openResetBranchDialog = (
-    row: ReflogRow,
-    state: ReflogViewState,
-    labels: ReflogLabels,
+    target: CommitMenuTarget,
+    labels: CommitMenuLabels,
     sourceElem: HTMLElement
   ): void => {
-    const shortHash = abbrevCommit(row.hash, state.display.shortHashLength);
+    const shortHash = abbrevCommit(target.hash, target.shortHashLength);
     const branch = labels.labelCurrentBranch ?? "the current branch";
     // `git reset` always moves HEAD (the current branch of the target
     // worktree), never whichever branch reflog happens to be selected in
@@ -405,14 +411,14 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
             : "mixed";
         hideDialog();
         if (mode === "hard") {
-          openResetHardConfirmDialog(row, state, labels, sourceElem);
+          openResetHardConfirmDialog(target, labels, sourceElem);
           return;
         }
         callbacks.onAction?.({
           kind: "resetToCommit",
-          commitHash: row.hash,
+          commitHash: target.hash,
           resetMode: mode,
-          worktreePath: state.query.worktreePath
+          worktreePath: target.worktreePath
         });
       },
       sourceElem
@@ -420,56 +426,54 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
   };
 
   const buildMenuSpecs = (
-    row: ReflogRow,
-    state: ReflogViewState,
-    labels: ReflogLabels,
+    target: CommitMenuTarget,
+    labels: CommitMenuLabels,
     sourceElem: HTMLElement
   ): MenuSpec[] => [
     {
       id: "createBranch",
       title: labels.menuCreateBranch ?? "Create Branch Here…",
-      run: () => openCreateBranchDialog(row, state, labels, sourceElem)
+      run: () => openCreateBranchDialog(target, labels, sourceElem)
     },
     {
       id: "createTag",
       title: labels.menuCreateTag ?? "Create Tag Here…",
-      run: () => openCreateTagDialog(row, state, labels, sourceElem)
+      run: () => openCreateTagDialog(target, labels, sourceElem)
     },
     {
       id: "checkoutDetached",
       title: labels.menuCheckoutDetached ?? "Check Out (Detached)",
-      run: () => openCheckoutDetachedDialog(row, state, labels, sourceElem)
+      run: () => openCheckoutDetachedDialog(target, labels, sourceElem)
     },
     {
       id: "copyHash",
       title: labels.menuCopyHash ?? "Copy Hash",
-      run: () => callbacks.onCopyHash?.(row.hash)
+      run: () => callbacks.onCopyHash?.(target.hash)
     },
     {
       id: "showInGraph",
       title: labels.menuShowInGraph ?? "Show in Graph",
-      run: () => openShowInGraphDialog(row, state, labels, sourceElem)
+      run: () => openShowInGraphDialog(target, labels, sourceElem)
     },
     {
       id: "resetBranch",
       title: labels.menuResetBranch ?? "Reset Current Branch to Here…",
-      run: () => openResetBranchDialog(row, state, labels, sourceElem)
+      run: () => openResetBranchDialog(target, labels, sourceElem)
     }
   ];
 
-  const openRowMenu = (
+  const openMenu = (
     event: MouseEvent,
-    row: ReflogRow,
-    state: ReflogViewState,
-    labels: ReflogLabels,
+    target: CommitMenuTarget,
+    labels: CommitMenuLabels,
     sourceElem: HTMLElement
   ): void => {
     event.preventDefault();
     event.stopPropagation();
     hideContextMenu();
-    const missing = row.state === "missing";
+    const { missing } = target;
     const missingNote = labels.menuMissingNote ?? labels.objectMissing;
-    const specs = buildMenuSpecs(row, state, labels, sourceElem);
+    const specs = buildMenuSpecs(target, labels, sourceElem);
     contextMenu.innerHTML =
       (missing ? renderMissingMenuHeader(labels) : "") +
       renderMenuItems(specs, missing, missingNote);
@@ -491,7 +495,7 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
 
   const showActionResult = (
     result: ReflogActionResultMessage,
-    labels: ReflogLabels | null
+    labels: CommitMenuLabels | null
   ): void => {
     if (result.error === null) {
       hideDialog();
@@ -529,7 +533,7 @@ export function createReflogDialogs(root: HTMLElement, callbacks: ReflogDialogCa
 
   return {
     overlays: [contextMenu, dialogBacking, dialog] as const,
-    openRowMenu,
+    openMenu,
     showActionResult,
     hideContextMenu,
     hideDialog

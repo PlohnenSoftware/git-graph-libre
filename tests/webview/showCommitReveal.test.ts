@@ -166,7 +166,7 @@ async function bootGraph(all: GitCommitNode[]) {
 }
 
 const showCommit = (commitHash: string) =>
-  receive({ command: "showCommit", repo: REPO, commitHash, enableIncludeReflog: false });
+  receive({ command: "showCommit", repo: REPO, commitHash, enable: null });
 const row = (hash: string) => document.querySelector<HTMLElement>(`tr.commit[data-hash="${hash}"]`);
 const drawnRows = () => document.querySelectorAll("tr.commit").length;
 const dialogText = () => document.getElementById("dialog")?.textContent ?? "";

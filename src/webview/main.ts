@@ -2670,12 +2670,12 @@ class GitGraphView {
     this.requestLoadCommits(true, () => {});
   }
   /**
-   * "Show in Graph" from the Reflog tab (F1-06): reveals the commit when the
-   * graph already has it, turns on `includeReflog` and reloads when the user
-   * confirmed that in the Reflog tab, or clears active filters and reloads to
-   * reveal a reachable commit without ever enabling `includeReflog` silently.
+   * "Show in Graph" from the Reflog and Deep Search tabs (F1-06): reveals the
+   * commit when the graph already has it, turns on `enable` and reloads when
+   * the user confirmed that in the tab, or clears active filters and reloads to
+   * reveal a reachable commit without ever turning a setting on silently.
    */
-  public showCommit(repo: string, commitHash: string, enableIncludeReflog: boolean) {
+  public showCommit(repo: string, commitHash: string, enable: GGL.GraphRevealSetting | null) {
     const repoChanged =
       repo !== "" && repo !== this.currentRepo && Object.hasOwn(this.gitRepos, repo);
     if (repoChanged) {
@@ -2684,13 +2684,13 @@ class GitGraphView {
       this.renderRepoDropdown();
       this.syncRepoSettingsControls();
     }
-    if (enableIncludeReflog) {
+    if (enable !== null) {
       this.pendingFocusCommitHash = commitHash;
-      // `--reflog` only applies to unfiltered loads (`refs === null`), so
+      // Both settings only apply to unfiltered loads (`refs === null`), so
       // clear any active branch/author/tag filter before reloading.
       this.clearFiltersForCommitReveal();
-      if (!this.getIncludeReflog()) {
-        this.setRepoBooleanSetting("includeReflog", "enabled");
+      if (!this.getRepoBooleanSetting(enable)) {
+        this.setRepoBooleanSetting(enable, "enabled");
         return;
       }
       if (!repoChanged && this.revealCommit(commitHash)) {
@@ -11630,7 +11630,7 @@ const responseHandlers: ResponseHandlerMap = {
   showFileHistory: (msg) => gitGraph.showFileHistory(msg.repo, msg.filePath),
   startHistorySearch: () => gitGraph.startHistorySearch(),
   showPruneWorktrees: () => gitGraph.showPruneWorktrees(),
-  showCommit: (msg) => gitGraph.showCommit(msg.repo, msg.commitHash, msg.enableIncludeReflog),
+  showCommit: (msg) => gitGraph.showCommit(msg.repo, msg.commitHash, msg.enable),
   tagDetails: handleTagDetailsResponse,
   uncommittedDetails: handleUncommittedDetailsResponse,
   openDiffTab: (msg) => handleSuccessFlagResponse(msg, l10n.unableToViewDiff),

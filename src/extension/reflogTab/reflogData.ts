@@ -1,8 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { SimpleGit } from "simple-git";
 
 import { createBranch as createGitBranch } from "@/backend/actions/branch";
-import { checkoutCommit, resetToCommit } from "@/backend/actions/commit";
-import { addTag } from "@/backend/actions/tag";
 import { closeEngineRepository } from "@/backend/engine/index";
 import { readReflog } from "@/backend/engine/reflog";
 import { readWorktrees } from "@/backend/engine/worktrees";
@@ -17,6 +17,7 @@ import {
 import type { GitReflogEntry, GitReflogEntryState, GitWorktree } from "@/backend/types";
 import { canonicalizePath } from "@/backend/utils/git";
 import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
+import { runRecoveryAction } from "@/extension/recoveryActions";
 import {
   defaultReflogQuery,
   isReflogFiltered,
@@ -222,62 +223,6 @@ export function createReflogSource(deps: ReflogSourceDeps): ReflogSource {
     return resolved.error === null ? resolved.path : errorPage(resolved.error);
   }
 
-  async function executeRecoveryWrite(
-    git: SimpleGit,
-    targetRepo: string,
-    action: ReflogRecoveryAction
-  ): Promise<void> {
-    if (action.kind === "createBranch") {
-      await createGitBranch(
-        git,
-        {
-          repo: targetRepo,
-          branchName: action.branchName,
-          commitHash: action.commitHash,
-          checkout: false
-        },
-        deps.record
-      );
-      return;
-    }
-    if (action.kind === "addTag") {
-      if (action.lightweight) {
-        await addTag(
-          git,
-          {
-            repo: targetRepo,
-            tagName: action.tagName,
-            commitHash: action.commitHash,
-            lightweight: true
-          },
-          deps.record
-        );
-      } else {
-        await addTag(
-          git,
-          {
-            repo: targetRepo,
-            tagName: action.tagName,
-            commitHash: action.commitHash,
-            lightweight: false,
-            message: action.message ?? ""
-          },
-          deps.record
-        );
-      }
-      return;
-    }
-    if (action.kind === "checkoutCommit") {
-      await checkoutCommit(git, { repo: targetRepo, commitHash: action.commitHash }, deps.record);
-      return;
-    }
-    await resetToCommit(
-      git,
-      { repo: targetRepo, commitHash: action.commitHash, resetMode: action.resetMode },
-      deps.record
-    );
-  }
-
   async function statesFor(git: SimpleGit, repo: string, items: Classified[]): Promise<States> {
     const result = await loadReflogEntryStates(
       git,
@@ -417,29 +362,7 @@ export function createReflogSource(deps: ReflogSourceDeps): ReflogSource {
       if (action === null) return { error: "Invalid recovery action." };
       const resolved = await resolveWorktreeRepo(repo, action.worktreePath, false);
       if (resolved.error !== null) return { error: resolved.error };
-      const targetRepo = resolved.path;
-      const git = deps.createGit(targetRepo);
-      const gitBinary = deps.gitPath();
-      if (gitBinary !== "") {
-        const stateResult = await loadReflogEntryStates(
-          git,
-          targetRepo,
-          [action.commitHash],
-          gitBinary,
-          deps.record
-        );
-        if (stateResult.states[action.commitHash] === "missing") {
-          return {
-            error: "This commit object no longer exists in Git, so it cannot be recovered."
-          };
-        }
-      }
-      try {
-        await executeRecoveryWrite(git, targetRepo, action);
-        return { error: null };
-      } catch (error: unknown) {
-        return { error: error instanceof Error ? error.message : String(error) };
-      }
+      return runRecoveryAction(deps, resolved.path, action);
     },
 
     releaseWorktrees(): void {
