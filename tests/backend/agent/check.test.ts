@@ -801,6 +801,31 @@ describe.concurrent("what is not known", () => {
     output(repo, marking, Buffer.from("caf\xe9\0", "latin1"));
     expect(rulesOf(await check(repo, { operation: "reset" }))).toEqual(["fact.work-tree"]);
   });
+
+  it("covers a branch name that is not UTF-8", async () => {
+    const repo = freshRepo();
+    await accept(repo, { protectedBranches: ["caf\u00e9"], forbidOnProtected: ["commit"] });
+    expect((await check(repo, { operation: "commit" })).policyAllows).toBe(true);
+    // The protected name with a Latin-1 byte in place of its UTF-8 spelling.
+    git(["branch", "caf\u00e9"], repo);
+    git(["pack-refs", "--all"], repo);
+    git(["symbolic-ref", "HEAD", "refs/heads/caf\u00e9"], repo);
+    for (const name of ["packed-refs", "HEAD"]) {
+      const file = path.join(repo, ".git", name);
+      const latin1 = fs
+        .readFileSync(file)
+        .toString("latin1")
+        .replace("caf\u00c3\u00a9", "caf\u00e9");
+      fs.writeFileSync(file, Buffer.from(latin1, "latin1"));
+    }
+    const result = await check(repo, { operation: "commit" });
+    expect(result).toMatchObject({ verdict: "refused", policyAllows: false, branches: null });
+    expect(rulesOf(result)).toEqual([
+      "fact.nothing-staged",
+      "fact.branch-name",
+      "policy.protectedBranches"
+    ]);
+  });
 });
 
 const files = (result: StepCheck, rule: string) =>

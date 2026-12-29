@@ -1327,6 +1327,15 @@ export async function checkStep(
   if (session.replaced) session.limits.push("replace refs change the history that Git shows");
 
   const facts = await factsOf(session, step);
+  if (facts.branches?.some((branch) => branch.includes("\uFFFD"))) {
+    // A name that is not UTF-8 reads back replaced: no pattern can be held against it.
+    open(
+      session,
+      "branch-name",
+      "a branch name is not UTF-8, so the protected names can't be held against it"
+    );
+    facts.branches = null;
+  }
   const policy = loadPolicy(session, dir);
   const seen = new Set<string>();
   for (const [rules, source] of policy.sets) {
