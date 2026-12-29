@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
 import { simpleGit } from "simple-git";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadCommits } from "@/backend/queries/loadCommits";
 
 let repo: string;
@@ -105,5 +107,79 @@ describe("loadCommits stash rows", () => {
       ref: "stash@{0}"
     });
     expect(after.commits.filter((commit) => commit.stash !== undefined)).toHaveLength(1);
+  });
+});
+
+describe("loadCommits stash rows and commits no branch holds", () => {
+  let dir: string;
+  let lostBase: string;
+  let stashHash: string;
+
+  const hashOf = (selector: string) =>
+    cp.execFileSync("git", ["rev-parse", selector], { cwd: dir }).toString().trim();
+  const objectFile = (hash: string) =>
+    path.join(dir, ".git", "objects", hash.slice(0, 2), hash.slice(2));
+
+  beforeEach(() => {
+    dir = makeRepo();
+    fs.writeFileSync(path.join(dir, "f2"), "y");
+    git(["add", "."], dir);
+    git(["commit", "-m", "the stash's base"], dir);
+    lostBase = hashOf("HEAD");
+    fs.writeFileSync(path.join(dir, "f2"), "changed");
+    git(["stash", "push", "-m", "checkpoint"], dir);
+    stashHash = hashOf("stash@{0}");
+    git(["reset", "--hard", "HEAD~1"], dir);
+  });
+
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("draws a stash and its base when no branch holds the base", async () => {
+    const result = await loadCommits(simpleGit(dir), loadOptions({ showStashes: true }));
+
+    expect(result.error).toBeNull();
+    const row = result.commits.findIndex((commit) => commit.hash === stashHash);
+    expect(result.commits[row]?.stash).toEqual({ ref: "stash@{0}" });
+    expect(result.commits[row + 1]?.hash).toBe(lostBase);
+  });
+
+  it("leaves that base out while stash rows are off", async () => {
+    const result = await loadCommits(simpleGit(dir), loadOptions());
+
+    expect(result.commits.map((commit) => commit.hash)).toEqual([hashOf("HEAD")]);
+  });
+
+  it("still draws the graph when the base of a stash is missing", async () => {
+    fs.rmSync(objectFile(lostBase), { force: true });
+
+    const result = await loadCommits(simpleGit(dir), loadOptions({ showStashes: true }));
+
+    expect(result.error).toBeNull();
+    expect(result.commits.map((commit) => commit.hash)).toEqual([hashOf("HEAD")]);
+  });
+
+  it("draws a stash commit that a branch holds once, as a commit", async () => {
+    git(["branch", "kept", stashHash], dir);
+
+    const result = await loadCommits(simpleGit(dir), loadOptions({ showStashes: true }));
+
+    const rows = result.commits.filter((commit) => commit.hash === stashHash);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.refs.map((ref) => ref.name)).toEqual(["kept"]);
+  });
+
+  it("still draws the graph when the parent of a lost commit is missing", async () => {
+    git(["stash", "drop"], dir);
+    fs.rmSync(objectFile(lostBase), { force: true });
+
+    const result = await loadCommits(simpleGit(dir), {
+      ...loadOptions({ showStashes: true }),
+      includeUnreachableCommits: true
+    });
+
+    expect(result.error).toBeNull();
+    expect(result.commits.map((commit) => commit.hash)).toEqual([hashOf("HEAD")]);
   });
 });

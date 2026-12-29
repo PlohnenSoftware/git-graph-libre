@@ -87,6 +87,10 @@ export async function loadStashes(
     });
     return { ...parseStashes(stdout), error: null };
   } catch (error: unknown) {
-    return { value: [], behind: [], error: toGitQueryError(error, "Unable to load repository stashes") };
+    return {
+      value: [],
+      behind: [],
+      error: toGitQueryError(error, "Unable to load repository stashes")
+    };
   }
 }

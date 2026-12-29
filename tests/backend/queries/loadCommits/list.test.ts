@@ -291,6 +291,41 @@ describe("loadCommits", () => {
     }
   });
 
+  it("draws and labels refs outside branches, tags and remotes with unreachable commits only", async () => {
+    const backupRepo = makeRepo();
+    try {
+      const options = {
+        branchName: "",
+        maxCommits: 300,
+        showRemoteBranches: false,
+        hard: false,
+        dateType: "Author Date",
+        showUncommittedChanges: false
+      } as const;
+      fs.writeFileSync(path.join(backupRepo, "backup"), "backup");
+      git(["add", "."], backupRepo);
+      git(["commit", "-m", "kept by a backup ref"], backupRepo);
+      const backupHash = cp
+        .execFileSync("git", ["rev-parse", "HEAD"], { cwd: backupRepo, encoding: "utf8" })
+        .trim();
+      git(["update-ref", "refs/backup/main", backupHash], backupRepo);
+      git(["reset", "--hard", "HEAD~1"], backupRepo);
+
+      const plain = await loadCommits(simpleGit(backupRepo), options);
+      expect(plain.commits.some((commit) => commit.hash === backupHash)).toBe(false);
+
+      const searched = await loadCommits(simpleGit(backupRepo), {
+        ...options,
+        includeUnreachableCommits: true
+      });
+      expect(searched.commits.find((commit) => commit.hash === backupHash)?.refs).toEqual([
+        { hash: backupHash, name: "backup/main", type: "other" }
+      ]);
+    } finally {
+      fs.rmSync(backupRepo, { recursive: true, force: true });
+    }
+  });
+
   it("does not scan for unreachable objects when refs are explicitly filtered", async () => {
     const records: GitCommandRecord[] = [];
 

@@ -306,12 +306,11 @@ async function getRefs(
     return {
       value: {
         head: headStdout.trim() || null,
-        refs: parseRefLines(
-          refsStdout,
-          hiddenRemotes,
-          hiddenBranchMatcher(hiddenBranches),
-          { tags: showTags, remotes: showRemoteBranches, others: withOtherRefs }
-        )
+        refs: parseRefLines(refsStdout, hiddenRemotes, hiddenBranchMatcher(hiddenBranches), {
+          tags: showTags,
+          remotes: showRemoteBranches,
+          others: withOtherRefs
+        })
       },
       error: null
     };
@@ -365,19 +364,20 @@ function buildLogArgs(
     args.push(...refs);
     return args;
   }
-  if (feedAdditionalRefsViaStdin) args.push("--stdin");
   // Hidden branches are excluded from the pseudo-ref walks they would otherwise tip; the
   // explicit HEAD above still walks the checked-out branch's history, hidden or not.
   args.push("--ignore-missing", "HEAD", ...branchExcludeArgs(hiddenBranches), "--branches");
   if (showTags) args.push("--tags");
-  if (includeReflog) args.push("--reflog");
   if (showRemoteBranches)
     args.push(
       ...remoteExcludeArgs(hiddenRemotes),
       ...remoteBranchExcludeArgs(hiddenBranches),
       "--remotes"
     );
-  if (!feedAdditionalRefsViaStdin) args.push(...additionalRefs);
+  // Git lists commits of one second in the order it is given them, so these come
+  // last however they are passed. The engine keeps the same order.
+  if (includeReflog) args.push("--reflog");
+  args.push(...(feedAdditionalRefsViaStdin ? ["--stdin"] : additionalRefs));
   return args;
 }
 
@@ -601,22 +601,22 @@ export async function loadCommits(
     withOtherRefs,
     context
   );
-  const stashPromise = loadStashGraphData(git, input, context);
-  const [unreachableHashes, worktreeHeadTips, otherRefTips] = await Promise.all([
+  const [unreachableHashes, worktreeHeadTips, otherRefTips, stashResult] = await Promise.all([
     getUnreachableCommitHashes(includeUnreachableCommits, refs, context),
     getOtherWorktreeHeadTips(git, refs, context),
     withOtherRefs
       ? refsPromise.then((result) =>
           result.value.refs.filter((ref) => ref.type === "other").map((ref) => ref.hash)
         )
-      : []
+      : [],
+    loadStashGraphData(git, input, context)
   ]);
   // A stash has a row of its own. A walk that reaches the stash commits would
   // draw them, and what Git keeps behind them, a second time.
-  const stashResult = await stashPromise;
-  const behindStashes = new Set(
-    refs === null && (includeReflog || includeUnreachableCommits) ? stashResult.behind : []
-  );
+  const searchesHidden = refs === null && (includeReflog || includeUnreachableCommits);
+  const behindStashes = new Set(searchesHidden ? stashResult.behind : []);
+  // A stash row hangs off its base, which no branch may hold any more.
+  const stashBases = stashResult.value.flatMap((stash) => stash.sourceHash ?? []);
   const sharedLogOptions = {
     authors: input.authors ?? null,
     useMailmap: input.useMailmap === true,
@@ -624,27 +624,38 @@ export async function loadCommits(
     hiddenRemotes,
     hiddenBranches,
     showTags,
-    includeReflog,
     onlyFollowFirstParent,
     dateType,
     commitOrdering,
     context
   };
-  const [logResult, refsResult] = await Promise.all([
+  // Commits of one second keep the order of the tips. `git fsck` lists them in
+  // none, so both backends sort.
+  const searchedTips = [...unreachableHashes, ...otherRefTips].sort((a, b) => a.localeCompare(b));
+  const loadPage = (optionalTips: string[], withReflog: boolean) =>
     getLog(git, {
       ...sharedLogOptions,
       label: "loadCommits.log",
       refs,
       maxCommits: maxCommits + 1 + behindStashes.size,
-      additionalRefs: [...new Set([...unreachableHashes, ...worktreeHeadTips, ...otherRefTips])]
-    }),
+      includeReflog: withReflog,
+      additionalRefs: [...new Set([...worktreeHeadTips, ...optionalTips])]
+    });
+  const [firstResult, refsResult] = await Promise.all([
+    loadPage([...stashBases, ...searchedTips], includeReflog),
     refsPromise
   ]);
+  // Git walks no graph at all when a tip or a commit's parent is missing, which
+  // may be so for a commit no branch holds. The graph without them beats none.
+  const hasOptionalTips = searchesHidden || stashBases.length > 0;
+  const logResult =
+    firstResult.error !== null && hasOptionalTips ? await loadPage([], false) : firstResult;
   const refData = refsResult.value;
-  let rawCommits = withoutCommitsBehindStashes(logResult.value, behindStashes).slice(
-    0,
-    maxCommits + 1
-  );
+  let rawCommits = withoutCommitsBehindStashes(logResult.value, behindStashes, [
+    refData.head,
+    ...worktreeHeadTips,
+    ...refData.refs.filter((ref) => ref.type !== "other").map((ref) => ref.hash)
+  ]).slice(0, maxCommits + 1);
   let detachedHeadError: GitQueryError | null = null;
   if (refs === null && refData.head !== null) {
     if (!hasLoadedHead(rawCommits, refData.head)) {
@@ -653,6 +664,7 @@ export async function loadCommits(
         label: "loadCommits.detachedHead",
         refs: ["HEAD"],
         maxCommits: 1,
+        includeReflog: false,
         additionalRefs: []
       });
       const detachedHead = detachedHeadResult.value[0];
@@ -700,15 +712,22 @@ async function loadStashGraphData(
 }
 
 /**
- * The walk without the stash commits and what is behind them, except where a
- * commit that stays builds on one.
+ * The walk without the stash commits and what is behind them, except where one
+ * of the `heldTips` (a branch, say) or a commit that stays leads to one. Every
+ * order lists a commit before its parents, so one pass settles it.
  */
-function withoutCommitsBehindStashes(commits: GitLogEntry[], behind: Set<string>): GitLogEntry[] {
+function withoutCommitsBehindStashes(
+  commits: GitLogEntry[],
+  behind: Set<string>,
+  heldTips: (string | null)[]
+): GitLogEntry[] {
   if (behind.size === 0) return commits;
-  const builtOn = new Set(
-    commits.filter((commit) => !behind.has(commit.hash)).flatMap((commit) => commit.parentHashes)
-  );
-  return commits.filter((commit) => !behind.has(commit.hash) || builtOn.has(commit.hash));
+  const held = new Set(heldTips);
+  return commits.filter((commit) => {
+    if (behind.has(commit.hash) && !held.has(commit.hash)) return false;
+    for (const parent of commit.parentHashes) held.add(parent);
+    return true;
+  });
 }
 
 /**
@@ -719,7 +738,8 @@ function withoutCommitsBehindStashes(commits: GitLogEntry[], behind: Set<string>
  * would never resolve its parent and the layout would loop forever.
  * Stashes whose base is not on the page (filtered out or beyond the load
  * budget) are skipped, and injection runs after paging so stash rows never
- * consume the commit budget.
+ * consume the commit budget. So is a stash the walk already drew as a commit,
+ * because a branch holds it, say: one hash never gets two rows.
  *
  * Only the base commit (parent 0) is linked. A stash commit carries one or
  * two further parents — the index state, plus the untracked-files commit when
@@ -728,9 +748,10 @@ function withoutCommitsBehindStashes(commits: GitLogEntry[], behind: Set<string>
  */
 function insertStashNodes(commitNodes: GitCommitNode[], stashes: GitStash[]): GitCommitNode[] {
   if (stashes.length === 0) return commitNodes;
+  const drawn = new Set(commitNodes.map((node) => node.hash));
   const stashesByBase = new Map<string, GitStash[]>();
   for (const stash of stashes) {
-    if (stash.sourceHash === null) continue;
+    if (stash.sourceHash === null || drawn.has(stash.hash)) continue;
     const group = stashesByBase.get(stash.sourceHash) ?? [];
     group.push(stash);
     stashesByBase.set(stash.sourceHash, group);
