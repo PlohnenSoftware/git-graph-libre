@@ -62,20 +62,12 @@ describe("loadCommitsDecline", () => {
     expect(loadCommitsDecline({ ...BASE, commitOrdering: "author-date" })).toBeNull();
   });
 
-  it("declines reflog and unreachable discovery on show-all loads only", () => {
-    expect(loadCommitsDecline({ ...BASE, includeReflog: true })).toBe("reflog");
-    expect(loadCommitsDecline({ ...BASE, includeUnreachableCommits: true })).toBe(
-      "unreachableCommits"
-    );
-    // With explicit refs the CLI ignores both flags, so the engine serves.
-    const filtered = { ...BASE, branches: ["main"] };
-    expect(
-      loadCommitsDecline({
-        ...filtered,
-        includeReflog: true,
-        includeUnreachableCommits: true
-      })
-    ).toBeNull();
+  it("serves reflog and unreachable commits, on show-all and filtered loads alike", () => {
+    const both = { ...BASE, includeReflog: true, includeUnreachableCommits: true };
+    expect(loadCommitsDecline({ ...BASE, includeReflog: true })).toBeNull();
+    expect(loadCommitsDecline({ ...BASE, includeUnreachableCommits: true })).toBeNull();
+    expect(loadCommitsDecline(both)).toBeNull();
+    expect(loadCommitsDecline({ ...both, branches: ["main"] })).toBeNull();
   });
 
   it("declines `--glob=` patterns the engine cannot expand", () => {
@@ -83,8 +75,7 @@ describe("loadCommitsDecline", () => {
     expect(loadCommitsDecline({ ...BASE, branches: ["main"] })).toBeNull();
   });
 
-  it("names the first decline that holds when several apply", () => {
-    // The order is the predicate's: the reason shown is the first that holds.
+  it("declines a pattern whatever else the load asks for", () => {
     expect(
       loadCommitsDecline({ ...BASE, branches: ["--glob=feature/*"], includeReflog: true })
     ).toBe("globPattern");
@@ -102,6 +93,7 @@ describe("buildLoadCommitsOptions", () => {
       showRemoteHeads: true,
       deferRemoteRefs: false,
       includeCommitsMentionedByReflogs: false,
+      includeUnreachableCommits: false,
       onlyFollowFirstParent: false,
       commitOrdering: "date",
       remotes: [],
@@ -115,6 +107,19 @@ describe("buildLoadCommitsOptions", () => {
       useMailmap: false,
       showStashes: false,
       useAuthorDate: false
+    });
+  });
+
+  it("threads the reflog and unreachable toggles, each on its own", () => {
+    const options = (input: Partial<EngineLoadCommitsInput>) =>
+      JSON.parse(buildLoadCommitsOptions({ ...BASE, ...input }));
+    expect(options({ includeReflog: true })).toMatchObject({
+      includeCommitsMentionedByReflogs: true,
+      includeUnreachableCommits: false
+    });
+    expect(options({ includeUnreachableCommits: true })).toMatchObject({
+      includeCommitsMentionedByReflogs: false,
+      includeUnreachableCommits: true
     });
   });
 
@@ -349,6 +354,22 @@ describe("mapEngineCommitData", () => {
       "remote:origin/changes/foo",
       "tag:team/fork/x"
     ]);
+  });
+
+  it("labels other refs, named without `refs/`, where for-each-ref lists them", () => {
+    const others = ["some-tool/snapshot/1", "backup/refs/heads/old"];
+    const payload = JSON.stringify({ ...PAGE, commits: [{ ...COMMIT, others }] });
+    const data = parseEngineCommitData(payload);
+    const [node] = mapEngineCommitData(data ?? PAGE, true);
+    expect(node?.refs.map((ref) => `${ref.type}:${ref.name}`)).toEqual([
+      "other:backup/refs/heads/old",
+      "head:main",
+      "remote:origin/main",
+      "other:some-tool/snapshot/1",
+      "tag:v1.0.0"
+    ]);
+    const mistyped = { ...PAGE, commits: [{ ...COMMIT, others: [1] }] };
+    expect(parseEngineCommitData(JSON.stringify(mistyped))).toBeNull();
   });
 
   it("rejects a tag payload without a ref name", () => {

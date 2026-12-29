@@ -974,27 +974,28 @@ describe("createRepoReader loadCommits", () => {
     expect(lastGraphLoadRoute()).toBe("engine");
   });
 
-  it.each([
-    ["reflog on a show-all load", { includeReflog: true } as Partial<LoadCommitsArgs>, "reflog"],
-    [
-      "unreachable discovery on a show-all load",
-      { includeUnreachableCommits: true } as Partial<LoadCommitsArgs>,
-      "unreachableCommits"
-    ],
-    [
-      "a --glob= pattern",
-      { branches: ["--glob=feature/*"] } as Partial<LoadCommitsArgs>,
-      "globPattern"
-    ]
-  ])("declines %s to the CLI without loading the addon", async (_name, overrides, route) => {
+  it("declines a --glob= pattern to the CLI without loading the addon", async () => {
     const provider = vi.fn(engineProvider(emptyPage));
-    const result = await commitsReader("auto", provider, overrides);
+    const result = await commitsReader("auto", provider, { branches: ["--glob=feature/*"] });
 
     expect(result.error).toBeNull();
     expect(provider).not.toHaveBeenCalled();
     expect(commitReads.count).toBe(1);
     expect(didEngineServeRead()).toBe(false);
-    expect(lastGraphLoadRoute()).toBe(route);
+    expect(lastGraphLoadRoute()).toBe("globPattern");
+  });
+
+  it.each([
+    ["reflog commits", { includeReflog: true }],
+    ["unreachable commits", { includeUnreachableCommits: true }]
+  ])("serves a show-all load with %s through the engine", async (_name, overrides) => {
+    const result = await commitsReader("auto", engineProvider(headedPage), overrides);
+
+    expect(result.error).toBeNull();
+    expect(result.commits).toEqual(headedNodes);
+    expect(commitReads.count).toBe(0);
+    expect(didEngineServeRead()).toBe(true);
+    expect(lastGraphLoadRoute()).toBe("engine");
   });
 
   it("serves topo ordering through the engine", async () => {
