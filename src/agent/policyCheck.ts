@@ -54,7 +54,16 @@ export const RESET_MODES = ["soft", "mixed", "hard", "merge", "keep"] as const;
 export type ResetMode = (typeof RESET_MODES)[number];
 
 export type Step =
-  | { operation: "commit"; amend?: boolean }
+  | {
+      operation: "commit";
+      amend?: boolean;
+      /**
+       * A proposed commit of exact hunks through a scratch index. What is
+       * staged stays out of it, so staged work counts against a clean tree,
+       * and every read ignores replace refs, as the commit itself does.
+       */
+      proposed?: boolean;
+    }
   | {
       operation: "push";
       /** The local branch that is pushed (default: the current one). */
@@ -459,14 +468,16 @@ async function inTheWay(
 function dirtiness(
   session: Session,
   operation: Operation,
-  tree: WorkTree | null
+  tree: WorkTree | null,
+  countStaged = false
 ): Pick<Facts, "dirty" | "submodules"> {
   if (tree === null) return { dirty: session.repo.bare ? false : null, submodules: [] };
   const { submodules } = tree;
   const changed =
     tree.unstaged.length + tree.untracked.length + tree.conflicted.length + tree.hidden.length;
-  // What is staged is the commit itself.
-  if (changed > 0 || (operation !== "commit" && tree.staged.length > 0)) {
+  // What is staged is the commit itself, unless this step commits hunks of
+  // its own through another index: then staged work is left over, not in it.
+  if (changed > 0 || ((operation !== "commit" || countStaged) && tree.staged.length > 0)) {
     return { dirty: true, submodules };
   }
   return { dirty: tree.unknown.length > 0 || submodules.length > 0 ? null : false, submodules };
@@ -495,7 +506,7 @@ const NO_FACTS = {
   keeps: true
 } as const;
 
-function commitCautions(session: Session, tree: WorkTree, amend: boolean): void {
+function commitCautions(session: Session, tree: WorkTree, amend: boolean, proposed = false): void {
   if (tree.conflicted.length > 0) {
     caution(session, "conflicts", "unresolved conflicts: Git will not commit", tree.conflicted);
   }
@@ -530,7 +541,7 @@ function commitCautions(session: Session, tree: WorkTree, amend: boolean): void 
     );
   }
   const merging = session.stopped !== null;
-  if (!amend && !merging && tree.staged.length === 0 && tree.conflicted.length === 0) {
+  if (!amend && !proposed && !merging && tree.staged.length === 0 && tree.conflicted.length === 0) {
     caution(session, "nothing-staged", "nothing is staged");
   }
 }
@@ -541,7 +552,12 @@ async function commitFacts(
 ): Promise<Facts> {
   needsTree(session, "commit");
   const amend = step.amend === true;
-  session.limits.push("judged as git commit of what is staged: -a or paths take files from disk");
+  const proposed = step.proposed === true;
+  session.limits.push(
+    proposed
+      ? "judged as a proposed commit of exact hunks: what is staged stays out of it"
+      : "judged as git commit of what is staged: -a or paths take files from disk"
+  );
   const { oid } = session.head;
   if (amend && oid === null) throw new AgentError("bad_input", "There is no commit to amend.");
   const branch = currentBranch(session);
@@ -550,7 +566,7 @@ async function commitFacts(
   }
   noteStopped(session);
   const tree = await workTree(session);
-  if (tree !== null) commitCautions(session, tree, amend);
+  if (tree !== null) commitCautions(session, tree, amend, proposed);
   if (amend && oid !== null) {
     const holder = await session.git([
       "for-each-ref",
@@ -569,7 +585,7 @@ async function commitFacts(
     branches: branch === null ? [] : await namesOf(session, branch),
     amend,
     keeps: !amend,
-    ...dirtiness(session, "commit", tree)
+    ...dirtiness(session, "commit", tree, proposed)
   };
 }
 
@@ -1348,8 +1364,11 @@ export async function checkStep(
   step: Step,
   dir: string = configDir()
 ): Promise<StepCheck> {
-  const git = createAgentGit(gitBinary, repo.root);
-  const real: AgentGit = (args) => git(["--no-replace-objects", ...args]);
+  const base = createAgentGit(gitBinary, repo.root);
+  const real: AgentGit = (args) => base(["--no-replace-objects", ...args]);
+  // A proposed commit is seeded and committed without replace refs, so it
+  // is judged on the real objects too, never on what a ref puts in place.
+  const git = step.operation === "commit" && step.proposed === true ? real : base;
   const session: Session = {
     repo,
     git,

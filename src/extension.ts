@@ -164,6 +164,9 @@ export function activate(context: vscode.ExtensionContext) {
       reveal: () => currentPanel?.revealQuietly(),
       close: (id, reason) => currentPanel?.closeProposal(id, reason),
       closeCommit: (id, reason) => currentPanel?.closeCommitProposal(id, reason),
+      warnCommit: (message) => {
+        void vscode.window.showWarningMessage(message);
+      },
       focusRepository(repo) {
         if (extensionState.getLastActiveRepo() === repo) return;
         extensionState.setLastActiveRepo(repo);

@@ -21,11 +21,9 @@ function pathHtml(file: string): string {
 }
 
 function filled(template: string, ...parts: string[]): string {
-  let text = template;
-  for (const [index, part] of parts.entries()) {
-    text = text.replace(`{${index}}`, () => part);
-  }
-  return text;
+  // One pass over the template, so a part holding "{1}" (a branch name can)
+  // is shown as it is instead of taking the next part's place.
+  return template.replace(/\{(\d+)\}/g, (whole, index: string) => parts[Number(index)] ?? whole);
 }
 
 function fileHeading(file: CommitFile): string {
@@ -59,12 +57,21 @@ function hunkHtml(hunk: CommitHunk): string {
 }
 
 function fileHtml(file: CommitFile): string {
-  const mode =
+  const kind =
+    file.newMode === "120000" || (file.newMode === null && file.oldMode === "120000")
+      ? l10n.commitProposalSymlink
+      : file.newMode === "100755" || (file.newMode === null && file.oldMode === "100755")
+        ? l10n.commitProposalExecutable
+        : null;
+  const effective = file.newMode ?? file.oldMode;
+  const modeText =
     file.oldMode !== null && file.newMode !== null && file.oldMode !== file.newMode
-      ? `<div class="commitProposalMode">${escapeHtml(
-          filled(l10n.commitProposalMode, file.oldMode, file.newMode)
-        )}</div>`
-      : "";
+      ? filled(l10n.commitProposalMode, file.oldMode, file.newMode)
+      : kind !== null && effective !== null
+        ? filled(l10n.commitProposalKind, effective, kind)
+        : null;
+  const mode =
+    modeText === null ? "" : `<div class="commitProposalMode">${escapeHtml(modeText)}</div>`;
   const hunks =
     file.hunks.length === 0
       ? `<div class="commitProposalNoHunks">${escapeHtml(l10n.commitProposalNoHunks)}</div>`
@@ -96,9 +103,11 @@ export function commitProposalHtml(proposal: ProposedCommit): string {
       ? escapeHtml(l10n.commitProposalDetached)
       : plainTextHtml(proposal.branch.replace(/^refs\/heads\//, ""));
   const head = proposal.head ?? escapeHtml(l10n.commitProposalNoCommit);
-  const size = l10n.rebaseMessageSize
-    .replace("{0}", String(proposal.message.split("\n").length))
-    .replace("{1}", String([...proposal.message].length));
+  const size = filled(
+    l10n.rebaseMessageSize,
+    String(proposal.message.split("\n").length),
+    String([...proposal.message].length)
+  );
   return (
     `<div class="commitProposalNotice" id="${COMMIT_NOTICE_ID}" tabindex="-1">` +
     `<span class="commitProposalNoticeIcon">${octicon("alert")}</span>` +

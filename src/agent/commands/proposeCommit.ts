@@ -136,11 +136,14 @@ async function buildProposal(
   ]);
   const message = checkedMessage(messageText);
   const inputs = parseFilesText(filesText);
-  const { head, branch } = await readPlace(git, { commit: null, ref: null });
+  // The window and the commit ignore replace refs, so the plan is made
+  // against the real objects here too.
+  const realGit: AgentGit = (args) => git(["--no-replace-objects", ...args]);
+  const { head, branch } = await readPlace(realGit, { commit: null, ref: null });
   const paths = inputs.flatMap((file) =>
     [file.oldPath, file.newPath].filter((name): name is string => name !== null)
   );
-  const settled = settleCommitFiles(inputs, await readHeadEntries(git, head, paths));
+  const settled = settleCommitFiles(inputs, await readHeadEntries(realGit, head, paths));
   if (typeof settled === "string") throw new AgentError("bad_input", settled);
   try {
     buildPatch(settled);

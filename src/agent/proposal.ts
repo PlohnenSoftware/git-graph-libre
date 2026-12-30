@@ -357,18 +357,20 @@ export const filesSchema = {
  * between names, and nothing that a patch header, a command line or Windows
  * would read as more than a name.
  */
+const DOS_DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
 export function isCommitPath(value: unknown): value is string {
   if (typeof value !== "string" || value === "" || value.length > 500) return false;
-  if (/["\\]|\0|[\p{Cc}]|\p{Surrogate}/u.test(value)) return false;
+  // A colon is a drive, a data stream or pathspec magic, never a plain name here.
+  if (/["\\:]|\0|[\p{Cc}]|\p{Surrogate}/u.test(value)) return false;
   if (value.startsWith("/") || value.endsWith("/")) return false;
-  const parts = value.split("/");
-  return parts.every(
-    (part, index) =>
-      part !== "" &&
-      part !== "." &&
-      part !== ".." &&
-      !(index === 0 && part.toLowerCase() === ".git")
-  );
+  return value.split("/").every((part) => {
+    if (part === "" || part === "." || part === "..") return false;
+    // Windows drops a trailing dot or space, which would name another file.
+    if (part.endsWith(".") || part.endsWith(" ")) return false;
+    const folded = part.replace(/\p{Cf}/gu, "").toLowerCase();
+    return folded !== ".git" && !/^git~\d+$/i.test(part) && !DOS_DEVICE.test(part);
+  });
 }
 
 function isFileMode(value: unknown): value is FileMode {
@@ -413,6 +415,17 @@ function parseHunk(item: unknown, where: string): CommitHunk | string {
     if (line === NO_NEWLINE) {
       if (index === 0 || lines[index - 1] === NO_NEWLINE) {
         return `${where}, line ${index + 1}: the no-newline mark follows a changed line`;
+      }
+      // The mark ends its side of the file: no line of that side may follow,
+      // or Git would join it to the marked line instead of starting a new one.
+      const side = (lines[index - 1] as string)[0];
+      const rest = (lines as string[]).slice(index + 1).filter((later) => later !== NO_NEWLINE);
+      const endsSide =
+        side === " "
+          ? rest.length === 0
+          : rest.every((later) => later[0] === (side === "-" ? "+" : "-"));
+      if (!endsSide) {
+        return `${where}, line ${index + 1}: the no-newline mark belongs to the last line of its side`;
       }
       continue;
     }
@@ -713,6 +726,50 @@ export function commitBasesMatch(
   });
 }
 
+/** One entry of the real index, as `ls-files --stage` spells it. */
+export type IndexStage = { mode: string; oid: string; stage: string };
+
+/**
+ * A proposed path whose real-index entry holds staged work of the person's,
+ * or null when every proposed path still holds only HEAD (or nothing, for a
+ * new file). The commit's index is a scratch index from HEAD, so staged work
+ * in the same place could not follow the commit without being changed by it.
+ */
+export function commitIndexConflict(
+  files: readonly CommitFile[],
+  index: ReadonlyMap<string, readonly IndexStage[]>
+): string | null {
+  const removals = new Set(
+    files
+      .filter((file) => file.oldPath !== null && file.oldPath !== file.newPath)
+      .map((file) => file.oldPath as string)
+  );
+  const single = (name: string): IndexStage | null | undefined => {
+    const entries = index.get(name);
+    if (entries === undefined) return undefined;
+    return entries.length === 1 && entries[0].stage === "0" ? entries[0] : null;
+  };
+  for (const file of files) {
+    if (file.oldPath !== null) {
+      const entry = single(file.oldPath);
+      if (entry == null || entry.oid !== file.baseOid || entry.mode !== file.baseMode) {
+        return file.oldPath;
+      }
+    }
+    if (file.newPath !== null && file.newPath !== file.oldPath) {
+      if (index.has(file.newPath)) return file.newPath;
+    }
+    if (file.newPath === null) continue;
+    for (const held of index.keys()) {
+      if (held === file.newPath || held === file.oldPath || removals.has(held)) continue;
+      if (held.startsWith(`${file.newPath}/`) || file.newPath.startsWith(`${held}/`)) {
+        return held;
+      }
+    }
+  }
+  return null;
+}
+
 /** Why a commit click starts nothing; `gone` as for a rebase. */
 export type CommitStartRefusal =
   | "gone"
@@ -723,6 +780,7 @@ export type CommitStartRefusal =
   | "head"
   | "branch"
   | "file"
+  | "staged"
   | "patch"
   | "message"
   | "failed";

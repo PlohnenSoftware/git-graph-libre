@@ -117,6 +117,47 @@ describe("the commit dialog's text", () => {
     expect(document.body.textContent).toContain(strings.commitProposalNoHunks);
   });
 
+  it("labels a new symlink and a new executable by their kind", () => {
+    const base = proposed().files[0];
+    document.body.innerHTML = commitProposalHtml(
+      proposed({
+        files: [
+          {
+            ...base,
+            oldPath: null,
+            oldMode: null,
+            baseOid: null,
+            baseMode: null,
+            newPath: "docs/notes.txt",
+            newMode: "120000",
+            hunks: [{ header: "@@ -0,0 +1 @@", lines: ["+../../../.ssh/id_rsa"] }]
+          },
+          {
+            ...base,
+            oldPath: null,
+            oldMode: null,
+            baseOid: null,
+            baseMode: null,
+            newPath: "tool",
+            newMode: "100755",
+            hunks: [{ header: "@@ -0,0 +1 @@", lines: ["+echo hi"] }]
+          }
+        ]
+      })
+    );
+    expect(document.body.textContent).toContain("120000");
+    expect(document.body.textContent).toContain(strings.commitProposalSymlink);
+    expect(document.body.textContent).toContain("100755");
+    expect(document.body.textContent).toContain(strings.commitProposalExecutable);
+  });
+
+  it("shows a branch name holding {1} as it is", () => {
+    document.body.innerHTML = commitProposalHtml(proposed({ branch: "refs/heads/feat{1}" }));
+    expect(document.body.textContent).toContain("feat{1}");
+    expect(document.body.textContent).toContain(HEAD);
+    expect(document.body.textContent).not.toContain(`feat${HEAD}`);
+  });
+
   it("tells an edited message from the proposed one, line endings aside", () => {
     expect(messageEdited("a\nb", "a\r\nb")).toBe(false);
     expect(messageEdited("a\nb", "a\nB")).toBe(true);

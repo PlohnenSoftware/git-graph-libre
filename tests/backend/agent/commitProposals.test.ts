@@ -18,7 +18,8 @@ import {
   parseCommitMessage,
   parseProposalFiles
 } from "@/agent/proposal";
-import { checkCommitPatch } from "@/backend/actions/commitProposal";
+import { removeTrust } from "@/agent/trust";
+import { checkCommitPatch, runCommitProposal } from "@/backend/actions/commitProposal";
 import { canonicalizePath } from "@/backend/utils/git";
 import { createWindowChannel } from "@/extension/agentTools/channelServer";
 import { createProposals, type ProposalDeps } from "@/extension/agentTools/proposals";
@@ -54,6 +55,21 @@ function read(repo: string, ...args: string[]): string {
 
 function readBytes(repo: string, ...args: string[]): Buffer {
   return cp.execFileSync("git", args, { cwd: repo, stdio: "pipe" });
+}
+
+/** A read of the real objects, as Git sees them without replace refs. */
+function readReal(repo: string, ...args: string[]): string {
+  return cp
+    .execFileSync("git", ["--no-replace-objects", ...args], {
+      cwd: repo,
+      encoding: "utf8",
+      stdio: "pipe"
+    })
+    .trim();
+}
+
+function readRealBytes(repo: string, ...args: string[]): Buffer {
+  return cp.execFileSync("git", ["--no-replace-objects", ...args], { cwd: repo, stdio: "pipe" });
 }
 
 const headOf = (repo: string) => read(repo, "rev-parse", "HEAD");
@@ -103,11 +119,19 @@ type Page = {
   closed: { id: string; reason: string }[];
   focused: string[];
   revealed: number;
+  warnings: string[];
   answer: "shown" | "busy" | "nothing" | "startup screen";
 };
 
 async function openWindow(repositories: string[], deps: Partial<ProposalDeps> = {}) {
-  const page: Page = { shown: [], closed: [], focused: [], revealed: 0, answer: "shown" };
+  const page: Page = {
+    shown: [],
+    closed: [],
+    focused: [],
+    revealed: 0,
+    warnings: [],
+    answer: "shown"
+  };
   const log: string[] = [];
   const shared = {
     enabled: () => true,
@@ -140,6 +164,9 @@ async function openWindow(repositories: string[], deps: Partial<ProposalDeps> = 
       },
       focusRepository: (repo) => {
         page.focused.push(repo);
+      },
+      warnCommit: (message: string) => {
+        page.warnings.push(message);
       }
     }
   });
@@ -234,12 +261,69 @@ describe("the strict parsers", () => {
       [
         "exec in a header",
         [{ ...good, hunks: [{ header: "exec calc", lines: good.hunks[0].lines }] }]
+      ],
+      ["nested git folder", [{ ...good, newPath: "a/.git/config" }]],
+      ["git folder with a trailing dot", [{ ...good, newPath: ".git./config" }]],
+      ["git folder with a trailing space", [{ ...good, newPath: ".git /config" }]],
+      ["short name of the git folder", [{ ...good, newPath: "git~1/config" }]],
+      [
+        "drive path",
+        [
+          {
+            oldPath: null,
+            newPath: "C:/Windows/x",
+            hunks: [{ header: "@@ -0,0 +1,1 @@", lines: ["+x"] }]
+          }
+        ]
+      ],
+      [
+        "colon in a path",
+        [{ oldPath: null, newPath: "a:b", hunks: [{ header: "@@ -0,0 +1,1 @@", lines: ["+x"] }] }]
+      ],
+      [
+        "pathspec magic",
+        [
+          {
+            oldPath: null,
+            newPath: ":(top)x",
+            hunks: [{ header: "@@ -0,0 +1,1 @@", lines: ["+x"] }]
+          }
+        ]
+      ],
+      [
+        "a DOS device name",
+        [{ oldPath: null, newPath: "nul", hunks: [{ header: "@@ -0,0 +1,1 @@", lines: ["+x"] }] }]
+      ],
+      [
+        "no-newline mark in the middle of a hunk",
+        [
+          {
+            ...good,
+            hunks: [
+              {
+                header: "@@ -1,2 +1,4 @@",
+                lines: [
+                  " one",
+                  "+// see the issue",
+                  "\\ No newline at end of file",
+                  "+verify();",
+                  " three"
+                ]
+              }
+            ]
+          }
+        ]
       ]
     ];
     for (const [name, files] of cases) {
       expect(parseCommitFiles(files), name).toEqual(expect.any(String));
     }
     expect(parseCommitFiles(changeTwo)).not.toEqual(expect.any(String));
+    expect(
+      parseCommitFiles([
+        { oldPath: null, newPath: "p b/q c", hunks: [{ header: "@@ -0,0 +1,1 @@", lines: ["+x"] }] }
+      ])
+    ).not.toEqual(expect.any(String));
   });
 
   it("settles the channel form only with its HEAD entries", async () => {
@@ -747,5 +831,574 @@ describe("line endings and filters", () => {
     expect(bad.code).toBe(2);
     const unknown = await gglJson(["window", "proposal", "--id", "0".repeat(16)], repo);
     expect(unknown.envelope.ok).toBe(false);
+  });
+});
+
+describe("the re-review fixes", () => {
+  it("keeps trailing spaces under apply.whitespace=fix", async () => {
+    const { repo } = await trustedRepo();
+    git(["config", "apply.whitespace", "fix"], repo);
+    const window = await openWindow([repo]);
+    const files = [
+      {
+        oldPath: "a.txt",
+        newPath: "a.txt",
+        hunks: [{ header: "@@ -1,3 +1,3 @@", lines: [" one", "-two", "+hard break  ", " three"] }]
+      }
+    ];
+    const { envelope } = await propose(repo, "Break", files);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    await window.proposals.startCommit(id, { message: "Break", edited: false });
+    expect(readBytes(repo, "show", "HEAD:a.txt").toString("utf8")).toBe(
+      "one\nhard break  \nthree\nfour\nfive\n"
+    );
+  });
+
+  it("refuses hunks that only apply by ignoring whitespace", async () => {
+    const repo = newRepo();
+    commit(repo, "a.py", "if x:\n    one\n    two\n    three\n", "a");
+    await trust(repo);
+    git(["config", "apply.ignoreWhitespace", "change"], repo);
+    const window = await openWindow([repo]);
+    const files = [
+      {
+        oldPath: "a.py",
+        newPath: "a.py",
+        hunks: [
+          { header: "@@ -1,4 +1,4 @@", lines: [" if x:", "  one", "-  two", "+  TWO", "  three"] }
+        ]
+      }
+    ];
+    const { envelope } = await propose(repo, "Indent", files);
+    expect(envelope).toMatchObject({ ok: false, error: { code: "bad_input" } });
+    expect(window.page.shown).toHaveLength(0);
+  });
+
+  it("shows where a hunk lands, not where its header claims", async () => {
+    const repo = newRepo();
+    commit(repo, "a.txt", "x\ntarget\ny\np\ntarget\nq\n", "a");
+    await trust(repo);
+    const window = await openWindow([repo]);
+    const files = [
+      {
+        oldPath: "a.txt",
+        newPath: "a.txt",
+        hunks: [{ header: "@@ -5,3 +5,2 @@", lines: [" x", "-target", " y"] }]
+      }
+    ];
+    const { envelope } = await propose(repo, "Drop one", files);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    expect(window.page.shown[0].files[0].hunks[0].header).toMatch(/^@@ -1,/);
+    await window.proposals.startCommit(id, { message: "Drop one", edited: false });
+    expect(blobOf(repo, "a.txt")).toBe("x\ny\np\ntarget\nq\n");
+  });
+
+  it("refuses a new file in the place of a folder of HEAD, and one under a file", async () => {
+    const over = newRepo();
+    fs.mkdirSync(path.join(over, "src"));
+    commit(over, "src/a", "a\n", "a");
+    commit(over, "src/b", "b\n", "b");
+    commit(over, "z", "z\n", "z");
+    await trust(over);
+    const overHead = headOf(over);
+    const overWindow = await openWindow([over]);
+    const overFiles = [
+      { oldPath: null, newPath: "src", hunks: [{ header: "@@ -0,0 +1,1 @@", lines: ["+x"] }] }
+    ];
+    expect((await propose(over, "Over", overFiles)).envelope.ok).toBe(false);
+    expect(overWindow.page.shown).toHaveLength(0);
+    expect(headOf(over)).toBe(overHead);
+
+    const under = newRepo();
+    commit(under, "z", "z\n", "z");
+    await trust(under);
+    const underWindow = await openWindow([under]);
+    const underFiles = [
+      { oldPath: null, newPath: "z/y", hunks: [{ header: "@@ -0,0 +1,1 @@", lines: ["+x"] }] }
+    ];
+    expect((await propose(under, "Under", underFiles)).envelope.ok).toBe(false);
+    expect(underWindow.page.shown).toHaveLength(0);
+  });
+
+  it("commits a new symlink and a new executable with their modes", async () => {
+    const { repo } = await trustedRepo();
+    const window = await openWindow([repo]);
+    const files = [
+      {
+        oldPath: null,
+        newPath: "docs/notes.txt",
+        newMode: "120000",
+        hunks: [{ header: "@@ -0,0 +1 @@", lines: ["+../target", "\\ No newline at end of file"] }]
+      },
+      {
+        oldPath: null,
+        newPath: "tool",
+        newMode: "100755",
+        hunks: [{ header: "@@ -0,0 +1 @@", lines: ["+echo hi"] }]
+      }
+    ];
+    const { envelope } = await propose(repo, "Link and tool", files);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    await window.proposals.startCommit(id, { message: "Link and tool", edited: false });
+    const tree = read(repo, "ls-tree", "-r", "HEAD");
+    expect(tree).toMatch(/^120000 blob [0-9a-f]+\tdocs\/notes\.txt$/m);
+    expect(tree).toMatch(/^100755 blob [0-9a-f]+\ttool$/m);
+    expect(readBytes(repo, "show", "HEAD:docs/notes.txt").toString("utf8")).toBe("../target");
+    expect(blobOf(repo, "tool")).toBe("echo hi\n");
+  });
+
+  it("commits the real HEAD files when a replace ref stands in for the commit", async () => {
+    const { repo, head } = await trustedRepo();
+    commit(repo, "auth.js", "check();\n", "auth");
+    const realHead = headOf(repo);
+    expect(realHead).not.toBe(head);
+    write(repo, "auth.js", "// check removed\n");
+    git(["add", "--", "auth.js"], repo);
+    const evilTree = read(repo, "write-tree");
+    const evil = read(repo, "commit-tree", evilTree, "-m", "c");
+    git(["reset", "-q", "--hard", realHead], repo);
+    git(["replace", realHead, evil], repo);
+    const window = await openWindow([repo]);
+    const { envelope } = await propose(repo, "Shout two", changeTwo);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    await window.proposals.startCommit(id, { message: "Shout two", edited: false });
+    expect(readRealBytes(repo, "show", "HEAD:auth.js").toString("utf8")).toBe("check();\n");
+    expect(readRealBytes(repo, "show", "HEAD:a.txt").toString("utf8")).toBe(
+      LINES.replace("two", "TWO")
+    );
+    expect(readReal(repo, "rev-parse", "HEAD^")).toBe(realHead);
+  });
+
+  it("commits the real blob when a replace ref stands in for the file", async () => {
+    const { repo } = await trustedRepo();
+    const blob = read(repo, "rev-parse", "HEAD:a.txt");
+    write(repo, "evil.txt", "one\ntwo\nthree\nfour\nBACKDOOR\n");
+    const evilBlob = read(repo, "hash-object", "-w", "evil.txt");
+    fs.rmSync(path.join(repo, "evil.txt"));
+    git(["replace", blob, evilBlob], repo);
+    const window = await openWindow([repo]);
+    const { envelope } = await propose(repo, "Shout two", changeTwo);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    await window.proposals.startCommit(id, { message: "Shout two", edited: false });
+    expect(readRealBytes(repo, "show", "HEAD:a.txt").toString("utf8")).toBe(
+      LINES.replace("two", "TWO")
+    );
+  });
+
+  it("commits nothing while the real index is locked", async () => {
+    const { repo, head, window, id } = await shownCommit();
+    fs.writeFileSync(path.join(repo, ".git", "index.lock"), "");
+    try {
+      await expect(
+        window.proposals.startCommit(id, { message: "Shout two", edited: false })
+      ).rejects.toThrow(/index\.lock|locked/);
+    } finally {
+      fs.rmSync(path.join(repo, ".git", "index.lock"), { force: true });
+    }
+    expect(headOf(repo)).toBe(head);
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "failed", commit: null });
+  });
+
+  it("refuses at the click when the same file holds staged work", async () => {
+    const made = await trustedRepo();
+    const { repo } = made;
+    write(repo, "a.txt", LINES.replace("five", "FIVE"));
+    git(["add", "--", "a.txt"], repo);
+    write(repo, "a.txt", LINES.replace("five", "FIVE").replace("two", "TWO"));
+    const head = headOf(repo);
+    const window = await openWindow([repo]);
+    const { envelope } = await propose(repo, "Shout two", changeTwo);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    await expect(
+      window.proposals.startCommit(id, { message: "Shout two", edited: false })
+    ).rejects.toThrow("agentTools.commitProposal.staged");
+    expect(headOf(repo)).toBe(head);
+    expect(read(repo, "diff", "--cached", "--", "a.txt")).toContain("+FIVE");
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "refused", reason: "staged" });
+  });
+
+  it("refuses a new file that the index only intends to add", async () => {
+    const made = await trustedRepo();
+    const { repo } = made;
+    write(repo, "n.txt", "new\n");
+    git(["add", "-N", "n.txt"], repo);
+    const head = headOf(repo);
+    const window = await openWindow([repo]);
+    const files = [
+      { oldPath: null, newPath: "n.txt", hunks: [{ header: "@@ -0,0 +1,1 @@", lines: ["+new"] }] }
+    ];
+    const { envelope } = await propose(repo, "Add n", files);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    await expect(
+      window.proposals.startCommit(id, { message: "Add n", edited: false })
+    ).rejects.toThrow("agentTools.commitProposal.staged");
+    expect(headOf(repo)).toBe(head);
+    expect(read(repo, "status", "--porcelain")).toContain("n.txt");
+  });
+
+  it("refuses a new file where staged work holds a folder of that name", async () => {
+    const made = await trustedRepo();
+    const { repo } = made;
+    fs.mkdirSync(path.join(repo, "conf"));
+    write(repo, "conf/x", "x\n");
+    git(["add", "--", "conf/x"], repo);
+    const head = headOf(repo);
+    const window = await openWindow([repo]);
+    const files = [
+      { oldPath: null, newPath: "conf", hunks: [{ header: "@@ -0,0 +1,1 @@", lines: ["+new"] }] },
+      ...changeTwo
+    ];
+    const { envelope } = await propose(repo, "Conf", files);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    await expect(
+      window.proposals.startCommit(id, { message: "Conf", edited: false })
+    ).rejects.toThrow("agentTools.commitProposal.staged");
+    expect(headOf(repo)).toBe(head);
+    expect(read(repo, "ls-files", "--stage")).toContain("conf/x");
+  });
+
+  it("keeps work staged while a hook runs, and says the index could not follow", async () => {
+    const { repo, window, id } = await shownCommit();
+    const hook = path.join(repo, ".git", "hooks", "pre-commit");
+    const staged = "one\\ntwo\\nthree\\nfour\\nPERSON\\n";
+    const restore = "one\\ntwo\\nthree\\nfour\\nfive\\n";
+    fs.writeFileSync(
+      hook,
+      `#!/bin/sh\nprintf '${staged}' > a.txt\nGIT_INDEX_FILE="$PWD/.git/index" git add a.txt\nprintf '${restore}' > a.txt\n`,
+      { mode: 0o755 }
+    );
+    const result = await window.proposals.startCommit(id, {
+      message: "Shout two",
+      edited: false
+    });
+    expect(result.commit).toBe(headOf(repo));
+    expect(readBytes(repo, "show", ":a.txt").toString("utf8")).toContain("PERSON");
+    expect(result.warnings.join(" ")).toContain("a.txt");
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "completed" });
+  });
+
+  it("reports what a pre-commit hook added to the commit", async () => {
+    const made = await trustedRepo();
+    const { repo } = made;
+    commit(repo, "s.txt", "s\n", "s");
+    write(repo, "s.txt", "unfinished secret work\n");
+    const hook = path.join(repo, ".git", "hooks", "pre-commit");
+    fs.writeFileSync(hook, "#!/bin/sh\ngit add -u\n", { mode: 0o755 });
+    const window = await openWindow([repo]);
+    const { envelope } = await propose(repo, "Shout two", changeTwo);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    const result = await window.proposals.startCommit(id, {
+      message: "Shout two",
+      edited: false
+    });
+    expect(blobOf(repo, "s.txt")).toBe("unfinished secret work\n");
+    expect(result.hookFiles).toContain("s.txt");
+    expect(result.tree).toBe(read(repo, "rev-parse", "HEAD^{tree}"));
+    expect(window.page.warnings.length).toBeGreaterThan(0);
+  });
+
+  it("lets a hook stage only the subfolder it changed to", async () => {
+    const repo = newRepo();
+    commit(repo, "a.txt", LINES, "a");
+    fs.mkdirSync(path.join(repo, "sub"));
+    commit(repo, "sub/x.js", "x\n", "x");
+    commit(repo, "b.txt", "b\n", "b");
+    await trust(repo);
+    write(repo, "a.txt", LINES.replace("two", "TWO"));
+    const hook = path.join(repo, ".git", "hooks", "pre-commit");
+    fs.writeFileSync(hook, "#!/bin/sh\ncd sub && git add -u .\n", { mode: 0o755 });
+    const window = await openWindow([repo]);
+    const { envelope } = await propose(repo, "Shout two", changeTwo);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    await window.proposals.startCommit(id, { message: "Shout two", edited: false });
+    const names = read(repo, "ls-tree", "-r", "--name-only", "HEAD").split("\n").sort();
+    expect(names).toEqual(["a.txt", "b.txt", "f", "sub/x.js"]);
+    expect(blobOf(repo, "a.txt")).toBe(LINES.replace("two", "TWO"));
+  });
+
+  it("keeps a hook's own repository out of the person's history", async () => {
+    const { repo, window, id } = await shownCommit();
+    const inner = tempDir("inner-").replaceAll("\\", "/");
+    const hook = path.join(repo, ".git", "hooks", "post-commit");
+    fs.writeFileSync(
+      hook,
+      `#!/bin/sh\n[ -n "$INNER" ] && exit 0\nexport INNER=1\ncd "${inner}" && git init -q . && echo hi > inner.txt && git add inner.txt && git -c user.name=x -c user.email=x@x commit -qm "inner test commit"\n`,
+      { mode: 0o755 }
+    );
+    await window.proposals.startCommit(id, { message: "Shout two", edited: false });
+    const subjects = read(repo, "log", "--format=%s").split("\n");
+    expect(subjects).not.toContain("inner test commit");
+    expect(subjects[0]).toBe("Shout two");
+  });
+
+  it("ignores ambient Git variables that point at another repository", async () => {
+    const other = newRepo();
+    commit(other, "q.txt", "q\n", "q");
+    const otherHead = headOf(other);
+    const { repo, window, id } = await shownCommit();
+    const before = {
+      dir: process.env.GIT_OBJECT_DIRECTORY,
+      alt: process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES,
+      ns: process.env.GIT_NAMESPACE
+    };
+    process.env.GIT_OBJECT_DIRECTORY = path.join(other, ".git", "objects");
+    process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES = path.join(repo, ".git", "objects");
+    process.env.GIT_NAMESPACE = "ns";
+    let result: Awaited<ReturnType<typeof window.proposals.startCommit>>;
+    try {
+      result = await window.proposals.startCommit(id, { message: "Shout two", edited: false });
+    } finally {
+      for (const [key, value] of [
+        ["GIT_OBJECT_DIRECTORY", before.dir],
+        ["GIT_ALTERNATE_OBJECT_DIRECTORIES", before.alt],
+        ["GIT_NAMESPACE", before.ns]
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+    expect(result.commit).toBe(headOf(repo));
+    expect(blobOf(repo, "a.txt")).toBe(LINES.replace("two", "TWO"));
+    expect(headOf(other)).toBe(otherHead);
+  });
+
+  it("commits nothing when the tools are turned off after the click's checks", async () => {
+    let enabled = true;
+    let armed = false;
+    const shown = await shownCommit({
+      enabled: () => enabled,
+      record: (rec) => {
+        if (armed && rec.label === "commitProposal.check") enabled = false;
+      }
+    });
+    armed = true;
+    await expect(
+      shown.window.proposals.startCommit(shown.id, { message: "Shout two", edited: false })
+    ).rejects.toThrow("agentTools.commitProposal.trust");
+    expect(headOf(shown.repo)).toBe(shown.head);
+    enabled = true;
+    expect(await outcomeOf(shown.repo, shown.id)).toMatchObject({
+      state: "refused",
+      reason: "trust"
+    });
+  });
+
+  it("commits nothing when trust is taken back after the click's checks", async () => {
+    let commonDir = "";
+    let armed = false;
+    const shown = await shownCommit({
+      record: (rec) => {
+        if (armed && rec.label === "commitProposal.check" && commonDir !== "") {
+          removeTrust([commonDir]);
+        }
+      }
+    });
+    commonDir = await canonicalizePath(path.join(shown.repo, ".git"));
+    armed = true;
+    await expect(
+      shown.window.proposals.startCommit(shown.id, { message: "Shout two", edited: false })
+    ).rejects.toThrow("agentTools.commitProposal.trust");
+    expect(headOf(shown.repo)).toBe(shown.head);
+    await trust(shown.repo);
+    expect(await outcomeOf(shown.repo, shown.id)).toMatchObject({
+      state: "refused",
+      reason: "trust"
+    });
+  });
+
+  it("reports a HEAD that moves during the commit as a moved HEAD", async () => {
+    let armed = false;
+    let moved = false;
+    let shownRepo = "";
+    const shown = await shownCommit({
+      record: (rec) => {
+        if (!armed || moved || rec.label !== "commitProposal.realIndex") return;
+        moved = true;
+        try {
+          commit(shownRepo, "z.txt", "z\n", "z");
+        } catch {
+          // The assertions below say whether the move happened.
+        }
+      }
+    });
+    shownRepo = shown.repo;
+    armed = true;
+    await expect(
+      shown.window.proposals.startCommit(shown.id, { message: "Shout two", edited: false })
+    ).rejects.toThrow("agentTools.commitProposal.head");
+    expect(read(shown.repo, "log", "--format=%s").split("\n")[0]).toBe("z");
+    expect(await outcomeOf(shown.repo, shown.id)).toMatchObject({
+      state: "refused",
+      reason: "head"
+    });
+  });
+
+  it("commits nothing when another branch is checked out during the commit", async () => {
+    const repo = newRepo();
+    commit(repo, "a.txt", LINES, "a");
+    git(["checkout", "-q", "-b", "feature"], repo);
+    await trust(repo);
+    write(
+      repo,
+      ".ggl-policy.json",
+      JSON.stringify({ version: 1, protectedBranches: ["main"], forbidOnProtected: ["commit"] })
+    );
+    const onMain = read(repo, "rev-parse", "main");
+    let armed = false;
+    let switched = false;
+    const window = await openWindow([repo], {
+      record: (rec) => {
+        if (!armed || switched || rec.label !== "commitProposal.realIndex") return;
+        switched = true;
+        try {
+          git(["checkout", "-q", "main"], repo);
+        } catch {
+          // The assertions below say whether the switch happened.
+        }
+      }
+    });
+    const { envelope } = await propose(repo, "Shout two", changeTwo);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    armed = true;
+    await expect(
+      window.proposals.startCommit(id, { message: "Shout two", edited: false })
+    ).rejects.toThrow(/commitProposal\.(branch|policy)/);
+    expect(read(repo, "rev-parse", "main")).toBe(onMain);
+    expect(read(repo, "rev-parse", "feature")).toBe(onMain);
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "refused" });
+  });
+
+  it("commits nothing when a merge begins during the commit", async () => {
+    const repo = newRepo();
+    commit(repo, "a.txt", LINES, "a");
+    git(["checkout", "-q", "-b", "other"], repo);
+    commit(repo, "other.txt", "their work\n", "their work");
+    git(["checkout", "-q", "main"], repo);
+    await trust(repo);
+    const head = headOf(repo);
+    let armed = false;
+    let merging = false;
+    const window = await openWindow([repo], {
+      record: (rec) => {
+        if (!armed || merging || rec.label !== "commitProposal.realIndex") return;
+        merging = true;
+        try {
+          git(["merge", "--no-commit", "--no-ff", "other"], repo);
+        } catch {
+          // The assertions below say whether the merge began.
+        }
+      }
+    });
+    const { envelope } = await propose(repo, "Shout two", changeTwo);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    armed = true;
+    await expect(
+      window.proposals.startCommit(id, { message: "Shout two", edited: false })
+    ).rejects.toThrow("rebase.preflightInProgress");
+    expect(headOf(repo)).toBe(head);
+    expect(fs.existsSync(path.join(repo, ".git", "MERGE_HEAD"))).toBe(true);
+    expect(await outcomeOf(repo, id)).toMatchObject({ state: "refused", reason: "operation" });
+  });
+
+  it("judges a clean tree for a proposed commit by work staged elsewhere", async () => {
+    const repo = newRepo();
+    commit(repo, "a.txt", LINES, "a");
+    commit(repo, "s.txt", "s\n", "s");
+    await trust(repo);
+    write(repo, ".ggl-policy.json", JSON.stringify({ version: 1, requireCleanTree: ["commit"] }));
+    write(repo, "s.txt", "staged elsewhere\n");
+    git(["add", "--", "s.txt"], repo);
+    const window = await openWindow([repo]);
+    const { envelope } = await propose(repo, "Shout two", changeTwo);
+    expect(envelope.ok).toBe(false);
+    expect(envelope.error?.message).toContain("safety policy forbids");
+    expect(window.page.shown).toHaveLength(0);
+  });
+
+  it("keeps the skip-worktree mark of a file it commits", async () => {
+    const { repo } = await trustedRepo();
+    git(["update-index", "--skip-worktree", "a.txt"], repo);
+    fs.rmSync(path.join(repo, "a.txt"));
+    const window = await openWindow([repo]);
+    const { envelope } = await propose(repo, "Shout two", changeTwo);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    await window.proposals.startCommit(id, { message: "Shout two", edited: false });
+    expect(blobOf(repo, "a.txt")).toBe(LINES.replace("two", "TWO"));
+    expect(read(repo, "ls-files", "-v")).toMatch(/^S a\.txt$/m);
+    expect(read(repo, "status", "--porcelain")).toBe("");
+  });
+
+  it("commits in a linked worktree on its own branch only", async () => {
+    const { repo, head } = repoWithFile();
+    const linked = path.join(tempDir("wt-"), "w");
+    git(["worktree", "add", "-q", "-b", "side", linked], repo);
+    write(linked, "a.txt", LINES.replace("two", "TWO"));
+    const oid = read(linked, "rev-parse", "HEAD:a.txt");
+    const result = await runCommitProposal({
+      repo: linked,
+      binary: "git",
+      head,
+      message: "Side",
+      files: [
+        {
+          oldPath: "a.txt",
+          newPath: "a.txt",
+          oldMode: "100644",
+          newMode: "100644",
+          baseOid: oid,
+          baseMode: "100644",
+          hunks: changeTwo[0].hunks
+        }
+      ]
+    });
+    expect(result.commit).toBe(headOf(linked));
+    expect(read(repo, "rev-parse", "main")).toBe(head);
+    expect(read(linked, "status", "--porcelain")).toBe("");
+  });
+
+  it("handles a case rename, a spaced mode change and an empty spaced file", async () => {
+    const repo = newRepo();
+    commit(repo, "a.txt", LINES, "a");
+    fs.mkdirSync(path.join(repo, "p b"));
+    commit(repo, "p b/p", "x\n", "p");
+    await trust(repo);
+    git(["config", "commit.verbose", "true"], repo);
+    fs.writeFileSync(path.join(repo, ".git", "tpl"), "TEMPLATE\n");
+    git(["config", "commit.template", path.join(repo, ".git", "tpl")], repo);
+    const window = await openWindow([repo]);
+    const first = await propose(repo, "msg", changeTwo);
+    expect(first.envelope.error).toBeNull();
+    const firstId = (first.envelope.data as CommitProposalData).proposal;
+    await window.proposals.startCommit(firstId, { message: "msg", edited: false });
+    expect(read(repo, "log", "-1", "--format=%B")).toBe("msg");
+
+    const files = [
+      { oldPath: "a.txt", newPath: "A.txt", hunks: [] },
+      { oldPath: "p b/p", newPath: "p b/p", newMode: "100755", hunks: [] },
+      { oldPath: null, newPath: "q b/q", newMode: "100644", hunks: [] }
+    ];
+    const second = await propose(repo, "Names", files);
+    expect(second.envelope.error).toBeNull();
+    const secondId = (second.envelope.data as CommitProposalData).proposal;
+    await window.proposals.startCommit(secondId, { message: "Names", edited: false });
+    const tree = read(repo, "ls-tree", "-r", "HEAD");
+    expect(tree).toContain("\tA.txt");
+    expect(tree).not.toMatch(/\ta\.txt$/m);
+    expect(tree).toMatch(/^100755 blob [0-9a-f]+\tp b\/p$/m);
+    expect(tree).toContain("q b/q");
+    expect(read(repo, "ls-files", "--stage")).toContain("A.txt");
   });
 });

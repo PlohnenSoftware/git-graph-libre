@@ -34,6 +34,7 @@ import {
   type CommitStartRefusal,
   changedPlace,
   commitBasesMatch,
+  commitIndexConflict,
   keepsCommits,
   MAX_ENTRIES,
   type Place,
@@ -48,7 +49,9 @@ import { resolveRepo } from "@/agent/repo";
 import { isTrusted } from "@/agent/trust";
 import {
   type CommitProposalResult,
+  CommitRefusalError,
   checkCommitPatch,
+  parseStage,
   runCommitProposal
 } from "@/backend/actions/commitProposal";
 import {
@@ -104,6 +107,8 @@ export type ProposalView = {
   closeCommit: (id: string, reason: string) => void;
   /** Switches the graph to a worktree. */
   focusRepository: (repo: string) => void;
+  /** Tells the person about a commit that was made with more to check. */
+  warnCommit?: (message: string) => void;
 };
 
 export type ProposalDeps = {
@@ -155,6 +160,10 @@ type CommitPlan = {
   branch: string | null;
   message: string;
   files: CommitFile[];
+  /** Git's own diff of the tree the hunks make: what the dialog shows. */
+  shown: CommitFile[];
+  /** That tree, compared again at the click. */
+  tree: string;
 };
 
 type CommitTurn = {
@@ -231,6 +240,8 @@ function commitRefusalText(reason: CommitStartRefusal): string {
       return l10n.t("agentTools.commitProposal.branch");
     case "file":
       return l10n.t("agentTools.commitProposal.file");
+    case "staged":
+      return l10n.t("agentTools.commitProposal.staged");
     case "patch":
       return l10n.t("agentTools.commitProposal.patch");
     case "message":
@@ -671,7 +682,13 @@ export function createProposals(deps: ProposalDeps) {
 
   // ---- Proposed commits ----------------------------------------------------
 
-  const agentGitOf = (repo: string) => createAgentGit(resolveGitBinary(deps.gitPath()), repo);
+  /** The commit reads, all on the real objects: replace refs are ignored. */
+  const agentGitOf = (repo: string) => {
+    const base = createAgentGit(resolveGitBinary(deps.gitPath()), repo);
+    return (args: readonly string[]) => base(["--no-replace-objects", ...args]);
+  };
+
+  const commitPlaceOf = (repo: string) => readPlace(agentGitOf(repo), { commit: null, ref: null });
 
   /**
    * The AT10 policy for a commit here. An error is a refusal, as `check`
@@ -682,7 +699,7 @@ export function createProposals(deps: ProposalDeps) {
       const checked = await checkStep(
         resolveGitBinary(deps.gitPath()),
         { root: folders.root, gitDir: folders.gitDir, commonDir: folders.commonDir, bare: false },
-        { operation: "commit" }
+        { operation: "commit", proposed: true }
       );
       return checked.policyAllows;
     } catch (error: unknown) {
@@ -693,7 +710,9 @@ export function createProposals(deps: ProposalDeps) {
 
   /** Whether the work tree holds uncommitted work, read without writing. */
   async function isDirty(repo: string): Promise<boolean> {
-    const output = await hardenedGit(repo)(["status", "--porcelain"], "proposal.commitStatus");
+    const output = await hardenedGit(repo)(["status", "--porcelain"], "proposal.commitStatus", {
+      GIT_NO_REPLACE_OBJECTS: "1"
+    });
     return output.split("\n").some((line) => line !== "");
   }
 
@@ -710,15 +729,16 @@ export function createProposals(deps: ProposalDeps) {
     if (!folders) return "worktree";
     const repo = known[at];
     if (readOperation(folders.gitDir) !== null) return "operation";
-    const place = await placeOf(repo, { commit: null, ref: null });
+    const place = await commitPlaceOf(repo);
     if (place.head !== proposal.head || place.branch !== proposal.branch) return "changed";
     const paths = proposal.files.flatMap((file) =>
       [file.oldPath, file.newPath].filter((name): name is string => name !== null)
     );
     const entries = await readHeadEntries(agentGitOf(repo), proposal.head, paths);
     if (!commitBasesMatch(proposal.files, entries)) return "changed";
+    let checked: Awaited<ReturnType<typeof checkCommitPatch>>;
     try {
-      await checkCommitPatch(
+      checked = await checkCommitPatch(
         {
           repo,
           binary: resolveGitBinary(deps.gitPath()),
@@ -733,7 +753,19 @@ export function createProposals(deps: ProposalDeps) {
     }
     if (!(await policyAllowsCommit(folders))) return "policy";
     const { head, branch, message, files } = proposal;
-    return { plan: { repo, folders, head, branch, message, files }, dirty: await isDirty(repo) };
+    return {
+      plan: {
+        repo,
+        folders,
+        head,
+        branch,
+        message,
+        files,
+        shown: checked.files,
+        tree: checked.tree
+      },
+      dirty: await isDirty(repo)
+    };
   }
 
   function showCommitPlan(mine: CommitTurn, message: ProposedCommit): Promise<"shown" | Refusal> {
@@ -770,7 +802,7 @@ export function createProposals(deps: ProposalDeps) {
       head: plan.head,
       branch: plan.branch,
       message: plan.message,
-      files: plan.files
+      files: plan.shown
     });
     if (result === "shown") return { id: mine.id, uncommittedChanges: dirty };
     if (result === "display") shownAt.push(Date.now());
@@ -812,11 +844,13 @@ export function createProposals(deps: ProposalDeps) {
     const paths = plan.files.flatMap((file) =>
       [file.oldPath, file.newPath].filter((name): name is string => name !== null)
     );
-    const place = await placeOf(repo, { commit: null, ref: null });
+    const place = await commitPlaceOf(repo);
     if (place.branch !== plan.branch) return "branch";
     if (place.head !== plan.head) return "head";
     const entries = await readHeadEntries(agentGitOf(repo), place.head, paths);
-    return commitBasesMatch(plan.files, entries) ? null : "file";
+    if (!commitBasesMatch(plan.files, entries)) return "file";
+    const index = parseStage(await agentGitOf(repo)(["ls-files", "-v", "-s", "-z"]));
+    return commitIndexConflict(plan.files, index) === null ? null : "staged";
   }
 
   /** The person's click in the commit dialog. Throws the reason when nothing is committed. */
@@ -844,8 +878,9 @@ export function createProposals(deps: ProposalDeps) {
     const message = parseCommitMessage(choice.message);
     if (message === null) throw refuseClick("message");
     if (!permitted(mine.commonDir)) throw refuseClick("trust");
+    let checked: Awaited<ReturnType<typeof checkCommitPatch>>;
     try {
-      await checkCommitPatch(
+      checked = await checkCommitPatch(
         {
           repo: plan.repo,
           binary: resolveGitBinary(deps.gitPath()),
@@ -857,21 +892,79 @@ export function createProposals(deps: ProposalDeps) {
     } catch {
       throw refuseClick("patch");
     }
+    if (checked.tree !== plan.tree) throw refuseClick("patch");
     if (!(await policyAllowsCommit(plan.folders))) throw refuseClick("policy");
+
+    // Repeated inside the run, immediately before `git commit`, so that
+    // nothing checked here can be taken back in between unnoticed.
+    const beforeCommit = async (): Promise<void> => {
+      let again: CommitStartRefusal | null;
+      try {
+        again = await changedSinceCommit(plan);
+      } catch (error: unknown) {
+        deps.log(`[agentTools] a commit proposal could not be checked last: ${String(error)}`);
+        again = "failed";
+      }
+      if (again !== null) throw new CommitRefusalError(again, commitRefusalText(again));
+      if (!permitted(mine.commonDir)) {
+        throw new CommitRefusalError("trust", commitRefusalText("trust"));
+      }
+      if (!(await policyAllowsCommit(plan.folders))) {
+        throw new CommitRefusalError("policy", commitRefusalText("policy"));
+      }
+    };
 
     note(mine, { state: "started", reason: null, edited, commit: null });
     let outcome: OutcomeAnswer = { state: "failed", reason: null, edited, commit: null };
     try {
       deps.view.focusRepository(plan.repo);
       const result = await runCommitProposal(
-        { repo: plan.repo, binary: deps.gitPath(), head: plan.head, files: plan.files, message },
+        {
+          repo: plan.repo,
+          binary: deps.gitPath(),
+          head: plan.head,
+          branch: plan.branch,
+          tree: plan.tree,
+          files: plan.files,
+          message,
+          beforeCommit
+        },
         deps.record
       );
       outcome = { state: "completed", reason: null, edited, commit: result.commit };
+      for (const warning of result.warnings)
+        deps.log(`[agentTools] proposal ${mine.id}: ${warning}`);
+      if (result.hookFiles.length > 0) {
+        deps.view.warnCommit?.(
+          l10n.t(
+            "agentTools.commitProposal.hookChanged",
+            result.commit,
+            result.hookFiles.join(", ")
+          )
+        );
+      }
+      if (result.messageChanged) {
+        deps.view.warnCommit?.(l10n.t("agentTools.commitProposal.messageChanged", result.commit));
+      }
+      if (result.indexFiles.length > 0) {
+        deps.view.warnCommit?.(
+          l10n.t("agentTools.commitProposal.indexLeft", result.commit, result.indexFiles.join(", "))
+        );
+      }
       return result;
     } catch (error: unknown) {
+      if (error instanceof CommitRefusalError) {
+        deps.log(`[agentTools] proposal ${mine.id}: ${error.message}`);
+        outcome = { state: "refused", reason: error.reason, edited, commit: null };
+        throw new Error(commitRefusalText(error.reason), { cause: error });
+      }
       const stderr = error instanceof GitCommandError ? (error.record.error?.stderr ?? "") : "";
-      const words = stderr.trim() === "" ? commitRefusalText("failed") : stderr;
+      const words =
+        stderr.trim() !== ""
+          ? stderr
+          : error instanceof Error && error.message !== ""
+            ? error.message
+            : commitRefusalText("failed");
       throw new Error(words, { cause: error });
     } finally {
       endCommit(mine, outcome);

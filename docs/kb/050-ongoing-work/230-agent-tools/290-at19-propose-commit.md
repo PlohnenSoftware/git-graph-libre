@@ -140,6 +140,45 @@ Done as the five subslices above say.
   but no person has clicked it), and a signed proposed commit with a real
   key (hooks are tested; signing is the person's unchanged `git commit`
   configuration and is not exercised in the test repositories).
+- **Re-review (`2026-12-30`).** An independent review reproduced nine
+  defects and five more; each now has a test that failed first in
+  `commitProposals.test.ts` or `proposalDialog.test.ts`. The dialog no
+  longer shows the agent's hunks as given: `checkCommitPatch` builds the
+  scratch tree and the desk shows Git's own diff of HEAD against it (full
+  modes, symbolic links and executables named in the dialog), and the
+  click rebuilds and compares that tree. Application is exact
+  (`--whitespace=nowarn`, no ignored whitespace) and a
+  `\ No newline at end of file` mark is only allowed on the last line of
+  its side. Every read, the seed and the commit itself ignore replace
+  refs, and the commit runs in the worktree with ambient `GIT_*` variables
+  dropped and only `GIT_INDEX_FILE` set, so hooks that change folder or
+  make their own repository behave as under an ordinary commit. The real
+  index lock is checked before anything is committed; staged work in a
+  proposed file (an intent-to-add or a staged folder in the way included)
+  refuses with reason `staged`, the index is read again after the hooks
+  and only entries that still hold the old HEAD follow (skip-worktree and
+  assume-unchanged marks kept), and a commit that exists is always
+  returned, with warnings for hook-added files, a hook-changed message or
+  an index that could not follow. The caller's checks run once more
+  inside the run immediately before `git commit`, together with a fresh
+  operation, HEAD and branch read, and refusals there keep their own
+  reason. A proposed commit is judged by the policy as its own kind of
+  step, so `requireCleanTree` counts staged work for it. Smaller fixes:
+  paths that name any `.git` part, a drive, a stream, pathspec magic or a
+  DOS device are refused, and the dialog's placeholder filling is one pass
+  so a branch holding `{1}` is shown as it is. A rename with heavy edits
+  that Git no longer reads as a rename is refused; name it as a deletion
+  and a new file instead.
+
+Re-review checks (same machine, after the fixes above): the new tests failed
+first on the reviewed code (23 of 50 in `commitProposals.test.ts`, 2 of 10 in
+`proposalDialog.test.ts`), then passed: `commitProposals.test.ts` 50,
+`proposalDialog.test.ts` 10, and `proposals`, `check`, `channel`, `cli` and
+`mcp` together 302 passed with 6 skipped; `tsc` for `src`, the webview and
+the tests, strict Biome and format on the changed files, `esbuild.js`,
+`l10n:check` (1391 bundle keys, 185 package keys) and `kb:check` are clean.
+The full backend and webview suites were not rerun for the re-review; the
+comparison against the branch base below is from the first delivery.
 
 Checks (on Windows, Git 2.56.1, in this worktree only):
 
