@@ -115,15 +115,25 @@ type Page = {
   revealed: number;
   /** What it does with the next plan. */
   answer: "shown" | "busy" | "nothing" | "startup screen";
+  /** Called as a run begins, so a test can order it against a change. */
+  onFocus: (() => void) | null;
 };
 
 async function openWindow(repositories: string[], deps: Partial<ProposalDeps> = {}) {
-  const page: Page = { shown: [], closed: [], focused: [], revealed: 0, answer: "shown" };
+  const page: Page = {
+    shown: [],
+    closed: [],
+    focused: [],
+    revealed: 0,
+    answer: "shown",
+    onFocus: null
+  };
   const log: string[] = [];
   const shared = {
     enabled: () => true,
     workspaceTrusted: () => true,
     repositories: () => repositories,
+    gitPath: () => "git",
     log: (line: string) => {
       log.push(line);
     },
@@ -131,7 +141,6 @@ async function openWindow(repositories: string[], deps: Partial<ProposalDeps> = 
   };
   const proposals = createProposals({
     ...shared,
-    gitPath: () => "git",
     view: {
       show(proposal) {
         const { answer } = page;
@@ -149,6 +158,7 @@ async function openWindow(repositories: string[], deps: Partial<ProposalDeps> = 
       },
       focusRepository: (repo) => {
         page.focused.push(repo);
+        page.onFocus?.();
       }
     }
   });
@@ -1360,6 +1370,105 @@ describe("the safety policy (AT10)", () => {
     const { out } = await ggl(["window", "proposal", "--id", id], made.repo);
     expect(out).toContain("safety policy forbids");
   });
+});
+
+describe("what changes while the click is checked", () => {
+  type Change = "setting" | "trust" | "baseref" | "replace";
+  const CHANGES: readonly Change[] = ["setting", "trust", "baseref", "replace"];
+
+  /**
+   * A shown plan whose next named moment — the permission question, or the
+   * first Git of the policy check — makes `change` on the next microtask, so
+   * the change lands in the wait that follows that moment, not by timing.
+   */
+  async function rigged(change: Change, anchor: "permission" | "policy") {
+    const made = await trustedRepo();
+    git(["branch", "base", made.base], made.repo);
+    const commonDir = await canonicalizePath(path.join(made.repo, ".git"));
+    const events: string[] = [];
+    let on = true;
+    let armed = false;
+    let fire = () => {};
+    const trip = () => {
+      if (!armed) return;
+      armed = false;
+      queueMicrotask(fire);
+    };
+    const window = await openWindow([made.repo], {
+      enabled: () => {
+        if (anchor === "permission") trip();
+        return on;
+      },
+      gitPath: () => {
+        if (anchor === "policy") trip();
+        return "git";
+      }
+    });
+    const entries = planFor(made);
+    await propose(made.repo, entries, "--base", "base");
+    const [{ id }] = window.page.shown;
+    window.page.onFocus = () => events.push("ran");
+    fire = () => {
+      if (change === "setting") {
+        on = false;
+        window.proposals.sync();
+      } else if (change === "trust") {
+        removeTrust([commonDir]);
+      } else if (change === "baseref") {
+        git(["branch", "-f", "base", made.hashes[0]], made.repo);
+      } else {
+        const other = read(
+          made.repo,
+          "commit-tree",
+          `${made.hashes[0]}^{tree}`,
+          "-p",
+          made.base,
+          "-m",
+          "swapped"
+        );
+        git(["replace", made.hashes[0], other], made.repo);
+      }
+      events.push("changed");
+    };
+    armed = true;
+    const restore = () => {
+      on = true;
+    };
+    return { ...made, window, entries, id, events, commonDir, restore };
+  }
+
+  it.each(CHANGES)(
+    "does not begin the run after %s changed just past the permission check",
+    async (change) => {
+      const rig = await rigged(change, "permission");
+      // The change lands after permission was read, so the run may begin only
+      // if nothing waited in between; then the change is the moment's gap.
+      expect(await rig.window.proposals.start(rig.id, choice(rig.entries))).toMatchObject({
+        outcome: "completed"
+      });
+      expect(rig.events).toEqual(["ran", "changed"]);
+    }
+  );
+
+  it.each([
+    ["setting", "agentTools.proposal.trust", "trust"],
+    ["trust", "agentTools.proposal.trust", "trust"],
+    ["baseref", "agentTools.proposal.base", "base"],
+    ["replace", "agentTools.proposal.range", "range"]
+  ] as const)(
+    "refuses the click when %s changes during the policy check",
+    async (change, key, reason) => {
+      const rig = await rigged(change, "policy");
+      await expect(rig.window.proposals.start(rig.id, choice(rig.entries))).rejects.toThrow(key);
+      // Nothing began, and the branch the plan would rebase did not move.
+      expect(rig.events).toEqual(["changed"]);
+      expect(headOf(rig.repo)).toBe(rig.hashes[2]);
+      // So that the window answers about the outcome again.
+      if (change === "trust") addTrust(rig.commonDir);
+      if (change === "setting") rig.restore();
+      expect(await outcomeOf(rig.repo, rig.id)).toMatchObject({ state: "refused", reason });
+    }
+  );
 });
 
 describe("one proposal at a time", () => {

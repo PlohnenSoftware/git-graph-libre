@@ -508,18 +508,13 @@ export function createProposals(deps: ProposalDeps) {
       return new Error(startRefusalText(reason));
     };
 
-    let changed: StartRefusal | null;
-    try {
-      changed = await changedSince(plan, autostash);
-    } catch (error: unknown) {
-      deps.log(`[agentTools] a proposal could not be checked again: ${String(error)}`);
-      changed = "failed";
-    }
-    if (changed !== null) throw refuseClick(changed);
+    // The order is the safety: each wait comes before the checks it could
+    // outdate. The policy check reads Git for about a second, so the place is
+    // read again after it, and permission — read without waiting — is last,
+    // with nothing between it and the run.
     const entries = parseEntries(choice.entries);
     if (typeof entries === "string") throw refuseClick("failed");
     if (keepsMerge(entries, plan.mergeHashes)) throw refuseClick("plan");
-    if (!permitted(mine.commonDir)) throw refuseClick("trust");
     const refusedByPolicy = await policyRefusal(
       plan.repo,
       mine.commonDir,
@@ -528,6 +523,15 @@ export function createProposals(deps: ProposalDeps) {
       plan.rangeCommits
     );
     if (refusedByPolicy !== null) throw refuseClick(refusedByPolicy);
+    let changed: StartRefusal | null;
+    try {
+      changed = await changedSince(plan, autostash);
+    } catch (error: unknown) {
+      deps.log(`[agentTools] a proposal could not be checked again: ${String(error)}`);
+      changed = "failed";
+    }
+    if (changed !== null) throw refuseClick(changed);
+    if (!permitted(mine.commonDir)) throw refuseClick("trust");
 
     note(mine, { state: "started", reason: null, edited });
     let outcome: OutcomeAnswer = { state: "failed", reason: null, edited };
