@@ -328,8 +328,8 @@ export function allowsCheckpoints(
  * After how many days a checkpoint of this worktree is deleted, or null for
  * never. A person has to have accepted that, since a file that came with a
  * branch must not delete work. The worktree's own file has to say it too, since
- * what was accepted goes by the folder, where another repository can be now.
- * The longer time counts.
+ * what was accepted goes by the folder, where another repository can be now. One
+ * that has the rule in its own file can't be told apart. The longer time counts.
  */
 export function checkpointExpiry(
   { commonDir, root }: { commonDir: string; root: string },

@@ -658,9 +658,11 @@ restrict; every key but `version` is optional:
   worktree that are older, yours too. It happens after you save or restore one
   there, never to the ones that you have just used, and not at a set time. This
   rule counts only while you have accepted it and the file of that worktree
-  holds it too, and the longer time wins: neither a file that comes with a
-  branch nor what you accepted for another repository in the same folder can
-  delete your work. Without it checkpoints never expire.
+  holds it too, and the longer time wins. So a file that comes with a branch
+  can't delete your work on its own. What you accept is kept by folder: if you
+  put another repository in the same folder, and its file holds this rule too,
+  the rule counts there without asking you again, until you revoke it. Without
+  the rule checkpoints never expire.
 
 **Accept it.** Run `ggl policy accept` on a terminal. It shows the rules and asks
 you to type the folder's name. The accepted rules are kept beside the trust list,
