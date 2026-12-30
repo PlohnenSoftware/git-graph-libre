@@ -67,6 +67,7 @@ function makeViewState(opts: {
     graphStyle: "rounded",
     revealHighlightColor: "oklch(90% 0.25 150 / 0.42)",
     includeReflog: false,
+    includeOtherRefs: false,
     includeUnreachableCommits: false,
     initialLoadCommits: 300,
     lastActiveRepo: null,

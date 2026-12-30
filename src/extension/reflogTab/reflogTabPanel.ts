@@ -299,7 +299,8 @@ function createReflogTab(deps: ReflogTabDeps) {
     if (
       event.affectsConfiguration("git-graph-libre.shortHashLength") ||
       event.affectsConfiguration("git-graph-libre.dateFormat") ||
-      event.affectsConfiguration("git-graph-libre.repository.includeReflog")
+      event.affectsConfiguration("git-graph-libre.repository.includeReflog") ||
+      event.affectsConfiguration("git-graph-libre.repository.includeUnreachableCommits")
     ) {
       void load(false, refreshLimit());
     }
@@ -327,7 +328,10 @@ function createReflogTab(deps: ReflogTabDeps) {
 function readDisplay(activeRepo: string, deps: ReflogTabDeps): ReflogDisplay {
   return {
     ...readCommitDisplay(),
-    includeReflog: isRevealSettingOn(activeRepo, "includeReflog", deps.repoManager)
+    // "Show all hidden commits" draws the reflog's commits too.
+    includeReflog:
+      isRevealSettingOn(activeRepo, "includeReflog", deps.repoManager) ||
+      isRevealSettingOn(activeRepo, "includeUnreachableCommits", deps.repoManager)
   };
 }
 

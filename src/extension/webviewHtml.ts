@@ -72,6 +72,7 @@ export function buildWebviewHtml(opts: {
     graphStyle: config.graphStyle(),
     revealHighlightColor: config.revealHighlightColor(),
     includeReflog: config.includeReflog(),
+    includeOtherRefs: config.includeOtherRefs(),
     includeUnreachableCommits: config.includeUnreachableCommits(),
     initialLoadCommits: config.initialLoadCommits(),
     lastActiveRepo: extensionState.getLastActiveRepo(),

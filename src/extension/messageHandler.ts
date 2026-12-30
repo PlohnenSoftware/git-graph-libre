@@ -132,8 +132,10 @@ import {
 } from "@/deepSearchTabTypes";
 import { encodeDiffDocUri } from "@/diffDocProvider";
 import type { DiffTabRequest, DiffTabSide } from "@/diffTabTypes";
+import { isRevealSettingOn } from "@/extension/commitMenu";
 import { openDeepSearchTab as openGglDeepSearchTab } from "@/extension/deepSearchTab/deepSearchTabPanel";
 import { runRecoveryAction } from "@/extension/recoveryActions";
+import { createSubversionCheck } from "@/extension/subversionCheck";
 import { copyToClipboard } from "@/extension/utils/clipboard";
 import type { ExtensionState } from "@/extensionState";
 import * as l10n from "@/l10n";
@@ -1480,6 +1482,40 @@ export function registerMessageHandlers(
     });
   });
 
+  const checkSubversion = createSubversionCheck({
+    createGit: (repo) =>
+      createSimpleGit({
+        baseDir: repo,
+        binary: config.gitPath(),
+        maxConcurrentProcesses: 2,
+        trimmed: false
+      }),
+    record: recordGitCommand,
+    areOtherRefsShown: (repo) =>
+      isRevealSettingOn(repo, "includeOtherRefs", repoManager) ||
+      isRevealSettingOn(repo, "includeUnreachableCommits", repoManager),
+    wasNoticeShown: (repo) => extensionState.wasSubversionNoticeShown(repo),
+    markNoticeShown: (repo) => extensionState.markSubversionNoticeShown(repo),
+    askToShowOtherRefs: async () => {
+      const show = l10n.t("subversion.showOtherRefs");
+      const answer = await vscode.window.showInformationMessage(
+        l10n.t("subversion.notice"),
+        show,
+        l10n.t("subversion.notNow")
+      );
+      return answer === show;
+    },
+    showOtherRefs: async (repo) => {
+      const state = repoManager.getRepos()[repo];
+      if (state === undefined) return;
+      repoManager.setRepoState(repo, { ...state, includeOtherRefs: "enabled" });
+      await bridge.post({ command: "enableRepoSetting", repo, setting: "includeOtherRefs" });
+    },
+    reportTrace: async (repo, tracked) => {
+      await bridge.post({ command: "subversionTrace", repo, tracked });
+    }
+  });
+
   bridge.onMessage("loadCommits", async (msg) => {
     // `forceCli` is the hidden menu's one-off Git CLI reload.
     const preference = config.backend();
@@ -1623,6 +1659,13 @@ export function registerMessageHandlers(
     noteReadFailure(msg.repo, result.error);
     logReadResponse("loadRepoInfo", describeRepoInfoCounts(result), result.error);
     bridge.post({ command: "loadRepoInfo", requestId: msg.requestId, ...result });
+    if (result.error !== null) return;
+    // Not awaited: its notification waits for the user.
+    checkSubversion(msg.repo).catch((error: unknown) => {
+      outputChannel?.appendLine(
+        `[subversion] check failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    });
   });
 
   bridge.onMessage("loadExtensionSettings", (msg) => {

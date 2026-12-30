@@ -49,6 +49,7 @@ const defaultViewState: GGL.GitGraphViewState = {
   graphStyle: "rounded",
   revealHighlightColor: "oklch(90% 0.25 150 / 0.42)",
   includeReflog: false,
+  includeOtherRefs: false,
   includeUnreachableCommits: false,
   initialLoadCommits: 300,
   lastActiveRepo: null,
@@ -2498,7 +2499,7 @@ describe("webview rendering", () => {
       document
         .querySelector(".tableColHeader")
         ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-      return contextMenuItem("Include unreachable commits") as HTMLElement | undefined;
+      return contextMenuItem("Show all hidden commits") as HTMLElement | undefined;
     }
 
     const disabledItem = openDiscoveryMenuItem();

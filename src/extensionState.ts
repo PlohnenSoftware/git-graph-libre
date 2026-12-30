@@ -12,6 +12,7 @@ const AVATAR_CACHE = "avatarCache";
 const LAST_ACTIVE_REPO = "lastActiveRepo";
 const REPO_STATES = "repoStates";
 const REPO_LAST_OPENED = "repoLastOpened";
+const SUBVERSION_NOTICE_REPOS = "subversionNoticeRepos";
 
 export class ExtensionState {
   private readonly globalState: Memento;
@@ -51,6 +52,15 @@ export class ExtensionState {
   }
   public saveRepoLastOpened(lastOpened: Record<string, number>) {
     this.workspaceState.update(REPO_LAST_OPENED, lastOpened);
+  }
+
+  /* Repositories already offered "Show other refs" for tracking Subversion */
+  public wasSubversionNoticeShown(repo: string) {
+    return this.workspaceState.get<string[]>(SUBVERSION_NOTICE_REPOS, []).includes(repo);
+  }
+  public markSubversionNoticeShown(repo: string) {
+    const shown = this.workspaceState.get<string[]>(SUBVERSION_NOTICE_REPOS, []);
+    this.workspaceState.update(SUBVERSION_NOTICE_REPOS, [...new Set([...shown, repo])]);
   }
 
   /* Last Active Repo */

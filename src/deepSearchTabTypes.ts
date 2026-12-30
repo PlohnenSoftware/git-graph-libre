@@ -28,10 +28,10 @@ export const MAX_DEEP_SEARCH_PAGE_SIZE = 1000;
 /**
  * What the user asks for in the tab's top bar.
  *
- * Unreachable means that no ref reaches the commit. A reflog is not a ref, so
- * a commit only a reflog holds is unreachable. A commit held by a ref outside
- * heads, tags and remotes is reachable, but the graph hides it the same way, so
- * `includeUnreachable` finds it too.
+ * Hidden commits are those a normal graph does not show: unreachable ones (no
+ * ref reaches them; a reflog is not a ref) and those only another ref holds,
+ * one outside heads, tags and the remote-tracking refs of a configured remote.
+ * The two switches always mean all of them, whatever their names say.
  */
 export type DeepSearchQuery = {
   /**
@@ -39,9 +39,9 @@ export type DeepSearchQuery = {
    * case. Empty matches every commit the two switches allow.
    */
   text: string;
-  /** Also find unreachable commits, and those only a ref outside heads, tags and remotes holds. */
+  /** Also find hidden commits. */
   includeUnreachable: boolean;
-  /** Find nothing but unreachable commits. Implies `includeUnreachable`. */
+  /** Find nothing but hidden commits. Implies `includeUnreachable`. */
   onlyUnreachable: boolean;
 };
 
@@ -187,9 +187,8 @@ export type DeepSearchLabels = CommitMenuLabels & {
   searchPlaceholder: string;
   search: string;
   cancel: string;
-  /** The graph's own words for the setting its box starts from. */
-  includeUnreachable: string;
-  onlyUnreachable: string;
+  includeHidden: string;
+  onlyHidden: string;
   /** "Filters taken from the graph: {0}", and the graph's own names for them. */
   graphFilters: string;
   branches: string;
@@ -198,14 +197,19 @@ export type DeepSearchLabels = CommitMenuLabels & {
   searching: string;
   prompt: string;
   noResults: string;
-  noUnreachable: string;
+  noHidden: string;
   canceled: string;
   timedOut: string;
   cappedAt: string;
   error: string;
   loadMore: string;
-  unreachableNote: string;
+  hiddenNote: string;
   unreachable: string;
+  otherRefs: string;
+  /** The settings' names, for "Show in Graph" to say which one it turns on. */
+  settingReflog: string;
+  settingOtherRefs: string;
+  settingAllHidden: string;
   onlyInReflog: string;
   columnCommit: string;
   columnDate: string;

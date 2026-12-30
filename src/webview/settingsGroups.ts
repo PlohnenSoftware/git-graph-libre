@@ -85,6 +85,7 @@ const EXACT_GROUP_BY_CONFIG_KEY: Readonly<Record<string, ExtensionSettingGroupId
   "repository.stashDisplay": "repositoryBranchesWorktrees",
   "repository.showTags": "repositoryBranchesWorktrees",
   "repository.includeReflog": "repositoryBranchesWorktrees",
+  "repository.includeOtherRefs": "repositoryBranchesWorktrees",
   "repository.includeUnreachableCommits": "repositoryBranchesWorktrees",
   "repository.fetchTagsByDefault": "repositoryBranchesWorktrees",
   "repository.showTagRemotes": "repositoryBranchesWorktrees",

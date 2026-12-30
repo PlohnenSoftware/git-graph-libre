@@ -39,7 +39,7 @@ function createBar(labels: DeepSearchLabels, onSearch: (query: DeepSearchQuery) 
   text.placeholder = labels.searchPlaceholder;
   text.setAttribute("aria-label", labels.searchPlaceholder);
 
-  // What the include box goes back to when "only unreachable" lets go of it.
+  // What the include box goes back to when "only hidden" lets go of it.
   let includeWanted = false;
   const drawInclude = () => {
     include.box.checked = includeWanted || only.box.checked;
@@ -51,11 +51,11 @@ function createBar(labels: DeepSearchLabels, onSearch: (query: DeepSearchQuery) 
       includeUnreachable: include.box.checked,
       onlyUnreachable: only.box.checked
     });
-  const include = toggle("deepSearchInclude", labels.includeUnreachable, () => {
+  const include = toggle("deepSearchInclude", labels.includeHidden, () => {
     includeWanted = include.box.checked;
     search();
   });
-  const only = toggle("deepSearchOnly", labels.onlyUnreachable, () => {
+  const only = toggle("deepSearchOnly", labels.onlyHidden, () => {
     drawInclude();
     search();
   });

@@ -6,6 +6,7 @@ import type {
   DeepSearchLabels,
   DeepSearchStateMessage
 } from "@/deepSearchTabTypes";
+import type { GraphRevealSetting } from "@/types";
 import type { CommitMenuTarget } from "@/webview/commitMenu";
 import { entryDate } from "@/webview/reflogTab/rowModel";
 import { svgIcons } from "@/webview/utils/icons";
@@ -65,41 +66,63 @@ function refBadge({ name, type }: DeepSearchCommit["refs"][number]): HTMLElement
   return badge;
 }
 
+type HiddenKind = "reflog" | "otherRefs" | "unreachable";
+
+/** Why a normal graph hides the commit, or null when it shows it. */
+function hiddenKind(commit: DeepSearchCommit): HiddenKind | null {
+  if (commit.unreachable) return commit.inReflog === true ? "reflog" : "unreachable";
+  return commit.heldByOtherRefs === true ? "otherRefs" : null;
+}
+
 function stateCell(commit: DeepSearchCommit, labels: DeepSearchLabels): HTMLElement {
   const cell = el("td", "reflog-cell deep-search-state");
-  if (commit.unreachable) {
-    cell.append(
-      commit.inReflog === true
-        ? el("span", "reflog-badge", labels.onlyInReflog)
-        : el("span", "reflog-badge deep-search-badge-lost", labels.unreachable)
-    );
+  const kind = hiddenKind(commit);
+  if (kind === "reflog") cell.append(el("span", "reflog-badge", labels.onlyInReflog));
+  if (kind === "otherRefs") cell.append(el("span", "reflog-badge", labels.otherRefs));
+  if (kind === "unreachable") {
+    cell.append(el("span", "reflog-badge deep-search-badge-lost", labels.unreachable));
   }
   return cell;
 }
 
+/** The narrowest setting that draws a hidden commit, or null when the graph already draws it. */
+function neededSetting(
+  commit: DeepSearchCommit,
+  display: DeepSearchStateMessage["display"]
+): GraphRevealSetting | null {
+  const kind = hiddenKind(commit);
+  if (kind === null || display.includeUnreachableCommits) return null;
+  if (kind === "reflog") return display.includeReflog ? null : "includeReflog";
+  if (kind === "otherRefs") return display.includeOtherRefs ? null : "includeOtherRefs";
+  return "includeUnreachableCommits";
+}
+
 /** What the commit menu acts on, and the setting the graph needs before it draws the commit. */
 function menuTarget(
-  { hash, unreachable, inReflog }: DeepSearchCommit,
+  commit: DeepSearchCommit,
   { display }: DeepSearchStateMessage,
   labels: DeepSearchLabels
 ): CommitMenuTarget {
-  const inGraph =
-    !unreachable ||
-    display.includeUnreachableCommits ||
-    (inReflog === true && display.includeReflog);
+  const setting = neededSetting(commit, display);
+  const settingNames: Record<GraphRevealSetting, string> = {
+    includeReflog: labels.settingReflog,
+    includeOtherRefs: labels.settingOtherRefs,
+    includeUnreachableCommits: labels.settingAllHidden
+  };
   return {
-    hash,
+    hash: commit.hash,
     shortHashLength: display.shortHashLength,
     worktreePath: null,
     missing: false,
-    hidden: inGraph
-      ? null
-      : {
-          setting: "includeUnreachableCommits",
-          confirm: labels.showInGraphConfirm,
-          note: labels.showInGraphNote,
-          submit: labels.showInGraphSubmit
-        }
+    hidden:
+      setting === null
+        ? null
+        : {
+            setting,
+            confirm: labels.showInGraphConfirm,
+            note: labels.showInGraphNote.replace("{0}", () => settingNames[setting]),
+            submit: labels.showInGraphSubmit
+          }
   };
 }
 
@@ -110,7 +133,8 @@ function resultRow(
   callbacks: ResultsCallbacks
 ): HTMLTableRowElement {
   const { labels, display } = state;
-  const tr = el("tr", commit.unreachable ? "reflog-row deep-search-unreachable" : "reflog-row");
+  const highlight = hiddenKind(commit) === null ? "" : " deep-search-unreachable";
+  const tr = el("tr", `reflog-row${highlight}`);
   tr.dataset.hash = commit.hash;
 
   const hashCell = el("td", "reflog-cell");
@@ -219,10 +243,10 @@ function emptyMessage({ status, result, query, labels }: DeepSearchStateMessage)
     message.setAttribute("role", "status");
     return [message];
   };
-  if (status === "idle") return say(labels.prompt.replace("{0}", () => labels.onlyUnreachable));
+  if (status === "idle") return say(labels.prompt.replace("{0}", () => labels.onlyHidden));
   if (status !== "done" || result.error !== null || result.timedOut) return [];
   return say(
-    query.text === "" ? labels.noUnreachable : labels.noResults.replace("{0}", () => query.text)
+    query.text === "" ? labels.noHidden : labels.noResults.replace("{0}", () => query.text)
   );
 }
 
@@ -239,8 +263,8 @@ export function resultsBlocks(
   }
   blocks.push(...gapNotes(state));
   if (result.commits.length === 0) return [...blocks, ...emptyMessage(state)];
-  if (result.commits.some((commit) => commit.unreachable)) {
-    blocks.push(note(labels.unreachableNote, null, "deep-search-note-unreachable"));
+  if (result.commits.some((commit) => hiddenKind(commit) !== null)) {
+    blocks.push(note(labels.hiddenNote, null, "deep-search-note-unreachable"));
   }
   blocks.push(resultsTable(state, now, callbacks));
   if (result.hasMore) {

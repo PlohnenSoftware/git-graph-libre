@@ -29,6 +29,7 @@ declare global {
     customBranchGlobPatterns: GGL.CustomBranchGlobPattern[];
     grid: { x: number; y: number; offsetX: number; offsetY: number; expandY: number };
     includeReflog: boolean;
+    includeOtherRefs: boolean;
     includeUnreachableCommits: boolean;
     initialLoadCommits: number;
     loadMoreCommits: number;

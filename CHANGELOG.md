@@ -12,22 +12,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Deep Search tab.** **Search full history** in the Find box now opens an
   editor tab with a search over the whole history. It finds commits by message,
   author or hash, loads the results page by page, and can be canceled.
-  **Include unreachable commits** adds the commits that no branch, tag or other
-  ref reaches; it starts ticked when the graph shows them too. They are
-  highlighted, and each says whether the reflog still holds it. **Only
-  unreachable commits** without a search text lists all of them. Right-click a
+  **Include hidden commits** adds reflog commits, unreachable commits and
+  commits held only by other refs; it starts ticked when the graph shows any of
+  these. They are highlighted, and each says which kind it is. **Only hidden**
+  without a search text lists all of them. Right-click a
   result to create a branch or tag, check it out, copy its hash, show it in the
   graph, or reset the current branch to it.
-- **Commits held only by other refs.** With **Include unreachable commits**
-  on, the graph now also draws the commits that only a ref outside branches,
-  tags and remotes holds on to, such as a tool's backup under
-  `refs/original/*`. Each one is labeled with that ref, marked with a bookmark
+- **Commits held only by other refs.** The new setting
+  `repository.includeOtherRefs`, **Show commits held only by other refs**,
+  draws the commits that only a ref outside branches, tags and the
+  remote-tracking branches of a configured remote holds on to, such as a tool's
+  backup under `refs/original/*`. **Show all hidden commits** draws them too. Each one is labeled with that ref, marked with a bookmark
   and a dashed border so it reads as no branch or tag. Its menu creates a
   branch at the commit, compares it, or copies the full ref name — there is
   nothing to check out, push or delete.
 
+- **Subversion repositories.** `git svn` configures no Git remote, so its
+  branches are other refs. The extension notices such a repository and offers,
+  once, to show them, and warns before deleting one of those branches that
+  `git svn fetch` may not bring it back.
+
 ### Changed
 
+- The settings are now named **Show reflog commits**, **Show commits held only
+  by other refs** and **Show all hidden commits** (the former **Include
+  unreachable commits**, which keeps its key `includeUnreachableCommits`). The
+  last one shows all three kinds of hidden commits.
+- Remote-tracking branches of no configured remote, such as `pr/172`, count as
+  other refs.
 - The Rust engine now serves graph loads with **Include reflog** and
   **Include unreachable commits** on.
 - **Full history search has its own tab.** The results used to be a dialog that
@@ -37,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - **Scan for Lost Commits… in the Reflog tab.** The Deep Search tab replaces it:
-  tick **Only unreachable commits**. The list has the whole window and can be
+  tick **Only hidden**. The list has the whole window and can be
   searched. It now also includes the commits that only the reflog holds, and
   says so on each.
 

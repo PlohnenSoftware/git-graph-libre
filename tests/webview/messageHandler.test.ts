@@ -317,6 +317,7 @@ describe("registerMessageHandlers", () => {
       hiddenRemotes: [],
       showTags: true,
       includeReflog: false,
+      includeOtherRefs: false,
       includeUnreachableCommits: false,
       onlyFollowFirstParent: false,
       commitOrdering: "date" as const,
@@ -330,6 +331,7 @@ describe("registerMessageHandlers", () => {
       await handlers.get("loadCommits")?.({
         ...makeLoadCommitsRequest(),
         includeReflog: true,
+        includeOtherRefs: true,
         includeUnreachableCommits: true
       } as RequestMessage);
 
@@ -610,6 +612,7 @@ describe("registerMessageHandlers", () => {
           hiddenRemotes: [],
           showTags: true,
           includeReflog: false,
+          includeOtherRefs: false,
           includeUnreachableCommits: false,
           onlyFollowFirstParent: false,
           commitOrdering: "date",

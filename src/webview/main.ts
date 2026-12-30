@@ -230,6 +230,7 @@ const COMMIT_SIGNATURE_PRESENTATIONS: Record<
 };
 const REPO_BOOLEAN_SETTING_KEYS: readonly RepoBooleanSettingKey[] = [
   "includeReflog",
+  "includeOtherRefs",
   "includeUnreachableCommits",
   "onlyFollowFirstParent",
   "showRemoteBranches",
@@ -674,6 +675,8 @@ class GitGraphView {
   private gitAuthors: string[] = [];
   private gitTags: string[] = [];
   private gitRemotes: GitRemote[] = [];
+  /** Repositories the host found to track Subversion. */
+  private readonly subversionRepos = new Set<string>();
   private remoteTagsResult: QueryResult<"remoteTags"> | null = null;
   private remoteTagsRepo = "";
   private remoteTagsRequestId: number | null = null;
@@ -2339,6 +2342,7 @@ class GitGraphView {
       hiddenRemotes: this.getHiddenRemotes(),
       showTags: this.getShowTags(),
       includeReflog: this.getIncludeReflog(),
+      includeOtherRefs: this.getIncludeOtherRefs(),
       includeUnreachableCommits: this.getIncludeUnreachableCommits(),
       onlyFollowFirstParent: this.getOnlyFollowFirstParent(),
       commitOrdering: this.getCommitOrdering(),
@@ -2387,8 +2391,8 @@ class GitGraphView {
   }
   /**
    * "Search full history": opens the Deep Search tab on what the Find box holds,
-   * with the graph's filters. The tab includes unreachable commits from the
-   * start when the graph does.
+   * with the graph's filters. The tab includes hidden commits from the start
+   * when the graph shows any kind of them.
    */
   public openDeepSearch() {
     if (this.currentRepo === "") return;
@@ -2397,7 +2401,10 @@ class GitGraphView {
       repo: this.currentRepo,
       query: {
         text: this.findQuery.trim(),
-        includeUnreachable: this.getIncludeUnreachableCommits(),
+        includeUnreachable:
+          this.getIncludeReflog() ||
+          this.getIncludeOtherRefs() ||
+          this.getIncludeUnreachableCommits(),
         onlyUnreachable: false
       },
       filters: {
@@ -2638,7 +2645,7 @@ class GitGraphView {
     }
     if (enable !== null) {
       this.pendingFocusCommitHash = commitHash;
-      // Both settings only apply to unfiltered loads (`refs === null`), so
+      // These settings only apply to unfiltered loads (`refs === null`), so
       // clear any active branch/author/tag filter before reloading.
       this.clearFiltersForCommitReveal();
       if (!this.getRepoBooleanSetting(enable)) {
@@ -3025,6 +3032,7 @@ class GitGraphView {
   private getRepoBooleanDefaults(): Record<RepoBooleanSettingKey, boolean> {
     return {
       includeReflog: this.config.includeReflog,
+      includeOtherRefs: this.config.includeOtherRefs,
       includeUnreachableCommits: this.config.includeUnreachableCommits,
       onlyFollowFirstParent: this.config.onlyFollowFirstParent,
       showRemoteBranches: this.config.showRemoteBranches,
@@ -3054,6 +3062,10 @@ class GitGraphView {
     return this.getRepoBooleanSetting("includeReflog");
   }
 
+  private getIncludeOtherRefs() {
+    return this.getRepoBooleanSetting("includeOtherRefs");
+  }
+
   private getIncludeUnreachableCommits() {
     return this.getRepoBooleanSetting("includeUnreachableCommits");
   }
@@ -3075,6 +3087,7 @@ class GitGraphView {
       stashDisplay: this.config.stashDisplay,
       tags: this.getShowTags(),
       includeReflog: this.getIncludeReflog(),
+      includeOtherRefs: this.getIncludeOtherRefs(),
       includeUnreachable: this.getIncludeUnreachableCommits(),
       firstParent: this.getOnlyFollowFirstParent()
     };
@@ -3089,6 +3102,7 @@ class GitGraphView {
       before.stashDisplay !== this.config.stashDisplay ||
       before.tags !== this.getShowTags() ||
       before.includeReflog !== this.getIncludeReflog() ||
+      before.includeOtherRefs !== this.getIncludeOtherRefs() ||
       before.includeUnreachable !== this.getIncludeUnreachableCommits() ||
       before.firstParent !== this.getOnlyFollowFirstParent()
     );
@@ -3224,6 +3238,9 @@ class GitGraphView {
         return true;
       case "repository.includeReflog":
         this.config.includeReflog = value;
+        return true;
+      case "repository.includeOtherRefs":
+        this.config.includeOtherRefs = value;
         return true;
       case "repository.includeUnreachableCommits":
         this.config.includeUnreachableCommits = value;
@@ -3627,6 +3644,7 @@ class GitGraphView {
         branchesOnLoadNames: l10n.settingsBranchesOnLoadNames,
         branchesOnLoadHead: l10n.settingsBranchesOnLoadHead,
         includeReflog: l10n.settingsIncludeReflog,
+        includeOtherRefs: l10n.settingsIncludeOtherRefs,
         includeUnreachableCommits: l10n.settingsIncludeUnreachableCommits,
         onlyFollowFirstParent: l10n.settingsOnlyFollowFirstParent,
         defaultOn: l10n.settingsDefaultOn,
@@ -4595,6 +4613,23 @@ class GitGraphView {
       },
       this.settingsWidgetElem
     );
+  }
+
+  /** Turns a repository's setting on, as accepted in a notification, and reloads if it is shown. */
+  public enableRepoSetting(repo: string, setting: GGL.GraphRevealSetting) {
+    const repoState = this.gitRepos[repo];
+    if (repoState === undefined) return;
+    if (repo === this.currentRepo) {
+      this.setRepoBooleanSetting(setting, "enabled");
+      return;
+    }
+    repoState[setting] = "enabled";
+    this.saveState();
+  }
+
+  public setSubversionTrace(repo: string, tracked: boolean) {
+    if (tracked) this.subversionRepos.add(repo);
+    else this.subversionRepos.delete(repo);
   }
 
   public replaceRepoState(repo: string, state: GGL.GitRepoState) {
@@ -8383,11 +8418,14 @@ class GitGraphView {
     );
   }
   private showDeleteRemoteTrackingBranchDialog(refName: string) {
+    const warning = this.subversionRepos.has(this.currentRepo)
+      ? `<br><br>${escapeHtml(l10n.dialogDeleteRemoteTrackingBranchSubversion)}`
+      : "";
     showConfirmationDialog(
       l10n.dialogDeleteRemoteTrackingBranchConfirm.replace(
         "{0}",
         () => `<b><i>${escapeHtml(refName)}</i></b>`
-      ),
+      ) + warning,
       () => {
         sendMessage({ command: "deleteRemoteTrackingBranch", repo: this.currentRepo, refName });
         showActionRunningDialog(l10n.statusDeletingRemoteTrackingBranch);
@@ -11303,6 +11341,7 @@ const gitGraph = new GitGraphView(
     revealHighlightColor: viewState.revealHighlightColor,
     grid: { x: 16, y: viewState.graphRowHeight, offsetX: 8, offsetY: 12, expandY: 250 },
     includeReflog: viewState.includeReflog,
+    includeOtherRefs: viewState.includeOtherRefs,
     includeUnreachableCommits: viewState.includeUnreachableCommits,
     initialLoadCommits: viewState.initialLoadCommits,
     loadMoreCommits: viewState.loadMoreCommits,
@@ -11468,6 +11507,14 @@ function handleActionResponse(msg: GGL.ResponseMessage) {
   }
   if (msg.command === "createBranch") {
     handleCreateBranchResponse(msg);
+    return true;
+  }
+  if (msg.command === "subversionTrace") {
+    gitGraph.setSubversionTrace(msg.repo, msg.tracked);
+    return true;
+  }
+  if (msg.command === "enableRepoSetting") {
+    gitGraph.enableRepoSetting(msg.repo, msg.setting);
     return true;
   }
   if (msg.command === "importRepoConfig") {

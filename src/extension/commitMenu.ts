@@ -22,7 +22,11 @@ function messageHash(value: unknown): string | null {
 }
 
 function messageRevealSetting(value: unknown): GraphRevealSetting | null {
-  return value === "includeReflog" || value === "includeUnreachableCommits" ? value : null;
+  return value === "includeReflog" ||
+    value === "includeOtherRefs" ||
+    value === "includeUnreachableCommits"
+    ? value
+    : null;
 }
 
 /** Whether the graph of `repo` draws such commits: the repository's own setting, else the extension's. */

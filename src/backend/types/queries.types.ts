@@ -257,7 +257,7 @@ type QueryPayloads = {
       hiddenRemotes?: string[];
       showTags: boolean;
       includeReflog: boolean;
-      includeOtherRefs?: boolean;
+      includeOtherRefs: boolean;
       includeUnreachableCommits: boolean;
       onlyFollowFirstParent: boolean;
       commitOrdering: CommitOrdering;

@@ -224,6 +224,7 @@ export const config = {
     ),
   initialLoadCommits: (): number => getConfig("initialLoadCommits", 250),
   includeReflog: (): boolean => getConfig("repository.includeReflog", false),
+  includeOtherRefs: (): boolean => getConfig("repository.includeOtherRefs", false),
   includeUnreachableCommits: (): boolean =>
     getConfig("repository.includeUnreachableCommits", false),
   loadMoreCommits: (): number => getConfig("loadMoreCommits", 750),

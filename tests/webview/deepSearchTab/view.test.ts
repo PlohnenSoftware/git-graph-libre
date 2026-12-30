@@ -185,7 +185,7 @@ describe("the Deep Search results", () => {
       "Unreachable"
     ]);
     expect(rows()[2].querySelector(".deep-search-subject")?.textContent).toBe("—");
-    expect(notes()).toEqual(["No ref reaches the highlighted commits."]);
+    expect(notes()).toEqual(["A normal graph does not show the highlighted commits."]);
 
     view.render(stateMessage());
     expect(notes()).toEqual([]);
@@ -194,14 +194,12 @@ describe("the Deep Search results", () => {
   it("asks for a text first, and names what was not found after a search", () => {
     const { view, message } = start();
     view.render(idle());
-    expect(message()).toBe(
-      'Enter a text. To list every unreachable commit, select "Only unreachable commits".'
-    );
+    expect(message()).toBe('Enter a text. To list every hidden commit, select "Only hidden".');
     const empty = emptyDeepSearchResult();
     view.render(stateMessage({ result: empty, query: query({ text: "a $& b" }) }));
     expect(message()).toBe("No commits found for a $& b.");
     view.render(stateMessage({ result: empty, query: query({ text: "", onlyUnreachable: true }) }));
-    expect(message()).toBe("No unreachable commits found.");
+    expect(message()).toBe("No hidden commits found.");
   });
 
   it("shows progress with a way to cancel, then that it was canceled", () => {
@@ -299,13 +297,48 @@ describe("the Deep Search commit menu", () => {
     chooseMenuItem(root, "showInGraph");
     expect(callbacks.onShowInGraph).not.toHaveBeenCalled();
     expect(root.querySelector("#dialog")?.textContent).toContain(
-      "Commit bbbbbbbb is unreachable, so it is not shown in the graph."
+      "Commit bbbbbbbb is hidden, so it is not shown in the graph."
     );
     root.querySelector<HTMLElement>("#dialogAction")?.click();
     expect(callbacks.onShowInGraph).toHaveBeenCalledWith(
       "b".repeat(40),
       "includeUnreachableCommits"
     );
+  });
+
+  it("marks a commit only other refs hold as hidden, and says which kind it is", () => {
+    const { view, rows } = start();
+    const held = commit({ hash: "c".repeat(40), heldByOtherRefs: true });
+    view.render(stateMessage({ result: result({ commits: [commit(), held] }) }));
+    expect(rows().map((row) => row.classList.contains("deep-search-unreachable"))).toEqual([
+      false,
+      true
+    ]);
+    expect(rows()[1].querySelector(".reflog-badge")?.textContent).toBe("Other refs");
+  });
+
+  it.each([
+    ["a reflog commit", lostCommit({ inReflog: true }), "includeReflog", "Show reflog commits"],
+    [
+      "a commit only other refs hold",
+      commit({ heldByOtherRefs: true }),
+      "includeOtherRefs",
+      "Show commits held only by other refs"
+    ],
+    [
+      "an unreachable commit",
+      lostCommit({ inReflog: false }),
+      "includeUnreachableCommits",
+      "Show all hidden commits"
+    ]
+  ] as const)("turns on the narrowest setting that shows %s", (_kind, shown, setting, name) => {
+    const { root, view, rows, callbacks } = start();
+    view.render(stateMessage({ result: result({ commits: [shown] }) }));
+    openMenu(rows()[0]);
+    chooseMenuItem(root, "showInGraph");
+    expect(root.querySelector("#dialog")?.textContent).toContain(`Turn on "${name}".`);
+    root.querySelector<HTMLElement>("#dialogAction")?.click();
+    expect(callbacks.onShowInGraph).toHaveBeenCalledWith(shown.hash, setting);
   });
 
   it("goes straight to a commit the graph already draws", () => {

@@ -26,6 +26,7 @@ const exportableKeys = [
   "commitOrdering",
   "displayName",
   "hiddenRemotes",
+  "includeOtherRefs",
   "includeReflog",
   "includeUnreachableCommits",
   "issueLinking",
@@ -105,6 +106,9 @@ function sanitizeRepoState(value: Record<string, unknown>): Partial<GitRepoState
   }
   if (isStringArray(value.hiddenRemotes)) state.hiddenRemotes = uniqueNonEmpty(value.hiddenRemotes);
   if (isRepoBooleanOverride(value.includeReflog)) state.includeReflog = value.includeReflog;
+  if (isRepoBooleanOverride(value.includeOtherRefs)) {
+    state.includeOtherRefs = value.includeOtherRefs;
+  }
   if (isRepoBooleanOverride(value.includeUnreachableCommits)) {
     state.includeUnreachableCommits = value.includeUnreachableCommits;
   }

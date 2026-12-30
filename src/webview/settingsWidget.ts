@@ -24,6 +24,7 @@ import { getRepoDisplayName } from "./utils/repoName";
 export const REPO_BOOLEAN_OVERRIDES = ["default", "enabled", "disabled"] as const;
 export type RepoBooleanSettingKey =
   | "includeReflog"
+  | "includeOtherRefs"
   | "includeUnreachableCommits"
   | "onlyFollowFirstParent"
   | "showRemoteBranches"
@@ -63,6 +64,7 @@ type SettingsLabels = {
   branchesOnLoadNames: string;
   branchesOnLoadHead: string;
   includeReflog: string;
+  includeOtherRefs: string;
   includeUnreachableCommits: string;
   onlyFollowFirstParent: string;
   defaultOn: string;
@@ -258,6 +260,7 @@ const booleanSettingOrder: Array<{ key: RepoBooleanSettingKey; label: keyof Sett
   { key: "showStashes", label: "showStashes" },
   { key: "showTags", label: "showTags" },
   { key: "includeReflog", label: "includeReflog" },
+  { key: "includeOtherRefs", label: "includeOtherRefs" },
   { key: "includeUnreachableCommits", label: "includeUnreachableCommits" },
   { key: "onlyFollowFirstParent", label: "onlyFollowFirstParent" }
 ];

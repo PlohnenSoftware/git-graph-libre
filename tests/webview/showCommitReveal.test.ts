@@ -66,6 +66,7 @@ const viewState: GGL.GitGraphViewState = {
   revealHighlightColor: "oklch(68% 0.16 245)",
   customBranchGlobPatterns: [],
   includeReflog: false,
+  includeOtherRefs: false,
   includeUnreachableCommits: false,
   initialLoadCommits: FIRST_PAGE,
   loadMoreCommits: FIRST_PAGE,

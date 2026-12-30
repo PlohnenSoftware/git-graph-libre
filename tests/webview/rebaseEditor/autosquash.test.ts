@@ -258,6 +258,7 @@ describe("fixup/squash/reword context menu visibility and dialogs (F2-06)", () =
     revealHighlightColor: "oklch(68% 0.16 245)",
     customBranchGlobPatterns: [],
     includeReflog: false,
+    includeOtherRefs: false,
     includeUnreachableCommits: false,
     initialLoadCommits: 100,
     loadMoreCommits: 100,

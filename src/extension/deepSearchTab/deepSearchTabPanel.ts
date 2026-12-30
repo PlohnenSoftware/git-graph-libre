@@ -254,6 +254,7 @@ function createDeepSearchTab(
       event.affectsConfiguration("git-graph-libre.shortHashLength") ||
       event.affectsConfiguration("git-graph-libre.dateFormat") ||
       event.affectsConfiguration("git-graph-libre.repository.includeReflog") ||
+      event.affectsConfiguration("git-graph-libre.repository.includeOtherRefs") ||
       event.affectsConfiguration("git-graph-libre.repository.includeUnreachableCommits")
     ) {
       postState();
@@ -288,6 +289,7 @@ function readDisplay(repo: string, { repoManager }: DeepSearchTabDeps): DeepSear
   return {
     ...readCommitDisplay(),
     includeReflog: isRevealSettingOn(repo, "includeReflog", repoManager),
+    includeOtherRefs: isRevealSettingOn(repo, "includeOtherRefs", repoManager),
     includeUnreachableCommits: isRevealSettingOn(repo, "includeUnreachableCommits", repoManager)
   };
 }
@@ -298,8 +300,8 @@ function readLabels(): DeepSearchLabels {
     searchPlaceholder: l10n.t("deepSearch.searchPlaceholder"),
     search: l10n.t("deepSearch.search"),
     cancel: l10n.t("dialog.cancel"),
-    includeUnreachable: l10n.t("settings.includeUnreachableCommits"),
-    onlyUnreachable: l10n.t("deepSearch.onlyUnreachable"),
+    includeHidden: l10n.t("deepSearch.includeHidden"),
+    onlyHidden: l10n.t("deepSearch.onlyHidden"),
     graphFilters: l10n.t("deepSearch.graphFilters"),
     branches: l10n.t("ui.branches"),
     authors: l10n.t("ui.authors"),
@@ -307,14 +309,18 @@ function readLabels(): DeepSearchLabels {
     searching: l10n.t("status.searchingHistory"),
     prompt: l10n.t("deepSearch.prompt"),
     noResults: l10n.t("dialog.searchHistory.noResults"),
-    noUnreachable: l10n.t("deepSearch.noUnreachable"),
+    noHidden: l10n.t("deepSearch.noHidden"),
     canceled: l10n.t("deepSearch.canceled"),
     timedOut: l10n.t("deepSearch.timedOut"),
     cappedAt: l10n.t("deepSearch.cappedAt"),
     error: l10n.t("deepSearch.error"),
     loadMore: l10n.t("ui.loadMore"),
-    unreachableNote: l10n.t("deepSearch.unreachableNote"),
+    hiddenNote: l10n.t("deepSearch.hiddenNote"),
     unreachable: l10n.t("deepSearch.unreachable"),
+    otherRefs: l10n.t("deepSearch.otherRefs"),
+    settingReflog: l10n.t("settings.includeReflog"),
+    settingOtherRefs: l10n.t("settings.includeOtherRefs"),
+    settingAllHidden: l10n.t("settings.includeUnreachableCommits"),
     onlyInReflog: l10n.t("reflog.onlyInReflog"),
     columnCommit: l10n.t("ui.commit"),
     columnDate: l10n.t("ui.date"),

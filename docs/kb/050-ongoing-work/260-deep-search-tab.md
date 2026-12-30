@@ -202,6 +202,14 @@ existing ones; no view configures them:
 - **Show in Graph** turns on the narrowest setting that shows the commit.
 - Orphan remote-tracking refs keep the local delete of #175.
 
+**UI built `2026-12-30` on `proto/hidden-ui`** (settings, labels, header menu,
+Deep Search names, initial state and "Show in Graph", Subversion notice and
+delete warning in `src/extension/subversionCheck.ts`). It needs from the
+backend: the load option `includeOtherRefs`; orphan `refs/remotes/*` still
+typed `remote` when drawn; and `heldByOtherRefs` on a
+`DeepSearchCommit` that only other refs reach (absent, such a commit is not
+marked and Show in Graph offers no setting).
+
 ## Subversion check
 
 `git svn` writes `refs/remotes/origin/*` or `refs/remotes/git-svn` and

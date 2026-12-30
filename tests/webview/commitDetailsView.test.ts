@@ -582,6 +582,7 @@ const graphViewState: GGL.GitGraphViewState = {
   graphStyle: "rounded",
   revealHighlightColor: "oklch(90% 0.25 150 / 0.42)",
   includeReflog: false,
+  includeOtherRefs: false,
   includeUnreachableCommits: false,
   initialLoadCommits: 250,
   lastActiveRepo: null,

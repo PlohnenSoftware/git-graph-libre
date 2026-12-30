@@ -225,6 +225,7 @@ export type GitRepoState = {
   displayName?: string | null;
   hiddenRemotes?: string[];
   includeReflog?: RepoBooleanOverride;
+  includeOtherRefs?: RepoBooleanOverride;
   includeUnreachableCommits?: RepoBooleanOverride;
   issueLinking?: IssueLinkingConfig | null;
   lastConfigImportAt?: number;
@@ -385,6 +386,7 @@ export type GitGraphViewState = {
   showStatusStrip?: boolean;
   showTags: boolean;
   includeReflog: boolean;
+  includeOtherRefs: boolean;
   includeUnreachableCommits: boolean;
   settingsWidgetTab?: SettingsWidgetTab;
   shortHashLength: number;
@@ -686,7 +688,21 @@ export type ResponseShowPruneWorktrees = {
 };
 
 /** A repository setting that a commit off every branch needs before the graph draws it. */
-export type GraphRevealSetting = "includeReflog" | "includeUnreachableCommits";
+export type GraphRevealSetting = "includeReflog" | "includeOtherRefs" | "includeUnreachableCommits";
+
+/** Whether `repo` tracks Subversion, which the delete of its tracking refs warns about. */
+export type ResponseSubversionTrace = {
+  command: "subversionTrace";
+  repo: string;
+  tracked: boolean;
+};
+
+/** The user accepted turning `setting` on for `repo` in a notification. */
+export type ResponseEnableRepoSetting = {
+  command: "enableRepoSetting";
+  repo: string;
+  setting: GraphRevealSetting;
+};
 
 /**
  * Sent to the graph when the Reflog or Deep Search tab runs "Show in Graph"
@@ -915,6 +931,8 @@ export type ResponseMessage =
   | ResponseShowFileHistory
   | ResponseShowPruneWorktrees
   | ResponseShowCommit
+  | ResponseSubversionTrace
+  | ResponseEnableRepoSetting
   | ResponsePickFolder
   | ResponseFileIcons
   | ResponseFileIconThemeChanged;

@@ -28,6 +28,7 @@ const defaultViewState: GGL.GitGraphViewState = {
   graphStyle: "rounded",
   revealHighlightColor: "oklch(90% 0.25 150 / 0.42)",
   includeReflog: false,
+  includeOtherRefs: false,
   includeUnreachableCommits: false,
   initialLoadCommits: 300,
   lastActiveRepo: null,
@@ -272,6 +273,18 @@ describe("remote-tracking ref of no configured remote (issue #175)", () => {
       repo: REPO,
       refName: "pr/172"
     });
+  });
+
+  it("warns that git svn fetch may not bring it back, in a Subversion repository only", async () => {
+    const warning = "git svn fetch may not bring this branch back";
+    const openDelete = async (tracked: boolean) => {
+      await openTrackingRefMenu("origin/feature", "upstream");
+      receive({ command: "subversionTrace", repo: REPO, tracked });
+      clickItem("Delete Remote-Tracking Branch…");
+      return document.getElementById("dialog")?.textContent ?? "";
+    };
+    expect(await openDelete(true)).toContain(warning);
+    expect(await openDelete(false)).not.toContain(warning);
   });
 
   it("keeps the server delete for a remote whose name has a slash", async () => {

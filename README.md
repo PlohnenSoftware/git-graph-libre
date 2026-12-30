@@ -10,7 +10,16 @@
 - **Badges that don't fit**: In a narrow Description column, extra branch and
   tag badges collapse into **+N**, so the commit message stays readable. Click
   **+N** for the others; `repository.refBadgeOverflow` changes what stays
-- **History recovery**: Keep detached HEAD visible and optionally discover unreachable commits, including commits held only by refs outside branches, tags and remotes (such as `refs/original/*`), each labeled with a bookmark badge whose menu creates a branch there, compares it, or copies the full ref name
+- **History recovery**: Keep detached HEAD visible and optionally show
+  **hidden commits**, the ones a normal graph leaves out: reflog commits,
+  unreachable commits, and commits held only by **other refs** (refs outside
+  branches, tags and the remote-tracking branches of a configured remote, such
+  as `refs/original/*`, or `refs/remotes/pr/*` with no remote `pr`), each
+  labeled with a bookmark badge whose menu creates a branch there, compares it,
+  or copies the full ref name. Right-click the graph's column headers and choose
+  **Show all hidden commits**, or pick one kind in the settings. In a
+  repository that tracks Subversion with `git svn`, whose branches are other
+  refs, the extension offers once to show them
 - **Blame view**: **Show Blame for Current File** groups a file's lines by the
   commit that last changed them, like GitHub's blame view, with each commit's
   summary, author, hash and date. Plain revision blame runs through the built-in
@@ -61,10 +70,10 @@
 - **Deep Search tab**: **Search full history** in the graph's Find box, or
   **Search Git Graph Commits** from the Command Palette, looks through commit
   messages, authors and hashes in the whole history, not only the commits the
-  graph has loaded. **Include unreachable commits** adds those that no branch,
-  tag or other ref reaches; they are highlighted, and each says whether the
-  reflog still holds it. **Only unreachable commits** without a search text
-  lists every one of them. A result's menu creates a branch or tag there,
+  graph has loaded. **Include hidden commits** adds reflog commits, unreachable
+  commits and those only other refs hold; it starts ticked when the graph shows
+  any of these. They are highlighted, and each says which kind it is. **Only
+  hidden** without a search text lists every one of them. A result's menu creates a branch or tag there,
   checks it out, resets the current branch to it, or shows it in the graph.
 - **Commit details**: Click a commit to see message, files (with icons from your
   VS Code file icon theme, `workbench.iconTheme`), and diffs
@@ -302,8 +311,9 @@ All settings use the `git-graph-libre` prefix.
 | `repository.boldCheckedOutCommit`              | `false`         | Bold the checked-out commit's message            |
 | `repository.colorCommitTypes`                  | `false`         | Color leading commit type words (`feat`, `fix`, `docs`, `test`, `refactor`, `perf`) in the graph (opt-in) |
 | `repository.fetchTagsByDefault`                | `true`          | Pre-check "Fetch all tags" in the Fetch dialog   |
-| `repository.includeReflog`                     | `false`         | Include commits referenced only by reflogs       |
-| `repository.includeUnreachableCommits`         | `false`         | Scan for unreachable commits and commits held only by other refs (outside branches, tags and remotes) in Show All |
+| `repository.includeReflog`                     | `false`         | Show reflog commits                              |
+| `repository.includeOtherRefs`                  | `false`         | Show commits held only by other refs (outside branches, tags and the remote-tracking branches of a configured remote) |
+| `repository.includeUnreachableCommits`         | `false`         | Show all hidden commits: reflog, other refs and unreachable (scans the object database) |
 | `repository.order`                             | `"path"`        | Order of the repository list: `"path"`, `"name"`, or `"lastUsed"` (the one opened last first, the others by path); worktrees and nested repositories stay below their repository |
 | `repository.muteMergeCommits`                  | `false`         | Mute merge commit messages (opt-in)              |
 | `repository.showTagRemotes`                    | `"origin"`      | Remotes checked for tag badges: `"off"`, `"origin"` or `"all"` |

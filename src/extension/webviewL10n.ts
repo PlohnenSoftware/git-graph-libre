@@ -121,6 +121,7 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     settingsBranchesOnLoadNames: translate("settings.branchesOnLoadNames"),
     settingsBranchesOnLoadHead: translate("settings.branchesOnLoadHead"),
     settingsIncludeReflog: translate("settings.includeReflog"),
+    settingsIncludeOtherRefs: translate("settings.includeOtherRefs"),
     settingsIncludeUnreachableCommits: translate("settings.includeUnreachableCommits"),
     settingsOnlyFollowFirstParent: translate("settings.onlyFollowFirstParent"),
     settingsDefaultOn: translate("settings.defaultOn"),
@@ -826,6 +827,9 @@ export function getWebviewLocalizedStrings(translate: (key: string) => string = 
     dialogUpdateBranchSubmit: translate("dialog.updateBranch.submit"),
     dialogDeleteRemoteBranchConfirm: translate("dialog.deleteRemoteBranch.confirm"),
     dialogDeleteRemoteTrackingBranchConfirm: translate("dialog.deleteRemoteTrackingBranch.confirm"),
+    dialogDeleteRemoteTrackingBranchSubversion: translate(
+      "dialog.deleteRemoteTrackingBranch.subversion"
+    ),
     dialogFetchIntoLocalBranchConfirm: translate("dialog.fetchIntoLocalBranch.confirm"),
     dialogFetchIntoLocalBranchForce: translate("dialog.fetchIntoLocalBranch.force"),
     dialogFetchIntoLocalBranchSubmit: translate("dialog.fetchIntoLocalBranch.submit"),

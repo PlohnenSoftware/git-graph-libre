@@ -56,6 +56,7 @@ const labels: SettingsWidgetModel["labels"] = {
   branchesOnLoadNames: "Branch names, separated by commas",
   branchesOnLoadHead: "and the checked-out branch",
   includeReflog: "Include reflog",
+  includeOtherRefs: "Include other refs",
   includeUnreachableCommits: "Include unreachable commits",
   onlyFollowFirstParent: "Only follow first parent",
   defaultOn: "Default: On",
@@ -158,6 +159,7 @@ function render(
     hasLinkedWorktrees,
     defaults: {
       includeReflog: false,
+      includeOtherRefs: false,
       includeUnreachableCommits: false,
       onlyFollowFirstParent: false,
       showRemoteBranches: true,

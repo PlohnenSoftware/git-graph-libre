@@ -165,12 +165,13 @@ describe("openDeepSearchTab", () => {
     const state = lastState(panel);
     expect(state).toMatchObject({ openId: 1, repo: "/repos/one", query: query(), locale: "en" });
     expect(state.result).toEqual(result({ hasMore: true }));
-    expect(state.labels.includeUnreachable).toBe("Include unreachable commits");
+    expect(state.labels.includeHidden).toBe("Include hidden commits");
     expect(state.labels.onlyInReflog).toBe("Only in the reflog");
     expect(state.labels.menuCreateBranch).toBe("Create Branch Here…");
     expect(state.display).toMatchObject({
       shortHashLength: 8,
       includeReflog: false,
+      includeOtherRefs: false,
       includeUnreachableCommits: false
     });
     // A rebuilt document asks again and gets the same.
