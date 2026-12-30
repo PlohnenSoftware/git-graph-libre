@@ -24,12 +24,14 @@ import {
   previewRestore,
   previewSave,
   restoreCheckpoint,
-  saveCheckpoint
+  saveCheckpoint,
+  unfinishedRestores
 } from "@/backend/actions/checkpoint";
 import { RestoreIncomplete } from "@/backend/checkpoint/apply";
 import { CheckpointRefused, isLabel } from "@/backend/checkpoint/format";
 import { type CheckpointContext, createCheckpointGit } from "@/backend/checkpoint/git";
 import { newCheckpointId, worktreeOf } from "@/backend/checkpoint/store";
+import { recordOf } from "@/backend/checkpoint/unfinished";
 import { type CheckpointList, loadCheckpoints } from "@/backend/queries/checkpoints";
 import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
 import * as l10n from "@/l10n";
@@ -101,6 +103,9 @@ type Job = {
   begin: () => void;
   timeoutMs: number;
 };
+
+/** With the checkpoints that lead back from a restore that did not end. */
+type PersonList = CheckpointList & { waysBack: string[] };
 
 type Outcome = Pick<OutcomeAnswer, "state" | "reason">;
 const CLOSED: Outcome = { state: "closed", reason: null };
@@ -196,16 +201,30 @@ export function createCheckpoints(deps: CheckpointDeps) {
     return { state: "completed", reason: null };
   }
 
-  /** What the accepted policy asks for, and nothing without one. Changes no other outcome. */
-  async function expire({ folders }: Place): Promise<void> {
+  /**
+   * Deletes what is older than the policy lets it be, after a save or a restore
+   * that is done. `told` is the time that the dialog spoke of: no shorter one
+   * counts. Changes no outcome.
+   */
+  async function expire(
+    { folders }: Place,
+    told: number | null,
+    spared: readonly string[]
+  ): Promise<void> {
     try {
-      const days = checkpointExpiry(folders.commonDir);
-      if (days === null) return;
+      const now = checkpointExpiry(folders);
+      if (told === null || now === null) return;
+      const days = Math.max(told, now);
       const context = contextOf(folders, PERSON_TIMEOUT_MS);
-      const { deleted, failed } = await expireCheckpoints(context, days);
+      const { deleted, failed, isHeld } = await expireCheckpoints(context, { days, spared });
       for (const id of deleted) deps.log(`[agentTools] checkpoint ${id}: older than ${days} days`);
       if (failed.length > 0) {
         deps.log(`[agentTools] expired checkpoints could not be deleted: ${failed.join(", ")}`);
+      }
+      if (isHeld) {
+        deps.log(
+          `[agentTools] no checkpoint expires while Git is at work or a restore has not ended. Restoring or deleting each checkpoint in this file ends that, or deleting the file when it is damaged: ${recordOf(folders.gitDir)}`
+        );
       }
     } catch (error: unknown) {
       deps.log(`[agentTools] expired checkpoints could not be looked for: ${String(error)}`);
@@ -221,7 +240,7 @@ export function createCheckpoints(deps: CheckpointDeps) {
       const preview = await ui.busy(l10n.t("agentTools.checkpoint.reading"), () =>
         previewSave(context)
       );
-      const expiry = checkpointExpiry(place.folders.commonDir);
+      const expiry = checkpointExpiry(place.folders);
       const confirmed = await ui.confirm(
         l10n.t("agentTools.checkpoint.saveTitle", nameOf(place)),
         saveDetail(preview, { unsaved: unsavedIn(place).length, expiry }, asked),
@@ -231,7 +250,7 @@ export function createCheckpoints(deps: CheckpointDeps) {
       await checkAgain(job, false);
       await ui.busy(l10n.t("agentTools.checkpoint.saving"), async () => {
         await saveCheckpoint(context, { id, origin, label });
-        await expire(place);
+        await expire(place, expiry, [id]);
       });
       return l10n.t("agentTools.checkpoint.saved");
     });
@@ -243,16 +262,18 @@ export function createCheckpoints(deps: CheckpointDeps) {
       const preview = await ui.busy(l10n.t("agentTools.checkpoint.reading"), () =>
         previewRestore(context, id)
       );
+      const expiry = checkpointExpiry(place.folders);
       const confirmed = await ui.confirm(
         l10n.t("agentTools.checkpoint.restoreTitle", nameOf(place), timeText(preview.info)),
-        restoreDetail(preview, asked),
+        restoreDetail(preview, expiry, asked),
         l10n.t("agentTools.checkpoint.restoreButton")
       );
       if (!confirmed) return null;
       await checkAgain(job, true);
       await ui.busy(l10n.t("agentTools.checkpoint.restoring"), async () => {
-        await restoreCheckpoint(context, { id, shown: preview.shown, safetyId: job.id });
-        await expire(place);
+        const request = { id, shown: preview.shown, safetyId: job.id };
+        await restoreCheckpoint(context, request);
+        await expire(place, expiry, [id, job.id]);
       });
       return l10n.t("agentTools.checkpoint.restored");
     });
@@ -296,11 +317,11 @@ export function createCheckpoints(deps: CheckpointDeps) {
   });
 
   /** The list, or nothing when it could not be read, which the person is told. */
-  async function readList(place: Place): Promise<CheckpointList | null> {
-    const { folders } = place;
-    await expire(place);
+  async function readList({ folders }: Place): Promise<PersonList | null> {
     try {
-      return await loadCheckpoints(createCheckpointGit(contextOf(folders, PERSON_TIMEOUT_MS)));
+      const context = contextOf(folders, PERSON_TIMEOUT_MS);
+      const list = await loadCheckpoints(createCheckpointGit(context));
+      return { ...list, waysBack: (await unfinishedRestores(context)) ?? [] };
     } catch (error: unknown) {
       deps.log(`[agentTools] checkpoints could not be read: ${String(error)}`);
       ui.warn(errorText(error));
@@ -308,18 +329,21 @@ export function createCheckpoints(deps: CheckpointDeps) {
     }
   }
 
-  function itemsOf({ checkpoints }: CheckpointList, { folders }: Place, everyWorktree: boolean) {
+  function itemsOf(list: PersonList, { folders }: Place, everyWorktree: boolean) {
     const here = worktreeOf(folders);
-    return checkpoints.flatMap(({ info, tree }) => {
+    return list.checkpoints.flatMap(({ info, tree }) => {
       const isHere = info.worktree === here.worktree && info.folder === here.folder;
       if (!isHere && !everyWorktree) return [];
       const branch = plain(info.branch?.replace("refs/heads/", "") ?? info.head?.slice(0, 8) ?? "");
-      const elsewhere = isHere ? "" : ` · ${l10n.t("agentTools.checkpoint.elsewhere")}`;
+      const notes = [
+        ...(isHere ? [] : [l10n.t("agentTools.checkpoint.elsewhere")]),
+        ...(list.waysBack.includes(info.id) ? [l10n.t("agentTools.checkpoint.wayBack")] : [])
+      ];
       return [
         {
           label: timeText(info),
           description: labelText(info),
-          detail: `${countsText(info)} · ${branch} · ${info.id}${elsewhere}`,
+          detail: [countsText(info), branch, info.id, ...notes].join(" · "),
           value: { id: info.id, tree, title: `${timeText(info)}, ${labelText(info)}` }
         }
       ];

@@ -9,7 +9,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
-import { createApplier } from "@/backend/checkpoint/apply";
+import { createApplier, RestoreIncomplete } from "@/backend/checkpoint/apply";
 import type { StateOptions } from "@/backend/checkpoint/contents";
 import {
   CHECKPOINT_REFS,
@@ -23,8 +23,8 @@ import {
   createCheckpointGit,
   withScratch
 } from "@/backend/checkpoint/git";
-import { interruptedAt, isLocked, takeLock, waitUntilFree } from "@/backend/checkpoint/lock";
-import { planRestore, type RestorePlan } from "@/backend/checkpoint/plan";
+import { isLocked, takeLock, waitUntilFree } from "@/backend/checkpoint/lock";
+import { planRestore, type RestoreFrom, type RestorePlan } from "@/backend/checkpoint/plan";
 import {
   checkUnchanged,
   copyIndex,
@@ -33,8 +33,9 @@ import {
   type WorktreeState
 } from "@/backend/checkpoint/state";
 import { type SaveRequest, storeCheckpoint, worktreeOf } from "@/backend/checkpoint/store";
+import { readRecord, writeRecord } from "@/backend/checkpoint/unfinished";
 import {
-  type CheckpointContents,
+  checkpointIds,
   findCheckpoint,
   loadCheckpoints,
   loadContents,
@@ -111,7 +112,14 @@ async function isRunning(gitDir: string): Promise<boolean> {
   return (await fs.stat(path.join(gitDir, "sequencer")).catch(() => null)) !== null;
 }
 
-type Found = { saved: SavedCheckpoint; contents: CheckpointContents };
+async function unfinishedIn(git: CheckpointGit): Promise<string[] | null> {
+  const recorded = await readRecord(git.folders.gitDir);
+  if (recorded === null || recorded.length === 0) return recorded;
+  const known = await checkpointIds(git);
+  return recorded.filter((id) => known.has(id));
+}
+
+type Found = RestoreFrom & { saved: SavedCheckpoint };
 
 /** The checkpoint, if it can be restored into this worktree. */
 async function open(git: CheckpointGit, id: string): Promise<Found> {
@@ -123,27 +131,36 @@ async function open(git: CheckpointGit, id: string): Promise<Found> {
   if (await isRunning(git.folders.gitDir)) throw refuse("operation");
   const contents = await loadContents(git, saved.tree);
   if (contents === null) throw refuse("damaged");
-  return { saved, contents };
+  return { saved, contents, cutOff: [id, ...((await unfinishedIn(git)) ?? [])] };
 }
 
 export function previewRestore(context: CheckpointContext, id: string): Promise<RestorePreview> {
   const git = createCheckpointGit(context);
   return withScratch(async (scratch) => {
-    const { saved, contents } = await open(git, id);
+    const found = await open(git, id);
     const state = await readUnlocked(git, { scratch, store: false });
-    const plan = await planRestore(git, { id, contents }, state, scratch);
+    const plan = await planRestore(git, found, state, scratch);
+    const { info, tree } = found.saved;
     const { staged, unstaged, untracked } = state;
     return {
       present: { staged, unstaged, untracked },
-      info: saved.info,
+      info,
       written: plan.writes.length,
       removed: plan.removes.length,
       kept: plan.kept.length,
-      headMoved: state.head !== saved.info.head,
-      shown: { tree: saved.tree, state: fingerprintOf(state) }
+      headMoved: state.head !== info.head,
+      shown: { tree, state: fingerprintOf(state) }
     };
   });
 }
+
+/**
+ * The checkpoints that lead back from restores in this worktree that did not
+ * end, the oldest first. One that was restored since, or deleted, is not among
+ * them. Null when that can't be known.
+ */
+export const unfinishedRestores = (context: CheckpointContext) =>
+  unfinishedIn(createCheckpointGit(context));
 
 export type RestoreRequest = {
   id: string;
@@ -174,6 +191,31 @@ async function buildIndex(git: CheckpointGit, plan: RestorePlan, scratch: string
   return index;
 }
 
+/** Runs `work` with a note that `safetyId` leads back from it, for when it does not end. */
+async function withRecord(
+  git: CheckpointGit,
+  { id, safetyId }: RestoreRequest,
+  work: (wayBack: string) => Promise<void>
+): Promise<void> {
+  const unfinished = await unfinishedIn(git);
+  // One that can't be read keeps everything already, so it is left as it is.
+  const record = async (ids: readonly string[]) => {
+    if (unfinished !== null) await writeRecord(git.folders.gitDir, ids);
+  };
+  const earlier = unfinished ?? [];
+  // Before the checkpoint is there, so that it is never there without this.
+  await record([...earlier, safetyId]);
+  try {
+    // The oldest has what was there before anything went wrong.
+    await work(earlier[0] ?? safetyId);
+  } catch (error: unknown) {
+    // All is as it was, unless a file could not be put back.
+    if (!(error instanceof RestoreIncomplete)) await record(earlier).catch(() => undefined);
+    throw error;
+  }
+  await record(earlier.filter((one) => one !== id)).catch(() => undefined);
+}
+
 /**
  * Puts a checkpoint back, after the present state was saved under `safetyId`.
  * Until the new index is in place every step can be undone, and an error means
@@ -182,37 +224,38 @@ async function buildIndex(git: CheckpointGit, plan: RestorePlan, scratch: string
  */
 export function restoreCheckpoint(
   context: CheckpointContext,
-  { id, shown, safetyId }: RestoreRequest
+  request: RestoreRequest
 ): Promise<RestoreResult> {
   const git = createCheckpointGit(context);
-  const { gitDir } = git.folders;
+  const { id, shown, safetyId } = request;
   return withScratch(async (scratch) => {
-    const lock = await takeLock(gitDir);
+    const lock = await takeLock(git.folders.gitDir);
     try {
-      const { saved, contents } = await open(git, id);
+      const found = await open(git, id);
       const state = await readState(git, { scratch, store: true });
-      if (saved.tree !== shown.tree || fingerprintOf(state) !== shown.state) {
+      if (found.saved.tree !== shown.tree || fingerprintOf(state) !== shown.state) {
         throw refuse("changed");
       }
-      const plan = await planRestore(git, { id, contents }, state, scratch);
-      await storeCheckpoint(git, state, scratch, {
-        id: safetyId,
-        origin: "restore",
-        label: null,
-        absent: plan.writes.map((file) => file.path).filter((file) => !state.files.has(file))
+      const plan = await planRestore(git, found, state, scratch);
+      await withRecord(git, request, async (wayBack) => {
+        await storeCheckpoint(git, state, scratch, {
+          id: safetyId,
+          origin: "restore",
+          label: null,
+          absent: plan.writes.map((file) => file.path).filter((file) => !state.files.has(file))
+        });
+        await lock.mark(wayBack);
+
+        const applier = createApplier(git, state, safetyId);
+        try {
+          await applier.apply(plan);
+          await lock.commit(await buildIndex(git, plan, scratch));
+        } catch (error: unknown) {
+          await applier.undo(error);
+          throw error;
+        }
+        await applier.tidy();
       });
-
-      await lock.mark(safetyId);
-
-      const applier = createApplier(git, state, safetyId);
-      try {
-        await applier.apply(plan);
-        await lock.commit(await buildIndex(git, plan, scratch));
-      } catch (error: unknown) {
-        await applier.undo(error);
-        throw error;
-      }
-      await applier.tidy();
       const { writes, removes, kept } = plan;
       return { written: writes.length, removed: removes.length, kept: kept.length };
     } finally {
@@ -234,24 +277,45 @@ export async function deleteCheckpoint(
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type Expired = { deleted: string[]; failed: string[] };
+export type ExpiryRequest = {
+  days: number;
+  /** What the person has just saved or used, however old it is by now. */
+  spared: readonly string[];
+};
+
+export type Expired = {
+  deleted: string[];
+  failed: string[];
+  /** Nothing was looked at: a restore did not end, or Git is at work. */
+  isHeld: boolean;
+};
+
+/** The time in the only form that we write it in. Another one is no reason to delete anything. */
+function savedAt({ createdAt }: CheckpointInfo): number {
+  const time = Date.parse(createdAt);
+  return new Date(time).toISOString() === createdAt ? time : Number.POSITIVE_INFINITY;
+}
 
 /**
- * Deletes the checkpoints of every worktree that are older than `days`. Only a
- * policy that a person has accepted asks for that. What a restore that was cut
- * off needs for the way back stays until somebody has seen to it.
+ * Deletes the checkpoints of this worktree that are older than `days`: those
+ * that can be restored here. Only a policy asks for that. While a restore has
+ * not ended, any of them can be the way back, so then none is deleted.
  */
 export async function expireCheckpoints(
   context: CheckpointContext,
-  days: number
+  { days, spared }: ExpiryRequest
 ): Promise<Expired> {
-  const { checkpoints } = await loadCheckpoints(createCheckpointGit(context));
+  const git = createCheckpointGit(context);
+  const expired: Expired = { deleted: [], failed: [], isHeld: false };
+  const unfinished = await unfinishedIn(git);
+  if (unfinished === null || unfinished.length > 0 || (await isLocked(git.folders.gitDir))) {
+    return { ...expired, isHeld: true };
+  }
+  const here = worktreeOf(git.folders);
   const oldest = Date.now() - days * DAY_MS;
-  const expired: Expired = { deleted: [], failed: [] };
-  for (const { info, tree } of checkpoints) {
-    if (Date.parse(info.createdAt) >= oldest) continue;
-    const gitDir = path.join(context.folders.commonDir, info.worktree);
-    if ((await interruptedAt(gitDir)) === info.id) continue;
+  for (const { info, tree } of (await loadCheckpoints(git)).checkpoints) {
+    const isHere = info.worktree === here.worktree && info.folder === here.folder;
+    if (!isHere || spared.includes(info.id) || savedAt(info) >= oldest) continue;
     await deleteCheckpoint(context, info.id, tree).then(
       () => expired.deleted.push(info.id),
       () => expired.failed.push(info.id)

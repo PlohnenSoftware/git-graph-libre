@@ -159,13 +159,19 @@ export function saveDetail(
   ].join("\n");
 }
 
-export function restoreDetail(preview: RestorePreview, asked: AskedBy): string {
+/** `expiry` is after how many days the policy has the checkpoint of what is there now deleted. */
+export function restoreDetail(
+  preview: RestorePreview,
+  expiry: number | null,
+  asked: AskedBy
+): string {
   const { info, written, removed, kept, headMoved } = preview;
   return [
     ...askedText(asked),
     labelText(info),
     l10n.t("agentTools.checkpoint.changes", written, removed, kept),
     ...(headMoved ? [l10n.t("agentTools.checkpoint.headMoved")] : []),
-    l10n.t("agentTools.checkpoint.safety")
+    l10n.t("agentTools.checkpoint.safety"),
+    ...(expiry === null ? [] : [l10n.t("agentTools.checkpoint.safetyDays", expiry)])
   ].join("\n");
 }

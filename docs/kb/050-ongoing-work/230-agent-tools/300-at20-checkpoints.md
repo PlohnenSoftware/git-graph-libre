@@ -73,10 +73,19 @@ If an engine source change is needed, stop: it needs its own slice.
 - `update-ref` always gets `--no-deref`: a ref below `refs/ggl/checkpoints/` can
   be another name for a branch.
 - While a restore changes files, `index.lock` holds the ID of the checkpoint with
-  what was there before.
+  what was there before, until the new index is in place.
+- `ggl-unfinished-restore` in the worktree's Git folder lists the checkpoints that
+  lead back from restores that did not end. It is written before the checkpoint is
+  made and outlives the lock. An entry ends when its checkpoint is restored or
+  deleted. While there is one, or the file can't be read, nothing of that worktree
+  expires.
 - An agent's words never stand in a dialog without quotation marks and without
   saying whose they are.
-- Nothing expires unless a person has accepted a policy that says so.
+- Nothing expires unless a person has accepted a policy that says so and the
+  worktree's own file says it too; the longer time counts. What was accepted goes
+  by the folder's path, and another repository can be there now.
+- Expiry runs after a save or a restore that is done, only for that worktree, and
+  never for the checkpoints that this used or made. A list deletes nothing.
 - A tree from a ref can come from anywhere: every path goes through Git's own
   check, and every blob is compared with the ID that was noted for it.
 - The ref holds no path of this computer, because `push --mirror` publishes it.

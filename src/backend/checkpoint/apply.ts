@@ -43,11 +43,11 @@ type Step =
 
 const PERMISSION_WAITS_MS = [20, 100, 300, 1000];
 
-/** Renames over a file. On Windows a virus scanner can hold one open for a moment. */
-export async function replace(from: string, to: string): Promise<void> {
+/** On Windows a virus scanner can hold a file open for a moment. */
+async function patiently(act: () => Promise<void>): Promise<void> {
   for (const wait of PERMISSION_WAITS_MS) {
     try {
-      await fs.rename(from, to);
+      await act();
       return;
     } catch (error: unknown) {
       const { code } = error as NodeJS.ErrnoException;
@@ -57,8 +57,12 @@ export async function replace(from: string, to: string): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }
-  await fs.rename(from, to);
+  await act();
 }
+
+/** Renames over a file. */
+export const replace = (from: string, to: string) => patiently(() => fs.rename(from, to));
+export const unlink = (file: string) => patiently(() => fs.unlink(file));
 
 /** Only this user can read it, until it has the bits that it is to have. */
 const PRIVATE = 0o600;

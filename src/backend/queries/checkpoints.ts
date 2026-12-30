@@ -150,6 +150,11 @@ export async function loadCheckpoints(git: CheckpointGit): Promise<CheckpointLis
   return withInfos(git, await readRefs(git));
 }
 
+/** The names of all refs for checkpoints, also of those that can't be read. */
+export async function checkpointIds(git: CheckpointGit): Promise<Set<string>> {
+  return new Set((await readRefs(git)).map(({ id }) => id));
+}
+
 /** One checkpoint, or why there is none. */
 export async function findCheckpoint(
   git: CheckpointGit,

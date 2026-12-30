@@ -143,7 +143,8 @@ describe("the policy file", () => {
     expect(file.rules).toMatchObject(rules);
     expect(describeRules(file.rules)).toEqual([
       "Agents may not ask for a checkpoint.",
-      expect.stringContaining("Checkpoints older than 30 days are deleted")
+      expect.stringContaining("Checkpoints older than 30 days are deleted"),
+      expect.stringContaining("the file of that worktree says it too")
     ]);
     const none = read(policy({ forbidCheckpoints: false }));
     expect(none).toMatchObject({

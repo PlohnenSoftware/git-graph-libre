@@ -221,11 +221,15 @@ function checkSizes(
   refuseTooLarge([...kept, ...sized(changed)]);
 }
 
-export type RestoreFrom = { id: string; contents: CheckpointContents };
+export type RestoreFrom = {
+  contents: CheckpointContents;
+  /** Restores that were cut off, by the checkpoint that was made for each. */
+  cutOff: readonly string[];
+};
 
 export async function planRestore(
   git: CheckpointGit,
-  { id, contents }: RestoreFrom,
+  { contents, cutOff }: RestoreFrom,
   state: WorktreeState,
   scratch: string
 ): Promise<RestorePlan> {
@@ -244,9 +248,10 @@ export async function planRestore(
     ...[...staged, ...state.entries].map((entry) => entry.path),
     ...contents.details.absent
   ]);
-  // Tracked now or then, and known not to have been on disk then. Or left by
-  // the restore that this checkpoint was made for, when that was cut off.
-  const isKnown = ({ path: file }: DiskFile) => known.has(file) || isTemporaryOf(id, file);
+  // Tracked now or then, and known not to have been on disk then. Or half a file
+  // that a restore left when it was cut off.
+  const isKnown = ({ path: file }: DiskFile) =>
+    known.has(file) || cutOff.some((id) => isTemporaryOf(id, file));
   const others = [...state.files.values()].filter((file) => !wanted.has(file.path));
   const removes = others.filter(isKnown);
   const kept = others.filter((file) => !isKnown(file));

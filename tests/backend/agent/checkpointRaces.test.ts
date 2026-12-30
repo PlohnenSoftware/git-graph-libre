@@ -9,12 +9,14 @@ import {
   expireCheckpoints,
   previewRestore,
   previewSave,
-  restoreCheckpoint
+  restoreCheckpoint,
+  unfinishedRestores
 } from "@/backend/actions/checkpoint";
 import { createApplier } from "@/backend/checkpoint/apply";
 import { createCheckpointGit, withScratch } from "@/backend/checkpoint/git";
 import { readState } from "@/backend/checkpoint/state";
 import { newCheckpointId } from "@/backend/checkpoint/store";
+import { recordOf } from "@/backend/checkpoint/unfinished";
 
 import { git } from "../helpers";
 import {
@@ -29,7 +31,7 @@ import {
   restore,
   save
 } from "./checkpointFixture";
-import { commit, isolate, newRepo } from "./fixture";
+import { commit, isolate, newRepo, tempDir } from "./fixture";
 
 /**
  * Other programs that change the worktree at the same time, and a restore that
@@ -247,29 +249,33 @@ describe("a lock on the index", () => {
 });
 
 describe("a restore that is cut off", () => {
-  type Snapshot = { files: [string, Buffer][]; lock: string };
+  /** The files of a folder and what they hold, without the Git folder. */
+  function filesIn(folder: string): [string, Buffer][] {
+    const names = fs.readdirSync(folder).filter((entry) => entry !== ".git");
+    return names.map((entry) => [entry, fs.readFileSync(path.join(folder, entry))]);
+  }
 
   /** What a crash would leave behind at the moment when `name` gets its place. */
   async function cutOffAt(repo: string, id: string, name: string) {
-    const left: Snapshot[] = [];
+    const kept = [lockOf(repo), recordOf(gitDirOf(repo))];
+    const earlier = checkpointRefs(repo);
+    let found: [string, Buffer][] = [];
+    let gitFiles: (Buffer | null)[] = [];
     files.beforeRename = (to) => {
-      if (path.basename(to) !== name || left.length > 0) return;
-      const names = fs.readdirSync(repo).filter((entry) => entry !== ".git");
-      left.push({
-        files: names.map((entry) => [entry, fs.readFileSync(path.join(repo, entry))]),
-        lock: fs.readFileSync(lockOf(repo), "latin1")
-      });
+      if (path.basename(to) !== name || gitFiles.length > 0) return;
+      found = filesIn(repo);
+      gitFiles = kept.map((file) => (fs.existsSync(file) ? fs.readFileSync(file) : null));
       throw new Error("cut off");
     };
     await expect(restore(repo, id)).rejects.toThrow("cut off");
     files.beforeRename = null;
-    const [{ files: found, lock }] = left;
-    for (const entry of fs.readdirSync(repo)) {
-      if (entry !== ".git") fs.rmSync(path.join(repo, entry));
-    }
+    for (const [entry] of filesIn(repo)) fs.rmSync(path.join(repo, entry));
     for (const [entry, bytes] of found) fs.writeFileSync(path.join(repo, entry), bytes);
-    fs.writeFileSync(lockOf(repo), lock, "latin1");
-    const [safetyId] = checkpointRefs(repo).filter((ref) => ref !== id);
+    for (const [at, bytes] of gitFiles.entries()) {
+      if (bytes !== null) fs.writeFileSync(kept[at], bytes);
+    }
+    const [safetyId] = checkpointRefs(repo).filter((ref) => !earlier.includes(ref));
+    const lock = gitFiles[0]?.toString("latin1");
     return { safetyId, lock, names: found.map(([entry]) => entry) };
   }
 
@@ -300,27 +306,149 @@ describe("a restore that is cut off", () => {
     expect(pictureOf(repo)).toEqual(before);
   });
 
-  it("keeps that checkpoint when it is old", async () => {
+  it("also says so when it is cut off as the new index gets its place", async () => {
     const { repo, id } = await changedRepo();
-    const { safetyId } = await cutOffAt(repo, id, "b.txt");
+    const before = pictureOf(repo);
+    const { safetyId, lock } = await cutOffAt(repo, id, "index");
+    expect(lock).toBe(`ggl checkpoint ${safetyId}\n`);
+    expect(await refusalOf(restore(repo, id))).toEqual(["interrupted", safetyId]);
+    fs.rmSync(lockOf(repo));
+    await restore(repo, safetyId);
+    expect(pictureOf(repo)).toEqual(before);
+  });
+
+  /** 40 days later, with a policy that lets a checkpoint be 30 days old. */
+  async function expireLater(repo: string, spared: string[] = []) {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 40 * 24 * 60 * 60 * 1000 });
     try {
-      const context = await contextOf(repo);
-      expect(await expireCheckpoints(context, 30)).toEqual({ deleted: [id], failed: [] });
-      expect(checkpointRefs(repo)).toEqual([safetyId]);
+      return await expireCheckpoints(await contextOf(repo), { days: 30, spared });
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+  const HELD = { deleted: [], failed: [], isHeld: true };
+
+  it.each(["b.txt", "index"])(
+    "lets nothing expire until somebody has seen to it: %s",
+    async (at) => {
+      const { repo, id } = await changedRepo();
+      const { safetyId } = await cutOffAt(repo, id, at);
+      expect(await expireLater(repo)).toEqual(HELD);
+      // Whoever wants to go on has to delete this, and has not gone back yet.
       fs.rmSync(lockOf(repo));
-      expect((await expireCheckpoints(context, 30)).deleted).toEqual([safetyId]);
+      expect(await expireLater(repo)).toEqual(HELD);
+      expect(checkpointRefs(repo).sort()).toEqual([id, safetyId].sort());
+
+      const { safetyId: next } = await restore(repo, safetyId);
+      const expired = await expireLater(repo, [safetyId, next]);
+      expect(expired).toEqual({ deleted: [id], failed: [], isHeld: false });
+      expect(checkpointRefs(repo).sort()).toEqual([safetyId, next].sort());
+    }
+  );
+
+  it("is over as well when the checkpoint that leads back is deleted", async () => {
+    const { repo, id } = await changedRepo();
+    const { safetyId } = await cutOffAt(repo, id, "b.txt");
+    fs.rmSync(lockOf(repo));
+    read(repo, "update-ref", "-d", `refs/ggl/checkpoints/${safetyId}`);
+    expect(await unfinishedRestores(await contextOf(repo))).toEqual([]);
+    expect(await expireLater(repo)).toMatchObject({ deleted: [id] });
+  });
+
+  it("is not forgotten over a second one, nor over another restore", async () => {
+    const { repo, id } = await changedRepo();
+    const before = pictureOf(repo);
+    const first = await cutOffAt(repo, id, "b.txt");
+    fs.rmSync(lockOf(repo));
+    const second = await cutOffAt(repo, first.safetyId, "a.txt");
+    // The first one has what was there before anything went wrong.
+    expect(second.lock).toContain(first.safetyId);
+    const context = await contextOf(repo);
+    expect(await unfinishedRestores(context)).toEqual([first.safetyId, second.safetyId]);
+    fs.rmSync(lockOf(repo));
+    await restore(repo, first.safetyId);
+    expect(pictureOf(repo)).toEqual(before);
+    // Whatever was done between the two is only in the second.
+    expect(await unfinishedRestores(context)).toEqual([second.safetyId]);
+    await restore(repo, id);
+    expect(await unfinishedRestores(context)).toEqual([second.safetyId]);
+    expect(await expireLater(repo)).toEqual(HELD);
+    await restore(repo, second.safetyId);
+    expect(await unfinishedRestores(context)).toEqual([]);
+  });
+
+  it("lets nothing expire while its record can't be read, and a restore still works", async () => {
+    const { repo, id } = await changedRepo();
+    const record = recordOf(gitDirOf(repo));
+    fs.writeFileSync(record, "x");
+    expect(await unfinishedRestores(await contextOf(repo))).toBeNull();
+    await restore(repo, id);
+    expect(fs.readFileSync(record, "utf8")).toBe("x");
+    expect(await expireLater(repo)).toEqual(HELD);
+  });
+
+  it("is not one that has put everything back itself", async () => {
+    const { repo, id } = await changedRepo();
+    const before = pictureOf(repo);
+    files.beforeRename = (to) => {
+      if (path.basename(to) === "index") throw new Error("no");
+    };
+    await expect(restore(repo, id)).rejects.toThrow("no");
+    expect(pictureOf(repo)).toEqual(before);
+    expect(fs.existsSync(recordOf(gitDirOf(repo)))).toBe(false);
+    expect(fs.existsSync(lockOf(repo))).toBe(false);
+  });
+
+  it("leaves the lock of another command that came in between", async () => {
+    const { repo, id } = await changedRepo();
+    const before = pictureOf(repo);
+    files.beforeRename = (to) => {
+      if (path.basename(to) !== "b.txt") return;
+      fs.rmSync(lockOf(repo));
+      fs.writeFileSync(lockOf(repo), "of another command");
+    };
+    expect(await refusalOf(restore(repo, id))).toEqual(["changing"]);
+    expect(fs.readFileSync(lockOf(repo), "utf8")).toBe("of another command");
+    files.beforeRename = null;
+    fs.rmSync(lockOf(repo));
+    expect(pictureOf(repo)).toEqual(before);
+  });
+});
+
+describe("a checkpoint expires", () => {
+  const NONE = { deleted: [], failed: [], isHeld: false };
+
+  it("only when it is older than was told, and not one that was just used", async () => {
+    const { repo, id } = await cleanRepo();
+    const context = await contextOf(repo);
+    expect(await expireCheckpoints(context, { days: 1, spared: [] })).toEqual(NONE);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 24 * 60 * 60 * 1000 });
+    try {
+      expect(await expireCheckpoints(context, { days: 1, spared: [id] })).toEqual(NONE);
+      expect(checkpointRefs(repo)).toEqual([id]);
+      const { deleted } = await expireCheckpoints(context, { days: 1, spared: [] });
+      expect(deleted).toEqual([id]);
     } finally {
       vi.useRealTimers();
     }
   });
-});
 
-it("expires only what is older than it was told", async () => {
-  const { repo, id } = await cleanRepo();
-  const context = await contextOf(repo);
-  expect(await expireCheckpoints(context, 1)).toEqual({ deleted: [], failed: [] });
-  expect(checkpointRefs(repo)).toEqual([id]);
+  it("only in the worktree that it belongs to", async () => {
+    const { repo, id } = await cleanRepo();
+    const linked = path.join(tempDir(), "linked");
+    git(["worktree", "add", "-q", "--detach", linked], repo);
+    put(linked, "version.txt", "2\n");
+    const other = await save(linked);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 2 * 24 * 60 * 60 * 1000 });
+    try {
+      const request = { days: 1, spared: [] };
+      const { deleted } = await expireCheckpoints(await contextOf(linked), request);
+      expect(deleted).toEqual([other]);
+      expect(checkpointRefs(repo)).toEqual([id]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 it.runIf(posix)("shows nobody else a private file while it is written", async () => {

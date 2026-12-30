@@ -5,13 +5,16 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
-import { replace } from "./apply";
+import { replace, unlink } from "./apply";
 import { CheckpointRefused, isCheckpointId } from "./format";
 
 /** Another command is often a short one, such as the `git status` of an editor. */
 const WAITS_MS = [50, 100, 200, 400, 800];
 /** What a restore writes into the lock while it changes files. Git leaves a lock of its own empty. */
 const MARK = "ggl checkpoint ";
+
+/** Where a new index is written. Only who has the lock uses it. */
+const NEW_INDEX = "ggl-new-index";
 
 const lockOf = (gitDir: string) => path.join(gitDir, "index.lock");
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -38,12 +41,6 @@ async function holder(gitDir: string): Promise<CheckpointRefused | null> {
     : new CheckpointRefused("locked");
 }
 
-/** The checkpoint to go back to after a restore that is running or was cut off, if there is one. */
-export async function interruptedAt(gitDir: string): Promise<string | null> {
-  const held = await holder(gitDir);
-  return held?.reason === "interrupted" ? held.files[0] : null;
-}
-
 export const isLocked = async (gitDir: string) => (await holder(gitDir)) !== null;
 
 /** Waits a moment for the command that has the lock, and refuses when it keeps it. */
@@ -59,12 +56,12 @@ export async function waitUntilFree(gitDir: string): Promise<void> {
 export type IndexLock = {
   /**
    * Says which checkpoint holds what was there before. Whoever finds the lock
-   * after a crash can then be told.
+   * after a crash can then be told. It says so until the lock is gone.
    */
   mark: (id: string) => Promise<void>;
-  /** Puts a new index in place and ends the lock with that, as Git does. */
+  /** Puts a new index in place, in one step. */
   commit: (from: string) => Promise<void>;
-  /** Gives the lock back, unless it has ended. */
+  /** Gives the lock back. What was done stays done, so this never throws. */
   release: () => Promise<void>;
 };
 
@@ -77,39 +74,47 @@ export async function takeLock(gitDir: string): Promise<IndexLock> {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     throw (await holder(gitDir)) ?? new CheckpointRefused("locked");
   }
-  let isOurs = true;
-  const writeAll = async (bytes: Buffer) => {
-    await handle.truncate(0);
-    for (let at = 0; at < bytes.length; ) {
-      at += (await handle.write(bytes, at, bytes.length - at, at)).bytesWritten;
-    }
-    await handle.sync();
+  const mine = await handle.stat({ bigint: true });
+  /** Somebody can have deleted it, and another command can have made its own. */
+  const isOurs = async () => {
+    const now = await fs.lstat(lockOf(gitDir), { bigint: true }).catch(() => null);
+    return now?.ino === mine.ino && now.dev === mine.dev;
   };
   return {
-    mark: (id) => writeAll(Buffer.from(`${MARK}${id}\n`)),
+    async mark(id) {
+      await handle.write(Buffer.from(`${MARK}${id}\n`), 0, undefined, 0);
+      await handle.sync();
+    },
 
     async commit(from) {
-      const index = path.join(gitDir, "index");
+      const [index, beside] = [path.join(gitDir, "index"), path.join(gitDir, NEW_INDEX)];
       const { mtimeMs } = await fs.stat(from);
       const mode = await fs.stat(index).then(
         (stat) => stat.mode & 0o777,
         () => null
       );
-      await writeAll(await fs.readFile(from));
-      if (mode !== null && process.platform !== "win32") await handle.chmod(mode);
-      // Not newer than when the files were read, or Git would trust a file changed since.
-      const seconds = Math.floor(mtimeMs / 1000);
-      await handle.utimes(seconds, seconds);
-      await handle.close();
-      await replace(lockOf(gitDir), index);
-      isOurs = false;
+      // Written beside it, for a rename within one disk.
+      await fs.rm(beside, { force: true });
+      const made = await fs.open(beside, "wx");
+      try {
+        await made.writeFile(await fs.readFile(from));
+        await made.sync();
+        if (mode !== null && process.platform !== "win32") await made.chmod(mode);
+        // Not newer than when the files were read, or Git would trust a file changed since.
+        const seconds = Math.floor(mtimeMs / 1000);
+        await made.utimes(seconds, seconds);
+      } finally {
+        await made.close();
+      }
+      if (!(await isOurs())) throw new CheckpointRefused("changing");
+      await replace(beside, index);
     },
 
     async release() {
-      if (!isOurs) return;
-      isOurs = false;
+      const isStillOurs = await isOurs();
       await handle.close().catch(() => undefined);
-      await fs.rm(lockOf(gitDir), { force: true });
+      // One that stays says what it is about.
+      if (isStillOurs) await unlink(lockOf(gitDir)).catch(() => undefined);
     }
   };
 }

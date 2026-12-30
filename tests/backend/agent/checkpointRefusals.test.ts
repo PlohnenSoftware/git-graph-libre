@@ -11,12 +11,14 @@ import {
   previewRestore,
   previewSave,
   restoreCheckpoint,
-  saveCheckpoint
+  saveCheckpoint,
+  unfinishedRestores
 } from "@/backend/actions/checkpoint";
 import { RestoreIncomplete } from "@/backend/checkpoint/apply";
 import { parseInfo } from "@/backend/checkpoint/format";
 import { createCheckpointGit } from "@/backend/checkpoint/git";
 import { newCheckpointId } from "@/backend/checkpoint/store";
+import { recordOf } from "@/backend/checkpoint/unfinished";
 import { findCheckpoint, loadCheckpoints } from "@/backend/queries/checkpoints";
 
 import { git } from "../helpers";
@@ -369,6 +371,8 @@ describe("a restore that fails halfway", () => {
   function failAt(count: number, act: (to: string) => void): void {
     let seen = 0;
     renames.before = (to) => {
+      // The note that a restore has begun is no step of it.
+      if (path.basename(to) === path.basename(recordOf(""))) return;
       if (seen++ === count) act(to);
     };
   }
@@ -433,6 +437,7 @@ describe("a restore that fails halfway", () => {
     const safetyIds = checkpointRefs(repo).filter((ref) => ref !== id);
     expect([(error as RestoreIncomplete).safetyId]).toEqual(safetyIds);
     expect((error as RestoreIncomplete).files).toEqual(["a.txt"]);
+    expect(await unfinishedRestores(await contextOf(repo))).toEqual(safetyIds);
     expect(fs.readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("changed again meanwhile");
     expect(fs.existsSync(path.join(repo, "b.txt"))).toBe(true);
   });

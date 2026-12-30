@@ -16,6 +16,7 @@ import type { CheckpointListData, CheckpointShownData } from "@/agent/commands/c
 import type { OutcomeData } from "@/agent/commands/window";
 import { acceptedFile, POLICY_FILE, readPolicyFile, storeAccepted } from "@/agent/policy";
 import { removeTrust } from "@/agent/trust";
+import { recordOf } from "@/backend/checkpoint/unfinished";
 import { canonicalizePath } from "@/backend/utils/git";
 import { createWindowChannel } from "@/extension/agentTools/channelServer";
 import {
@@ -653,11 +654,131 @@ describe("the safety policy (AT10)", () => {
     expect(checkpointRefs(repo)).toHaveLength(2);
     expect(checkpointRefs(repo)).not.toContain(old);
     expect(log.join("\n")).toContain(`checkpoint ${old}: older than 30 days`);
-    // The list is cleared first, so that nothing is offered that has to go.
-    later(31);
+  });
+
+  it("deletes nothing for a list that is only looked at, nor for a dialog that is closed", async () => {
+    const repo = await workingRepo();
+    const old = await save(repo);
+    await putPolicy(repo, { expireCheckpointsAfterDays: 1 }, true);
+    const { person, desk } = await openWindow([repo]);
+    later(2);
+    for (const picks of [undefined, 0]) {
+      Object.assign(person, { picks, confirms: false });
+      for (const look of [desk.restore, desk.remove]) {
+        person.items = [];
+        await look();
+        expect(person.items).toHaveLength(1);
+      }
+    }
+    await desk.save();
+    expect(checkpointRefs(repo)).toEqual([old]);
+  });
+
+  it("never deletes what was just saved, restored or left, however long that took", async () => {
+    const repo = await workingRepo();
+    await putPolicy(repo, { expireCheckpointsAfterDays: 1 }, true);
+    // As when the computer sleeps, or gets the right time.
+    const record: CheckpointDeps["record"] = ({ label }) => {
+      if (label === "checkpoint.update-ref") later(5);
+    };
+    const { person, desk } = await openWindow([repo], { record });
+    await desk.save();
+    expect(person.seen.at(-1)).toBe("tell: saved");
+    const [saved] = checkpointRefs(repo);
+    expect(saved).toBeDefined();
+    put(repo, "a.txt", "the only copy\n");
     await desk.restore();
-    expect(person.seen.at(-1)).toBe("tell: none");
-    expect(checkpointRefs(repo)).toEqual([]);
+    expect(person.seen.at(-1)).toBe("tell: restored");
+    expect(checkpointRefs(repo)).toHaveLength(2);
+    expect(checkpointRefs(repo)).toContain(saved);
+    // The newest is the first in the list.
+    await desk.restore();
+    expect(fs.readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("the only copy\n");
+  });
+
+  const EXPIRE_30 = { expireCheckpointsAfterDays: 30 };
+  it.each<[string, (repo: string) => unknown, number | null]>([
+    [
+      "another repository in the same folder",
+      (repo) => {
+        fs.rmSync(path.join(repo, ".git"), { recursive: true, force: true });
+        fs.rmSync(path.join(repo, POLICY_FILE));
+        fs.cpSync(path.join(newRepo(), ".git"), path.join(repo, ".git"), { recursive: true });
+        commit(repo, "a.txt", "of another one\n");
+      },
+      null
+    ],
+    ["a file without the rule", (repo) => putPolicy(repo, {}, false), null],
+    ["a file that can't be read", (repo) => put(repo, POLICY_FILE, "{"), null],
+    [
+      "a file with a longer time",
+      (repo) => putPolicy(repo, { expireCheckpointsAfterDays: 90 }, false),
+      90
+    ],
+    [
+      "a file with a shorter time",
+      (repo) => putPolicy(repo, { expireCheckpointsAfterDays: 1 }, false),
+      30
+    ]
+  ])("takes both the consent and the worktree's own file: %s", async (_name, change, days) => {
+    const repo = await workingRepo();
+    await putPolicy(repo, EXPIRE_30, true);
+    await change(repo);
+    const old = await save(repo);
+    const { person, desk } = await openWindow([repo]);
+    later((days ?? 5000) - 1);
+    await desk.save();
+    expect(person.seen[0]).toContain(days === null ? "\nstays\n" : `\nstaysDays ${days}\n`);
+    expect(checkpointRefs(repo)).toContain(old);
+    later(2);
+    await desk.save();
+    expect(checkpointRefs(repo).includes(old)).toBe(days === null);
+  });
+
+  it("says in the dialog of a restore how long the way back stays, and keeps to it", async () => {
+    const repo = await workingRepo();
+    await putPolicy(repo, EXPIRE_30, true);
+    const old = await save(repo);
+    const { person, desk } = await openWindow([repo]);
+    await putPolicy(repo, { expireCheckpointsAfterDays: 90 }, false);
+    // Shorter again by the time of the click.
+    person.meanwhile = async () => void (await putPolicy(repo, EXPIRE_30, false));
+    later(60);
+    await desk.save();
+    expect(checkpointRefs(repo)).toContain(old);
+    person.meanwhile = () => undefined;
+    await desk.restore();
+    expect(person.seen.at(-2)).toMatch(/\nsafety\nsafetyDays 30$/);
+    fs.rmSync(path.join(repo, POLICY_FILE));
+    await desk.restore();
+    expect(person.seen.at(-2)).toMatch(/\nsafety$/);
+  });
+
+  it("deletes nothing while a restore has not ended, and shows what leads back", async () => {
+    const repo = await workingRepo();
+    await putPolicy(repo, { expireCheckpointsAfterDays: 1 }, true);
+    const [other, wayBack] = [await save(repo), await save(repo)];
+    // The restore was cut off, and index.lock has been deleted since.
+    const record = recordOf(gitDirOf(repo));
+    fs.writeFileSync(record, `${wayBack}\n`);
+    const { person, desk, log } = await openWindow([repo]);
+    later(2);
+    await desk.save();
+    expect(person.seen.at(-1)).toBe("tell: saved");
+    expect(checkpointRefs(repo)).toHaveLength(3);
+    expect(log.join("\n")).toContain(path.basename(record));
+
+    person.picks = undefined;
+    await desk.restore();
+    const marked = person.items.filter(({ detail }) => detail?.endsWith(" · wayBack"));
+    expect(marked).toEqual([
+      expect.objectContaining({ value: expect.objectContaining({ id: wayBack }) })
+    ]);
+    person.picks = person.items.indexOf(marked[0]);
+    await desk.restore();
+    expect(person.seen.at(-1)).toBe("tell: restored");
+    expect(checkpointRefs(repo)).not.toContain(other);
+    expect(checkpointRefs(repo)).toContain(wayBack);
   });
 
   it("does not turn a save into a failure when an old one can't be deleted", async () => {

@@ -325,13 +325,20 @@ export function allowsCheckpoints(
 }
 
 /**
- * After how many days a checkpoint is deleted, or null for never. Only what a
- * person accepted counts: a file that came with a branch must not delete work.
+ * After how many days a checkpoint of this worktree is deleted, or null for
+ * never. A person has to have accepted that, since a file that came with a
+ * branch must not delete work. The worktree's own file has to say it too, since
+ * what was accepted goes by the folder, where another repository can be now.
+ * The longer time counts.
  */
-export function checkpointExpiry(commonDir: string, dir: string = configDir()): number | null {
-  const accepted = readAccepted(commonDir, dir);
-  if (accepted.state !== "ok") return null;
-  return accepted.rules.expireCheckpointsAfterDays ?? null;
+export function checkpointExpiry(
+  { commonDir, root }: { commonDir: string; root: string },
+  dir: string = configDir()
+): number | null {
+  const days = [readAccepted(commonDir, dir), readPolicyFile(root)].map((one) =>
+    one.state === "ok" ? (one.rules.expireCheckpointsAfterDays ?? null) : null
+  );
+  return days.reduce((a, b) => (a === null || b === null ? null : Math.max(a, b)));
 }
 
 // ---- Matching ---------------------------------------------------------------
@@ -418,7 +425,8 @@ export function describeRules(rules: PolicyRules): string[] {
   if (rules.forbidCheckpoints) lines.push("Agents may not ask for a checkpoint.");
   if (rules.expireCheckpointsAfterDays !== undefined) {
     lines.push(
-      `Checkpoints older than ${rules.expireCheckpointsAfterDays} days are deleted, also your own. (Only when this is accepted.)`
+      `Checkpoints older than ${rules.expireCheckpointsAfterDays} days are deleted after a save or a restore, also your own.`,
+      "  Only while this is accepted and the file of that worktree says it too. The longer time counts."
     );
   }
   return lines.length === 0 ? ["No restrictions."] : lines;
