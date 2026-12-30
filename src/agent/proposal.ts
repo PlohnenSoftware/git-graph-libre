@@ -584,14 +584,36 @@ export function parseProposalFiles(value: unknown): CommitFile[] | string {
   return parseFileList(value, true) as CommitFile[] | string;
 }
 
+/** How much of Git's diff one dialog page holds: hunk lines, then characters. */
+export const MAX_SHOWN_LINES = 8000;
+export const MAX_SHOWN_CHARS = 1_000_000;
+
 /**
  * Git's own diff of the built tree, read back for the dialog. The lines Git
- * adds there (its context, and both sides of a rename it did not pair) are
- * not the agent's input, so the agent's size limits do not count them; the
- * shape of a file and of every hunk is still checked as strictly.
+ * adds there (its context) are not the agent's input, so the agent's size
+ * limits do not count them; the shape of a file and of every hunk is still
+ * checked as strictly. What is sent to the page has a limit of its own:
+ * a change whose shown diff passes it is refused in so many words, never
+ * cut, because the person must see every hunk in full.
  */
 export function parseShownCommitFiles(value: unknown): CommitFile[] | string {
-  return parseFileList(value, true, false) as CommitFile[] | string;
+  const files = parseFileList(value, true, false);
+  if (typeof files === "string") return files;
+  let lines = 0;
+  let chars = 0;
+  for (const file of files as CommitFile[]) {
+    for (const hunk of file.hunks) {
+      chars += hunk.header.length;
+      for (const line of hunk.lines) {
+        lines++;
+        chars += line.length;
+      }
+    }
+  }
+  if (lines > MAX_SHOWN_LINES || chars > MAX_SHOWN_CHARS) {
+    return `The change is too large to show in full: its diff has ${lines} lines and ${chars} characters, and the dialog shows at most ${MAX_SHOWN_LINES} lines and ${MAX_SHOWN_CHARS} characters. Split it into smaller commits`;
+  }
+  return files as CommitFile[];
 }
 
 /** The commit message as shown and as stored, or what is wrong with it. */
@@ -615,6 +637,20 @@ function headerPath(prefix: string, file: string): string {
 export function buildPatch(files: readonly CommitFile[]): string {
   const out: string[] = [];
   for (const file of files) {
+    // A mode alone cannot say what a symbolic link should point at, or
+    // what a file made from one should hold: the hunks have to show it.
+    const kindAlone =
+      file.oldPath !== null &&
+      file.newPath !== null &&
+      file.oldMode !== null &&
+      file.newMode !== null &&
+      (file.oldMode === "120000") !== (file.newMode === "120000") &&
+      file.hunks.length === 0;
+    if (kindAlone) {
+      throw new Error(
+        `"${file.newPath}" changes between a file and a symbolic link, which needs hunks that show its new contents.`
+      );
+    }
     const before = file.oldPath ?? file.newPath;
     const after = file.newPath ?? file.oldPath;
     if (before === null || after === null) continue;
@@ -707,6 +743,14 @@ export function settleCommitFiles(
       return `${where}: oldMode is ${input.oldMode}, HEAD has ${baseMode}.`;
     }
     const settledNew = input.newPath === null ? null : (input.newMode ?? baseMode ?? "100644");
+    if (
+      baseMode !== null &&
+      settledNew !== null &&
+      (baseMode === "120000") !== (settledNew === "120000") &&
+      input.hunks.length === 0
+    ) {
+      return `${where}: ${JSON.stringify(input.oldPath)} changes between a file and a symbolic link, which needs hunks that show its new contents; a mode alone cannot show them.`;
+    }
     const renamed =
       input.oldPath !== null && input.newPath !== null && input.oldPath !== input.newPath;
     if (input.hunks.length === 0 && !renamed && settledNew === baseMode) {
@@ -747,16 +791,33 @@ export function commitBasesMatch(
 /** One entry of the real index, as `ls-files --stage` spells it. */
 export type IndexStage = { mode: string; oid: string; stage: string };
 
+/** A proposed path the real index cannot take as it stands. */
+export type IndexConflict = {
+  /** The index path that blocks the commit. */
+  path: string;
+  /** The proposed path it blocks, when a file and a folder want one name. */
+  inTheWayOf: string | null;
+  /**
+   * True when the blocking entry is a file of HEAD itself, unchanged: the
+   * plan does not fit HEAD's tree. False when it is work the person staged.
+   */
+  clash: boolean;
+};
+
 /**
  * A proposed path whose real-index entry holds staged work of the person's,
- * or null when every proposed path still holds only HEAD (or nothing, for a
- * new file). The commit's index is a scratch index from HEAD, so staged work
- * in the same place could not follow the commit without being changed by it.
+ * or that a file or folder of HEAD itself stands in the way of, or null
+ * when every proposed path still holds only HEAD (or nothing, for a new
+ * file). The commit's index is a scratch index from HEAD, so staged work
+ * in the same place could not follow the commit without being changed by
+ * it. `head` tells the two apart: an entry that is exactly HEAD's is in
+ * the way, anything else in that place is staged work.
  */
 export function commitIndexConflict(
   files: readonly CommitFile[],
-  index: ReadonlyMap<string, readonly IndexStage[]>
-): string | null {
+  index: ReadonlyMap<string, readonly IndexStage[]>,
+  head: ReadonlyMap<string, HeadEntry> = new Map()
+): IndexConflict | null {
   const removals = new Set(
     files
       .filter((file) => file.oldPath !== null && file.oldPath !== file.newPath)
@@ -767,25 +828,41 @@ export function commitIndexConflict(
     if (entries === undefined) return undefined;
     return entries.length === 1 && entries[0].stage === "0" ? entries[0] : null;
   };
+  const asHead = (name: string): boolean => {
+    const held = head.get(name);
+    const entry = single(name);
+    return (
+      held !== undefined && entry != null && entry.oid === held.oid && entry.mode === held.mode
+    );
+  };
   for (const file of files) {
     if (file.oldPath !== null) {
       const entry = single(file.oldPath);
       if (entry == null || entry.oid !== file.baseOid || entry.mode !== file.baseMode) {
-        return file.oldPath;
+        return { path: file.oldPath, inTheWayOf: null, clash: false };
       }
     }
-    if (file.newPath !== null && file.newPath !== file.oldPath) {
-      if (index.has(file.newPath)) return file.newPath;
+    if (file.newPath !== null && file.newPath !== file.oldPath && index.has(file.newPath)) {
+      return { path: file.newPath, inTheWayOf: file.newPath, clash: asHead(file.newPath) };
     }
     if (file.newPath === null) continue;
     for (const held of index.keys()) {
       if (held === file.newPath || held === file.oldPath || removals.has(held)) continue;
       if (held.startsWith(`${file.newPath}/`) || file.newPath.startsWith(`${held}/`)) {
-        return held;
+        return { path: held, inTheWayOf: file.newPath, clash: asHead(held) };
       }
     }
   }
   return null;
+}
+
+/** What an index conflict is called, in words for the agent and the person. */
+export function indexConflictText(conflict: IndexConflict): string {
+  if (!conflict.clash) return `"${conflict.path}" already holds staged work.`;
+  if (conflict.inTheWayOf !== null && conflict.inTheWayOf !== conflict.path) {
+    return `"${conflict.path}" in HEAD is in the way of "${conflict.inTheWayOf}".`;
+  }
+  return `"${conflict.path}" is already a file in HEAD.`;
 }
 
 /** Why a commit click starts nothing; `gone` as for a rebase. */
@@ -799,6 +876,7 @@ export type CommitStartRefusal =
   | "branch"
   | "file"
   | "staged"
+  | "hooks"
   | "patch"
   | "message"
   | "failed";

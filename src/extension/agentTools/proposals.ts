@@ -51,6 +51,7 @@ import {
   type CommitProposalResult,
   CommitRefusalError,
   checkCommitPatch,
+  hooksForbidCommit,
   parseStage,
   runCommitProposal
 } from "@/backend/actions/commitProposal";
@@ -242,6 +243,8 @@ function commitRefusalText(reason: CommitStartRefusal): string {
       return l10n.t("agentTools.commitProposal.file");
     case "staged":
       return l10n.t("agentTools.commitProposal.staged");
+    case "hooks":
+      return l10n.t("agentTools.commitProposal.hooks");
     case "patch":
       return l10n.t("agentTools.commitProposal.patch");
     case "message":
@@ -734,16 +737,22 @@ export function createProposals(deps: ProposalDeps) {
     const paths = proposal.files.flatMap((file) =>
       [file.oldPath, file.newPath].filter((name): name is string => name !== null)
     );
-    const entries = await readHeadEntries(agentGitOf(repo), proposal.head, paths);
-    if (!commitBasesMatch(proposal.files, entries)) return "changed";
     const index = parseStage(await agentGitOf(repo)(["ls-files", "-v", "-s", "-z"]));
-    if (commitIndexConflict(proposal.files, index) !== null) return "staged";
+    const entries = await readHeadEntries(agentGitOf(repo), proposal.head, [
+      ...paths,
+      ...index.keys()
+    ]);
+    if (!commitBasesMatch(proposal.files, entries)) return "changed";
+    const conflict = commitIndexConflict(proposal.files, index, entries);
+    if (conflict !== null) return conflict.clash ? "plan" : "staged";
+    const binary = resolveGitBinary(deps.gitPath());
+    if (await hooksForbidCommit({ repo, binary }, deps.record)) return "hooks";
     let checked: Awaited<ReturnType<typeof checkCommitPatch>>;
     try {
       checked = await checkCommitPatch(
         {
           repo,
-          binary: resolveGitBinary(deps.gitPath()),
+          binary,
           head: proposal.head,
           files: proposal.files
         },
@@ -849,10 +858,15 @@ export function createProposals(deps: ProposalDeps) {
     const place = await commitPlaceOf(repo);
     if (place.branch !== plan.branch) return "branch";
     if (place.head !== plan.head) return "head";
-    const entries = await readHeadEntries(agentGitOf(repo), place.head, paths);
-    if (!commitBasesMatch(plan.files, entries)) return "file";
     const index = parseStage(await agentGitOf(repo)(["ls-files", "-v", "-s", "-z"]));
-    return commitIndexConflict(plan.files, index) === null ? null : "staged";
+    const entries = await readHeadEntries(agentGitOf(repo), place.head, [
+      ...paths,
+      ...index.keys()
+    ]);
+    if (!commitBasesMatch(plan.files, entries)) return "file";
+    const conflict = commitIndexConflict(plan.files, index, entries);
+    if (conflict === null) return null;
+    return conflict.clash ? "file" : "staged";
   }
 
   /** The person's click in the commit dialog. Throws the reason when nothing is committed. */

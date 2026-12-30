@@ -609,17 +609,24 @@ node out/ggl.js checkpoint       # or: checkpoint save --label "why", checkpoint
   checks everything once more — the tools, trust, worktree, operation,
   branch, HEAD, files, staged work and policy together, last of all inside
   the commit itself — and takes the hunks from its own record, rebuilt to
-  the same tree that was shown. The commit is made through an index of its
-  own, filled from the HEAD you saw, with an ordinary `git commit`, so your
-  hooks and signing run as for your own commit and the message is stored as
-  shown. What you have staged in other files stays staged and your files
-  stay as they are; only the shown hunks are committed. If a hook changes
-  more than was shown, or your index could not follow the new commit, the
-  commit still counts and a warning names what to check first. As with a
-  rebase, a gap of a moment stays between the last check and Git reading
-  HEAD itself. `ggl window proposal --id` says what became of it, with the
-  new commit's ID once it is done. A commit holds at most 50 files and
-  4000 hunk lines. `batch` cannot ask this command.
+  the same tree that was shown. When nothing else is staged, this is a plain
+  `git commit`: the shown hunks are staged, your hooks and signing run as for
+  your own commit, and the message is stored as shown. If a hook or the
+  signing refuses, the hunks are taken out of the index again, except in a file
+  that was staged anew meanwhile, which the error names. As in any commit, what
+  is staged while the hooks run goes in too. Work you have staged in other files
+  stays staged and out of the commit, but only where no commit hooks are set
+  up: they would run with a temporary index, and a hook that also works in
+  another repository could delete files there. With hooks, such a commit is
+  refused until you commit or unstage that work. The window never writes to
+  your files. If the commit differs from what was shown, or your index could
+  not follow it, it still counts and a warning names what to check first.
+  As with a rebase, a gap of a moment stays between the last check and Git
+  reading HEAD itself. `ggl window proposal --id` says what became of it,
+  with the new commit's ID once it is done. A commit holds at most 50 files
+  and 4000 hunk lines, and the diff that is shown at most 8000 lines and a
+  million characters; a change past that is refused whole, never cut. `batch`
+  cannot ask this command.
 - **`checkpoint`** lists the repository's [checkpoints](#checkpoints), the newest
   50, and says which belong to this worktree; that needs no open window.
   `checkpoint save` and `checkpoint restore --id <id>` ask the person in the one
@@ -693,9 +700,9 @@ restrict; every key but `version` is optional:
 - **`requireCleanTree`** forbids `commit`, `push`, `reset` or `rebase` while
   there are uncommitted or untracked files. For a commit, what is staged is
   fine, because the commit takes it; for a proposed commit it counts too,
-  because that commit holds exact hunks through its own index and leaves
-  what is staged out. Changes inside submodules are not looked at, so the rule can't be met
-  while the folder of one holds files.
+  because that commit holds only the hunks that were shown and leaves out what
+  else is staged. Changes inside submodules are not looked at, so the rule
+  can't be met while the folder of one holds files.
 - **`forbidCheckpoints`** keeps agents from asking you to save or restore a
   [checkpoint](#checkpoints). Your own commands go on working.
 - **`expireCheckpointsAfterDays`** (1 to 3650) deletes the checkpoints of a

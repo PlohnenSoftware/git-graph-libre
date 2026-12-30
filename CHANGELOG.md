@@ -111,10 +111,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   window checks HEAD, the branch, the files in HEAD, your staged work and your
   safety policy again at that click: a commit made for another state, one whose
   hunks no longer apply, or one whose files already hold work you staged is
-  refused and commits nothing. The commit is made through an index of its own
-  with an ordinary `git commit`, so your hooks and signing run as for your own
-  commit, what you have staged in other files stays staged, and a warning
-  names anything a hook changed beyond what was shown.
+  refused and commits nothing. It is an ordinary `git commit`, so your hooks
+  and signing run as for your own, and a warning names anything in it that
+  differs from what was shown. What you have staged in other files stays
+  staged; in a repository with commit hooks, commit or unstage it first,
+  because the commit is refused beside it.
   `ggl window proposal --id` says what became of it, with the new commit's ID
   once it is done.
 - **Lost work finder for coding agents.** `ggl lost` lists stashes, dropped

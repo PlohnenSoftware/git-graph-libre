@@ -1,7 +1,7 @@
 ---
 summary: >-
   AT19, large (ideas 21 and 22): an agent proposes a commit with exact hunks, a
-  new dialog shows it, and it is committed through an index of its own.
+  new dialog shows it, and the person's click makes it with a plain git commit.
 ---
 
 # AT19 — Propose a commit
@@ -26,6 +26,8 @@ Pull request title: `feat(agents): let an agent propose a commit for you to conf
 
 ## Do
 
+How the commit is made was changed by the third re-review; see the Report.
+
 Split into subslices first (backend, dialog, wiring) and record them here. A
 temporary index from HEAD, the shown hunks applied with `apply --cached`, then
 an ordinary `git commit`, so hooks and signing run as the person's own. What the
@@ -46,7 +48,7 @@ hunk are shown before the click.
   sends it to the one window with the worktree open. Registered in
   `src/agent/commands/index.ts`; `batch` never asks a person, MCP marks it as
   asking one.
-- **S2 Commit action.** New `src/backend/actions/commitProposal.ts` runs the
+- **S2 Commit action** (redesigned in the third re-review). New `src/backend/actions/commitProposal.ts` runs the
   click: a temporary index (`GIT_INDEX_FILE` under the per-worktree Git
   folder) seeded from the recorded HEAD with `read-tree`, the shown patch
   applied with `apply --cached`, the tree compared, then an ordinary
@@ -112,7 +114,8 @@ Done as the five subslices above say.
   refuses (channel word `policy`, click reason `policy`). The desk holds
   the hunks; the page sends only the id, the message as left and whether
   it was edited. `window proposal` answers with the new commit's ID.
-- **The commit.** `src/backend/actions/commitProposal.ts` seeds a temporary
+- **The commit** (as first delivered; redesigned in the third re-review).
+  `src/backend/actions/commitProposal.ts` seeds a temporary
   index in a scratch folder from the recorded HEAD (`read-tree`, empty
   before the first commit), applies the shown patch with
   `apply --cached`, and runs an ordinary `git commit` on that index
@@ -203,6 +206,58 @@ Done as the five subslices above say.
   HEAD elsewhere, `GIT_AUTHOR_*` and `GIT_COMMITTER_*` stay in the
   commit's environment, and the doubled full stop in the `ggl` refusal
   is gone.
+- **Third re-review (`2026-12-30`, of `e081d303`): the commit is redesigned.**
+  Every round so far had found its musts in the same two places: hooks that
+  run with an index of our own, and the real index that has to follow the
+  commit afterwards. Both are gone from the ordinary case.
+  - **Why no name for a temporary index is safe.** `GIT_INDEX_FILE` reaches
+    every hook, and a hook may work in another repository. The full path makes
+    it stage into the person's commit there. The flat relative name of the
+    second review read as an empty index there, so `git add; git commit`
+    deleted every file of that repository. A relative name in a folder of its
+    own (`.git/ggl-<id>/index`) stops staging and committing loudly, but
+    `git clean -fdq` still exits 0 and removes every file from the disk,
+    unsaved work included. Git has the same trap with `git commit -a` and
+    `git commit -- <path>`; a plain `git commit` names `.git/index`, which is
+    right in every repository.
+  - **Nothing else staged: a plain `git commit`.** The run takes
+    `.git/index.lock` as Git does (waiting two seconds for another process),
+    repeats all checks under it, sets the shown files in the locked copy of the
+    real index, and compares the tree of that copy with the one shown. If they
+    are equal the copy becomes the real index and `git commit` runs without
+    `GIT_INDEX_FILE`. Nothing has to follow. If it fails, the shown files are
+    taken out again under the lock; HEAD is read anew, so that a commit the
+    person made meanwhile is not reversed, and an entry staged anew stays and is
+    named. What is staged while hooks run enters the commit, as in any commit,
+    and the warning says so.
+  - **Other work staged, no commit hooks.** Only then is there a temporary
+    index, and the lock is held until the prepared index is put in place, as Git
+    does for `git commit -- <path>`. Git's own cleanup is off for that one
+    process: it would look at the temporary index and delete old staged work
+    that only the real index holds.
+  - **Other work staged and commit hooks: refused** (word `hooks`), on arrival
+    and at the click, before anything changes. Hooks are found in the hooks
+    folder, through `core.hooksPath` and in the configuration. **For the
+    maintainer to confirm:** this is a limit that the earlier rounds did not
+    have; the alternative is to accept the `git clean` loss above.
+  - **Copying the index keeps its time.** Git reads files again that are as new
+    as the index. A copy with a new time (as on Linux) would count an edit from
+    the moment of the last `git add` as clean.
+  - **The dialog.** A rename or a change of kind is shown by diffing its two
+    blobs under the plan's own pairing (with `--text`, since attributes such as
+    `* -diff` match the blob names, too), so one changed line of a large file is
+    one short hunk and a pure rename reads no contents. What is sent to the page
+    is limited to 8,000 lines and 1,000,000 characters; the refusal names both.
+  - **Smaller.** Cleaning up never throws, and a commit that Git made before it
+    ended with an error is reported as made. `GIT_AUTHOR_DATE` and
+    `GIT_COMMITTER_DATE` from the window's environment are dropped. A file or
+    folder of HEAD in the way is refused as such (`plan` on arrival, `file` at
+    the click), not as staged work. A change between file and symbolic link
+    without hunks is refused in so many words. The reported commit is the
+    proposed one when a post-commit hook makes a second.
+  - **What still differs from the person's own commit:** the environment has
+    `LC_ALL=C`, no terminal prompt, no editor, no replace refs and UTF-8 as the
+    commit encoding, as in the earlier rounds.
 
 Re-review checks (same machine, after the fixes above): the new tests failed
 first on the reviewed code (23 of 50 in `commitProposals.test.ts`, 2 of 10 in
@@ -221,6 +276,20 @@ added next and failed first too), then passed:
 `proposals`, `check` and `channel` together 271 passed with 6 skipped,
 and `cli` and `mcp` together 31. The full backend and webview suites
 were not rerun for this fix either; Sonar: integrator.
+
+Third re-review checks (same machine): of the 28 new or changed tests, 19
+failed first on `e081d303` and 15 on an unfinished fix that kept a private
+index. The nine others on `e081d303` are the two hook-repository tests, which
+that unfinished fix had broken, and seven guards: work staged while a hook runs,
+a refusing hook, an unmerged file, a split index, no false index warning, and
+the two for an edit in the same second, which can only fail where a copied file
+gets a new time (not on Windows). Then all passed: `commitProposals.test.ts` 94,
+`proposals`, `check`, `channel`, `cli`, `mcp` and `noVscode` together 304 with 6
+skipped, and `proposalDialog.test.ts` 10. The reviewer's scripts of this and
+the earlier rounds give what a plain commit gives. `tsc` for `src`, the webview
+and the tests, strict Biome and format on the changed files, `esbuild.js`,
+`l10n:check` and `kb:check` are clean. The full backend and webview suites were
+not run; Sonar: integrator.
 
 Checks (on Windows, Git 2.56.1, in this worktree only):
 

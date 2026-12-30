@@ -154,6 +154,7 @@ export type OutcomeAnswer = {
  * - `operation`: a rebase, merge, cherry-pick or revert is in progress
  * - `elsewhere`: the branch is also checked out in another worktree
  * - `staged`: a file of the proposed commit already holds staged work
+ * - `hooks`: other work is staged, and commit hooks would run with a temporary index
  * - `plan`: it doesn't fit the commits
  * - `failed`: the window could not read the repository
  * - `display`: the graph could not show it
@@ -173,6 +174,7 @@ export const REFUSALS = [
   "operation",
   "elsewhere",
   "staged",
+  "hooks",
   "plan",
   "failed",
   "display",

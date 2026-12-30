@@ -22,6 +22,7 @@ import {
   type CommitFileInput,
   type CommitProposal,
   commitIndexConflict,
+  indexConflictText,
   parseCommitFiles,
   parseCommitMessage,
   readHeadEntries,
@@ -144,14 +145,13 @@ async function buildProposal(
   const paths = inputs.flatMap((file) =>
     [file.oldPath, file.newPath].filter((name): name is string => name !== null)
   );
-  const settled = settleCommitFiles(inputs, await readHeadEntries(realGit, head, paths));
+  const index = parseStage(await realGit(["ls-files", "-v", "-s", "-z"]));
+  const entries = await readHeadEntries(realGit, head, [...paths, ...index.keys()]);
+  const settled = settleCommitFiles(inputs, entries);
   if (typeof settled === "string") throw new AgentError("bad_input", settled);
-  const staged = commitIndexConflict(
-    settled,
-    parseStage(await realGit(["ls-files", "-v", "-s", "-z"]))
-  );
-  if (staged !== null) {
-    throw new AgentError("bad_input", `"${staged}" already holds staged work.`);
+  const conflict = commitIndexConflict(settled, index, entries);
+  if (conflict !== null) {
+    throw new AgentError("bad_input", indexConflictText(conflict));
   }
   try {
     buildPatch(settled);
