@@ -5,10 +5,10 @@
  *
  * The two chokepoints — `registerAction()` and `commandManager.register()` —
  * only see things the user *does*. They cannot see features that consist of
- * something being *shown*: history recovery (unreachable and reflog-only
- * commits) and the signed-tag badge both work by changing what the graph
- * contains, and neither has a command behind it. Without this they would look
- * unused however many people rely on them.
+ * something being *shown*: hidden commits (from a reflog, held only by other
+ * refs, or reached by nothing) and the signed-tag badge both work by changing
+ * what the graph contains, and neither has a command behind it. Without this
+ * they would look unused however many people rely on them.
  *
  * Every signal here is therefore evaluated on the commit-load path, which runs
  * on activation, on every refresh, on every filter change and on every file
@@ -35,7 +35,9 @@ import type { TelemetryReporter } from "./index";
 
 /** Reflog-only commits were included in the log. */
 export const VIEW_FEATURE_REFLOG = "view.includeReflog";
-/** The unreachable-commit scan actually ran for this load. */
+/** Commits held only by other refs were asked for by their own setting, and loaded. */
+export const VIEW_FEATURE_OTHER_REFS = "view.includeOtherRefs";
+/** All hidden commits were loaded, so the unreachable-commit scan actually ran. */
 export const VIEW_FEATURE_UNREACHABLE = "view.includeUnreachableCommits";
 /** A signed tag was present to badge in the graph. */
 export const VIEW_FEATURE_SIGNED_TAG = "view.signedTagBadge";
@@ -100,13 +102,15 @@ export const INGEST_FEATURE_NAME_PATTERN = /^[a-z][a-zA-Z0-9._-]{0,63}$/;
 export type CommitLoadFacts = {
   /** The request asked for reflog-only commits. */
   includeReflog: boolean;
-  /** The request asked for the unreachable-commit scan. */
+  /** The request asked for commits held only by other refs, by their own setting. */
+  includeOtherRefs: boolean;
+  /** The request asked for all hidden commits, and so for the unreachable-commit scan. */
   includeUnreachableCommits: boolean;
   /**
    * Whether the load covered all refs rather than a branch/tag selection.
    *
-   * Load-bearing for the unreachable signal: `getUnreachableCommitHashes()`
-   * returns early unless the log has no selected refs, so with a filter active
+   * Load-bearing for the unreachable and other-ref signals: the query looks
+   * for neither kind of commit once refs are selected, so with a filter active
    * the setting is on but does nothing, and reporting it would count intent as
    * use.
    */
@@ -371,6 +375,7 @@ export function createViewFeatureReporter(
   return {
     recordCommitLoad(facts) {
       if (facts.includeReflog) reportOnce(VIEW_FEATURE_REFLOG);
+      if (facts.includeOtherRefs && facts.showsAllRefs) reportOnce(VIEW_FEATURE_OTHER_REFS);
       if (facts.includeUnreachableCommits && facts.showsAllRefs) {
         reportOnce(VIEW_FEATURE_UNREACHABLE);
       }

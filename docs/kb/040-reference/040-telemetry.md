@@ -45,6 +45,13 @@ Client rules that must survive any refactor:
   `^[a-z][a-zA-Z0-9._-]{0,63}$` — a malformed id makes the ingest reject the
   **whole batch**, silently losing up to 25 unrelated events, which is why the
   pattern is mirrored in the client and asserted in tests.
+- **Hidden-commit signals** (`2026-12-30`): one per setting. `view.includeReflog`,
+  `view.includeOtherRefs` (new) and `view.includeUnreachableCommits` each stand for
+  the setting of the same name and fire when the graph was loaded with it on, the
+  last two only if the load covered all refs. The last setting is now **Show all
+  hidden commits**: it draws the other two kinds as well, but fires only its own id,
+  so the others still say who wants one kind alone. Its older numbers were about
+  unreachable commits only.
 - **Worktree signals** (`view.worktreeMarker`, `view.linkedWorktreeRepo`,
   `2026-11-06`, decision Y19 (a)) are read from the file system, never from a
   Git process. The linked-worktree answer is `resolveGitDirs()`'s git dir

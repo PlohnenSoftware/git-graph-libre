@@ -1554,9 +1554,11 @@ export function registerMessageHandlers(
     // Reported from here, once per session each.
     viewFeatures.recordCommitLoad({
       includeReflog: msg.includeReflog === true,
+      includeOtherRefs: msg.includeOtherRefs === true,
       includeUnreachableCommits: msg.includeUnreachableCommits === true,
-      // The same predicate the query uses to decide whether the scan runs at
-      // all, so an enabled setting under an active filter is not counted.
+      // The same predicate the query uses to decide whether it looks for
+      // hidden commits at all, so an enabled setting under an active filter is
+      // not counted.
       showsAllRefs:
         selectedLogRefs({
           branches: msg.branches,

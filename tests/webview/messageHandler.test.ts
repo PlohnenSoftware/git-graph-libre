@@ -337,19 +337,21 @@ describe("registerMessageHandlers", () => {
 
       expect(telemetryEvents).toEqual([
         { feature: "view.includeReflog", ok: true },
+        { feature: "view.includeOtherRefs", ok: true },
         { feature: "view.includeUnreachableCommits", ok: true }
       ]);
     });
 
-    // The unreachable scan is skipped by the query itself unless the log
-    // covers all refs, so an enabled setting under a branch filter is intent,
-    // not use.
-    it("does not report the unreachable scan under a branch filter", async () => {
+    // The query itself skips the unreachable scan and other refs unless the
+    // log covers all refs, so an enabled setting under a branch filter is
+    // intent, not use.
+    it("does not report other refs or the unreachable scan under a branch filter", async () => {
       const { handlers, telemetryEvents } = registerHandlersForTest();
 
       await handlers.get("loadCommits")?.({
         ...makeLoadCommitsRequest(),
         branches: ["main"],
+        includeOtherRefs: true,
         includeUnreachableCommits: true
       } as RequestMessage);
 

@@ -16,6 +16,7 @@ import {
   VIEW_FEATURE_ENGINE_UNAVAILABLE_PREFIX,
   VIEW_FEATURE_FORCE_CLI_RELOAD,
   VIEW_FEATURE_LINKED_WORKTREE_REPO,
+  VIEW_FEATURE_OTHER_REFS,
   VIEW_FEATURE_REFLOG,
   VIEW_FEATURE_SIGNED_TAG,
   VIEW_FEATURE_STASH_ROWS,
@@ -56,6 +57,7 @@ let SUBMODULE_REPO = `${PARENT_REPO}/modules/private-vendor-lib`;
 function makeQuietLoad() {
   return {
     includeReflog: false,
+    includeOtherRefs: false,
     includeUnreachableCommits: false,
     showsAllRefs: true,
     commits: [commitWith(branch)],
@@ -115,14 +117,26 @@ describe("view feature reporting", () => {
     expect(spy.sent).toEqual([{ feature: VIEW_FEATURE_UNREACHABLE, ok: true }]);
   });
 
-  // getUnreachableCommitHashes() returns early unless the log has no selected
-  // refs, so under an active filter the setting is on and does nothing.
-  // Counting that would count intent as use.
-  it("does not report the unreachable scan while a filter narrows the log", () => {
+  // Each signal stands for one setting. The one for all hidden commits draws
+  // these too, but says nothing about whether anybody wants them alone.
+  it("reports other refs for their own setting only", () => {
+    const own = createTelemetrySpy();
+    createViewFeatureReporter(own.telemetry).recordCommitLoad({
+      ...makeQuietLoad(),
+      includeOtherRefs: true
+    });
+    expect(own.sent).toEqual([{ feature: VIEW_FEATURE_OTHER_REFS, ok: true }]);
+  });
+
+  // The query looks for neither kind of commit once the log has selected refs,
+  // so under an active filter the settings are on and do nothing. Counting that
+  // would count intent as use.
+  it("reports neither other refs nor the unreachable scan while a filter narrows the log", () => {
     const spy = createTelemetrySpy();
 
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
       ...makeQuietLoad(),
+      includeOtherRefs: true,
       includeUnreachableCommits: true,
       showsAllRefs: false
     });
@@ -279,6 +293,7 @@ describe("view feature reporting", () => {
     createViewFeatureReporter(spy.telemetry).recordCommitLoad({
       ...makeQuietLoad(),
       includeReflog: true,
+      includeOtherRefs: true,
       includeUnreachableCommits: true,
       commits: [commitWith(signedTag)],
       repoPaths: [PARENT_REPO, SUBMODULE_REPO],
@@ -310,6 +325,7 @@ describe("view feature reporting", () => {
     const reporter = createViewFeatureReporter(spy.telemetry);
     const busyLoad = {
       includeReflog: true,
+      includeOtherRefs: true,
       includeUnreachableCommits: true,
       showsAllRefs: true,
       commits: [commitWith(signedTag)],
@@ -328,6 +344,7 @@ describe("view feature reporting", () => {
 
     expect(spy.sent).toEqual([
       { feature: VIEW_FEATURE_REFLOG, ok: true },
+      { feature: VIEW_FEATURE_OTHER_REFS, ok: true },
       { feature: VIEW_FEATURE_UNREACHABLE, ok: true },
       { feature: VIEW_FEATURE_SIGNED_TAG, ok: true },
       { feature: VIEW_FEATURE_SUBMODULE_REPO, ok: true },
@@ -403,6 +420,7 @@ describe("view feature reporting", () => {
     expect(() =>
       reporter.recordCommitLoad({
         includeReflog: true,
+        includeOtherRefs: true,
         includeUnreachableCommits: true,
         engineServed: false,
         engineUnavailable: null,
@@ -427,6 +445,7 @@ describe("view feature reporting", () => {
     VIEW_FEATURE_LINKED_WORKTREE_REPO,
     VIEW_FEATURE_ENGINE_BACKEND,
     VIEW_FEATURE_REFLOG,
+    VIEW_FEATURE_OTHER_REFS,
     VIEW_FEATURE_UNREACHABLE,
     VIEW_FEATURE_SIGNED_TAG,
     VIEW_FEATURE_SUBMODULE_REPO,
