@@ -353,6 +353,35 @@ describe.concurrent("check against the accepted rules", () => {
     expect(output(repo, ["ls-remote", "origin"])).not.toContain("trunk");
   });
 
+  it("judges a rewrite in a reftable repository by its branches, not as unknown", async (ctx) => {
+    const repo = gitPath(tempDir(), "work");
+    try {
+      git(["init", "-q", "--ref-format=reftable", "-b", "main", repo], tempDir());
+    } catch {
+      ctx.skip();
+      return;
+    }
+    git(["config", "user.name", "Fixture"], repo);
+    git(["config", "user.email", "fixture@example.test"], repo);
+    git(["config", "commit.gpgsign", "false"], repo);
+    commit(repo, "a", "one\n");
+    commit(repo, "b", "two\n");
+    const step: Step = { operation: "rebase", target: "HEAD~1", forceRebase: true };
+    // Refs live in tables here, not in loose files; the names still read.
+    await accept(repo, { protectedBranches: ["release"] });
+    await expect(check(repo, step)).resolves.toMatchObject({
+      policyAllows: true,
+      branches: ["main"]
+    });
+    await accept(repo, PROTECT_MAIN);
+    expect((await check(repo, step)).policyAllows).toBe(false);
+    await accept(repo, { protectedBranches: ["trunk"] });
+    git(["symbolic-ref", "refs/heads/trunk", "refs/heads/main"], repo);
+    const byTrunk = await check(repo, step);
+    expect(byTrunk.policyAllows).toBe(false);
+    expect(byTrunk.branches).toEqual(expect.arrayContaining(["main", "trunk"]));
+  });
+
   it("protects a branch with no commit yet under a name that stands for it", async () => {
     const repo = gitPath(tempDir(), "work");
     git(["init", "-q", "-b", "main", repo], tempDir());

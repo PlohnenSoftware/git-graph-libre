@@ -277,7 +277,10 @@ const shortNames = (names: string[]) => [
  * The symbolic branch refs, each with the ref it stands for next; null when they
  * can't all be read. A listing omits one whose branch has no commit and says
  * only what it stands for in the end, so the loose files are read too: a
- * symbolic ref is never packed, and its file names the next ref.
+ * symbolic ref is never packed, and its file names the next ref. A repository
+ * that keeps its refs elsewhere (reftable) has no loose files — `.git/refs/heads`
+ * is a plain file there — so the listing is all that is read, and a stand-in of
+ * an unborn branch can be missed there.
  */
 async function symrefs(session: Session): Promise<Map<string, string> | null> {
   const found = new Map<string, string>();
@@ -289,7 +292,8 @@ async function symrefs(session: Session): Promise<Map<string, string> | null> {
     try {
       entries = fs.readdirSync(path.join(folder, at), { withFileTypes: true });
     } catch (error: unknown) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT" && at === "") break;
+      const { code } = error as NodeJS.ErrnoException;
+      if (at === "" && (code === "ENOENT" || code === "ENOTDIR")) break;
       return null;
     }
     for (const entry of entries) {
