@@ -612,7 +612,7 @@ describe.concurrent("check against the accepted rules", () => {
     expect(rulesOf(forced)).toContain("fact.rewrites-commits");
   });
 
-  it("judges every branch a root rewrite moves along", async () => {
+  it("judges a root rewrite by the branches it moves along, unless none move", async () => {
     const repo = freshRepo();
     await accept(repo, { protectedBranches: ["release"] });
     git(["branch", "-q", "release", "HEAD~1"], repo);
@@ -622,6 +622,10 @@ describe.concurrent("check against the accepted rules", () => {
     const moved = await check(repo, step);
     expect(moved.policyAllows).toBe(false);
     expect(moved.branches).toContain("release");
+    // A run whose branches stay where they are is judged on its own branch.
+    const still = await check(repo, { ...step, updateRefs: false });
+    expect(still.policyAllows).toBe(true);
+    expect(still.branches).not.toContain("release");
   });
 
   it("judges the branches that rebase.updateRefs moves along", async () => {
@@ -640,6 +644,10 @@ describe.concurrent("check against the accepted rules", () => {
     expect(moved.reasons).toContainEqual(
       expect.objectContaining({ message: expect.stringContaining("release is protected") })
     );
+    // The same step, run so that no branch moves along, is allowed.
+    const still = await check(repo, { ...step, updateRefs: false });
+    expect(still.policyAllows).toBe(true);
+    expect(still.branches).not.toContain("release");
   });
 
   it("judges the branch that is being rebased while HEAD is detached", async () => {

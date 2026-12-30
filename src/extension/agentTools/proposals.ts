@@ -342,10 +342,13 @@ export function createProposals(deps: ProposalDeps) {
       const agentRepo = await resolveRepo(repo, binary);
       if (agentRepo.bare || agentRepo.commonDir !== commonDir) return "failed";
       const forceRebase = !keepsCommits(entries, rangeCommits, base.commit);
+      // The run replaces Git's todo and passes `-c rebase.updateRefs=false`,
+      // so no other branch moves along, whatever the repository configures.
+      const facts = { forceRebase, updateRefs: false } as const;
       const step: Step =
         base.commit === null
-          ? { operation: "rebase", root: true, forceRebase }
-          : { operation: "rebase", target: base.commit, forceRebase };
+          ? { operation: "rebase", root: true, ...facts }
+          : { operation: "rebase", target: base.commit, ...facts };
       const checked = await checkStep(binary, agentRepo, step);
       if (checked.policyAllows) return null;
       const rules = [...new Set(checked.reasons.map((reason) => reason.rule))].join(", ");

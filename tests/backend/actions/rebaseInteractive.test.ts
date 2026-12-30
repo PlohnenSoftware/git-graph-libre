@@ -449,6 +449,37 @@ describe("runInteractiveRebase (real Git)", () => {
     expect(subjects(fixture.dir)).toEqual(["commit base", "commit B", "commit C"]);
   });
 
+  it("moves no branch along in a proposed run, whatever rebase.updateRefs says", async () => {
+    const fixture = makeRepo();
+    const [, a, b, c] = fixture.hashes as [string, string, string, string];
+    git(["config", "rebase.updateRefs", "true"], fixture.dir);
+    git(["branch", "mid", b], fixture.dir);
+    const records: GitCommandRecord[] = [];
+    const result = await rebase(
+      fixture,
+      [entry("reword", a, "A, reworded"), entry("pick", b), entry("pick", c)],
+      { proposed: { head: c, branch: "refs/heads/main", commentPrefix: "#" }, records }
+    );
+    expect(result.outcome).toBe("completed");
+    const run = records.find((record) => record.label === "rebase.interactive");
+    expect(run?.args).toContain("rebase.updateRefs=false");
+    expect(git(["rev-parse", "mid"], fixture.dir).trim()).toBe(b);
+  });
+
+  it("leaves rebase.updateRefs to the repository in the person's own run", async () => {
+    const fixture = makeRepo();
+    const [, a, b, c] = fixture.hashes as [string, string, string, string];
+    const records: GitCommandRecord[] = [];
+    const result = await rebase(
+      fixture,
+      [entry("reword", a, "A, reworded"), entry("pick", b), entry("pick", c)],
+      { records }
+    );
+    expect(result.outcome).toBe("completed");
+    const run = records.find((record) => record.label === "rebase.interactive");
+    expect(run?.args).not.toContain("rebase.updateRefs=false");
+  });
+
   it("runs an unchanged reword as a plain pick, with no amend and no message files", async () => {
     const fixture = makeRepo();
     const [, a, b, c] = fixture.hashes as [string, string, string, string];

@@ -17,6 +17,7 @@ import { resolveRepo } from "@/agent/repo";
 import { addTrust, removeTrust } from "@/agent/trust";
 import { validateTodo } from "@/backend/rebase/todo";
 import { canonicalizePath } from "@/backend/utils/git";
+import type { GitCommandRecord } from "@/backend/utils/gitRunner";
 import { createWindowChannel } from "@/extension/agentTools/channelServer";
 import {
   createProposals,
@@ -1352,6 +1353,50 @@ describe("the safety policy (AT10)", () => {
     expect(code).toBe(1);
     expect(envelope.error?.message).toContain("safety policy forbids");
     expect(page.shown).toEqual([]);
+  });
+
+  it("shows and runs a plan that rebase.updateRefs would refuse, moving no branch along", async () => {
+    const made = await trustedRepo();
+    // `release` points into the range; a plain rebase with updateRefs would
+    // rewrite it, but the proposed run replaces the todo, so it stays.
+    git(["branch", "release", made.hashes[0]], made.repo);
+    await acceptPolicy(made.repo, { protectedBranches: ["release"] });
+    git(["config", "rebase.updateRefs", "true"], made.repo);
+    const records: GitCommandRecord[] = [];
+    const { page, proposals } = await openWindow([made.repo], {
+      record: (record) => records.push(record)
+    });
+    const entries = planFor(made);
+    const { envelope } = await propose(made.repo, entries, "--base", made.base);
+    expect(envelope.error).toBeNull();
+    const [{ id }] = page.shown;
+    expect(await proposals.start(id, choice(entries))).toMatchObject({ outcome: "completed" });
+    expect(read(made.repo, "rev-parse", "release")).toBe(made.hashes[0]);
+    const run = records.find((record) => record.label === "rebase.interactive");
+    expect(run?.args).toContain("rebase.updateRefs=false");
+  });
+
+  it("shows a root plan when a protected branch lies in its range but does not move", async () => {
+    const made = await trustedRepo();
+    git(["switch", "-q", "-c", "topic"], made.repo);
+    commit(made.repo, "four.txt", "four");
+    const tip = headOf(made.repo);
+    await acceptPolicy(made.repo, { protectedBranches: ["main"] });
+    git(["config", "rebase.updateRefs", "true"], made.repo);
+    const { page, proposals } = await openWindow([made.repo]);
+    const whole = [
+      { action: "pick", hash: made.base },
+      { action: "pick", hash: made.hashes[0] },
+      { action: "pick", hash: made.hashes[1] },
+      { action: "pick", hash: made.hashes[2] },
+      { action: "reword", hash: tip, message: "four, better" }
+    ];
+    const { envelope } = await propose(made.repo, whole, "--root");
+    expect(envelope.error).toBeNull();
+    const [{ id }] = page.shown;
+    expect(await proposals.start(id, choice(whole))).toMatchObject({ outcome: "completed" });
+    expect(read(made.repo, "rev-parse", "main")).toBe(made.hashes[2]);
+    expect(messagesOf(made.repo)[0]).toBe("four, better");
   });
 
   it("refuses at the click when the policy forbids the plan by then", async () => {

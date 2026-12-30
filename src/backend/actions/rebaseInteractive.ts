@@ -201,6 +201,10 @@ const TIDY_EDITOR_COMMAND = `sh -c 'git stripspace --strip-comments <"$1" >"$1.g
  */
 function proposedConfig({ commentPrefix }: ProposedRun): string[] {
   return [
+    // The prepared todo replaces Git's own, so the `update-ref` lines that
+    // `rebase.updateRefs` would add are gone either way; saying so also
+    // keeps Git from writing them, and the policy is told the same fact.
+    ...["-c", "rebase.updateRefs=false"],
     ...["-c", "commit.cleanup=verbatim"],
     // Its diff would stay in a verbatim message.
     ...["-c", "commit.verbose=false"],

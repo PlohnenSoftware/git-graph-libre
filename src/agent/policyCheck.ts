@@ -78,6 +78,12 @@ export type Step =
        * interactive todo that changes history does (`--force-rebase`).
        */
       forceRebase?: boolean;
+      /**
+       * `false` when the run moves no other branch along, whatever
+       * `rebase.updateRefs` says — for example because it is run with
+       * `-c rebase.updateRefs=false`. Unset, the configuration decides.
+       */
+      updateRefs?: boolean;
     };
 
 export type Reason = {
@@ -991,13 +997,16 @@ async function resetFacts(
 
 /**
  * With `rebase.updateRefs`, the branches that point into the rebased commits
- * are moved along, so they are rewritten too.
+ * are moved along, so they are rewritten too. A step that runs with it off
+ * moves none, whatever the configuration says.
  */
 async function movedAlong(
   session: Session,
   tip: string,
-  upstream: string | null
+  upstream: string | null,
+  updateRefs: boolean | undefined
 ): Promise<string[]> {
+  if (updateRefs === false) return [];
   if (!(await isOn(session, "rebase.updateRefs"))) return [];
   const refs = await session.git([
     "for-each-ref",
@@ -1164,12 +1173,15 @@ async function rebaseFacts(
   }
   if (tree !== null) await rebaseLosses(session, tree, written);
   const own = branch === null ? [] : await namesOf(session, branch);
-  const along = keeps === true ? [] : await movedAlong(session, tip, upstreamOid);
+  const along = keeps === true ? [] : await movedAlong(session, tip, upstreamOid, step.updateRefs);
   session.limits.push(
     step.forceRebase === true
       ? "judged as a rebase that rewrites in place: which commits a todo drops or folds is the caller's fact"
       : "judged as a plain git rebase: --interactive, --force-rebase or --update-refs can change more"
   );
+  if (step.updateRefs === false) {
+    session.limits.push("judged with no branch moving along, as the step says");
+  }
   return {
     ...NO_FACTS,
     operation: "rebase",
