@@ -13,15 +13,13 @@ always_read: true
 
 # Near-Term Work Order
 
-**Release 1.15.1 (`2026-12-29`), prepared and tagged locally, not pushed.**
-Extension `1.15.1`, engine `2.0.4` (unchanged). It holds the ref badge overflow
-setting of #120 (pull request #172, its first part) and the two dropdown arrow
-fixes. SonarQube was `OK` on `4b88d89c` (coverage 96.3 %, one new issue,
-`readonly`, fixed afterwards). The maintainer skipped further scans, so the fix
-and the version bump were not scanned. 28 TypeScript tests failed on Windows in
-that run; they were not compared with `origin/main`. Pull request #172 is
-linked to #120, so pushing `main` closes the issue although the redundant
-remote `HEAD` setting is still to do.
+**Release 1.15.1 (`2026-12-30`), prepared on `main`, not tagged.** Extension
+`1.15.1`, engine `2.0.4` (unchanged). It holds the ref badge overflow setting
+of #120 (pull request #172, its first part), the two dropdown arrow fixes and
+the dialog fixes of pull request #173. SonarQube was `OK` on `e89750a8`, the
+last code change (coverage 97.2 %, no new issues). 28 TypeScript tests failed
+on Windows in that run; they were not compared by name with `origin/main`.
+The redundant remote `HEAD` setting of #120 is still to do.
 
 **Release 1.15.0 (`2026-12-28`), published.** Tagged `v1.15.0` at `8931501e`;
 extension `1.15.0`, engine `2.0.4`. The two macOS verification legs had no
