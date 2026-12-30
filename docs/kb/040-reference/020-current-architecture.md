@@ -26,6 +26,15 @@ The extension is already split into clean layers:
   still recorded through `runGitCommand`.
 - Backend actions: `src/backend/actions/*` contains small functions for branch,
   tag, merge, and commit operations.
+- Checkpoints: `src/backend/checkpoint/` saves a worktree's uncommitted work as
+  a tree under `refs/ggl/checkpoints/` and puts it back. `format.ts` says what
+  the tree holds and why something is refused, `state.ts` reads the worktree,
+  `store.ts` writes the tree, `plan.ts` decides what a restore touches and
+  `apply.ts` does it and can undo it; `actions/checkpoint.ts` and
+  `queries/checkpoints.ts` are what others call. Files go in and out as bytes,
+  past Git's filters and hooks, through `runGuardedGit`. A ref to a tree and not
+  to a commit stays out of every walk over all refs, in Git and in the engine,
+  so no reader filters it (`tests/backend/agent/checkpointViews.test.ts`).
 - Agent command: `src/agent/` is built to `out/ggl.js`, runs without VS Code
   and never imports `vscode`. `cli.ts` parses, `commands/index.ts` lists the
   commands (`commands/batch.ts` asks several at once), `mcp.ts` serves them as
@@ -47,6 +56,9 @@ The extension is already split into clean layers:
   (`src/agent/proposal.ts` parses it, strictly, on both sides), checks it
   against the window's own Git reads, shows it in the rebase editor, and runs
   it only for the person's click, after checking again (slice AT18).
+  `checkpointDialog.ts` asks before a checkpoint is saved, restored or deleted,
+  for the palette's commands and for a request from the channel (slice AT20);
+  its commands need neither the setting nor the trust list.
 - Message contracts: `src/types.ts` and `src/backend/types/*` define typed request
   and response payloads.
 - Webview bridge: `src/extension/webviewBridge.ts` maps messages between the

@@ -174,6 +174,10 @@ lists every feature, setting and command, with a search.
   keep, or hard)
 - **Stashes**: See stashes in a list above the graph, as rows beside the commit
   each was taken from, or both; apply, pop, drop, or branch from any of them
+- **Checkpoints**: **Save Checkpoint** (from the Command Palette) keeps a
+  worktree's staged, unstaged and untracked work as it is, without changing a
+  file, and **Restore Checkpoint** puts it back byte for byte; see
+  [Checkpoints](#checkpoints)
 - **Staging**: Click the uncommitted-changes row to stage and unstage files, or
   whole folders, by dragging them between the staged and unstaged panes;
   right-click the row to switch between the folder tree and a flat path list
@@ -217,13 +221,57 @@ lists every feature, setting and command, with a search.
 - **Devcontainer ready**: Works in remote and container environments
 - **Internationalization**: English, Dutch, Polish, zh-CN, and zh-TW
 
+## Checkpoints
+
+A checkpoint is a copy of one worktree's uncommitted work: what is staged, what
+is not, and untracked files. Use one before a change you may want to take back.
+The commands are in the Command Palette, under **Git Graph Libre**, and each of
+them asks in a dialog first:
+
+- **Save Checkpoint** changes no file, no branch and not the staging area. You
+  can say what it is for.
+- **Restore Checkpoint** puts the files and the staging area back as they were,
+  byte for byte. What is there now is saved as a checkpoint first, so that you
+  can go back. HEAD and the branches stay where they are, and untracked files
+  that the checkpoint doesn't know stay too.
+- **Delete Checkpoint** removes one, of any worktree of the repository.
+
+**Do not run `git push --mirror` in a repository with checkpoints.** Each one is
+a ref below `refs/ggl/checkpoints/` in your repository. An ordinary push, a
+fetch or a clone leaves these refs alone, but `git push --mirror` publishes
+them, with files that you never committed. The refs show up in no graph,
+search or statistics.
+
+**Not saved:** ignored files, changes that are only in an editor, file times,
+access lists, empty folders, and folders with a repository of their own, which
+the dialog counts. A checkpoint belongs to its worktree and folder: after you
+move the folder it can't be restored there.
+
+**Refused, with nothing changed:**
+
+- conflicts, or a rebase, merge, cherry-pick or revert in progress (for a
+  restore);
+- submodules that have changes or are at another commit;
+- files marked assume-unchanged, skip-worktree or intent-to-add;
+- a folder that is a link to a place outside the worktree, or a file name that
+  is not UTF-8;
+- more than 20,000 changed files or 512 MiB to store;
+- for a restore also: a file that Git ignores or a repository where the
+  checkpoint has a file, files with changes that are only in an editor, or
+  anything that changed since the dialog was opened.
+
+If a restore fails halfway, it puts back what it had changed and says so if that
+wasn't possible for a file. No hook runs, and no filter such as Git LFS changes
+the bytes. An agent can ask you to save or restore one; see `checkpoint` under
+"Run it from source".
+
 ## Command line for coding agents
 
 `ggl` answers questions about a repository for coding agents and scripts,
 without VS Code, on the command line or as an MCP server. It only reads your
-repositories. One command, `propose-rebase`, goes one step further: it shows
-a rebase plan in an open VS Code window, where only you can start it. It
-needs Git 2.36 or newer.
+repositories. Two commands go one step further: `propose-rebase` shows a
+rebase plan in an open VS Code window, and `checkpoint` asks there to save or
+restore a checkpoint. Only you can start either. It needs Git 2.36 or newer.
 
 ### Set it up from VS Code
 
@@ -267,8 +315,8 @@ the same text and writes nothing.
 open, with its folders and the version of the extension, and changes nothing.
 `ggl propose-rebase` sends a rebase plan to the one window that has the
 worktree open, and `ggl window proposal --id <id>` later says what became of
-it; see `propose-rebase` under "Run it from source". If no window has the
-worktree open, or several do, nothing is sent and the answer says so. Only
+it; see `propose-rebase` under "Run it from source". `ggl checkpoint save` and
+`ggl checkpoint restore` ask in the same way. If no window has the worktree open, or several do, nothing is sent and the answer says so. Only
 windows on the same system can be found: one in WSL, in a container or behind
 SSH is reached by the `ggl` that is installed there. A `ggl` in a sandbox that
 hides other processes can't see that a window is running. It passes over the
@@ -286,6 +334,8 @@ The window answers only about repositories on your trust list. What it receives 
 compared, never run or opened, and there are limits on size, time and number.
 A plan it is sent is read again in the window and checked against what Git
 says there; no request can start the rebase, only your click in the editor can.
+A request for a checkpoint shows a notification, and only your click in the
+dialog behind it saves or restores one.
 
 **What it protects against.**
 
@@ -302,8 +352,8 @@ says there; no request can start the rebase, only your click in the editor can.
 **What it does not protect against.**
 
 - *Other programs that you run.* They can read the first secret in the file,
-  ask the window and show you a rebase plan, just as they could run Git or
-  `ggl`. They cannot start the plan. A sandbox helps only if it hides that
+  ask the window and show you a rebase plan or a question about a checkpoint,
+  just as they could run Git or `ggl`. They cannot answer for you. A sandbox helps only if it hides that
   folder.
 - *Administrators*, root, and the Windows system account.
 - *Wide rights on your Windows profile.* Windows has no counterpart to the modes
@@ -339,6 +389,7 @@ node out/ggl.js policy           # then: policy accept, typed by you
 node out/ggl.js window status
 node out/ggl.js propose-rebase --base <rev> --entries '<JSON list>'   # or: --entries-file <file>, or --entries - for stdin
 node out/ggl.js window proposal --id <id from propose-rebase>
+node out/ggl.js checkpoint       # or: checkpoint save --label "why", checkpoint restore --id <id>
 ```
 
 - **`brief`** reports the branch or detached HEAD, upstream with commits ahead
@@ -514,6 +565,18 @@ node out/ggl.js window proposal --id <id from propose-rebase>
   refused, and whether the person changed it first. A plan holds at most 500
   commits and 64 KiB. Closing one pauses proposals for 30 seconds, and at
   most 5 are shown in 10 minutes. `batch` cannot ask this command.
+- **`checkpoint`** lists the repository's [checkpoints](#checkpoints), the newest
+  50, and says which belong to this worktree; that needs no open window.
+  `checkpoint save` and `checkpoint restore --id <id>` ask the person in the one
+  open window that has this worktree open, with a notification that opens the
+  same dialog as the commands. The answer only says that the person was asked.
+  `ggl window proposal --id` says what became of it, and its number is also that
+  of the checkpoint that the click makes: the saved one, or the one with what
+  was there before the restore. `--label` is one line of at most 100
+  characters, and the person sees it. What can't be done is refused before
+  anybody is asked. A request waits 10 minutes, one at a time; closing one
+  pauses them for 30 seconds, and at most 5 are shown in 10 minutes. No agent
+  can delete a checkpoint, and `batch` cannot ask this command.
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
   time, and gives each its own answer or error:
   `node out/ggl.js batch --questions '[{"command":"brief"}]'` (bash or
@@ -591,9 +654,10 @@ protection of your Git server for rules that must hold.
 
 `ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
 `conflicts`, `overlap`, `ancestry`, `contribution`, `handoff`, `changes`,
-`search`, `why`, `lost`, `check`, `window` and `propose-rebase` over stdin and
-stdout. All but the last are marked as reads; `propose-rebase` only shows a plan
-to the person, who starts it or closes it. Each call must name the repository in
+`search`, `why`, `lost`, `check`, `window`, `propose-rebase` and `checkpoint`
+over stdin and stdout. All but the last two are marked as reads;
+`propose-rebase` only shows a plan to the person, who starts it or closes it,
+and `checkpoint` lists checkpoints or asks the person for one. Each call must name the repository in
 `repo`, and there is no tool that gives trust or accepts a policy, so do that
 yourself first. The setup above shows the command with the launcher's path. From a
 checkout, for Claude Code:
