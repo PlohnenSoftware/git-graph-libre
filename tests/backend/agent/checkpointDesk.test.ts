@@ -61,6 +61,7 @@ type Person = {
   meanwhile: () => void | Promise<void>;
   label: string | undefined;
   picks: number | undefined;
+  tellFails?: boolean;
   seen: string[];
   items: PickItem<unknown>[];
 };
@@ -86,7 +87,10 @@ function personUi(person: Person): CheckpointUi {
     askLabel: async (isValid) =>
       person.label === undefined || isValid(person.label) ? person.label : "refused",
     busy: async (_message, work) => work(),
-    tell: (message) => see("tell", message),
+    tell: (message) => {
+      if (person.tellFails) throw new Error("no window");
+      see("tell", message);
+    },
     warn: (message) => see("warn", message)
   };
 }
@@ -265,6 +269,16 @@ describe("an agent's request", () => {
     expect(dialog).toContain("mirror");
     expect(done).toBe("tell: saved");
     expect((await listOf(repo)).checkpoints[0]).toMatchObject({ id, origin: "agent" });
+  });
+
+  it("is not called a failure when only the message about it fails", async () => {
+    const repo = await workingRepo();
+    const { person, log } = await openWindow([repo]);
+    person.tellFails = true;
+    const id = await asked(repo, "save");
+    expect(await settled(repo, id)).toMatchObject({ state: "completed", reason: null });
+    expect(checkpointRefs(repo)).toEqual([id]);
+    expect(log.join("\n")).toContain("could not be shown");
   });
 
   it("restores after the click, and keeps what was there under its number", async () => {

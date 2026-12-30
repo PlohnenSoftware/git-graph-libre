@@ -186,7 +186,11 @@ export function createCheckpoints(deps: CheckpointDeps) {
       return { state: "failed", reason: incomplete ? "incomplete" : null };
     }
     if (done === null) return CLOSED;
-    ui.tell(done);
+    try {
+      ui.tell(done);
+    } catch (error: unknown) {
+      deps.log(`[agentTools] a message could not be shown: ${String(error)}`);
+    }
     return { state: "completed", reason: null };
   }
 
