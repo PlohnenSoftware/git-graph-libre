@@ -206,8 +206,9 @@ async function withRecord(
   // Before the checkpoint is there, so that it is never there without this.
   await record([...earlier, safetyId]);
   try {
-    // The oldest has what was there before anything went wrong.
-    await work(earlier[0] ?? safetyId);
+    // Whoever was on the way back to an earlier one still is. For anybody else
+    // it is the new one that has what was there before.
+    await work(earlier.includes(id) ? id : safetyId);
   } catch (error: unknown) {
     // All is as it was, unless a file could not be put back.
     if (!(error instanceof RestoreIncomplete)) await record(earlier).catch(() => undefined);

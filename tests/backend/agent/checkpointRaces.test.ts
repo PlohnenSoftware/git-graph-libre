@@ -377,7 +377,7 @@ describe("a restore that is cut off", () => {
     const first = await cutOffAt(repo, id, "b.txt");
     fs.rmSync(lockOf(repo));
     const second = await cutOffAt(repo, first.safetyId, "a.txt");
-    // The first one has what was there before anything went wrong.
+    // Going back was tried and did not end: that is still the way.
     expect(second.lock).toContain(first.safetyId);
     const context = await contextOf(repo);
     expect(await unfinishedRestores(context)).toEqual([first.safetyId, second.safetyId]);
@@ -391,6 +391,21 @@ describe("a restore that is cut off", () => {
     expect(await expireLater(repo)).toEqual(HELD);
     await restore(repo, second.safetyId);
     expect(await unfinishedRestores(context)).toEqual([]);
+  });
+
+  it("names the newest way back when it was not on the way to an earlier one", async () => {
+    const { repo, id } = await changedRepo();
+    const first = await cutOffAt(repo, id, "b.txt");
+    fs.rmSync(lockOf(repo));
+    // Nobody went back, and work went on.
+    put(repo, "a.txt", "one, days later\n");
+    const second = await cutOffAt(repo, id, "b.txt");
+    expect(await refusalOf(restore(repo, id))).toEqual(["interrupted", second.safetyId]);
+    const unfinished = await unfinishedRestores(await contextOf(repo));
+    expect(unfinished).toEqual([first.safetyId, second.safetyId]);
+    fs.rmSync(lockOf(repo));
+    await restore(repo, second.safetyId);
+    expect(get(repo, "a.txt")).toBe("one, days later\n");
   });
 
   it("lets nothing expire while its record can't be read, and a restore still works", async () => {
