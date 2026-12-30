@@ -356,22 +356,25 @@ describe("a restore that fails halfway", () => {
     return { repo, id };
   }
 
-  it("puts everything back, whichever step it was", async () => {
-    // a.txt, folder/deep.txt and new.txt, then the index.
-    for (const step of [0, 1, 2, 3]) {
-      const { repo, id } = await moved();
-      const before = pictureOf(repo);
-      failAt(step, () => {
-        throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
-      });
-      await expect(restore(repo, id)).rejects.toThrow("disk full");
-      renames.before = null;
-      expect(pictureOf(repo), `step ${step}`).toEqual(before);
-      expect(fs.existsSync(path.join(gitDirOf(repo), "index.lock"))).toBe(false);
-      // What was there is kept all the same.
-      expect(checkpointRefs(repo)).toHaveLength(2);
-      await restore(repo, id);
-    }
+  it.each([
+    [0, "a.txt"],
+    [1, "folder/deep.txt"],
+    [2, "new.txt"],
+    [3, "index"]
+  ])("puts everything back when step %i fails, which is %s", async (step, name) => {
+    const { repo, id } = await moved();
+    const before = pictureOf(repo);
+    failAt(step, (to) => {
+      expect(to.replaceAll("\\", "/")).toMatch(new RegExp(`/${name}$`));
+      throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+    });
+    await expect(restore(repo, id)).rejects.toThrow("disk full");
+    renames.before = null;
+    expect(pictureOf(repo)).toEqual(before);
+    expect(fs.existsSync(path.join(gitDirOf(repo), "index.lock"))).toBe(false);
+    // What was there is kept all the same.
+    expect(checkpointRefs(repo)).toHaveLength(2);
+    await restore(repo, id);
   });
 
   it("does not write over a file that was changed at the last moment", async () => {
