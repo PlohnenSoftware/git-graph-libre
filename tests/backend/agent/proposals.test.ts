@@ -867,7 +867,8 @@ describe("the person's click", () => {
       proposal: id,
       state: "completed",
       reason: null,
-      edited: false
+      edited: false,
+      commit: null
     });
     const after = stateOf(repo);
     await expect(proposals.start(id, choice(entries))).rejects.toThrow("proposal.gone");

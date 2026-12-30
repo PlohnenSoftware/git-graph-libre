@@ -192,6 +192,6 @@
   "command.saveCheckpoint": "Save Checkpoint",
   "command.restoreCheckpoint": "Restore Checkpoint",
   "command.deleteCheckpoint": "Delete Checkpoint",
-  "config.agentTools.enabled": "Let coding agents use `ggl`: put it on the path of VS Code's terminals and offer its MCP server to VS Code's agents. Run **Git Graph Libre: Set Up Agent Tools** to choose the repositories it may read. Open windows then also listen for `ggl` on this computer. It can ask whether such a repository is open, propose a rebase, which runs only after you click **Start Rebase**, and ask you to save or restore a checkpoint.",
+  "config.agentTools.enabled": "Let coding agents use `ggl`: put it on the path of VS Code's terminals and offer its MCP server to VS Code's agents. Run **Git Graph Libre: Set Up Agent Tools** to choose the repositories it may read. Open windows then also listen for `ggl` on this computer. It can ask whether such a repository is open, propose a rebase or a commit, which runs only after you click **Start Rebase** or **Commit**, and ask you to save or restore a checkpoint.",
   "config.agentTools.enabled.title": "Agent tools"
 }

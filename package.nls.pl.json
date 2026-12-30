@@ -192,6 +192,6 @@
   "command.saveCheckpoint": "Zapisz punkt kontrolny",
   "command.restoreCheckpoint": "Przywróć punkt kontrolny",
   "command.deleteCheckpoint": "Usuń punkt kontrolny",
-  "config.agentTools.enabled": "Pozwól agentom programistycznym używać `ggl`: dodaj je do ścieżki terminali VS Code i udostępnij agentom VS Code jego serwer MCP. Uruchom **Git Graph Libre: Skonfiguruj narzędzia dla agentów**, aby wybrać repozytoria, które może czytać. Otwarte okna nasłuchują wtedy także `ggl` na tym komputerze. Może ono zapytać, czy takie repozytorium jest otwarte, zaproponować rebase, który zostanie wykonany dopiero po kliknięciu **Rozpocznij rebase**, i poprosić Cię o zapisanie lub przywrócenie punktu kontrolnego.",
+  "config.agentTools.enabled": "Pozwól agentom programistycznym używać `ggl`: dodaj je do ścieżki terminali VS Code i udostępnij agentom VS Code jego serwer MCP. Uruchom **Git Graph Libre: Skonfiguruj narzędzia dla agentów**, aby wybrać repozytoria, które może czytać. Otwarte okna nasłuchują wtedy także `ggl` na tym komputerze. Może ono zapytać, czy takie repozytorium jest otwarte, zaproponować rebase lub commit, który zostanie wykonany dopiero po kliknięciu **Rozpocznij rebase** lub **Zapisz commit**, i poprosić Cię o zapisanie lub przywrócenie punktu kontrolnego.",
   "config.agentTools.enabled.title": "Narzędzia dla agentów"
 }

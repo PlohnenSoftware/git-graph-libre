@@ -473,7 +473,11 @@ function parseCommitFile(
     parsed.push(found);
   }
   const renamed = oldPath !== null && newPath !== null && oldPath !== newPath;
-  const modeOnly = oldMode !== undefined && newMode !== undefined && oldMode !== newMode;
+  // In the agent's form a mode may name the change on its own; whether it
+  // differs from HEAD is settled against HEAD, not here.
+  const modeOnly = withBase
+    ? oldMode !== undefined && newMode !== undefined && oldMode !== newMode
+    : newMode !== undefined || oldMode !== undefined;
   if (parsed.length === 0 && !renamed && !modeOnly) {
     return `${where}: without hunks only a rename or a mode change changes anything`;
   }
@@ -671,11 +675,17 @@ export function settleCommitFiles(
     if (input.oldMode !== undefined && input.oldMode !== baseMode) {
       return `${where}: oldMode is ${input.oldMode}, HEAD has ${baseMode}.`;
     }
+    const settledNew = input.newPath === null ? null : (input.newMode ?? baseMode ?? "100644");
+    const renamed =
+      input.oldPath !== null && input.newPath !== null && input.oldPath !== input.newPath;
+    if (input.hunks.length === 0 && !renamed && settledNew === baseMode) {
+      return `${where}: without hunks only a rename or a mode change changes anything.`;
+    }
     files.push({
       oldPath: input.oldPath,
       newPath: input.newPath,
       oldMode: baseMode,
-      newMode: input.newPath === null ? null : (input.newMode ?? baseMode ?? "100644"),
+      newMode: settledNew,
       baseOid: base?.oid ?? null,
       baseMode,
       hunks: input.hunks

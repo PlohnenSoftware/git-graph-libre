@@ -283,8 +283,9 @@ one; see `checkpoint` under "Run it from source".
 `ggl` answers questions about a repository for coding agents and scripts,
 without VS Code, on the command line or as an MCP server. It only reads your
 repositories. Two commands go one step further: `propose-rebase` shows a
-rebase plan in an open VS Code window, and `checkpoint` asks there to save or
-restore a checkpoint. Only you can start either. It needs Git 2.36 or newer.
+rebase plan and `propose-commit` shows a commit in an open VS Code window, and
+`checkpoint` asks there to save or restore a checkpoint. Only you can start any
+of them. It needs Git 2.36 or newer.
 
 ### Set it up from VS Code
 
@@ -326,10 +327,12 @@ the same text and writes nothing.
 
 `ggl window status` tells whether an open VS Code window has the repository
 open, with its folders and the version of the extension, and changes nothing.
-`ggl propose-rebase` sends a rebase plan to the one window that has the
-worktree open, and `ggl window proposal --id <id>` later says what became of
-it; see `propose-rebase` under "Run it from source". `ggl checkpoint save` and
-`ggl checkpoint restore` ask in the same way. If no window has the worktree open, or several do, nothing is sent and the answer says so. Only
+`ggl propose-rebase` sends a rebase plan and `ggl propose-commit` sends a
+commit to the one window that has the worktree open, and
+`ggl window proposal --id <id>` later says what became of it; see both under
+"Run it from source". `ggl checkpoint save` and `ggl checkpoint restore` ask in
+the same way. If no window has the worktree open, or several do, nothing is sent
+and the answer says so. Only
 windows on the same system can be found: one in WSL, in a container or behind
 SSH is reached by the `ggl` that is installed there. A `ggl` in a sandbox that
 hides other processes can't see that a window is running. It passes over the
@@ -345,10 +348,10 @@ by which `ggl` checks the window before it names a repository. The secrets chang
 each time a window starts, and the file is deleted when it closes.
 The window answers only about repositories on your trust list. What it receives is
 compared, never run or opened, and there are limits on size, time and number.
-A plan it is sent is read again in the window and checked against what Git
-says there; no request can start the rebase, only your click in the editor can.
-A request for a checkpoint shows a notification, and only your click in the
-dialog behind it saves or restores one.
+A plan or commit it is sent is read again in the window and checked against
+what Git says there; no request can start it, only your click can. A request for
+a checkpoint shows a notification, and only your click in the dialog behind it
+saves or restores one.
 
 **What it protects against.**
 
@@ -365,7 +368,7 @@ dialog behind it saves or restores one.
 **What it does not protect against.**
 
 - *Other programs that you run.* They can read the first secret in the file,
-  ask the window and show you a rebase plan or a question about a checkpoint,
+  ask the window and show you a plan, a commit or a question about a checkpoint,
   just as they could run Git or `ggl`. They cannot answer for you. A sandbox helps only if it hides that
   folder.
 - *Administrators*, root, and the Windows system account.
@@ -401,7 +404,8 @@ node out/ggl.js check push --force-with-lease   # or: check commit, reset, rebas
 node out/ggl.js policy           # then: policy accept or policy revoke, typed by you
 node out/ggl.js window status
 node out/ggl.js propose-rebase --base <rev> --entries '<JSON list>'   # or: --entries-file <file>, or --entries - for stdin
-node out/ggl.js window proposal --id <id from propose-rebase>
+node out/ggl.js propose-commit --message '<message>' --files '<JSON list>'   # or: --files-file / --message-file <file>, or - for stdin
+node out/ggl.js window proposal --id <id from propose-rebase or propose-commit>
 node out/ggl.js checkpoint       # or: checkpoint save --label "why", checkpoint restore --id <id>
 ```
 
@@ -578,6 +582,34 @@ node out/ggl.js checkpoint       # or: checkpoint save --label "why", checkpoint
   refused, and whether the person changed it first. A plan holds at most 500
   commits and 64 KiB. Closing one pauses proposals for 30 seconds, and at
   most 5 are shown in 10 minutes. `batch` cannot ask this command.
+- **`propose-commit`** shows a commit in the one open window that has this
+  worktree open: the message, which you can change, and every hunk in full,
+  under a heading that says an agent proposed it and for which worktree,
+  branch and HEAD. `--message` is the whole message and `--files` a JSON list
+  of the files with their exact hunks against HEAD; `--message-file` and
+  `--files-file` read them from files and `-` from standard input, with the
+  same note about Windows PowerShell 5.1 as for a rebase plan. A file names
+  its path in HEAD (`oldPath`, null for a new file) and in the commit
+  (`newPath`, null for a deleted file), its modes when they change, and its
+  hunks as an `@@` line with its lines, each starting with a space, `+` or
+  `-`. Nothing else fits in a commit: no whole files, commands, editors or
+  Git options, and no binary files. The window reads it again itself and
+  refuses it when HEAD, the checked-out branch or a file in HEAD is not what
+  the hunks were made against, when the hunks do not apply to HEAD, when
+  another operation is running, when the repository's safety policy (see
+  below) forbids a commit here, or when another dialog or proposal is
+  already open; a rebase and a commit share the one desk, with the same
+  pause after a close. The answer only says that the commit is shown. Only
+  your click commits it, and the window then checks everything once more
+  and takes the hunks from its own record. The commit is made through an
+  index of its own, filled from the HEAD you saw, with an ordinary
+  `git commit`, so your hooks and signing run as for your own commit and
+  the message is stored as shown. What you have staged stays staged and
+  your files stay as they are; only the shown hunks are committed. As with a
+  rebase, a gap of a moment stays between the last check and Git reading
+  HEAD itself. `ggl window proposal --id` says what became of it, with the
+  new commit's ID once it is done. A commit holds at most 50 files and
+  4000 hunk lines. `batch` cannot ask this command.
 - **`checkpoint`** lists the repository's [checkpoints](#checkpoints), the newest
   50, and says which belong to this worktree; that needs no open window.
   `checkpoint save` and `checkpoint restore --id <id>` ask the person in the one
@@ -687,10 +719,11 @@ protection of your Git server for rules that must hold.
 
 `ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
 `conflicts`, `overlap`, `ancestry`, `contribution`, `handoff`, `changes`,
-`search`, `why`, `lost`, `check`, `window`, `propose-rebase` and `checkpoint`
-over stdin and stdout. All but the last two are marked as reads;
-`propose-rebase` only shows a plan to the person, who starts it or closes it,
-and `checkpoint` lists checkpoints or asks the person for one. Each call must name the repository in
+`search`, `why`, `lost`, `check`, `window`, `propose-rebase`, `propose-commit`
+and `checkpoint` over stdin and stdout. All but the last three are marked as
+reads; `propose-rebase` and `propose-commit` only show a plan or a commit to the
+person, who starts it or closes it, and `checkpoint` lists checkpoints or asks
+the person for one. Each call must name the repository in
 `repo`, and there is no tool that gives trust or accepts a policy, so do that
 yourself first. The setup above shows the command with the launcher's path. From a
 checkout, for Claude Code:

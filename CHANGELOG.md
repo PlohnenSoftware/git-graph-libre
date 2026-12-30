@@ -102,6 +102,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the worktree sets an age with `expireCheckpointsAfterDays`;
   `forbidCheckpoints` in it keeps agents from asking. See **Checkpoints** in the
   README.
+- **An agent can propose a commit for you to confirm.** `ggl propose-commit`
+  sends a commit (its message and exact hunks against HEAD; both can also come
+  from files or from standard input) to the open window that has the worktree
+  open, where a dialog shows the message, which you can change, and every hunk
+  in full. Nothing is committed until you click **Commit**, and the window
+  checks HEAD, the branch, the files in HEAD and your safety policy again at
+  that click: a commit made for another state, or one whose hunks no longer
+  apply, is refused and commits nothing. The commit is made through an index
+  of its own with an ordinary `git commit`, so your hooks and signing run as
+  for your own commit, and what you have staged stays staged.
+  `ggl window proposal --id` says what became of it, with the new commit's ID
+  once it is done.
 - **Lost work finder for coding agents.** `ggl lost` lists stashes, dropped
   ones too, and commits that no branch, tag or other ref holds any more, such as
   reset-away and amended ones, filtered by path, message or time, each with the

@@ -117,14 +117,24 @@ describe("the older lifecycle", () => {
       "check",
       "window",
       "propose-rebase",
+      "propose-commit",
       "checkpoint"
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.required).toContain("repo");
       expect(tool.inputSchema.additionalProperties).toBe(false);
-      const asks = ["propose-rebase", "checkpoint"].includes(tool.name);
+      const asks = ["propose-rebase", "propose-commit", "checkpoint"].includes(tool.name);
       expect(tool.annotations.readOnlyHint, tool.name).toBe(!asks);
     }
+    const commitProposal = tools.find((tool) => tool.name === "propose-commit");
+    expect(commitProposal?.description).toMatch(/only they can commit it.*never means that it ran/);
+    expect(commitProposal?.inputSchema.required).toEqual(["repo", "files"]);
+    expect(commitProposal?.inputSchema.properties.files).toMatchObject({
+      type: "array",
+      items: { additionalProperties: false }
+    });
+    expect(commitProposal?.inputSchema.properties).not.toHaveProperty("files-file");
+    expect(commitProposal?.inputSchema.properties).not.toHaveProperty("message-file");
     const proposal = tools.find((tool) => tool.name === "propose-rebase");
     expect(proposal?.description).toMatch(/only they can start it.*never means that it ran/);
     expect(proposal?.inputSchema.required).toEqual(["repo", "entries"]);

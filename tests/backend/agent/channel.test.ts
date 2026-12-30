@@ -216,15 +216,16 @@ describe("the messages", () => {
       "[]",
       "nonsense",
       "{}",
-      `{"protocol":2}`,
+      `{"protocol":3}`,
       `{"token":"${SECRET}"}`,
       `{"protocol":1,"token":"${SECRET}"}`,
-      `{"protocol":3,"token":"${SECRET}"}`,
-      `{"protocol":"2","token":"${SECRET}"}`,
-      `{"protocol":2,"token":"${SECRET.slice(1)}"}`,
-      `{"protocol":2,"token":["${SECRET}"]}`,
-      `{"protocol":2,"token":"${SECRET}","env":{}}`,
-      `{"protocol":2,"token":"${SECRET}","__proto__":{}}`
+      `{"protocol":2,"token":"${SECRET}"}`,
+      `{"protocol":4,"token":"${SECRET}"}`,
+      `{"protocol":"3","token":"${SECRET}"}`,
+      `{"protocol":3,"token":"${SECRET.slice(1)}"}`,
+      `{"protocol":3,"token":["${SECRET}"]}`,
+      `{"protocol":3,"token":"${SECRET}","env":{}}`,
+      `{"protocol":3,"token":"${SECRET}","__proto__":{}}`
     ]) {
       expect(isClientGreeting(wrong, secrets), wrong).toBe(false);
       expect(isWindowGreeting(wrong, secrets), wrong).toBe(false);
@@ -843,7 +844,7 @@ describe("files and names a crashed window left behind", () => {
     register("2".repeat(16), { token: "short" });
     register("3".repeat(16), { pid: -1 });
     register("4".repeat(16), { protocol: 1 });
-    register("5".repeat(16), { protocol: 3, token: undefined, pid: await deadPid() });
+    register("5".repeat(16), { protocol: 4, token: undefined, pid: await deadPid() });
     fs.writeFileSync(path.join(dir, `${"6".repeat(16)}.json`), "{");
     fs.writeFileSync(path.join(dir, `${"7".repeat(16)}.json`), "x".repeat(MAX_MESSAGE_BYTES + 1));
     fs.writeFileSync(path.join(dir, "name.json"), "{}");
