@@ -5,7 +5,7 @@
 FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS site
 WORKDIR /repo
 ENV ASTRO_TELEMETRY_DISABLED=1 COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml package.nls.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml package.nls.json README.md ./
 COPY website/package.json website/
 RUN corepack enable && pnpm install --frozen-lockfile --filter git-graph-libre-website
 COPY website/ website/

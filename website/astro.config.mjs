@@ -18,6 +18,7 @@ export default defineConfig({
       // without a redirect in sws.toml.
       sidebar: [
         { label: "Getting started", slug: "docs" },
+        { slug: "docs/features" },
         { label: "Guides", items: [{ slug: "docs/guides/issue-linking" }] },
         {
           label: "Reference",

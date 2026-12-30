@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Writes the settings and commands pages from the extension manifest, so they
-// cannot fall behind it. The pages are build output and are not committed.
+// Writes the features page from the README, and the settings and commands pages
+// from the extension manifest, so they cannot fall behind. The pages are build
+// output and are not committed.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const readText = (path) =>
+  readFileSync(new URL(path, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const readJson = (path) => JSON.parse(readText(path));
 const manifest = readJson("../../package.json");
 const strings = readJson("../../package.nls.json");
 
@@ -19,12 +22,31 @@ const text = (value = "") => {
 // Its pages are not committed, so a fresh checkout has no such directory.
 mkdirSync(new URL("../src/content/docs/docs/reference/", import.meta.url), { recursive: true });
 
-const page = (name, title, description, body) => {
+const page = (path, title, description, body) => {
   writeFileSync(
-    new URL(`../src/content/docs/docs/reference/${name}.md`, import.meta.url),
+    new URL(`../src/content/docs/docs/${path}.md`, import.meta.url),
     `---\ntitle: ${title}\ndescription: ${description}\n---\n\n${body.join("\n")}\n`
   );
 };
+
+// One heading per item of the README's list, so each feature has an address and
+// its own search result.
+const featureList = readText("../../README.md").split("\n## Features\n")[1]?.split("\n## ")[0];
+if (featureList === undefined) throw new Error("README.md has no Features section");
+const featureLines = featureList
+  .split(/^- /m)
+  .slice(1)
+  .flatMap((item) => {
+    const [, name, note, body] = /^\*\*(.+?)\*\*([^:]*):\s+(.+)$/s.exec(item) ?? [];
+    if (body === undefined) throw new Error(`unexpected feature in README.md: ${item}`);
+    return [`## ${name}${note}`, "", body.replace(/^ {2}/gm, "").trim(), ""];
+  });
+page("features", "Features", "Everything the extension can do.", [
+  "A short setting name such as `repository.order` stands for",
+  "`git-graph-libre.repository.order`. See [all settings](/docs/reference/settings/).",
+  "",
+  ...featureLines
+]);
 
 const groups = [manifest.contributes.configuration].flat();
 const settings = groups.flatMap((group) => Object.entries(group.properties));
@@ -41,15 +63,16 @@ for (const [key, setting] of settings.sort(([a], [b]) => a.localeCompare(b))) {
   }
   if (values.length > 0) settingLines.push("");
 }
-page("settings", "Settings", "Every setting of the extension.", settingLines);
+page("reference/settings", "Settings", "Every setting of the extension.", settingLines);
 
 const commandLines = ["| Command | ID |", "| --- | --- |"];
 for (const { command, title, category } of manifest.contributes.commands) {
   const name = category === undefined ? text(title) : `${text(category)}: ${text(title)}`;
   commandLines.push(`| ${name.replaceAll("|", "\\|")} | \`${command}\` |`);
 }
-page("commands", "Commands", "Every command of the extension.", commandLines);
+page("reference/commands", "Commands", "Every command of the extension.", commandLines);
 
+const features = featureLines.filter((line) => line.startsWith("## ")).length;
 console.log(
-  `reference: ${settings.length} settings, ${manifest.contributes.commands.length} commands`
+  `generated: ${features} features, ${settings.length} settings, ${manifest.contributes.commands.length} commands`
 );

@@ -11,9 +11,16 @@ description: Install Git Graph Libre and open the graph.
 - **VSCodium, Cursor, Gitpod, Theia:** install it from
   [Open VSX](https://open-vsx.org/extension/PlohnenSoftware/git-graph-libre).
 
+## Open the graph
+
+Open a folder that holds a Git repository, then press **Git Graph Libre** in the
+status bar, or run **View Git Graph (git log)** from the Command Palette. The
+first time, the extension asks whether it may send anonymous usage data. The
+graph opens once you have answered, whichever answer you give.
+
 ## Where to look
 
+- [All features](/docs/features/)
 - [Issue linking](/docs/guides/issue-linking/)
 - [All settings](/docs/reference/settings/)
 - [All commands](/docs/reference/commands/)
-- [Full feature list](https://github.com/PlohnenSoftware/git-graph-libre#features)
