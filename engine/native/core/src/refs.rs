@@ -12,10 +12,14 @@
 //!    `refs/remotes/<remote>/tags/*` created by an explicit fetch refspec — are peeled, because
 //!    only tags can point at something other than a commit.
 //!
-//! Every `refs/remotes/<remote>/…` entry is a remote branch, as the CLI shows it, with one
-//! exception: a `refs/remotes/<remote>/…/tags/<tag>` entry is a tag, displayed as `<remote>/<tag>`
-//! and mirrored under its bare `<tag>` (see `remote_tag_name`). That is what a fetch refspec such as
-//! `+refs/tags/*:refs/remotes/<remote>/tags/*` creates, and both backends show it as a tag.
+//! Every `refs/remotes/<remote>/…` entry of a configured remote is a remote branch, as the CLI shows
+//! it, with one exception: a `refs/remotes/<remote>/…/tags/<tag>` entry is a tag, displayed as
+//! `<remote>/<tag>` and mirrored under its bare `<tag>` (see `remote_tag_name`). That is what a fetch
+//! refspec such as `+refs/tags/*:refs/remotes/<remote>/tags/*` creates, and both backends show it as
+//! a tag.
+//!
+//! An entry no configured remote owns is an "other" ref ([`ggl_fsck::other_refs`]). Only the list of
+//! branch names has it, as `git branch --all` does.
 
 use std::collections::HashMap;
 
@@ -215,6 +219,8 @@ fn read_remote_refs(
         .map(|pattern| format!("*/{pattern}"))
         .collect();
 
+    let configured = ggl_fsck::Remotes::of(git);
+
     let platform = git.references().git_ctx("Could not read references")?;
     for mut reference in platform
         .prefixed("refs/remotes/")
@@ -231,6 +237,10 @@ fn read_remote_refs(
         let Some(hash) = remote_ref_hash(&mut reference) else {
             continue;
         };
+        if !configured.own(remote_ref.as_bytes()) {
+            branches.push(format!("remotes/{remote_ref}"));
+            continue;
+        }
 
         if let Some((name, tag)) = remote_tag_name(remote_ref) {
             // A refspec such as `+refs/tags/*:refs/remotes/<remote>/tags/*` mirrors every tag. The

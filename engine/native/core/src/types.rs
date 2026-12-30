@@ -445,9 +445,11 @@ pub struct LogOptions {
     /// Also start from every commit a reflog mentions (`git log --reflog`). Ignored when
     /// `branches` is set.
     pub include_commits_mentioned_by_reflogs: bool,
-    /// Also start from the commits that branches, tags and remotes do not lead to: the
-    /// unreachable ones and the ones only another ref holds, which are then named on their
-    /// commits. Ignored when `branches` is set.
+    /// Name the other refs on their commits, those outside heads, tags and the configured remotes,
+    /// and also start from them unless `branches` is set.
+    pub include_other_refs: bool,
+    /// Also start from the commits no ref leads to, ignored when `branches` is set. Together with
+    /// the two options above, which this one implies, that is every commit a graph hides.
     pub include_unreachable_commits: bool,
     pub only_follow_first_parent: bool,
     pub commit_ordering: CommitOrdering,

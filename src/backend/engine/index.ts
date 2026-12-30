@@ -491,6 +491,7 @@ async function readCommits(
       hiddenBranches: args.hiddenBranches,
       showTags: args.showTags,
       includeReflog: args.includeReflog,
+      includeOtherRefs: args.includeOtherRefs,
       includeUnreachableCommits: args.includeUnreachableCommits,
       onlyFollowFirstParent: args.onlyFollowFirstParent,
       commitOrdering: args.commitOrdering,

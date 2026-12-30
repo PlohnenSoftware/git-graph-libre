@@ -1495,6 +1495,7 @@ export function registerMessageHandlers(
       hiddenBranches: config.hideBranches(),
       showTags: msg.showTags,
       includeReflog: msg.includeReflog,
+      includeOtherRefs: msg.includeOtherRefs === true,
       includeUnreachableCommits: msg.includeUnreachableCommits,
       onlyFollowFirstParent: msg.onlyFollowFirstParent,
       commitOrdering: msg.commitOrdering,

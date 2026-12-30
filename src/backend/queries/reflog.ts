@@ -14,6 +14,7 @@ import type {
 } from "@/backend/types";
 import { type GitCommandRecorder, runGitRaw, runGitWithInput } from "@/backend/utils/gitRunner";
 import { toGitQueryError } from "@/backend/utils/queryError";
+import { loadRemoteNames, remoteTipArgs } from "@/backend/utils/remoteRefs";
 import { hasControlCharacter } from "@/backend/utils/string";
 
 const NUL = "\0";
@@ -415,6 +416,7 @@ async function readUnreachable(
   git: SimpleGit,
   repo: string,
   hashes: string[],
+  remotes: string[],
   record?: GitCommandRecorder
 ): Promise<Set<string>> {
   const stdout = await runGitRaw(git, {
@@ -427,7 +429,7 @@ async function readUnreachable(
       "--not",
       "--branches",
       "--tags",
-      "--remotes",
+      ...remoteTipArgs(remotes),
       "--"
     ],
     repo,
@@ -437,18 +439,18 @@ async function readUnreachable(
 }
 
 /**
- * The state of each commit on one reflog page: `reachable` from a branch,
- * tag or remote-tracking ref, `reflogOnly`, or `missing`. Read-only, and
- * separate from {@link loadReflog} the way `commitSignatures` is separate
- * from the graph load, so a page can show before its states arrive.
+ * The state of each commit on one reflog page: `reachable` from a branch or
+ * tag, or from a branch of a configured remote, `reflogOnly`, or `missing`.
+ * Read-only, and separate from {@link loadReflog} the way `commitSignatures`
+ * is separate from the graph load, so a page can show before its states arrive.
  *
  * Existence comes first, from one `git cat-file --batch-check` over the
  * page's hashes on stdin (the resolved Git binary `gitPath` feeds them,
  * as in `commitSignatures`): `rev-list` refuses a missing positive hash
  * outright, so only hashes Git calls a commit go on to the reachability
  * read. That read is one `git rev-list --no-walk=unsorted` per chunk with
- * the hashes as positive revs and `--not --branches --tags --remotes`: Git
- * prints exactly the given commits no such ref reaches. `HEAD` is not in
+ * the hashes as positive revs and `--not --branches --tags --remotes=<each>`:
+ * Git prints exactly the given commits no such ref reaches. `HEAD` is not in
  * that set, so a commit only a detached `HEAD` points at is `reflogOnly`.
  *
  * Names that are not full object hashes never reach Git, and an existing
@@ -478,8 +480,9 @@ export async function loadReflogEntryStates(
     );
     const kinds = new Map(kindChunks.flatMap((chunk) => [...chunk]));
     const commits = unique.filter((hash) => kinds.get(hash) === "commit");
+    const remotes = await loadRemoteNames(git, { label: "reflog.states.remotes", repo, record });
     const unreachableChunks = await Promise.all(
-      hashChunks(commits).map((chunk) => readUnreachable(git, repo, chunk, record))
+      hashChunks(commits).map((chunk) => readUnreachable(git, repo, chunk, remotes, record))
     );
     const unreachable = new Set(unreachableChunks.flatMap((chunk) => [...chunk]));
 

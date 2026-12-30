@@ -8,16 +8,16 @@ use gix::ObjectId;
 use gix::object::Kind;
 use gix_error::{Result, bail, message};
 
-/// Namespaces whose refs are not "other": heads, tags and remotes are drawn anyway, and the rest
-/// are Git's own bookkeeping (notes, background fetches and replacement objects).
-const NOT_OTHER: [&str; 6] = [
+/// Namespaces whose refs are not "other": heads and tags are drawn anyway, and the rest are Git's
+/// own bookkeeping (notes, background fetches and replacement objects).
+const NOT_OTHER: [&str; 5] = [
     "refs/heads/",
     "refs/tags/",
-    "refs/remotes/",
     "refs/notes/",
     "refs/prefetch/",
     "refs/replace/",
 ];
+const REMOTE_REFS: &[u8] = b"refs/remotes/";
 /// The newest stash. It is not "other" either: stashes have rows of their own.
 const STASH_REF: &str = "refs/stash";
 /// Namespaces each worktree keeps for itself; every other ref is shared between them.
@@ -96,14 +96,50 @@ fn commit_refs(
     Ok(found)
 }
 
-/// The refs outside heads, tags, remotes, the stash and Git's own bookkeeping, each with its full
-/// name and its commit. A tool's backup under `refs/original/` is one.
+/// The configured remotes. They decide which refs under `refs/remotes/` are remote-tracking refs:
+/// one that belongs to none of them is an "other" ref, as `git svn` leaves them.
+pub struct Remotes(Vec<Vec<u8>>);
+
+impl Remotes {
+    /// The remotes `git remote` lists. An empty section names none.
+    #[must_use]
+    pub fn of(git: &gix::Repository) -> Self {
+        let config = git.config_snapshot();
+        let sections = config.plumbing().sections_by_name("remote");
+        Self(
+            sections
+                .into_iter()
+                .flatten()
+                .filter(|section| section.body().num_values() > 0)
+                .filter_map(|section| section.header().subsection_name().map(|name| name.to_vec()))
+                .collect(),
+        )
+    }
+
+    /// Whether `refs/remotes/<below>` belongs to one of them. A remote's name may hold a slash.
+    #[must_use]
+    pub fn own(&self, below: &[u8]) -> bool {
+        self.0.iter().any(|remote| {
+            below
+                .strip_prefix(remote.as_slice())
+                .is_some_and(|rest| rest.starts_with(b"/"))
+        })
+    }
+}
+
+/// The refs outside heads, tags, the configured remotes, the stash and Git's own bookkeeping, each
+/// with its full name and its commit. A tool's backup under `refs/original/` is one, and so is a
+/// ref under `refs/remotes/` that no configured remote owns.
 pub fn other_refs(git: &gix::Repository) -> Result<Vec<(String, ObjectId)>> {
+    let remotes = Remotes::of(git);
     commit_refs(git, |name| {
         name != STASH_REF.as_bytes()
             && !NOT_OTHER
                 .iter()
                 .any(|prefix| name.starts_with(prefix.as_bytes()))
+            && !name
+                .strip_prefix(REMOTE_REFS)
+                .is_some_and(|below| remotes.own(below))
     })
 }
 

@@ -11,15 +11,8 @@
  * normalization reuse the CLI's own helpers, so both backends read the same
  * request by construction.
  *
- * The declines (each pinned by a test in `tests/backend/engine/commits.test.ts`):
- *
- * - reflog tips or unreachable-commit discovery on a show-all load: the CLI
- *   adds `--reflog` / runs `git fsck --unreachable`, and the engine has no
- *   equivalent for either. With explicit refs the CLI ignores both flags
- *   (early return before `--reflog`, no `fsck`), so those loads stay on the
- *   engine;
- * - a `--glob=` branch pattern: the engine's tip resolution silently skips
- *   revisions it cannot resolve instead of expanding the glob.
+ * One decline, pinned by a test in `tests/backend/engine/commits.test.ts`: a
+ * `--glob=` branch pattern, which the engine cannot expand.
  *
  * `topo` was a decline until the engine started from the newest tip and broke
  * ties the way git does (traversal by committer date, first found first, then
@@ -54,6 +47,7 @@ export type EngineLoadCommitsInput = {
   hiddenBranches?: string[];
   showTags?: boolean;
   includeReflog?: boolean;
+  includeOtherRefs?: boolean;
   includeUnreachableCommits?: boolean;
   onlyFollowFirstParent?: boolean;
   commitOrdering?: CommitOrdering;
@@ -131,7 +125,7 @@ export type EngineCommit = {
   tags: EngineCommitTag[];
   remotes: EngineCommitRemote[];
   stash: EngineCommitStash | null;
-  /** Refs outside heads, tags and remotes pointing here, without `refs/`; absent when none. */
+  /** Refs outside heads, tags and configured remotes pointing here, without `refs/`; absent when none. */
   others?: string[];
 };
 
@@ -397,6 +391,7 @@ export function buildLoadCommitsOptions(input: EngineLoadCommitsInput): string {
     showRemoteHeads: true,
     deferRemoteRefs: false,
     includeCommitsMentionedByReflogs: input.includeReflog === true,
+    includeOtherRefs: input.includeOtherRefs === true,
     includeUnreachableCommits: input.includeUnreachableCommits === true,
     onlyFollowFirstParent: input.onlyFollowFirstParent === true,
     commitOrdering: input.commitOrdering ?? "date",

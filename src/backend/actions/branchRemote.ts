@@ -5,7 +5,7 @@ import type { SimpleGit } from "simple-git";
 import { parseWorktreeList } from "@/backend/queries/worktrees";
 import type { ActionPayload, GitPushBranchMode } from "@/backend/types";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
-import { isMissingRemoteRefError } from "@/backend/utils/remoteRefs";
+import { isMissingRemoteRefError, loadRemoteNames } from "@/backend/utils/remoteRefs";
 import { mapSequential } from "@/backend/utils/sequential";
 
 type ActionInput<T extends keyof ActionPayloadByCommand> = ActionPayloadByCommand[T] & {
@@ -48,19 +48,7 @@ function parseRemoteBranch(remoteBranchRef: string, remotes: string[]): TrackedB
   throw new Error(`Unable to parse upstream branch ${remoteBranchRef}.`);
 }
 
-async function loadRemoteNames(git: SimpleGit, repo: string | null, record?: GitCommandRecorder) {
-  const stdout = await runGitRaw(git, {
-    label: "branchRemote.remotes",
-    kind: "action",
-    args: ["remote"],
-    repo,
-    record
-  });
-  return stdout
-    .split(/\r\n|\r|\n/g)
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
-}
+const REMOTES_READ = { label: "branchRemote.remotes", kind: "action" } as const;
 
 async function resolveBranchUpstream(
   git: SimpleGit,
@@ -86,7 +74,7 @@ async function resolveBranchUpstream(
     );
   }
 
-  const remotes = await loadRemoteNames(git, repo, record);
+  const remotes = await loadRemoteNames(git, { ...REMOTES_READ, repo, record });
   return parseRemoteBranch(upstream, remotes);
 }
 
@@ -181,7 +169,7 @@ export async function deleteRemoteBranch(
   record?: GitCommandRecorder
 ): Promise<void> {
   const repo = input.repo ?? null;
-  const remotes = await loadRemoteNames(git, repo, record);
+  const remotes = await loadRemoteNames(git, { ...REMOTES_READ, repo, record });
   if (!remotes.includes(input.remote)) {
     const { t } = await import("@/l10n");
     throw new Error(t("error.remoteNotConfigured", input.remote));

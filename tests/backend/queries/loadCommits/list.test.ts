@@ -291,40 +291,40 @@ describe("loadCommits", () => {
     }
   });
 
-  it("draws and labels refs outside branches, tags and remotes with unreachable commits only", async () => {
-    const backupRepo = makeRepo();
-    try {
-      const options = {
-        branchName: "",
-        maxCommits: 300,
-        showRemoteBranches: false,
-        hard: false,
-        dateType: "Author Date",
-        showUncommittedChanges: false
-      } as const;
-      fs.writeFileSync(path.join(backupRepo, "backup"), "backup");
-      git(["add", "."], backupRepo);
-      git(["commit", "-m", "kept by a backup ref"], backupRepo);
-      const backupHash = cp
-        .execFileSync("git", ["rev-parse", "HEAD"], { cwd: backupRepo, encoding: "utf8" })
-        .trim();
-      git(["update-ref", "refs/backup/main", backupHash], backupRepo);
-      git(["reset", "--hard", "HEAD~1"], backupRepo);
+  it.each(["includeOtherRefs", "includeUnreachableCommits"])(
+    "draws and labels refs outside branches, tags and remotes with %s",
+    async (option) => {
+      const backupRepo = makeRepo();
+      try {
+        const options = {
+          branchName: "",
+          maxCommits: 300,
+          showRemoteBranches: false,
+          hard: false,
+          dateType: "Author Date",
+          showUncommittedChanges: false
+        } as const;
+        fs.writeFileSync(path.join(backupRepo, "backup"), "backup");
+        git(["add", "."], backupRepo);
+        git(["commit", "-m", "kept by a backup ref"], backupRepo);
+        const backupHash = cp
+          .execFileSync("git", ["rev-parse", "HEAD"], { cwd: backupRepo, encoding: "utf8" })
+          .trim();
+        git(["update-ref", "refs/backup/main", backupHash], backupRepo);
+        git(["reset", "--hard", "HEAD~1"], backupRepo);
 
-      const plain = await loadCommits(simpleGit(backupRepo), options);
-      expect(plain.commits.some((commit) => commit.hash === backupHash)).toBe(false);
+        const plain = await loadCommits(simpleGit(backupRepo), options);
+        expect(plain.commits.some((commit) => commit.hash === backupHash)).toBe(false);
 
-      const searched = await loadCommits(simpleGit(backupRepo), {
-        ...options,
-        includeUnreachableCommits: true
-      });
-      expect(searched.commits.find((commit) => commit.hash === backupHash)?.refs).toEqual([
-        { hash: backupHash, name: "backup/main", type: "other" }
-      ]);
-    } finally {
-      fs.rmSync(backupRepo, { recursive: true, force: true });
+        const searched = await loadCommits(simpleGit(backupRepo), { ...options, [option]: true });
+        expect(searched.commits.find((commit) => commit.hash === backupHash)?.refs).toEqual([
+          { hash: backupHash, name: "backup/main", type: "other" }
+        ]);
+      } finally {
+        fs.rmSync(backupRepo, { recursive: true, force: true });
+      }
     }
-  });
+  );
 
   it("does not scan for unreachable objects when refs are explicitly filtered", async () => {
     const records: GitCommandRecord[] = [];
@@ -632,9 +632,7 @@ describe("loadCommits", () => {
     const allRefs = result.commits.flatMap((c) => c.refs);
     expect(allRefs.some((r) => r.type === "remote" && r.name.startsWith("origin/"))).toBe(false);
     const logRecord = records.find((record) => record.label === "loadCommits.log");
-    expect(logRecord?.args).toEqual(
-      expect.arrayContaining(["--exclude=refs/remotes/origin/*", "--remotes"])
-    );
+    expect(logRecord?.args.some((arg) => arg.startsWith("--remotes"))).toBe(false);
   });
 
   it("hides branches by name and glob, but never the checked-out one", async () => {
@@ -649,6 +647,7 @@ describe("loadCommits", () => {
         .toString()
         .trim();
       git(["checkout", "main"], hiddenRepo);
+      git(["remote", "add", "origin", "https://example.invalid/repo.git"], hiddenRepo);
       git(["update-ref", "refs/remotes/origin/gh-pages", pagesHash], hiddenRepo);
       git(["branch", "dependabot/npm/foo"], hiddenRepo);
 
@@ -679,7 +678,7 @@ describe("loadCommits", () => {
           "--branches",
           "--exclude=*/gh-pages",
           "--exclude=*/dependabot/*",
-          "--remotes"
+          "--remotes=origin"
         ])
       );
 

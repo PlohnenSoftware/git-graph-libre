@@ -84,8 +84,13 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
         Vec::new()
     };
 
+    let others = if includes_other_refs(options) {
+        other_refs(repo)?
+    } else {
+        Vec::new()
+    };
     let hidden = if searches_hidden_commits(options) {
-        hidden_commits(repo, options, &stashes)?
+        hidden_commits(repo, options, &others, &stashes)?
     } else {
         Hidden::default()
     };
@@ -150,7 +155,7 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
         .collect();
 
     // Before the stash rows: those carry no ref labels.
-    name_other_refs(&hidden.others, &mut commits);
+    name_other_refs(&others, &mut commits);
     insert_uncommitted_row(repo, options, &snapshot.ref_data, &mut commits)?;
     insert_stashes(&stashes, &mut commits);
     annotate_refs(&snapshot.ref_data, options, &mut commits);
@@ -261,42 +266,59 @@ fn resolve_tips(
 struct Hidden {
     /// The commits the reflogs name.
     logged: Vec<gix::ObjectId>,
-    /// The unreachable commits, and those of the `others`.
+    /// The unreachable commits, and those of the other refs.
     searched: Vec<gix::ObjectId>,
-    /// The full name and commit of every ref outside heads, tags and remotes.
-    others: Vec<(String, gix::ObjectId)>,
     /// The stash commits and what Git keeps behind them, which the walk may meet.
     stashed: HashSet<String>,
+}
+
+/// Whether this load names the other refs. The option for unreachable commits stands for every
+/// hidden commit, those only another ref or a reflog holds included.
+fn includes_other_refs(options: &LogOptions) -> bool {
+    options.include_other_refs || options.include_unreachable_commits
+}
+
+fn includes_reflogs(options: &LogOptions) -> bool {
+    options.include_commits_mentioned_by_reflogs || options.include_unreachable_commits
 }
 
 /// Whether this load also starts from commits no branch, tag or remote leads to. A load of chosen
 /// branches walks from those alone.
 fn searches_hidden_commits(options: &LogOptions) -> bool {
-    options.branches.is_none()
-        && (options.include_commits_mentioned_by_reflogs || options.include_unreachable_commits)
+    options.branches.is_none() && (includes_reflogs(options) || includes_other_refs(options))
+}
+
+fn search_failed(error: impl std::fmt::Display) -> Error {
+    Error::unsupported(format!("Could not search for hidden commits: {error}"))
+}
+
+/// The full name and commit of every ref outside heads, tags and the configured remotes.
+fn other_refs(repo: &Repo) -> Result<Vec<(String, gix::ObjectId)>> {
+    ggl_fsck::other_refs(&repo.borrow()).map_err(search_failed)
 }
 
 /// Search for the commits no branch, tag or remote leads to.
 ///
 /// Any doubt is Git's to answer (`Unsupported`): the command line shows the graph without what it
 /// could not search, and the walk here would stop short at a parent that is not there.
-fn hidden_commits(repo: &Repo, options: &LogOptions, stashes: &[GitStash]) -> Result<Hidden> {
+fn hidden_commits(
+    repo: &Repo,
+    options: &LogOptions,
+    others: &[(String, gix::ObjectId)],
+    stashes: &[GitStash],
+) -> Result<Hidden> {
     let mut hidden = Hidden::default();
     let git = repo.borrow();
-    let failed =
-        |error| Error::unsupported(format!("Could not search for hidden commits: {error}"));
-    if options.include_commits_mentioned_by_reflogs {
-        hidden.logged = ggl_fsck::reflog_tips(&git).map_err(failed)?;
+    if includes_reflogs(options) {
+        hidden.logged = ggl_fsck::reflog_tips(&git).map_err(search_failed)?;
     }
     if options.include_unreachable_commits {
-        let mut found = ggl_fsck::unreachable_commits(&git, false).map_err(failed)?;
-        hidden.others = ggl_fsck::other_refs(&git).map_err(failed)?;
-        found.extend(hidden.others.iter().map(|(_, id)| *id));
-        // Commits of one second, as a stash and what is behind it are, keep the order of the
-        // tips. Neither the object database nor `git fsck` has one, so both backends sort.
-        found.sort_unstable();
-        hidden.searched = found;
+        hidden.searched = ggl_fsck::unreachable_commits(&git, false).map_err(search_failed)?;
     }
+    hidden.searched.extend(others.iter().map(|(_, id)| *id));
+    // Commits of one second, as a stash and what is behind it are, keep the order of the tips.
+    // Neither the object database nor `git fsck` has one, so both backends sort.
+    hidden.searched.sort_unstable();
     if [&hidden.logged, &hidden.searched]
         .into_iter()
         .any(|tips| ggl_fsck::has_missing_parent(&git, tips))
@@ -350,7 +372,8 @@ fn without_stash_commits(
         .collect()
 }
 
-/// Name each ref of `others` on the commit it points at.
+/// Name each ref of `others` on the commit it points at. A remote-tracking ref stays one, though no
+/// remote owns it: the page offers to delete it locally.
 fn name_other_refs(others: &[(String, gix::ObjectId)], commits: &mut [GitCommit]) {
     if others.is_empty() {
         return;
@@ -362,8 +385,16 @@ fn name_other_refs(others: &[(String, gix::ObjectId)], commits: &mut [GitCommit]
         .collect();
     for (name, id) in others {
         if let Some(&index) = lookup.get(&id.to_string()) {
-            let short = name.strip_prefix("refs/").unwrap_or(name);
-            commits[index].others.push(short.to_string());
+            let commit = &mut commits[index];
+            if let Some(tracking) = name.strip_prefix("refs/remotes/") {
+                commit.remotes.push(GitCommitRemote {
+                    name: tracking.to_string(),
+                    remote: None,
+                });
+            } else {
+                let short = name.strip_prefix("refs/").unwrap_or(name);
+                commit.others.push(short.to_string());
+            }
         }
     }
 }

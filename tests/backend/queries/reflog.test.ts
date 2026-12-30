@@ -792,8 +792,9 @@ describe("loadReflogEntryStates", () => {
     expect(result.states[deletedBranchTip]).toBe("reflogOnly");
   });
 
-  it("counts a tag or a remote-tracking ref as reachable", async () => {
+  it("counts a tag or a branch of a configured remote as reachable", async () => {
     const dir = initRepo();
+    run(["remote", "add", "origin", "https://example.invalid/repo.git"], dir);
     commitFile(dir, "a");
 
     run(["checkout", "-q", "-b", "tagged"], dir);
@@ -815,6 +816,11 @@ describe("loadReflogEntryStates", () => {
       states: { [taggedOnly]: "reachable", [remoteOnly]: "reachable" },
       error: null
     });
+
+    // Without the remote its leftover ref is hidden from the graph, and so is the commit.
+    run(["config", "--remove-section", "remote.origin"], dir);
+    const orphaned = await loadReflogEntryStates(reader(dir), dir, [remoteOnly], "git");
+    expect(orphaned.states).toEqual({ [remoteOnly]: "reflogOnly" });
   });
 
   it("reports a pruned object as missing", async () => {
@@ -840,6 +846,7 @@ describe("loadReflogEntryStates", () => {
     const dir = initRepo();
     commitFile(dir, "a");
     const tip = head(dir);
+    run(["remote", "add", "origin", "https://example.invalid/repo.git"], dir);
     const blob = run(["rev-parse", "HEAD:a"], dir).trim();
     const records: GitCommandRecord[] = [];
 
@@ -857,7 +864,7 @@ describe("loadReflogEntryStates", () => {
     expect(reachability?.args).toContain("--not");
     expect(reachability?.args).toContain("--branches");
     expect(reachability?.args).toContain("--tags");
-    expect(reachability?.args).toContain("--remotes");
+    expect(reachability?.args).toContain("--remotes=origin");
     expect(reachability?.args.filter((arg) => arg === tip)).toHaveLength(1);
   });
 

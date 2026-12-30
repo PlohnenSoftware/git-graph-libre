@@ -22,8 +22,7 @@ import {
 import {
   branchExcludeArgs,
   type HiddenBranchMatcher,
-  hiddenBranchMatcher,
-  remoteBranchExcludeArgs
+  hiddenBranchMatcher
 } from "@/backend/utils/hiddenBranches";
 import {
   authorArgs,
@@ -32,7 +31,12 @@ import {
   selectedLogRefs
 } from "@/backend/utils/logFilters";
 import { toGitQueryError } from "@/backend/utils/queryError";
-import { isHiddenRemoteRef, remoteExcludeArgs } from "@/backend/utils/remoteRefs";
+import {
+  belongsToRemote,
+  isHiddenRemoteRef,
+  loadRemoteNames,
+  remoteTipArgs
+} from "@/backend/utils/remoteRefs";
 import type { WorktreeReader } from "./loadBranches";
 import { loadStashes } from "./stashes";
 import { discoverUnreachableCommitHashes } from "./unreachableCommits";
@@ -68,6 +72,9 @@ type LoadCommitsInput = {
   hiddenBranches?: string[];
   showTags?: boolean;
   includeReflog?: boolean;
+  /** Also start from, and name, the refs outside heads, tags and the configured remotes. */
+  includeOtherRefs?: boolean;
+  /** Show every hidden commit: the unreachable ones, and what the two options above show. */
   includeUnreachableCommits?: boolean;
   onlyFollowFirstParent?: boolean;
   commitOrdering?: CommitOrdering;
@@ -107,7 +114,8 @@ type GitLogOptions = {
   authors: string[] | null;
   useMailmap: boolean;
   maxCommits: number;
-  showRemoteBranches: boolean;
+  /** The configured remotes whose branches are tips; none when they are not shown. */
+  remotes: string[];
   hiddenRemotes?: string[];
   hiddenBranches?: string[];
   showTags: boolean;
@@ -219,33 +227,45 @@ export function toGitRef(
 const notOtherRefPrefixes = [
   "refs/heads/",
   "refs/tags/",
-  remoteRefPrefix,
   "refs/notes/",
   "refs/prefetch/",
   "refs/replace/"
 ];
 
 /**
- * A label for a ref outside heads, tags and remotes, such as a tool's backup
- * under `refs/original/`; null for every other ref. The stash has rows of its
- * own. The engine applies the same rule.
+ * Whether a ref is outside heads, tags and the configured `remotes`, such as a
+ * tool's backup under `refs/original/`, or a `refs/remotes/pr/1` that no remote
+ * `pr` owns. The stash has rows of its own. The engine applies the same rule.
  */
-function toOtherRef({ objectHash, peeledHash, refName }: ParsedRefRecord): GitRef | null {
-  if (refName === "refs/stash" || notOtherRefPrefixes.some((p) => refName.startsWith(p))) {
-    return null;
-  }
-  return { hash: peeledHash || objectHash, name: refName.substring(5), type: "other" };
+export function isOtherRef(refName: string, remotes: readonly string[]): boolean {
+  if (refName.startsWith(remoteRefPrefix)) return !belongsToRemote(refName, remotes);
+  return refName !== "refs/stash" && !notOtherRefPrefixes.some((p) => refName.startsWith(p));
+}
+
+/**
+ * A remote-tracking ref stays one, though no remote owns it: the page offers to
+ * delete it locally.
+ */
+function toOtherRef({ objectHash, peeledHash, refName }: ParsedRefRecord): GitRef {
+  const hash = peeledHash || objectHash;
+  return refName.startsWith(remoteRefPrefix)
+    ? { hash, name: refName.substring(remoteRefPrefix.length), type: "remote" }
+    : { hash, name: refName.substring(5), type: "other" };
 }
 
 /** Which refs a listing without patterns keeps, besides the branches. */
 type RefScope = { tags: boolean; remotes: boolean; others: boolean };
 
+/** `others` are those of the `refs` that a graph hides unless asked, whatever their type. */
+type LoadedRefs = GitRefData & { others: ReadonlySet<GitRef> };
+
 function parseRefLines(
   stdout: string,
+  remotes: string[],
   hiddenRemotes: string[] | undefined,
   hiddenBranches: HiddenBranchMatcher,
   scope: RefScope
-): GitRef[] {
+): Pick<LoadedRefs, "refs" | "others"> {
   const records: ParsedRefRecord[] = [];
   const localTagObjects = new Map<string, string>();
   for (const line of stdout.split(eolRegex)) {
@@ -253,34 +273,42 @@ function parseRefLines(
     const record = parseRefRecord(line);
     if (record === null) continue;
     if (!scope.tags && record.refName.startsWith("refs/tags/")) continue;
-    if (!scope.remotes && record.refName.startsWith(remoteRefPrefix)) continue;
     records.push(record);
     if (record.refName.startsWith("refs/tags/")) {
       localTagObjects.set(record.refName.substring(10), record.objectHash);
     }
   }
   const refs: GitRef[] = [];
+  const others = new Set<GitRef>();
   for (const record of records) {
+    if (isOtherRef(record.refName, remotes)) {
+      if (scope.others) {
+        const other = toOtherRef(record);
+        refs.push(other);
+        others.add(other);
+      }
+      continue;
+    }
+    if (!scope.remotes && record.refName.startsWith(remoteRefPrefix)) continue;
     // Without the tag scan the local tags are unknown, and the engine shows no
     // tags at all then, so neither backend shows a remote-tracking one.
     if (!scope.tags && remoteTagNames(record.refName) !== null) continue;
-    const ref =
-      toGitRef(record, hiddenRemotes, localTagObjects, hiddenBranches) ??
-      (scope.others ? toOtherRef(record) : null);
+    const ref = toGitRef(record, hiddenRemotes, localTagObjects, hiddenBranches);
     if (ref !== null) refs.push(ref);
   }
-  return refs;
+  return { refs, others };
 }
 
 async function getRefs(
   git: SimpleGit,
   showRemoteBranches: boolean,
+  remotes: Promise<string[]>,
   hiddenRemotes: string[] | undefined,
   hiddenBranches: string[] | undefined,
   showTags: boolean,
   withOtherRefs: boolean,
   context: GitQueryContext
-): Promise<QueryValue<GitRefData>> {
+): Promise<QueryValue<LoadedRefs>> {
   try {
     const refsArgs = ["for-each-ref", `--format=${buildRefFormat()}`];
     // Other refs have no pattern of their own: list everything and sort it out.
@@ -289,7 +317,8 @@ async function getRefs(
       if (showTags) refsArgs.push("refs/tags");
       if (showRemoteBranches) refsArgs.push("refs/remotes");
     }
-    const [headStdout, refsStdout] = await Promise.all([
+    const [remoteNames, headStdout, refsStdout] = await Promise.all([
+      remotes,
       runGitRaw(git, {
         label: "loadCommits.head",
         args: ["rev-parse", "--verify", "HEAD"],
@@ -306,17 +335,19 @@ async function getRefs(
     return {
       value: {
         head: headStdout.trim() || null,
-        refs: parseRefLines(refsStdout, hiddenRemotes, hiddenBranchMatcher(hiddenBranches), {
-          tags: showTags,
-          remotes: showRemoteBranches,
-          others: withOtherRefs
-        })
+        ...parseRefLines(
+          refsStdout,
+          remoteNames,
+          hiddenRemotes,
+          hiddenBranchMatcher(hiddenBranches),
+          { tags: showTags, remotes: showRemoteBranches, others: withOtherRefs }
+        )
       },
       error: null
     };
   } catch (error: unknown) {
     return {
-      value: { head: null, refs: [] },
+      value: { head: null, refs: [], others: new Set() },
       error: toGitQueryError(error, "Unable to load refs")
     };
   }
@@ -339,7 +370,7 @@ function buildLogArgs(
     authors,
     useMailmap,
     maxCommits,
-    showRemoteBranches,
+    remotes,
     hiddenRemotes,
     hiddenBranches,
     showTags,
@@ -368,12 +399,7 @@ function buildLogArgs(
   // explicit HEAD above still walks the checked-out branch's history, hidden or not.
   args.push("--ignore-missing", "HEAD", ...branchExcludeArgs(hiddenBranches), "--branches");
   if (showTags) args.push("--tags");
-  if (showRemoteBranches)
-    args.push(
-      ...remoteExcludeArgs(hiddenRemotes),
-      ...remoteBranchExcludeArgs(hiddenBranches),
-      "--remotes"
-    );
+  args.push(...remoteTipArgs(remotes, hiddenRemotes, hiddenBranches));
   // Git lists commits of one second in the order it is given them, so these come
   // last however they are passed. The engine keeps the same order.
   if (includeReflog) args.push("--reflog");
@@ -578,8 +604,10 @@ export async function loadCommits(
     legacyBranchName: input.branchName,
     tags: selectedTags
   });
-  const includeReflog = input.includeReflog === true;
+  // The setting for unreachable commits stands for every hidden commit.
   const includeUnreachableCommits = input.includeUnreachableCommits === true;
+  const includeReflog = includeUnreachableCommits || input.includeReflog === true;
+  const withOtherRefs = includeUnreachableCommits || input.includeOtherRefs === true;
   const onlyFollowFirstParent = input.onlyFollowFirstParent === true;
   const commitOrdering = input.commitOrdering ?? "date";
   const context: GitQueryContext = {
@@ -589,38 +617,46 @@ export async function loadCommits(
     readWorktrees: input.readWorktrees
   };
 
-  // "Unreachable" means reached by no branch, tag or remote, so a load of all
-  // refs with it on also starts from, and labels, the other refs.
-  const withOtherRefs = includeUnreachableCommits && refs === null;
+  // Which refs under `refs/remotes/` are remote branches depends on them.
+  const remotesPromise =
+    showRemoteBranches || withOtherRefs
+      ? loadRemoteNames(git, {
+          label: "loadCommits.remotes",
+          repo: context.repo,
+          record: context.record
+        })
+      : Promise.resolve([]);
   const refsPromise = getRefs(
     git,
     showRemoteBranches,
+    remotesPromise,
     hiddenRemotes,
     hiddenBranches,
     showTags || selectedTags !== null,
     withOtherRefs,
     context
   );
-  const [unreachableHashes, worktreeHeadTips, otherRefTips, stashResult] = await Promise.all([
-    getUnreachableCommitHashes(includeUnreachableCommits, refs, context),
-    getOtherWorktreeHeadTips(git, refs, context),
-    withOtherRefs
-      ? refsPromise.then((result) =>
-          result.value.refs.filter((ref) => ref.type === "other").map((ref) => ref.hash)
-        )
-      : [],
-    loadStashGraphData(git, input, context)
-  ]);
+  const [remotes, unreachableHashes, worktreeHeadTips, otherRefTips, stashResult] =
+    await Promise.all([
+      // `getRefs` reports a failure; the page then comes without remote branches.
+      showRemoteBranches ? remotesPromise.catch(() => []) : [],
+      getUnreachableCommitHashes(includeUnreachableCommits, refs, context),
+      getOtherWorktreeHeadTips(git, refs, context),
+      withOtherRefs && refs === null
+        ? refsPromise.then((result) => [...result.value.others].map((ref) => ref.hash))
+        : [],
+      loadStashGraphData(git, input, context)
+    ]);
   // A stash has a row of its own. A walk that reaches the stash commits would
   // draw them, and what Git keeps behind them, a second time.
-  const searchesHidden = refs === null && (includeReflog || includeUnreachableCommits);
+  const searchesHidden = refs === null && (includeReflog || withOtherRefs);
   const behindStashes = new Set(searchesHidden ? stashResult.behind : []);
   // A stash row hangs off its base, which no branch may hold any more.
   const stashBases = stashResult.value.flatMap((stash) => stash.sourceHash ?? []);
   const sharedLogOptions = {
     authors: input.authors ?? null,
     useMailmap: input.useMailmap === true,
-    showRemoteBranches,
+    remotes,
     hiddenRemotes,
     hiddenBranches,
     showTags,
@@ -654,7 +690,7 @@ export async function loadCommits(
   let rawCommits = withoutCommitsBehindStashes(logResult.value, behindStashes, [
     refData.head,
     ...worktreeHeadTips,
-    ...refData.refs.filter((ref) => ref.type !== "other").map((ref) => ref.hash)
+    ...refData.refs.filter((ref) => !refData.others.has(ref)).map((ref) => ref.hash)
   ]).slice(0, maxCommits + 1);
   let detachedHeadError: GitQueryError | null = null;
   if (refs === null && refData.head !== null) {

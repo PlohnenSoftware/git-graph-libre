@@ -2,7 +2,7 @@
 
 //! Remote-tracking refs, checked against what git itself reports for the same repository.
 //!
-//! Every `refs/remotes/*` entry is a remote branch, as the CLI shows it, except the
+//! Every `refs/remotes/*` entry of a configured remote is a remote branch, as the CLI shows it, except the
 //! `refs/remotes/<remote>/…/tags/<tag>` refs a tag refspec creates, which are tags (W26J). These
 //! tests pin both halves: a `changes` segment is an ordinary name, and a `tags` segment is still
 //! a tag.
@@ -136,6 +136,7 @@ fn an_annotated_remote_tag_mirror_peels_to_its_commit() {
     repo.git(&["tag", "-a", "ann", "-m", "annotated", &first]);
     let tag_object = repo.rev_parse("refs/tags/ann");
     repo.git(&["tag", "-d", "ann"]);
+    repo.configure_remote("origin");
     repo.update_ref("refs/remotes/origin/tags/ann", &tag_object);
 
     assert_eq!(repo.git(&["cat-file", "-t", &tag_object]).trim(), "tag");
@@ -176,6 +177,7 @@ fn a_symbolic_remote_head_resolves_as_git_resolves_it() {
         "refs/remotes/origin/main",
     ]);
     // A dangling symbolic HEAD names nothing and is dropped, as the CLI drops it.
+    repo.configure_remote("dev");
     repo.git(&[
         "symbolic-ref",
         "refs/remotes/dev/HEAD",
@@ -209,6 +211,8 @@ fn a_hidden_remote_shows_no_branch_or_tag_but_its_name_prefix_does_not_match() {
     let first = repo.commit_file("a.txt", "1", "first");
     let second = repo.commit_file("b.txt", "2", "second");
     repo.add_fake_remote("origin", "main", &second);
+    repo.configure_remote("dev");
+    repo.configure_remote("devops");
     repo.update_ref("refs/remotes/dev/changes/x", &first);
     repo.update_ref("refs/remotes/dev/tags/t", &first);
     // `devops` begins with the hidden name `dev` but is a different remote.
@@ -246,6 +250,8 @@ fn every_tag_carries_the_full_ref_name_git_lists_it_under() {
     // A local tag that is literally named like a mirrored remote tag, and the mirror itself:
     // both display as `dev/t`, and only the ref name tells them apart.
     repo.git(&["tag", "dev/t", &first]);
+    repo.configure_remote("dev");
+    repo.configure_remote("team/fork");
     repo.update_ref("refs/remotes/dev/tags/t", &second);
     // A remote name with a `/` and a `tags` segment inside the branch path.
     repo.update_ref("refs/remotes/team/fork/tags/x", &first);

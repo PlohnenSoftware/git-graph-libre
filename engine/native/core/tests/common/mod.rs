@@ -259,8 +259,13 @@ impl TestRepo {
     /// Turn the repository into one that looks like it has a remote, without any network: the
     /// remote-tracking refs are written directly.
     pub fn add_fake_remote(&self, name: &str, branch: &str, hash: &str) {
-        self.git(&["remote", "add", name, "https://example.invalid/repo.git"]);
+        self.configure_remote(name);
         self.git(&["update-ref", &format!("refs/remotes/{name}/{branch}"), hash]);
+    }
+
+    /// Configure a remote and fetch nothing. Refs under its name are remote-tracking refs then.
+    pub fn configure_remote(&self, name: &str) {
+        self.git(&["remote", "add", name, "https://example.invalid/repo.git"]);
     }
 
     pub fn update_ref(&self, name: &str, hash: &str) {

@@ -24,14 +24,22 @@ import type { GitCommitNode } from "@/backend/types";
  * repository and holds them to the same rows, labels and order.
  */
 
-type Toggles = { includeReflog: boolean; includeUnreachableCommits: boolean };
+type Toggles = {
+  includeReflog?: boolean;
+  includeOtherRefs?: boolean;
+  includeUnreachableCommits?: boolean;
+};
 
+const REFLOG: Toggles = { includeReflog: true };
+const OTHER_REFS: Toggles = { includeOtherRefs: true };
+/** Shows every hidden commit. */
+const UNREACHABLE: Toggles = { includeUnreachableCommits: true };
 const TOGGLES: Toggles[] = [
-  { includeReflog: true, includeUnreachableCommits: false },
-  { includeReflog: false, includeUnreachableCommits: true },
-  { includeReflog: true, includeUnreachableCommits: true }
+  REFLOG,
+  OTHER_REFS,
+  { includeReflog: true, includeOtherRefs: true },
+  UNREACHABLE
 ];
-const UNREACHABLE = { includeUnreachableCommits: true };
 
 const engineBuilt = loadEngineAddon() !== null;
 const dirs: string[] = [];
@@ -110,6 +118,7 @@ type Everything = {
 /** One repository with a commit for each way to go out of sight. */
 function makeEverything(): Everything {
   const dir = initRepo("everything");
+  git(["remote", "add", "origin", "https://example.invalid/repo.git"], dir);
   const base = commit(dir, "a.txt", "first");
   commit(dir, "b.txt", "second", "Bob");
   git(["checkout", "-q", "-b", "side"], dir);
@@ -244,7 +253,19 @@ function others(commits: GitCommitNode[]): string[] {
     .flatMap((node) => node.refs)
     .filter((ref) => ref.type === "other")
     .map((ref) => ref.name)
-    .sort((a, b) => a.localeCompare(b));
+    .sort(byName);
+}
+
+function byName(a: string, b: string): number {
+  return a.localeCompare(b);
+}
+
+function showsReflog({ includeReflog, includeUnreachableCommits }: Toggles): boolean {
+  return includeReflog === true || includeUnreachableCommits === true;
+}
+
+function showsOtherRefs({ includeOtherRefs, includeUnreachableCommits }: Toggles): boolean {
+  return includeOtherRefs === true || includeUnreachableCommits === true;
 }
 
 it("has an engine to compare with", (context) => {
@@ -268,26 +289,24 @@ describe("engine/CLI parity: hidden commits", () => {
   it("finds the same commits, each only under its own toggle", async () => {
     const { dir } = all;
     const none = await sameGraph(dir, {});
-    const reflog = await sameGraph(dir, { includeReflog: true });
-    const unreachable = await sameGraph(dir, UNREACHABLE);
+    const reflog = await sameGraph(dir, REFLOG);
+    const otherRefs = await sameGraph(dir, OTHER_REFS);
+    const every = await sameGraph(dir, UNREACHABLE);
     const shown = (hash: string) =>
-      [none, reflog, unreachable].map((commits) => rows(commits, hash).length === 1);
+      [none, reflog, otherRefs, every].map((commits) => rows(commits, hash).length === 1);
 
-    expect(shown(all.reset)).toEqual([false, true, true]);
-    expect(shown(all.elsewhere)).toEqual([false, true, true]);
-    expect(shown(all.neverCheckedOut)).toEqual([false, false, true]);
-    expect(shown(all.droppedStash)).toEqual([false, false, true]);
-    expect(shown(all.backup)).toEqual([false, false, true]);
-    expect(shown(all.archived)).toEqual([false, false, true]);
-    expect(shown(all.prefetched)).toEqual([false, false, false]);
+    expect(shown(all.reset)).toEqual([false, true, false, true]);
+    expect(shown(all.elsewhere)).toEqual([false, true, false, true]);
+    expect(shown(all.neverCheckedOut)).toEqual([false, false, false, true]);
+    expect(shown(all.droppedStash)).toEqual([false, false, false, true]);
+    expect(shown(all.backup)).toEqual([false, false, true, true]);
+    expect(shown(all.archived)).toEqual([false, false, true, true]);
+    expect(shown(all.prefetched)).toEqual([false, false, false, false]);
 
-    expect(others(none)).toEqual([]);
-    expect(others(reflog)).toEqual([]);
-    expect(others(unreachable)).toEqual([
-      "archive/one",
-      "original/refs/heads/old",
-      "some-tool/snapshot/1"
-    ]);
+    const names = ["archive/one", "original/refs/heads/old", "some-tool/snapshot/1"];
+    expect([none, reflog, otherRefs, every].map(others)).toEqual([[], [], names, names]);
+    // The setting for unreachable commits implies the other two.
+    expect(await sameGraph(dir, { ...REFLOG, ...OTHER_REFS, ...UNREACHABLE })).toEqual(every);
   }, 180_000);
 
   it.each(TOGGLES)(
@@ -306,10 +325,10 @@ describe("engine/CLI parity: hidden commits", () => {
       // Only the dropped stash still shows what Git kept behind it.
       expect(behind).toHaveLength(toggles.includeUnreachableCommits ? 2 : 0);
 
-      // With stash rows off they are commits like any other.
+      // With stash rows off they are commits like any other, and a reflog names them.
       const plain = await sameGraph(dir, { ...toggles, showStashes: false });
       expect(plain.every((node) => node.stash === undefined)).toBe(true);
-      expect(rows(plain, stashes[0] ?? "")).toHaveLength(1);
+      expect(rows(plain, stashes[0] ?? "")).toHaveLength(showsReflog(toggles) ? 1 : 0);
     },
     180_000
   );
@@ -331,13 +350,15 @@ describe("engine/CLI parity: hidden commits", () => {
         // page to the command line.
         { maxCommits: 18 },
         { maxCommits: 18, commitOrdering: "topo" },
-        // Chosen branches and tags are walked alone: both toggles do nothing.
+        // Chosen branches and tags are walked alone.
         { branches: ["side"] },
         { tags: ["v1"] }
       ];
       for (const view of views) await sameGraph(dir, { ...toggles, ...view });
+      // The other refs still get their labels there, like branches and tags do.
       const filtered = await sameGraph(dir, { ...toggles, branches: ["side"] });
-      expect(others(filtered)).toEqual([]);
+      expect(rows(filtered, all.backup)).toEqual([]);
+      expect(others(filtered)).toEqual(showsOtherRefs(toggles) ? ["some-tool/snapshot/1"] : []);
     },
     300_000
   );
@@ -347,7 +368,7 @@ describe("engine/CLI parity: hidden commits", () => {
     async (toggles) => {
       const commits = await sameGraph(all.worktree, toggles);
       // A ref private to this worktree is another ref here, and unknown to the main one.
-      expect(others(commits).includes("worktree/mine")).toBe(toggles.includeUnreachableCommits);
+      expect(others(commits).includes("worktree/mine")).toBe(showsOtherRefs(toggles));
     },
     180_000
   );
@@ -431,6 +452,60 @@ describe("engine/CLI parity: hidden commits, one at a time", () => {
     expect(rows(commits, only)[0]?.stash).toEqual({ ref: "stash@{0}" });
   }, 120_000);
 
+  it("takes a tracking ref of no configured remote for another ref", async () => {
+    const dir = initRepo("orphan-remotes");
+    // No reflog, which would name every one of these commits.
+    git(["config", "core.logAllRefUpdates", "false"], dir);
+    const base = commit(dir, "a.txt", "first");
+    const track = (name: string) => {
+      const hash = orphan(dir, base, name);
+      git(["update-ref", `refs/remotes/${name}`, hash], dir);
+      return hash;
+    };
+    // `team` is no remote, `team/fork` is one, and its name also starts with another's.
+    for (const remote of ["origin", "team/fork", "hidden", "hidden/nested", "shown", "shown/off"]) {
+      git(["config", `remote.${remote}.url`, "https://example.invalid/repo.git"], dir);
+    }
+    fs.appendFileSync(path.join(dir, ".git/config"), '[remote "empty"]\n');
+    const tracked = ["origin/main", "team/fork/main", "shown/main"].map(track);
+    const hidden = ["hidden/main", "hidden/nested/main", "shown/off/main"].map(track);
+    const names = ["empty/main", "git-svn", "pr/1", "pr/tags/v1", "team/main"];
+    const orphans = names.map(track);
+    git(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"], dir);
+    git(["symbolic-ref", "refs/remotes/pr/HEAD", "refs/remotes/pr/1"], dir);
+    git(["symbolic-ref", "refs/remotes/gone/HEAD", "refs/remotes/gone/main"], dir);
+
+    const view = { hiddenRemotes: ["hidden", "shown/off"], hiddenBranches: ["1"] };
+    const drawn = (commits: GitCommitNode[], hashes: string[]) =>
+      hashes.map((hash) => rows(commits, hash).length);
+    // They keep the type of a tracking ref, which the page can delete.
+    const remotes = (commits: GitCommitNode[]) =>
+      commits
+        .flatMap(({ refs }) => refs)
+        .flatMap(({ type, name }) => (type === "remote" ? name : []))
+        .sort(byName);
+    const owned = ["origin/HEAD", "origin/main", "shown/main", "team/fork/main"];
+    for (const toggles of [{}, REFLOG, OTHER_REFS, UNREACHABLE]) {
+      const commits = await sameGraph(dir, { ...toggles, ...view });
+      const withOthers = showsOtherRefs(toggles);
+      expect(drawn(commits, tracked)).toEqual([1, 1, 1]);
+      // A remote the view hides is a remote all the same, and never another ref.
+      expect(drawn(commits, hidden)).toEqual([0, 0, 0]);
+      expect(drawn(commits, orphans)).toEqual(names.map(() => (withOthers ? 1 : 0)));
+      expect(others(commits)).toEqual([]);
+      expect(remotes(commits)).toEqual(
+        [...owned, ...(withOthers ? ["pr/HEAD", ...names] : [])].sort(byName)
+      );
+    }
+
+    // Other refs are no remote branches: hiding those leaves them, and a chosen one is walked.
+    const local = await sameGraph(dir, { ...OTHER_REFS, showRemoteBranches: false });
+    expect(drawn(local, [...tracked, ...orphans])).toEqual([0, 0, 0, 1, 1, 1, 1, 1]);
+    const chosen = await sameGraph(dir, { ...OTHER_REFS, branches: ["remotes/git-svn"] });
+    expect(messages(chosen)).toEqual(["git-svn", "first"]);
+    expect(remotes(chosen)).toEqual(["git-svn"]);
+  }, 180_000);
+
   it("leaves a lost commit whose parent is gone to Git", async () => {
     const dir = initRepo("missing-parent");
     const base = commit(dir, "a.txt", "first");
@@ -478,10 +553,10 @@ describe("engine/CLI parity: hidden commits, one at a time", () => {
     expect(lost).toHaveLength(64);
     for (const toggles of TOGGLES) {
       const commits = await sameGraph(dir, toggles);
-      expect(rows(commits, reset)).toHaveLength(1);
+      expect(rows(commits, reset)).toHaveLength(showsReflog(toggles) ? 1 : 0);
       expect(rows(commits, live)).toHaveLength(1);
       expect(rows(commits, lost)).toHaveLength(toggles.includeUnreachableCommits ? 1 : 0);
-      expect(others(commits)).toEqual(toggles.includeUnreachableCommits ? ["backup/one"] : []);
+      expect(others(commits)).toEqual(showsOtherRefs(toggles) ? ["backup/one"] : []);
     }
   }, 120_000);
 
@@ -500,7 +575,7 @@ describe("engine/CLI parity: hidden commits, one at a time", () => {
       const lost = orphan(dir, base, "lost");
       for (const toggles of TOGGLES) {
         const commits = await sameGraph(dir, toggles);
-        expect(rows(commits, reset)).toHaveLength(1);
+        expect(rows(commits, reset)).toHaveLength(showsReflog(toggles) ? 1 : 0);
         expect(rows(commits, lost)).toHaveLength(toggles.includeUnreachableCommits ? 1 : 0);
       }
     },
@@ -548,7 +623,7 @@ describe("engine/CLI parity: hidden commits, one at a time", () => {
         ]) {
           const commits = await sameGraph(dir, { ...toggles, ...view });
           const drawn = commits.map((node) => node.hash);
-          expect(drawn.includes(lost)).toBe(toggles.includeUnreachableCommits);
+          expect(drawn.includes(lost)).toBe(toggles.includeUnreachableCommits === true);
           for (const { hash, parentHashes } of commits) {
             for (const parent of parentHashes.filter((name) => drawn.includes(name))) {
               expect(drawn.indexOf(parent)).toBeGreaterThan(drawn.indexOf(hash));

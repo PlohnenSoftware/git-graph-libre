@@ -27,6 +27,13 @@ fn options(reflog: bool, unreachable: bool) -> LogOptions {
     }
 }
 
+fn other_refs_only() -> LogOptions {
+    LogOptions {
+        include_other_refs: true,
+        ..options(false, false)
+    }
+}
+
 fn load(engine: &Repo, options: &LogOptions) -> Vec<GitCommit> {
     graph::load_commits(engine, options)
         .expect("the graph loads")
@@ -35,6 +42,19 @@ fn load(engine: &Repo, options: &LogOptions) -> Vec<GitCommit> {
 
 fn hashes(commits: &[GitCommit]) -> Vec<String> {
     commits.iter().map(|commit| commit.hash.clone()).collect()
+}
+
+/// The other refs named on the commit `hash`, which has to be there.
+fn others(commits: &[GitCommit], hash: &str) -> Vec<String> {
+    let commit = commits.iter().find(|commit| commit.hash == hash);
+    commit.expect("the commit is drawn").others.clone()
+}
+
+/// The remote-tracking refs on the commit `hash`.
+fn tracking(commits: &[GitCommit], hash: &str) -> Vec<String> {
+    let commit = commits.iter().find(|commit| commit.hash == hash);
+    let remotes = &commit.expect("the commit is drawn").remotes;
+    remotes.iter().map(|remote| remote.name.clone()).collect()
 }
 
 fn has(commits: &[GitCommit], hash: &str) -> bool {
@@ -131,21 +151,114 @@ fn draws_and_names_what_only_another_ref_holds() {
     assert!(!has(&without, &backup));
     assert!(without.iter().all(|commit| commit.others.is_empty()));
 
-    let shown = load(&engine, &options(false, true));
-    let others = |hash: &str| {
-        shown
-            .iter()
-            .find(|commit| commit.hash == hash)
-            .map(|commit| commit.others.clone())
+    for option in [other_refs_only(), options(false, true)] {
+        let shown = load(&engine, &option);
+        assert_eq!(others(&shown, &backup), ["original/refs/heads/old"]);
+        assert_eq!(others(&shown, &base), ["some-tool/snapshot/1"]);
+        // Git's own bookkeeping stays out.
+        assert!(!has(&shown, &prefetched));
+        assert!(!has(&shown, &note));
+    }
+}
+
+#[test]
+fn each_option_adds_its_own_kind_and_the_last_one_all_three() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    let base = repo.commit_file("a.txt", "1", "first");
+    let undone = repo.commit_file("a.txt", "2", "undone");
+    repo.git(&["reset", "--quiet", "--hard", "HEAD~1"]);
+    let lost = orphan(&repo, &base, 1, "lost");
+    let backup = orphan(&repo, &base, 2, "backup");
+    repo.update_ref("refs/backup/one", &backup);
+
+    let engine = open(&repo);
+    let kinds = |options: &LogOptions| {
+        let shown = load(&engine, options);
+        [&undone, &backup, &lost].map(|hash| has(&shown, hash))
+    };
+    assert_eq!(kinds(&options(false, false)), [false, false, false]);
+    assert_eq!(kinds(&options(true, false)), [true, false, false]);
+    assert_eq!(kinds(&other_refs_only()), [false, true, false]);
+    assert_eq!(kinds(&options(false, true)), [true, true, true]);
+}
+
+#[test]
+fn a_tracking_ref_of_no_configured_remote_is_an_other_ref() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    let base = repo.commit_file("a.txt", "1", "first");
+    let commits: Vec<String> = (1..=7)
+        .map(|minute| orphan(&repo, &base, minute, &format!("orphan {minute}")))
+        .collect();
+    repo.add_fake_remote("origin", "main", &commits[0]);
+    repo.add_fake_remote("team/fork", "main", &commits[1]);
+    repo.add_fake_remote("hidden", "main", &commits[2]);
+    // `team` alone is no remote, nor is one whose section says nothing.
+    repo.update_ref("refs/remotes/team/main", &commits[3]);
+    repo.update_ref("refs/remotes/pr/tags/v1", &commits[4]);
+    repo.update_ref("refs/remotes/git-svn", &commits[5]);
+    repo.update_ref("refs/remotes/empty/main", &commits[6]);
+    let config = std::fs::read_to_string(repo.path().join(".git/config")).unwrap();
+    repo.write(".git/config", &format!("{config}[remote \"empty\"]\n"));
+    repo.git(&[
+        "symbolic-ref",
+        "refs/remotes/pr/HEAD",
+        "refs/remotes/git-svn",
+    ]);
+
+    let engine = open(&repo);
+    let with_heads = |options: LogOptions| LogOptions {
+        show_remote_heads: true,
+        hide_remotes: vec!["hidden".to_string()],
+        ..options
+    };
+    let normal = load(&engine, &with_heads(options(false, false)));
+    let drawn = |shown: &[GitCommit]| -> Vec<bool> {
+        commits.iter().map(|hash| has(shown, hash)).collect()
     };
     assert_eq!(
-        others(&backup),
-        Some(vec!["original/refs/heads/old".into()])
+        drawn(&normal),
+        [true, true, false, false, false, false, false]
     );
-    assert_eq!(others(&base), Some(vec!["some-tool/snapshot/1".into()]));
-    // Git's own bookkeeping stays out.
-    assert!(!has(&shown, &prefetched));
-    assert!(!has(&shown, &note));
+    assert!(normal.iter().all(|commit| commit.others.is_empty()));
+
+    let shown = load(&engine, &with_heads(other_refs_only()));
+    // A remote the view hides is still a remote, so its branches are not other refs.
+    assert_eq!(drawn(&shown), [true, true, false, true, true, true, true]);
+    assert_eq!(tracking(&shown, &commits[3]), ["team/main"]);
+    assert_eq!(tracking(&shown, &commits[4]), ["pr/tags/v1"]);
+    assert_eq!(tracking(&shown, &commits[5]), ["git-svn", "pr/HEAD"]);
+    assert_eq!(tracking(&shown, &commits[6]), ["empty/main"]);
+    assert!(tracking(&shown, &commits[0]).is_empty());
+    assert!(shown.iter().all(|commit| commit.others.is_empty()));
+    assert!(shown
+        .iter()
+        .all(|commit| commit
+            .remotes
+            .iter()
+            .all(|remote| ["origin/main", "team/fork/main"].contains(&remote.name.as_str()))));
+}
+
+#[test]
+fn a_load_of_chosen_branches_names_other_refs_and_walks_from_none() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    let base = repo.commit_file("a.txt", "1", "first");
+    let trunk = orphan(&repo, &base, 1, "trunk");
+    let backup = orphan(&repo, &base, 2, "backup");
+    repo.update_ref("refs/remotes/trunk", &trunk);
+    repo.update_ref("refs/backup/one", &backup);
+
+    let shown = load(
+        &open(&repo),
+        &LogOptions {
+            branches: Some(vec!["remotes/trunk".to_string()]),
+            ..other_refs_only()
+        },
+    );
+    assert_eq!(hashes(&shown), [trunk.clone(), base]);
+    assert_eq!(tracking(&shown, &trunk), ["trunk"]);
 }
 
 #[test]
@@ -233,11 +346,7 @@ fn another_worktrees_private_ref_does_not_hide_a_commit() {
 
     let linked = Repo::discover(&worktree).expect("the worktree opens");
     let shown = load(&linked, &options(false, true));
-    let named = shown.iter().find(|commit| commit.hash == private);
-    assert_eq!(
-        named.map(|c| c.others.clone()),
-        Some(vec!["worktree/mine".into()])
-    );
+    assert_eq!(others(&shown, &private), ["worktree/mine"]);
 }
 
 #[test]

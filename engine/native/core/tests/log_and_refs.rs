@@ -476,7 +476,7 @@ fn reads_remote_tracking_branches_and_honours_the_view_options() {
     let head = repo.commit_file("a.txt", "1", "first");
     repo.add_fake_remote("origin", "main", &head);
     repo.update_ref("refs/remotes/origin/HEAD", &head);
-    repo.update_ref("refs/remotes/upstream/main", &head);
+    repo.add_fake_remote("upstream", "main", &head);
 
     let engine = open(&repo);
 
@@ -697,6 +697,7 @@ fn hides_a_remote_tracking_tag_that_mirrors_the_same_local_tag() {
     repo.git(&["tag", "light", &second]);
     let annotated = repo.rev_parse("refs/tags/annotated");
     for remote in ["origin", "dev"] {
+        repo.configure_remote(remote);
         repo.update_ref(&format!("refs/remotes/{remote}/tags/annotated"), &annotated);
         repo.update_ref(&format!("refs/remotes/{remote}/tags/light"), &second);
     }
@@ -728,6 +729,7 @@ fn keeps_a_remote_tracking_tag_that_differs_or_has_no_local_tag() {
     // Same commit, but a different tag object: not the same tag.
     repo.git(&["tag", "-a", "other", "-m", "two", &first]);
     let other = repo.rev_parse("refs/tags/other");
+    repo.configure_remote("origin");
     repo.update_ref("refs/remotes/origin/tags/moved", &second);
     repo.update_ref("refs/remotes/origin/tags/note", &other);
     repo.update_ref("refs/remotes/origin/tags/remote-only", &second);
@@ -750,6 +752,7 @@ fn a_hidden_remote_shows_no_tracking_tag_at_all() {
     require_git!();
     let mut repo = TestRepo::new();
     let first = repo.commit_file("a.txt", "1", "first");
+    repo.configure_remote("dev");
     repo.update_ref("refs/remotes/dev/tags/only", &first);
 
     let engine = open(&repo);

@@ -93,6 +93,7 @@ describe("buildLoadCommitsOptions", () => {
       showRemoteHeads: true,
       deferRemoteRefs: false,
       includeCommitsMentionedByReflogs: false,
+      includeOtherRefs: false,
       includeUnreachableCommits: false,
       onlyFollowFirstParent: false,
       commitOrdering: "date",
@@ -110,15 +111,21 @@ describe("buildLoadCommitsOptions", () => {
     });
   });
 
-  it("threads the reflog and unreachable toggles, each on its own", () => {
+  it("threads the toggles for hidden commits, each on its own", () => {
     const options = (input: Partial<EngineLoadCommitsInput>) =>
       JSON.parse(buildLoadCommitsOptions({ ...BASE, ...input }));
-    expect(options({ includeReflog: true })).toMatchObject({
-      includeCommitsMentionedByReflogs: true,
-      includeUnreachableCommits: false
-    });
-    expect(options({ includeUnreachableCommits: true })).toMatchObject({
+    const none = {
       includeCommitsMentionedByReflogs: false,
+      includeOtherRefs: false,
+      includeUnreachableCommits: false
+    };
+    expect(options({ includeReflog: true })).toMatchObject({
+      ...none,
+      includeCommitsMentionedByReflogs: true
+    });
+    expect(options({ includeOtherRefs: true })).toMatchObject({ ...none, includeOtherRefs: true });
+    expect(options({ includeUnreachableCommits: true })).toMatchObject({
+      ...none,
       includeUnreachableCommits: true
     });
   });
