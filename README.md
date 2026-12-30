@@ -345,9 +345,9 @@ third-party analytics provider.
   same goes for a comparison's **Open All Changes** button and a click on one
   of our entries in the Timeline view: never which file or commit.
 - Each time the Reflog tab, the GGL Diff tab, the Blame tab, the Statistics tab
-  or the Deep Search tab is opened, from its toolbar button, a context menu or a command, and
-  whether that went without errors: the tab appeared and its first content
-  loaded. An open that could not happen — no repository or file to show, the
+  or the Deep Search tab is opened, from its toolbar button, a context menu or a
+  command, and whether that went without errors: the tab appeared and its first
+  content loaded. An open that could not happen — no repository or file to show, the
   tab unavailable, or its first load failing — is recorded as a failed open.
   Nothing about what a tab showed is sent: no repository, file, entries,
   search text or options.
