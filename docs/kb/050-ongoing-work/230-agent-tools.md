@@ -9,10 +9,9 @@ summary: >-
 
 # Agent tools (GGL4Agents)
 
-Status: in progress (`2026-12-29`). AT00 to AT18 are integrated on `agents`;
-AT19 and AT20 are next. Owed: the AT10 policy in the AT18 proposal desk, and
-the wave gate with coverage and SonarQube. The
-maintainer asked for
+Status: in progress (`2026-12-30`). AT00 to AT18 are integrated on `agents`,
+with the AT10 policy now applied to proposed rebases; AT19 and AT20 are next.
+Owed: the wave gate with coverage and SonarQube. The maintainer asked for
 multi-agent implementation, which replaces "no slices for now" in the memorandum
 "Tools for AI coding agents (`2026-12-25`)" (Future work). That page stays the
 reference for what each idea can and can't do.
@@ -138,6 +137,7 @@ Slices before `2026-12-28` were integrated without an entry here.
 | `2026-12-29` | AT10 | `ec34a685` | Claude Sonnet and Opus 5.6; fixes by Claude Opus 5.6 and Muse Code | Claude Opus 5.6 review: 6 must-fix findings, the worst a force push of a protected branch allowed under an alias. Muse Code review of the fixes: more of the same, the worst a protected branch deleted on the remote. The last fixes had no independent review; `tests/backend/agent` passed on Linux (470, 2 skipped) |
 | `2026-12-29` | AT13 | `38ad0daa` | Muse Code and Claude Sonnet 5.6; see its report | Claude review: the findings were fixed and reported; the fixes had no second review. `tests/backend/agent` passed on Linux (509, 2 skipped) |
 | `2026-12-29` | AT18 | `5188cc7b` | Muse Code; fixes by Muse Code and Claude Opus 5.6 | Claude Opus 5.6 reviewed twice (5 and then 3 must-fix findings); Muse Code reviewed the last fixes and rated them ready. Owed: `propose-rebase` does not yet apply the AT10 policy |
+| `2026-12-30` | AT18 policy | `14e11c3f` | Muse Code; one fix by Claude Sonnet 5.6 | `propose-rebase` now applies the AT10 policy. A second independent review found nothing that must be fixed; its open minor points are on the slice page. Backend agent, runner, extension and rebase editor tests on Windows: 831 passed, 10 skipped, 2 `gitPathRescan` startup tests failed under load; that file alone passes 24/24 |
 
 On Linux with Git 2.98.0, `tests/backend/agent` passes after AT12 (258 tests),
 and with `agentTools` and `gitPathRescan` after AT17 (343 tests).

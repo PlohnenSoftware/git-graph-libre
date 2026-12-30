@@ -388,3 +388,16 @@ default (the README says so).
   swapped folder started nothing before, and now says so by its own
   reason again). Still open: the hand test above, now also the reftable
   and `updateRefs` cases.
+- **Integration (`2026-12-30`):** Claude Sonnet 5.6. `agent/AT18-policy` went
+  onto `agents` by fast-forward, tip `14e11c3f`; nothing pushed. A second
+  independent review passed it with no must-fix findings. One of its minor
+  points is fixed in `14e11c3f`: `ggl check rebase --force-rebase` disagreed
+  with the window under `rebase.updateRefs=true`, refusing for branches the
+  window's run never moves. The new test failed without the fix.
+  - **Open, minor:** in a reftable repository, the policy check can miss a
+    stand-in (symbolic ref) of an unborn branch (also noted at `symrefs` in
+    `policyCheck.ts`).
+  - **Open, minor:** `requireCleanTree` together with autostash. A dirty plan
+    is refused by the rule whether or not the person would stash.
+  - **Open, minor:** a `git replace` made about 100 ms before the start is not
+    noticed.
