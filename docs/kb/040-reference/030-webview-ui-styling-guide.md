@@ -106,6 +106,10 @@ may not define the token):
   `--force-device-scale-factor=1.5` and a window narrow enough to wrap the
   toolbar; Playwright's `deviceScaleFactor` keeps borders at whole pixels and
   hides it. `tests/webview/topBarScroll.test.ts` checks fractional heights.
+  `#controls` keeps `padding: 8px` on all four sides (`2026-12-30`), so once
+  `#statusStrip` scrolls out under `#topBar`'s negative sticky `top` the
+  toolbar dropdowns keep the same 8px clearance at the top edge as on the
+  sides.
 - **A full-width row in the commit table spans only the shown columns**
   (`2026-12-23`). Hidden columns are `display: none` and take no slot, so a
   fixed `colspan` that counts them adds an empty column. In the fixed layout

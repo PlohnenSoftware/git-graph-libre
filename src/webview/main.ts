@@ -9897,15 +9897,14 @@ class GitGraphView {
       this.topBarElem.getBoundingClientRect().top;
     return Math.max(0, controlsTop - pinnedStrip);
   }
-  private getPinnedTopBarHeight() {
-    return Math.max(0, this.topBarElem.getBoundingClientRect().height - this.getTopBarFold());
+  private getPinnedTopBarHeight(fold = this.getTopBarFold()) {
+    return Math.max(0, this.topBarElem.getBoundingClientRect().height - fold);
   }
   private publishTopBarHeight() {
-    this.topBarElem.style.top = `${-this.getTopBarFold()}px`;
-    document.documentElement.style.setProperty(
-      "--ngg-sticky-top",
-      `${this.getPinnedTopBarHeight()}px`
-    );
+    const fold = this.getTopBarFold();
+    const pinned = this.getPinnedTopBarHeight(fold);
+    this.topBarElem.style.top = `${-fold}px`;
+    document.documentElement.style.setProperty("--ngg-sticky-top", `${pinned}px`);
   }
   private observeTopBarHeight() {
     this.publishTopBarHeight();

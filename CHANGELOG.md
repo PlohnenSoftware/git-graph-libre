@@ -67,6 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Toolbar padding when the status strip scrolls away.** Once the status strip
+  scrolled out of view, the toolbar's dropdowns sat only 4px below the top edge
+  of the panel and looked clipped. The toolbar now keeps even 8px padding above
+  and below its controls.
 - A stash whose base is on no branch is drawn.
 - A stash commit that a branch holds is drawn once.
 - A damaged unreachable commit no longer empties the graph.

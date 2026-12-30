@@ -50,6 +50,7 @@ describe("commit table styles", () => {
     const controls = css.match(/^#controls \{[^}]+\}/m)?.[0] ?? "";
     expect(controls).toContain("display: flex;");
     expect(controls).toContain("flex-wrap: wrap;");
+    expect(controls).toContain("padding: 8px;");
 
     expect(css).toContain("@media (max-width: 640px)");
     expect(css).toContain(".toolbarGroup .dropdown {");

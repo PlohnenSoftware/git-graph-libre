@@ -318,19 +318,28 @@ describe("top bar sticky scroll offset", () => {
   it("keeps fractional heights so the column headers meet the bar at any zoom", async () => {
     // At 150% a 1px border is 0.667px high. Rounding the height up would leave
     // a gap under the toolbar through which the rows show.
-    const { topBar } = await bootTopBar({
+    const { topBar, controls } = await bootTopBar({
       stripHeight: 23.75,
       controlsOffsetTop: 23.75,
-      topBarHeight: 92.625
+      topBarHeight: 100.625
     });
 
     expect(topBar.style.top).toBe("-23.75px");
-    expect(stickyTopVar()).toBe("68.875px");
+    expect(stickyTopVar()).toBe("76.875px");
+
+    // Re-measuring while scrolled (where #topBar sits at its negative sticky
+    // top and #controls is at y = 0) must cancel the sticky offset rather than
+    // adding to the fold and scrolling into the toolbar's own padding.
+    setLayout(topBar, { top: -23.75, height: 100.625 });
+    setLayout(controls, { top: 0 });
+    window.dispatchEvent(new Event("resize"));
+    expect(topBar.style.top).toBe("-23.75px");
+    expect(stickyTopVar()).toBe("76.875px");
 
     setStatusStrip("loading", "Refreshing graph");
     await flushMicrotasks();
     expect(topBar.style.top).toBe("0px");
-    expect(stickyTopVar()).toBe("92.625px");
+    expect(stickyTopVar()).toBe("100.625px");
   });
 
   it("recomputes the offset and --ngg-sticky-top when data-state changes on #statusStrip", async () => {

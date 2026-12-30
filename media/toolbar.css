@@ -32,7 +32,7 @@
   align-items: center;
   gap: 4px 10px;
   min-height: 40px;
-  padding: 4px 8px;
+  padding: 8px;
   box-sizing: border-box;
   border-bottom: 1px solid var(--vscode-panel-border, var(--ngg-neutral-border-strong));
   background-color: var(--vscode-editor-background);
@@ -409,7 +409,7 @@
      it scroll internally instead. */
   max-height: min(40vh, 320px);
   overflow-y: auto;
-  margin: 4px auto 8px;
+  margin: 4px auto;
   border: 1px solid var(--vscode-panel-border, var(--ngg-neutral-border));
   border-radius: 5px;
   background-color: var(--vscode-sideBar-background, var(--ngg-neutral-overlay-subtle));
