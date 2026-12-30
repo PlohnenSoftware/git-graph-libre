@@ -120,6 +120,29 @@ describe("an edit of the same size, made right after Git has looked", () => {
   });
 });
 
+describe("a file that can't be read", () => {
+  it.each([
+    ["EBUSY", "unreadable"],
+    ["EACCES", "unreadable"],
+    ["ENOENT", "changing"]
+  ])("is named when nothing else is known of it: %s", async (code, reason) => {
+    const { repo, id } = await cleanRepo();
+    files.beforeOpen = (file) => {
+      if (path.basename(file) === "version.txt") throw Object.assign(new Error(code), { code });
+    };
+    expect(await refusalOf(save(repo))).toEqual([reason, "version.txt"]);
+    expect(checkpointRefs(repo)).toEqual([id]);
+  });
+
+  it.runIf(posix)("is named when it is Git that can't read it", async () => {
+    const { repo, id } = await cleanRepo();
+    put(repo, "private.txt", "not for this user");
+    fs.chmodSync(path.join(repo, "private.txt"), 0o000);
+    expect(await refusalOf(save(repo))).toEqual(["unreadable", "private.txt"]);
+    expect(checkpointRefs(repo)).toEqual([id]);
+  });
+});
+
 it("reads a file again before it replaces or removes it, whatever its size and times say", async () => {
   const repo = newRepo();
   commit(repo, "a.txt", "one\n");

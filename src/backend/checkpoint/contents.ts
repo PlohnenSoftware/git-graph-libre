@@ -93,6 +93,15 @@ async function findCrlf(
   }
 }
 
+/** Refuses with the name of the first file that can't be opened, if there is one. */
+async function refuseUnreadable(git: CheckpointGit, files: readonly Present[]): Promise<void> {
+  const plain = files.filter((file) => file.mode !== LINK);
+  await inParallel(plain, async ({ path: file }) => {
+    const handle = await readable(file, () => fs.open(path.join(git.folders.root, file), "r"));
+    await handle.close();
+  });
+}
+
 /** Has Git name the bytes of files on disk, and store them if asked to. */
 async function hashFiles(
   git: CheckpointGit,
@@ -113,7 +122,12 @@ async function hashFiles(
   );
   const args = ["hash-object", ...(store ? ["-w"] : []), "--no-filters", "--stdin-paths"];
   const run = store ? git.write : git.read;
-  const ids = decode(await run(args, { input: quotedNames(names) })).split("\n");
+  const output = await run(args, { input: quotedNames(names) }).catch(async (error: unknown) => {
+    // Git says it only in words.
+    await refuseUnreadable(git, files);
+    throw error;
+  });
+  const ids = decode(output).split("\n");
   files.forEach((file, i) => {
     contents.set(file.path, { raw: ids[i], lf: null });
   });

@@ -245,7 +245,8 @@ them, with files that you never committed. The refs show up in no graph,
 search or statistics.
 
 **Not saved:** ignored files, changes that are only in an editor, file times,
-access lists, empty folders, and folders with a repository of their own, which
+access lists, empty folders, a file name's case where Git doesn't notice that it
+changed (Windows and macOS), and folders with a repository of their own, which
 the dialog counts. A checkpoint belongs to its worktree and folder: after you
 move the folder it can't be restored there.
 
@@ -253,8 +254,8 @@ move the folder it can't be restored there.
 
 - conflicts, or a rebase, merge, cherry-pick or revert in progress (for a
   restore);
-- another Git command that is using the worktree, or files that change while
-  they are read;
+- another Git command that is using the worktree, or files that can't be read or
+  that change meanwhile;
 - submodules that have changes or are at another commit;
 - files marked assume-unchanged, skip-worktree or intent-to-add;
 - a folder that is a link to a place outside the worktree, or a file name that
@@ -270,9 +271,9 @@ wasn't possible for a file. If VS Code or the computer stops in the middle of
 one, the next command names the checkpoint with what was there before: delete the
 file `index.lock` in the Git folder, then restore that one. A save reads every
 file of the worktree, since an edit can leave a file's size and times as they
-were, so it takes a while in a large one. No hook runs, and no filter such as Git LFS changes
-the bytes. An agent can ask you to save or restore one; see `checkpoint` under
-"Run it from source".
+were, so it takes a while in a large one. No hook runs, and no filter such as Git
+LFS changes the bytes. An agent can ask you to save or restore one; see
+`checkpoint` under "Run it from source".
 
 ## Command line for coding agents
 
@@ -584,9 +585,9 @@ node out/ggl.js checkpoint       # or: checkpoint save --label "why", checkpoint
   was there before the restore. `--label` is one line of at most 100
   characters, and the person sees it as the agent's words, which nobody has
   checked. What can't be done, or what the [safety policy](#safety-policy)
-  forbids, is refused before anybody is asked. A request waits 10 minutes, one at a time; closing one
-  pauses them for 30 seconds, and at most 5 are shown in 10 minutes. No agent
-  can delete a checkpoint, and `batch` cannot ask this command.
+  forbids, is refused before anybody is asked. A request waits 10 minutes, one at
+  a time; closing one pauses them for 30 seconds, and at most 5 are shown in 10
+  minutes. No agent can delete a checkpoint, and `batch` cannot ask this command.
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
   time, and gives each its own answer or error:
   `node out/ggl.js batch --questions '[{"command":"brief"}]'` (bash or
