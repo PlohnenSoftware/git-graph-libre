@@ -241,3 +241,478 @@ export function changedPlace(before: Place, now: Place): keyof Place | null {
   const names = ["branch", "head", "base", "upstream"] as const;
   return names.find((name) => before[name] !== now[name]) ?? null;
 }
+
+// ---- A proposed commit (AT19) ----------------------------------------------
+
+/** A commit proposal is exact hunks against HEAD, never whole files. */
+export const MAX_COMMIT_FILES = 50;
+export const MAX_COMMIT_HUNKS_PER_FILE = 50;
+export const MAX_COMMIT_LINES = 4000;
+export const MAX_COMMIT_LINE_CHARS = 10_000;
+export const MAX_COMMIT_MESSAGE_CHARS = 8000;
+/** The patch as bytes; the channel request that carries it fits around it. */
+export const MAX_PATCH_BYTES = 512 * 1024;
+
+export const FILE_MODES = ["100644", "100755", "120000"] as const;
+export type FileMode = (typeof FILE_MODES)[number];
+
+const NO_NEWLINE = "\\ No newline at end of file";
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: (.*))?$/;
+const COMMIT_FILE_FIELDS: readonly string[] = [
+  "oldPath",
+  "newPath",
+  "oldMode",
+  "newMode",
+  "baseOid",
+  "baseMode",
+  "hunks"
+];
+const HUNK_FIELDS: readonly string[] = ["header", "lines"];
+
+export type CommitHunk = { header: string; lines: string[] };
+
+/** One file of a proposed commit, as `ggl` sends it and the window checks it. */
+export type CommitFile = {
+  /** Null for a new file. */
+  oldPath: string | null;
+  /** Null for a deleted file. */
+  newPath: string | null;
+  /** Null exactly when `oldPath` is. */
+  oldMode: FileMode | null;
+  /** Null exactly when `newPath` is. */
+  newMode: FileMode | null;
+  /** The blob of `oldPath` in HEAD when the proposal was made; null for a new file. */
+  baseOid: string | null;
+  /** Its mode in HEAD, which `oldMode` must repeat; null for a new file. */
+  baseMode: FileMode | null;
+  hunks: CommitHunk[];
+};
+
+/** What the agent gives: the same without what only HEAD can say. */
+export type CommitFileInput = {
+  oldPath: string | null;
+  newPath: string | null;
+  oldMode?: FileMode;
+  newMode?: FileMode;
+  hunks: CommitHunk[];
+};
+
+/** What `ggl` sends for a commit. The window compares all of it itself. */
+export type CommitProposal = {
+  commonDir: string;
+  worktree: string;
+  /** Null before the first commit. */
+  head: string | null;
+  branch: string | null;
+  message: string;
+  files: CommitFile[];
+};
+
+/** What `files` is over MCP; on the command line it is the same list as JSON text. */
+export const filesSchema = {
+  type: "array",
+  description:
+    "Every file of the commit, with exact hunks against HEAD: oldPath null makes a file, newPath null deletes one",
+  minItems: 1,
+  maxItems: MAX_COMMIT_FILES,
+  items: {
+    type: "object",
+    properties: {
+      oldPath: {
+        type: ["string", "null"],
+        description: "Path in HEAD, from the repository root; null for a new file"
+      },
+      newPath: {
+        type: ["string", "null"],
+        description: "Path in the commit; null for a deleted file"
+      },
+      oldMode: { type: "string", enum: FILE_MODES, description: "Mode in HEAD, if it matters" },
+      newMode: { type: "string", enum: FILE_MODES, description: "Mode in the commit" },
+      hunks: {
+        type: "array",
+        description: "Unified-diff hunks against the HEAD version, oldest first",
+        maxItems: MAX_COMMIT_HUNKS_PER_FILE,
+        items: {
+          type: "object",
+          properties: {
+            header: { type: "string", description: "The @@ line, without its newline" },
+            lines: {
+              type: "array",
+              items: { type: "string" },
+              description: "Each line with its first character: space, + or -"
+            }
+          },
+          required: ["header", "lines"],
+          additionalProperties: false
+        }
+      }
+    },
+    required: ["oldPath", "newPath", "hunks"],
+    additionalProperties: false
+  }
+} as const;
+
+/**
+ * A path a patch can carry without quoting tricks: repository-relative, `/`
+ * between names, and nothing that a patch header, a command line or Windows
+ * would read as more than a name.
+ */
+export function isCommitPath(value: unknown): value is string {
+  if (typeof value !== "string" || value === "" || value.length > 500) return false;
+  if (/["\\]|\0|[\p{Cc}]|\p{Surrogate}/u.test(value)) return false;
+  if (value.startsWith("/") || value.endsWith("/")) return false;
+  const parts = value.split("/");
+  return parts.every(
+    (part, index) =>
+      part !== "" &&
+      part !== "." &&
+      part !== ".." &&
+      !(index === 0 && part.toLowerCase() === ".git")
+  );
+}
+
+function isFileMode(value: unknown): value is FileMode {
+  return FILE_MODES.some((mode) => mode === value);
+}
+
+function parseHunk(item: unknown, where: string): CommitHunk | string {
+  if (typeof item !== "object" || item === null || Array.isArray(item)) {
+    return `${where}: not an object`;
+  }
+  const unknown = Object.keys(item).find((name) => !HUNK_FIELDS.includes(name));
+  if (unknown !== undefined) return `${where}: unknown field ${JSON.stringify(unknown)}`;
+  const { header, lines } = item as Record<string, unknown>;
+  if (typeof header !== "string" || header.includes("\n") || UNSTORABLE.test(header)) {
+    return `${where}: the header is not one line of text that Git can store`;
+  }
+  const match = HUNK_HEADER.exec(header);
+  if (match === null) return `${where}: the header is not an @@ line`;
+  const [, oldStart, oldCountText, newStart, newCountText] = match;
+  const oldCount = oldCountText === undefined ? 1 : Number(oldCountText);
+  const newCount = newCountText === undefined ? 1 : Number(newCountText);
+  // A count of 0 names the line before, so 0 is a start only with count 0.
+  const starts = [
+    [Number(oldStart), oldCount],
+    [Number(newStart), newCount]
+  ] as const;
+  if (starts.some(([start, count]) => start < 0 || (start === 0 && count !== 0))) {
+    return `${where}: the header names no line`;
+  }
+  if (!Array.isArray(lines) || lines.length === 0) return `${where}: a hunk holds lines`;
+  let oldSeen = 0;
+  let newSeen = 0;
+  for (const [index, line] of lines.entries()) {
+    if (
+      typeof line !== "string" ||
+      line.includes("\n") ||
+      line.length > MAX_COMMIT_LINE_CHARS ||
+      UNSTORABLE.test(line)
+    ) {
+      return `${where}, line ${index + 1}: not one line of text that Git can store`;
+    }
+    if (line === NO_NEWLINE) {
+      if (index === 0 || lines[index - 1] === NO_NEWLINE) {
+        return `${where}, line ${index + 1}: the no-newline mark follows a changed line`;
+      }
+      continue;
+    }
+    const sign = line[0];
+    if (sign !== " " && sign !== "+" && sign !== "-") {
+      return `${where}, line ${index + 1}: a line starts with a space, + or -`;
+    }
+    if (sign !== "+") oldSeen++;
+    if (sign !== "-") newSeen++;
+  }
+  if (oldSeen !== oldCount || newSeen !== newCount) {
+    return `${where}: the header counts ${oldCount} and ${newCount} lines, the hunk holds ${oldSeen} and ${newSeen}`;
+  }
+  if ((lines as string[]).every((line) => line[0] === " " || line === NO_NEWLINE)) {
+    return `${where}: a hunk changes at least one line`;
+  }
+  return { header, lines: lines as string[] };
+}
+
+function parseCommitFile(
+  item: unknown,
+  index: number,
+  withBase: boolean
+): CommitFile | CommitFileInput | string {
+  const where = `File ${index + 1} of the commit`;
+  if (typeof item !== "object" || item === null || Array.isArray(item)) {
+    return `${where}: not an object`;
+  }
+  const unknown = Object.keys(item).find((name) => !COMMIT_FILE_FIELDS.includes(name));
+  if (unknown !== undefined) return `${where}: unknown field ${JSON.stringify(unknown)}`;
+  const fields = item as Record<string, unknown>;
+  const { oldPath, newPath, oldMode, newMode, baseOid, baseMode, hunks } = fields;
+  if (oldPath !== null && !isCommitPath(oldPath)) return `${where}: oldPath is no path in HEAD`;
+  if (newPath !== null && !isCommitPath(newPath)) return `${where}: newPath is no path`;
+  if (oldPath === null && newPath === null) return `${where}: a file needs a path`;
+  if (oldMode !== undefined && oldMode !== null && !isFileMode(oldMode)) {
+    return `${where}: oldMode is one of ${FILE_MODES.join(", ")}`;
+  }
+  if (newMode !== undefined && newMode !== null && !isFileMode(newMode)) {
+    return `${where}: newMode is one of ${FILE_MODES.join(", ")}`;
+  }
+  if (!withBase && oldPath === null && oldMode !== undefined) {
+    return `${where}: a new file has no oldMode`;
+  }
+  if (!withBase && newPath === null && newMode !== undefined) {
+    return `${where}: a deleted file has no newMode`;
+  }
+  if (!withBase && (oldMode === null || newMode === null)) {
+    return `${where}: a mode is text, or left out`;
+  }
+  if (!Array.isArray(hunks) || hunks.length > MAX_COMMIT_HUNKS_PER_FILE) {
+    return `${where}: hunks is a list of at most ${MAX_COMMIT_HUNKS_PER_FILE}`;
+  }
+  const parsed: CommitHunk[] = [];
+  for (const [at, hunk] of hunks.entries()) {
+    const found = parseHunk(hunk, `${where}, hunk ${at + 1}`);
+    if (typeof found === "string") return found;
+    parsed.push(found);
+  }
+  const renamed = oldPath !== null && newPath !== null && oldPath !== newPath;
+  const modeOnly = oldMode !== undefined && newMode !== undefined && oldMode !== newMode;
+  if (parsed.length === 0 && !renamed && !modeOnly) {
+    return `${where}: without hunks only a rename or a mode change changes anything`;
+  }
+  if (!withBase) {
+    if (baseOid !== undefined || baseMode !== undefined) {
+      return `${where}: baseOid and baseMode come from HEAD, not from the plan`;
+    }
+    return {
+      oldPath,
+      newPath,
+      ...(oldMode === undefined ? {} : { oldMode: oldMode as FileMode }),
+      ...(newMode === undefined ? {} : { newMode: newMode as FileMode }),
+      hunks: parsed
+    };
+  }
+  // The channel form: every mode and base is settled, null with its path.
+  const settled =
+    (oldPath === null) === (oldMode === null || oldMode === undefined) &&
+    (newPath === null) === (newMode === null || newMode === undefined);
+  if (!settled) return `${where}: a mode goes with its path`;
+  const oldSettled = oldPath === null ? null : (oldMode as FileMode);
+  const newSettled = newPath === null ? null : (newMode as FileMode);
+  if (oldPath !== null && !isFileMode(oldSettled)) return `${where}: oldMode is missing`;
+  if (newPath !== null && !isFileMode(newSettled)) return `${where}: newMode is missing`;
+  if (oldPath === null ? baseOid !== null || baseMode !== null : !isFullHash(baseOid)) {
+    return `${where}: baseOid is the full ID of the file in HEAD, or null for a new file`;
+  }
+  if (oldPath !== null && baseMode !== oldSettled) {
+    return `${where}: baseMode and oldMode disagree`;
+  }
+  return {
+    oldPath,
+    newPath,
+    oldMode: oldSettled,
+    newMode: newSettled,
+    baseOid: baseOid as string | null,
+    baseMode: baseMode as FileMode | null,
+    hunks: parsed
+  };
+}
+
+function checkFileList(files: readonly { oldPath: string | null; newPath: string | null }[]) {
+  const seen = new Map<string, number>();
+  for (const [index, file] of files.entries()) {
+    for (const field of ["oldPath", "newPath"] as const) {
+      const value = file[field];
+      if (value === null) continue;
+      // One file may name its path twice (a change in place); no other may.
+      if (field === "newPath" && value === file.oldPath) continue;
+      const before = seen.get(value);
+      if (before !== undefined) {
+        return `Files ${before + 1} and ${index + 1} of the commit both name ${JSON.stringify(value)}.`;
+      }
+      seen.set(value, index);
+    }
+  }
+  return null;
+}
+
+function parseFileList(
+  value: unknown,
+  withBase: boolean
+): CommitFile[] | CommitFileInput[] | string {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_COMMIT_FILES) {
+    return `A commit is a list of 1 to ${MAX_COMMIT_FILES} files.`;
+  }
+  const files: (CommitFile | CommitFileInput)[] = [];
+  let lines = 0;
+  for (const [index, item] of value.entries()) {
+    const file = parseCommitFile(item, index, withBase);
+    if (typeof file === "string") return `${file}.`;
+    lines += file.hunks.reduce((total, hunk) => total + hunk.lines.length, 0);
+    if (lines > MAX_COMMIT_LINES) return `A commit holds at most ${MAX_COMMIT_LINES} hunk lines.`;
+    files.push(file);
+  }
+  const shared = checkFileList(files);
+  return shared ?? (files as CommitFile[]);
+}
+
+/** The agent's files, or what is wrong with them. Applying them is checked with Git. */
+export function parseCommitFiles(value: unknown): CommitFileInput[] | string {
+  return parseFileList(value, false) as CommitFileInput[] | string;
+}
+
+/** The files as they travel to the window, with their HEAD entries settled. */
+export function parseProposalFiles(value: unknown): CommitFile[] | string {
+  return parseFileList(value, true) as CommitFile[] | string;
+}
+
+/** The commit message as shown and as stored, or what is wrong with it. */
+export function parseCommitMessage(value: unknown): string | null {
+  if (typeof value !== "string" || UNSTORABLE.test(value)) return null;
+  const message = value.replace(/\r\n?/g, "\n");
+  if (message.trim() === "" || message.length > MAX_COMMIT_MESSAGE_CHARS) return null;
+  return message;
+}
+
+function headerPath(prefix: string, file: string): string {
+  // Git ends a header path that holds a space with a tab, and reads it back.
+  return `${prefix}${file}${file.includes(" ") ? "\t" : ""}`;
+}
+
+/**
+ * The one patch the shown hunks make. Both the check and the commit apply
+ * exactly this text, so what was shown is what Git is given. Throws when the
+ * patch is too large to travel or to apply in one go.
+ */
+export function buildPatch(files: readonly CommitFile[]): string {
+  const out: string[] = [];
+  for (const file of files) {
+    const before = file.oldPath ?? file.newPath;
+    const after = file.newPath ?? file.oldPath;
+    if (before === null || after === null) continue;
+    out.push(`diff --git a/${before} b/${after}`);
+    if (file.oldPath === null) out.push(`new file mode ${file.newMode}`);
+    if (file.newPath === null) out.push(`deleted file mode ${file.oldMode}`);
+    if (file.oldPath !== null && file.newPath !== null) {
+      if (file.oldPath !== file.newPath) {
+        out.push(`rename from ${file.oldPath}`, `rename to ${file.newPath}`);
+      }
+      if (file.oldMode !== file.newMode) {
+        out.push(`old mode ${file.oldMode}`, `new mode ${file.newMode}`);
+      }
+    }
+    if (file.hunks.length > 0) {
+      out.push(
+        file.oldPath === null ? "--- /dev/null" : headerPath("--- a/", file.oldPath),
+        file.newPath === null ? "+++ /dev/null" : headerPath("+++ b/", file.newPath)
+      );
+      for (const hunk of file.hunks) out.push(hunk.header, ...hunk.lines);
+    }
+  }
+  const patch = `${out.join("\n")}\n`;
+  if (Buffer.byteLength(patch, "utf8") > MAX_PATCH_BYTES) {
+    throw new Error(`The patch is longer than ${MAX_PATCH_BYTES / 1024} KiB.`);
+  }
+  return patch;
+}
+
+/** One file of HEAD: its blob and mode as `ls-tree` spells them. */
+export type HeadEntry = { oid: string; mode: string };
+
+/**
+ * The HEAD entries of `paths`, by exact name. The whole tree is listed
+ * because a path argument to `ls-tree` is a pattern, and a file may be named
+ * with pattern characters. Absent paths are missing from the map.
+ */
+export async function readHeadEntries(
+  git: AgentGit,
+  head: string | null,
+  paths: readonly string[]
+): Promise<Map<string, HeadEntry>> {
+  const wanted = new Set(paths);
+  const found = new Map<string, HeadEntry>();
+  if (head === null || wanted.size === 0) return found;
+  const output = await git(["ls-tree", "-r", "-z", "--full-tree", head, "--"]);
+  for (const record of output.split("\0")) {
+    if (record === "") continue;
+    const tab = record.indexOf("\t");
+    if (tab === -1) continue;
+    const file = record.slice(tab + 1);
+    if (!wanted.has(file)) continue;
+    const [mode, , oid] = record.slice(0, tab).split(" ");
+    if (mode !== undefined && oid !== undefined) found.set(file, { oid, mode });
+  }
+  return found;
+}
+
+/**
+ * The agent's files with their HEAD entries settled, or why they do not fit
+ * HEAD. Whether the hunks apply is for Git to say on a scratch index.
+ */
+export function settleCommitFiles(
+  inputs: readonly CommitFileInput[],
+  entries: ReadonlyMap<string, HeadEntry>
+): CommitFile[] | string {
+  const files: CommitFile[] = [];
+  for (const [index, input] of inputs.entries()) {
+    const where = `File ${index + 1} of the commit`;
+    const base = input.oldPath === null ? undefined : entries.get(input.oldPath);
+    if (input.oldPath !== null && base === undefined) {
+      return `${where}: ${JSON.stringify(input.oldPath)} is not a file in HEAD.`;
+    }
+    if (base !== undefined && !isFileMode(base.mode)) {
+      return `${where}: ${JSON.stringify(input.oldPath)} is no plain file in HEAD.`;
+    }
+    const taken =
+      input.newPath === null || input.newPath === input.oldPath
+        ? undefined
+        : entries.get(input.newPath);
+    if (taken !== undefined) {
+      return `${where}: ${JSON.stringify(input.newPath)} is already a file in HEAD.`;
+    }
+    const baseMode = base === undefined ? null : (base.mode as FileMode);
+    if (input.oldMode !== undefined && input.oldMode !== baseMode) {
+      return `${where}: oldMode is ${input.oldMode}, HEAD has ${baseMode}.`;
+    }
+    files.push({
+      oldPath: input.oldPath,
+      newPath: input.newPath,
+      oldMode: baseMode,
+      newMode: input.newPath === null ? null : (input.newMode ?? baseMode ?? "100644"),
+      baseOid: base?.oid ?? null,
+      baseMode,
+      hunks: input.hunks
+    });
+  }
+  return files;
+}
+
+/** Whether HEAD still holds every file as the proposal recorded it. */
+export function commitBasesMatch(
+  files: readonly CommitFile[],
+  entries: ReadonlyMap<string, HeadEntry>
+): boolean {
+  return files.every((file) => {
+    const base = file.oldPath === null ? undefined : entries.get(file.oldPath);
+    const baseOk =
+      file.oldPath === null
+        ? file.baseOid === null && file.baseMode === null
+        : base?.oid === file.baseOid && base.mode === file.baseMode;
+    const taken =
+      file.newPath === null || file.newPath === file.oldPath
+        ? undefined
+        : entries.get(file.newPath);
+    return baseOk && taken === undefined;
+  });
+}
+
+/** Why a commit click starts nothing; `gone` as for a rebase. */
+export type CommitStartRefusal =
+  | "gone"
+  | "trust"
+  | "policy"
+  | "worktree"
+  | "operation"
+  | "head"
+  | "branch"
+  | "file"
+  | "patch"
+  | "message"
+  | "failed";

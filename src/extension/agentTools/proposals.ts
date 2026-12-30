@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * The window's desk for rebases that agents propose. It takes one at a time,
- * checks it against what Git says in this window, and shows it in the rebase
- * editor. Only {@link Proposals.start} writes. It is called for the person's
- * click in the editor and for nothing else; no request of the channel leads
- * there.
+ * The window's desk for what agents propose: rebases in the rebase editor
+ * and commits in their own dialog. It takes one proposal at a time of
+ * either kind, checks it against what Git says in this window, and shows
+ * it. Only {@link Proposals.start} and `startCommit` write. They are
+ * called for the person's click and for nothing else; no request of the
+ * channel leads there.
  */
 
 import { randomBytes } from "node:crypto";
@@ -17,6 +18,7 @@ import type {
   Refused,
   ShownAnswer
 } from "@/agent/channel/protocol";
+import { readOperation } from "@/agent/commands/briefSections";
 import {
   createAgentGit,
   GIT_TIMEOUT_MS,
@@ -27,17 +29,28 @@ import {
 import { checkStep, type Step } from "@/agent/policyCheck";
 import {
   type Base,
+  type CommitFile,
+  type CommitProposal,
+  type CommitStartRefusal,
   changedPlace,
+  commitBasesMatch,
   keepsCommits,
   MAX_ENTRIES,
   type Place,
+  parseCommitMessage,
   parseEntries,
   type RebaseProposal,
+  readHeadEntries,
   readPlace,
   type StartRefusal
 } from "@/agent/proposal";
 import { resolveRepo } from "@/agent/repo";
 import { isTrusted } from "@/agent/trust";
+import {
+  type CommitProposalResult,
+  checkCommitPatch,
+  runCommitProposal
+} from "@/backend/actions/commitProposal";
 import {
   type InteractiveRebaseResult,
   runInteractiveRebase
@@ -56,9 +69,13 @@ import type {
   GitRebaseRangeCommit,
   GitRebaseRangeResult
 } from "@/backend/types";
-import { type GitCommandRecorder, runGitWithTimeout } from "@/backend/utils/gitRunner";
+import {
+  GitCommandError,
+  type GitCommandRecorder,
+  runGitWithTimeout
+} from "@/backend/utils/gitRunner";
 import * as l10n from "@/l10n";
-import type { ProposedRebase } from "@/types";
+import type { ProposedCommit, ProposedRebase } from "@/types";
 
 import type { ProposalDesk } from "./channelServer";
 import { foldersOf, type WorktreeFolders } from "./worktreeFolders";
@@ -77,10 +94,14 @@ const MAX_OUTCOMES = 20;
 export type ProposalView = {
   /** Hands the plan to the graph, which is opened if needed. False when none can show it. */
   show: (proposal: ProposedRebase) => boolean;
+  /** Hands a proposed commit to the graph. False when none can show it. */
+  showCommit: (proposal: ProposedCommit) => boolean;
   /** Brings the graph to the front and leaves the keyboard focus where it is. */
   reveal: () => void;
   /** Takes the plan off the screen and says why. */
   close: (id: string, reason: string) => void;
+  /** Takes a proposed commit off the screen and says why. */
+  closeCommit: (id: string, reason: string) => void;
   /** Switches the graph to a worktree. */
   focusRepository: (repo: string) => void;
 };
@@ -99,6 +120,9 @@ export type ProposalDeps = {
 
 /** What the page sends with the person's click. The rest comes from the desk's own record. */
 export type StartChoice = { entries: unknown; edited: boolean; autostash: boolean };
+
+/** What the commit dialog sends with the click: the message as left, never the hunks. */
+export type CommitChoice = { message: unknown; edited: boolean };
 
 type Plan = {
   repo: string;
@@ -121,6 +145,23 @@ type Turn = {
   phase: "checking" | "opening" | "shown" | "starting";
   plan?: Plan;
   /** Ends the wait for the graph while the phase is `opening`. */
+  settle?: (result: "shown" | Refusal) => void;
+};
+
+type CommitPlan = {
+  repo: string;
+  folders: WorktreeFolders;
+  head: string | null;
+  branch: string | null;
+  message: string;
+  files: CommitFile[];
+};
+
+type CommitTurn = {
+  readonly id: string;
+  readonly commonDir: string;
+  phase: "checking" | "opening" | "shown" | "starting";
+  plan?: CommitPlan;
   settle?: (result: "shown" | Refusal) => void;
 };
 
@@ -172,6 +213,33 @@ function sameFolders(one: WorktreeFolders | null, other: WorktreeFolders): boole
   );
 }
 
+function commitRefusalText(reason: CommitStartRefusal): string {
+  switch (reason) {
+    case "gone":
+      return l10n.t("agentTools.commitProposal.gone");
+    case "trust":
+      return l10n.t("agentTools.commitProposal.trust");
+    case "policy":
+      return l10n.t("agentTools.commitProposal.policy");
+    case "worktree":
+      return l10n.t("agentTools.commitProposal.worktree");
+    case "operation":
+      return l10n.t("rebase.preflightInProgress");
+    case "head":
+      return l10n.t("agentTools.commitProposal.head");
+    case "branch":
+      return l10n.t("agentTools.commitProposal.branch");
+    case "file":
+      return l10n.t("agentTools.commitProposal.file");
+    case "patch":
+      return l10n.t("agentTools.commitProposal.patch");
+    case "message":
+      return l10n.t("agentTools.commitProposal.message");
+    case "failed":
+      return l10n.t("agentTools.commitProposal.failed");
+  }
+}
+
 function startRefusalText(reason: StartRefusal): string {
   switch (reason) {
     case "gone":
@@ -207,6 +275,7 @@ function startRefusalText(reason: StartRefusal): string {
 
 export function createProposals(deps: ProposalDeps) {
   let turn: Turn | null = null;
+  let commitTurn: CommitTurn | null = null;
   let shownAt: number[] = [];
   let pausedUntil = 0;
   const outcomes = new Map<string, OutcomeAnswer & { commonDir: string }>();
@@ -227,7 +296,7 @@ export function createProposals(deps: ProposalDeps) {
     return now >= pausedUntil && shownAt.length < MAX_SHOWN;
   }
 
-  function note(mine: Turn, outcome: OutcomeAnswer): void {
+  function note(mine: { id: string; commonDir: string }, outcome: OutcomeAnswer): void {
     outcomes.set(mine.id, { ...outcome, commonDir: mine.commonDir });
     const [oldest] = outcomes.keys();
     if (outcomes.size > MAX_OUTCOMES) outcomes.delete(oldest);
@@ -240,7 +309,17 @@ export function createProposals(deps: ProposalDeps) {
   }
 
   function endUnstarted(mine: Turn, state: "closed" | "withdrawn"): void {
-    end(mine, { state, reason: null, edited: false });
+    end(mine, { state, reason: null, edited: false, commit: null });
+    pausedUntil = Date.now() + PAUSE_MS;
+  }
+
+  function endCommit(mine: CommitTurn, outcome: OutcomeAnswer): void {
+    note(mine, outcome);
+    if (commitTurn === mine) commitTurn = null;
+  }
+
+  function endCommitUnstarted(mine: CommitTurn, state: "closed" | "withdrawn"): void {
+    endCommit(mine, { state, reason: null, edited: false, commit: null });
     pausedUntil = Date.now() + PAUSE_MS;
   }
 
@@ -458,7 +537,7 @@ export function createProposals(deps: ProposalDeps) {
     proposal: RebaseProposal,
     hungUp: () => boolean
   ): Promise<ShownAnswer | Refused> {
-    if (turn !== null) return refuse("busy");
+    if (turn !== null || commitTurn !== null) return refuse("busy");
     if (!permitted(proposal.commonDir)) return refuse("trust");
     if (!mayShow()) return refuse("pause");
     const { commonDir } = proposal;
@@ -512,7 +591,7 @@ export function createProposals(deps: ProposalDeps) {
     // From here on the number starts nothing any more, whatever happens.
     mine.phase = "starting";
     const refuseClick = (reason: StartRefusal): Error => {
-      end(mine, { state: "refused", reason, edited });
+      end(mine, { state: "refused", reason, edited, commit: null });
       return new Error(startRefusalText(reason));
     };
 
@@ -551,8 +630,8 @@ export function createProposals(deps: ProposalDeps) {
     if (changed !== null) throw refuseClick(changed);
     if (!permitted(mine.commonDir)) throw refuseClick("trust");
 
-    note(mine, { state: "started", reason: null, edited });
-    let outcome: OutcomeAnswer = { state: "failed", reason: null, edited };
+    note(mine, { state: "started", reason: null, edited, commit: null });
+    let outcome: OutcomeAnswer = { state: "failed", reason: null, edited, commit: null };
     try {
       deps.view.focusRepository(plan.repo);
       const binary = deps.gitPath();
@@ -581,7 +660,7 @@ export function createProposals(deps: ProposalDeps) {
       const moved =
         state === "failed" ? changedPlace(plan.place, await placeOf(plan.repo, plan.base)) : null;
       if (moved === "head" || moved === "branch") {
-        outcome = { state: "refused", reason: moved, edited };
+        outcome = { state: "refused", reason: moved, edited, commit: null };
         throw new Error(startRefusalText(moved));
       }
       return result;
@@ -590,24 +669,247 @@ export function createProposals(deps: ProposalDeps) {
     }
   }
 
+  // ---- Proposed commits ----------------------------------------------------
+
+  const agentGitOf = (repo: string) => createAgentGit(resolveGitBinary(deps.gitPath()), repo);
+
+  /**
+   * The AT10 policy for a commit here. An error is a refusal, as `check`
+   * promises anything that carries a step out.
+   */
+  async function policyAllowsCommit(folders: WorktreeFolders): Promise<boolean> {
+    try {
+      const checked = await checkStep(
+        resolveGitBinary(deps.gitPath()),
+        { root: folders.root, gitDir: folders.gitDir, commonDir: folders.commonDir, bare: false },
+        { operation: "commit" }
+      );
+      return checked.policyAllows;
+    } catch (error: unknown) {
+      deps.log(`[agentTools] a commit proposal's policy could not be checked: ${String(error)}`);
+      return false;
+    }
+  }
+
+  /** Whether the work tree holds uncommitted work, read without writing. */
+  async function isDirty(repo: string): Promise<boolean> {
+    const output = await hardenedGit(repo)(["status", "--porcelain"], "proposal.commitStatus");
+    return output.split("\n").some((line) => line !== "");
+  }
+
+  /** The sender's claims for a commit against this window's own reads. */
+  async function checkCommit(
+    proposal: CommitProposal
+  ): Promise<{ plan: CommitPlan; dirty: boolean } | Refusal> {
+    const known = deps.repositories();
+    const found = await Promise.all(known.map(foldersOf));
+    const at = found.findIndex(
+      (one) => one?.root === proposal.worktree && one.commonDir === proposal.commonDir
+    );
+    const folders = found[at];
+    if (!folders) return "worktree";
+    const repo = known[at];
+    if (readOperation(folders.gitDir) !== null) return "operation";
+    const place = await placeOf(repo, { commit: null, ref: null });
+    if (place.head !== proposal.head || place.branch !== proposal.branch) return "changed";
+    const paths = proposal.files.flatMap((file) =>
+      [file.oldPath, file.newPath].filter((name): name is string => name !== null)
+    );
+    const entries = await readHeadEntries(agentGitOf(repo), proposal.head, paths);
+    if (!commitBasesMatch(proposal.files, entries)) return "changed";
+    try {
+      await checkCommitPatch(
+        {
+          repo,
+          binary: resolveGitBinary(deps.gitPath()),
+          head: proposal.head,
+          files: proposal.files
+        },
+        deps.record
+      );
+    } catch (error: unknown) {
+      deps.log(`[agentTools] a commit proposal does not apply: ${String(error)}`);
+      return "plan";
+    }
+    if (!(await policyAllowsCommit(folders))) return "policy";
+    const { head, branch, message, files } = proposal;
+    return { plan: { repo, folders, head, branch, message, files }, dirty: await isDirty(repo) };
+  }
+
+  function showCommitPlan(mine: CommitTurn, message: ProposedCommit): Promise<"shown" | Refusal> {
+    if (!deps.view.showCommit(message)) return Promise.resolve("display");
+    mine.phase = "opening";
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        deps.view.closeCommit(mine.id, "");
+        mine.settle?.("display");
+      }, deps.displayMs ?? DISPLAY_MS);
+      mine.settle = (result) => {
+        clearTimeout(timer);
+        mine.settle = undefined;
+        resolve(result);
+      };
+    });
+  }
+
+  async function takeCommit(
+    mine: CommitTurn,
+    proposal: CommitProposal,
+    hungUp: () => boolean
+  ): Promise<ShownAnswer | Refused> {
+    const checked = await checkCommit(proposal);
+    if (typeof checked === "string") return refuse(checked);
+    if (commitTurn !== mine || !permitted(mine.commonDir)) return refuse("trust");
+    if (hungUp()) return refuse("display");
+    const { plan, dirty } = checked;
+    mine.plan = plan;
+    const result = await showCommitPlan(mine, {
+      id: mine.id,
+      repo: plan.repo,
+      worktree: plan.folders.root,
+      head: plan.head,
+      branch: plan.branch,
+      message: plan.message,
+      files: plan.files
+    });
+    if (result === "shown") return { id: mine.id, uncommittedChanges: dirty };
+    if (result === "display") shownAt.push(Date.now());
+    return refuse(result);
+  }
+
+  async function proposeCommit(
+    proposal: CommitProposal,
+    hungUp: () => boolean
+  ): Promise<ShownAnswer | Refused> {
+    if (turn !== null || commitTurn !== null) return refuse("busy");
+    if (!permitted(proposal.commonDir)) return refuse("trust");
+    if (!mayShow()) return refuse("pause");
+    const { commonDir } = proposal;
+    const mine: CommitTurn = {
+      id: randomBytes(8).toString("hex"),
+      commonDir,
+      phase: "checking"
+    };
+    commitTurn = mine;
+    try {
+      return await takeCommit(mine, proposal, hungUp);
+    } catch (error: unknown) {
+      deps.log(`[agentTools] a commit proposal could not be checked: ${String(error)}`);
+      return refuse("failed");
+    } finally {
+      if (commitTurn === mine && (mine.phase === "checking" || mine.phase === "opening")) {
+        commitTurn = null;
+      }
+    }
+  }
+
+  /** Reads everything again. HEAD comes last, to be as fresh as can be. */
+  async function changedSinceCommit(plan: CommitPlan): Promise<CommitStartRefusal | null> {
+    const { repo, folders } = plan;
+    if (!deps.repositories().includes(repo)) return "worktree";
+    if (!sameFolders(await foldersOf(repo), folders)) return "worktree";
+    if (readOperation(folders.gitDir) !== null) return "operation";
+    const paths = plan.files.flatMap((file) =>
+      [file.oldPath, file.newPath].filter((name): name is string => name !== null)
+    );
+    const place = await placeOf(repo, { commit: null, ref: null });
+    if (place.branch !== plan.branch) return "branch";
+    if (place.head !== plan.head) return "head";
+    const entries = await readHeadEntries(agentGitOf(repo), place.head, paths);
+    return commitBasesMatch(plan.files, entries) ? null : "file";
+  }
+
+  /** The person's click in the commit dialog. Throws the reason when nothing is committed. */
+  async function startCommit(id: string, choice: CommitChoice): Promise<CommitProposalResult> {
+    const mine = commitTurn;
+    if (mine?.id !== id || mine.plan === undefined || mine.phase !== "shown") {
+      throw new Error(commitRefusalText("gone"));
+    }
+    const { plan } = mine;
+    const { edited } = choice;
+    mine.phase = "starting";
+    const refuseClick = (reason: CommitStartRefusal): Error => {
+      endCommit(mine, { state: "refused", reason, edited, commit: null });
+      return new Error(commitRefusalText(reason));
+    };
+
+    let changed: CommitStartRefusal | null;
+    try {
+      changed = await changedSinceCommit(plan);
+    } catch (error: unknown) {
+      deps.log(`[agentTools] a commit proposal could not be checked again: ${String(error)}`);
+      changed = "failed";
+    }
+    if (changed !== null) throw refuseClick(changed);
+    const message = parseCommitMessage(choice.message);
+    if (message === null) throw refuseClick("message");
+    if (!permitted(mine.commonDir)) throw refuseClick("trust");
+    try {
+      await checkCommitPatch(
+        {
+          repo: plan.repo,
+          binary: resolveGitBinary(deps.gitPath()),
+          head: plan.head,
+          files: plan.files
+        },
+        deps.record
+      );
+    } catch {
+      throw refuseClick("patch");
+    }
+    if (!(await policyAllowsCommit(plan.folders))) throw refuseClick("policy");
+
+    note(mine, { state: "started", reason: null, edited, commit: null });
+    let outcome: OutcomeAnswer = { state: "failed", reason: null, edited, commit: null };
+    try {
+      deps.view.focusRepository(plan.repo);
+      const result = await runCommitProposal(
+        { repo: plan.repo, binary: deps.gitPath(), head: plan.head, files: plan.files, message },
+        deps.record
+      );
+      outcome = { state: "completed", reason: null, edited, commit: result.commit };
+      return result;
+    } catch (error: unknown) {
+      const stderr = error instanceof GitCommandError ? (error.record.error?.stderr ?? "") : "";
+      const words = stderr.trim() === "" ? commitRefusalText("failed") : stderr;
+      throw new Error(words, { cause: error });
+    } finally {
+      endCommit(mine, outcome);
+    }
+  }
+
   function withdraw(): void {
     const mine = turn;
-    if (mine === null || mine.phase === "starting") return;
-    if (mine.phase === "shown") endUnstarted(mine, "withdrawn");
-    turn = null;
-    deps.view.close(mine.id, l10n.t("agentTools.proposal.withdrawn"));
-    mine.settle?.("trust");
+    if (mine !== null && mine.phase !== "starting") {
+      if (mine.phase === "shown") endUnstarted(mine, "withdrawn");
+      turn = null;
+      deps.view.close(mine.id, l10n.t("agentTools.proposal.withdrawn"));
+      mine.settle?.("trust");
+    }
+    const commit = commitTurn;
+    if (commit === null || commit.phase === "starting") return;
+    if (commit.phase === "shown") endCommitUnstarted(commit, "withdrawn");
+    commitTurn = null;
+    deps.view.closeCommit(commit.id, l10n.t("agentTools.commitProposal.withdrawn"));
+    commit.settle?.("trust");
   }
 
   return {
     propose,
+    proposeCommit,
     start,
+    startCommit,
     predict,
 
     outcome({ commonDir, id }: OutcomeRequest): OutcomeAnswer | Refused {
       const found = outcomes.get(id);
       if (found?.commonDir !== commonDir) return refuse("unknown");
-      return { state: found.state, reason: found.reason, edited: found.edited };
+      return {
+        state: found.state,
+        reason: found.reason,
+        edited: found.edited,
+        commit: found.commit
+      };
     },
 
     /** What the page reports: the plan is on the screen, can't be now, or was closed. */
@@ -621,7 +923,7 @@ export function createProposals(deps: ProposalDeps) {
       if (mine.phase === "opening" && state === "shown") {
         mine.phase = "shown";
         shownAt.push(Date.now());
-        note(mine, { state: "shown", reason: null, edited: false });
+        note(mine, { state: "shown", reason: null, edited: false, commit: null });
         deps.view.reveal();
         mine.settle?.("shown");
       } else if (mine.phase === "opening") {
@@ -631,10 +933,34 @@ export function createProposals(deps: ProposalDeps) {
       }
     },
 
+    /** What the commit dialog reports, as `pageSays` for a rebase. */
+    pageSaysCommit(id: string, state: "shown" | "busy" | "closed"): void {
+      const mine = commitTurn;
+      if (mine?.id !== id) {
+        if (state === "shown") {
+          deps.view.closeCommit(id, l10n.t("agentTools.commitProposal.gone"));
+        }
+        return;
+      }
+      if (mine.phase === "opening" && state === "shown") {
+        mine.phase = "shown";
+        shownAt.push(Date.now());
+        note(mine, { state: "shown", reason: null, edited: false, commit: null });
+        deps.view.reveal();
+        mine.settle?.("shown");
+      } else if (mine.phase === "opening") {
+        mine.settle?.("busy");
+      } else if (mine.phase === "shown" && state === "closed") {
+        endCommitUnstarted(mine, "closed");
+      }
+    },
+
     /** The graph was closed or its page built again, and took the plan with it. */
     pageGone(): void {
       if (turn?.phase === "shown") endUnstarted(turn, "closed");
       else if (turn?.phase === "opening") turn.settle?.("display");
+      if (commitTurn?.phase === "shown") endCommitUnstarted(commitTurn, "closed");
+      else if (commitTurn?.phase === "opening") commitTurn.settle?.("display");
     },
 
     /** Takes a waiting proposal back when the setting or the workspace's trust says so. */

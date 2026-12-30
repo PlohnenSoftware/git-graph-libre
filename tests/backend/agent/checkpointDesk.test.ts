@@ -128,6 +128,7 @@ async function openWindow(repositories: string[], deps: Partial<CheckpointDeps> 
     extensionVersion: "9.8.7",
     proposals: {
       propose: () => Promise.resolve({ refused: "display" }),
+      proposeCommit: () => Promise.resolve({ refused: "display" }),
       outcome: () => ({ refused: "unknown" })
     },
     checkpoints: desk

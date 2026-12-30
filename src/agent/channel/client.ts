@@ -19,6 +19,7 @@ import {
   type OutcomeAnswer,
   type OutcomeRequest,
   PROPOSAL_MS,
+  type ProposeCommitRequest,
   type ProposeRequest,
   parseOutcomeAnswer,
   parseRefusal,
@@ -165,6 +166,20 @@ export function askOutcome(
 export async function sendProposal(
   window: string,
   request: ProposeRequest | CheckpointRequest,
+  dir: string = channelDir(),
+  timeoutMs: number = PROPOSAL_MS
+): Promise<Reply<ShownAnswer>> {
+  const line = encode(request, MAX_REQUEST_BYTES);
+  const secrets = readRegistrations(dir).find(({ id }) => id === window)?.secrets;
+  const address = channelAddress(dir, window);
+  if (!secrets || address === null) return "nobody";
+  return askWindow(address, secrets, { line, parse: parseShownAnswer, timeoutMs });
+}
+
+/** Sends a proposed commit to the one window that a survey found. */
+export async function sendCommitProposal(
+  window: string,
+  request: ProposeCommitRequest,
   dir: string = channelDir(),
   timeoutMs: number = PROPOSAL_MS
 ): Promise<Reply<ShownAnswer>> {

@@ -72,13 +72,13 @@ const STATE_TEXTS: Readonly<Record<ProposalState, string>> = {
 export const windowCommand: Command = {
   name: "window",
   summary:
-    "Whether an open VS Code window has this repository open, and what became of a proposed rebase or checkpoint",
+    "Whether an open VS Code window has this repository open, and what became of a proposed rebase, commit or checkpoint",
   input: {
     action: { type: "string", description: "What to ask: status (default) or proposal" },
     repo: { type: "string", description: "A folder of the repository (default: here)" },
     id: {
       type: "string",
-      description: "The proposal to ask about, from propose-rebase or checkpoint"
+      description: "The proposal to ask about, from propose-rebase, propose-commit or checkpoint"
     }
   },
   positional: "action",
@@ -94,7 +94,7 @@ export const windowCommand: Command = {
     if (action === "proposal" && !isProposalId(id)) {
       throw new AgentError(
         "bad_input",
-        "window proposal needs the id that propose-rebase or checkpoint gave."
+        "window proposal needs the id that propose-rebase, propose-commit or checkpoint gave."
       );
     }
   },
@@ -102,9 +102,10 @@ export const windowCommand: Command = {
     input.action === "proposal" ? outcome(context, input) : status(context, input),
   text(value) {
     if ("proposal" in (value as object)) {
-      const { proposal, state, reason, edited } = value as OutcomeData;
+      const { proposal, state, reason, edited, commit } = value as OutcomeData;
       return [
         `proposal ${proposal}: ${STATE_TEXTS[state]}`,
+        ...(commit === null ? [] : [`commit: ${commit}`]),
         ...(reason === null ? [] : [`reason: ${startRefusalNote(reason)}`]),
         ...(edited ? ["the person changed the plan first"] : [])
       ];

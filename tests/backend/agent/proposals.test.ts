@@ -151,12 +151,14 @@ async function openWindow(repositories: string[], deps: Partial<ProposalDeps> = 
         setImmediate(() => proposals.pageSays(proposal.id, answer));
         return true;
       },
+      showCommit: () => false,
       reveal: () => {
         page.revealed++;
       },
       close: (id, reason) => {
         page.closed.push({ id, reason });
       },
+      closeCommit: () => undefined,
       focusRepository: (repo) => {
         page.focused.push(repo);
         page.onFocus?.();

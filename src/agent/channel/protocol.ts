@@ -23,17 +23,25 @@ import * as path from "node:path";
 import { CHECKPOINT_REFUSALS, isCheckpointId, isLabel } from "@/backend/checkpoint/format";
 
 import { AgentError } from "../envelope";
-import { isFullHash, isFullRef, parseEntries, type RebaseProposal } from "../proposal";
+import {
+  type CommitProposal,
+  isFullHash,
+  isFullRef,
+  parseCommitMessage,
+  parseEntries,
+  parseProposalFiles,
+  type RebaseProposal
+} from "../proposal";
 import { configDir } from "../trust";
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 /** How long one connection may take, for either side. */
 export const CONNECTION_MS = 5000;
 /** The same with a proposal: the window reads Git and may have to open the graph. */
 export const PROPOSAL_MS = 20_000;
 export const MAX_MESSAGE_BYTES = 16 * 1024;
-/** A request, once the token was right: 500 commits and their messages. */
-export const MAX_REQUEST_BYTES = 64 * 1024;
+/** A request, once the token was right: a rebase plan, or a commit's hunks. */
+export const MAX_REQUEST_BYTES = 768 * 1024;
 export const MAX_FOLDERS = 20;
 
 const FOLDER = "channel";
@@ -80,11 +88,13 @@ export type CheckpointRequest = { commonDir: string; worktree: string } & (
   | { request: "save-checkpoint"; label: string | null }
   | { request: "restore-checkpoint"; id: string }
 );
+export type ProposeCommitRequest = { request: "propose-commit" } & CommitProposal;
 
 /** What became of a proposal. Reads the window's memory and nothing else. */
 export type OutcomeRequest = { request: "proposal"; commonDir: string; id: string };
 
-export type ChannelRequest = StatusRequest | ProposeRequest | CheckpointRequest | OutcomeRequest;
+export type ChannelRequest =
+  StatusRequest | ProposeRequest | ProposeCommitRequest | CheckpointRequest | OutcomeRequest;
 
 export type StatusAnswer = {
   /** The version of the extension in the window. */
@@ -126,6 +136,8 @@ export type OutcomeAnswer = {
   reason: string | null;
   /** Whether the person changed the plan before starting it. */
   edited: boolean;
+  /** The commit a commit proposal made; null for a rebase and before one. */
+  commit: string | null;
 };
 
 /**
@@ -134,7 +146,7 @@ export type OutcomeAnswer = {
  * - `request`: not a request it knows, or fields that don't belong there
  * - `rate`, `size`: too many, or too long
  * - `trust`: not on the trust list, or the agent tools are being turned off
- * - `policy`: the safety policy forbids it, or could not be read
+ * - `policy`: the safety policy forbids the step, or could not be read
  * - `worktree`: the window doesn't have it open
  * - `busy`: a dialog is open, or another proposal is not settled
  * - `pause`: the person has just closed one, or has seen many
@@ -373,6 +385,20 @@ function parseProposal(value: Fields): ProposeRequest | null {
   return { request: "propose-rebase", commonDir, worktree, head, branch, base, baseRef, entries };
 }
 
+function parseCommitProposal(value: Fields): ProposeCommitRequest | null {
+  const names = ["commonDir", "worktree", "head", "branch", "message", "files"];
+  if (!hasOnly(value, ["request", ...names])) return null;
+  const { commonDir, worktree, head, branch } = value;
+  if (!isText(commonDir) || !isText(worktree)) return null;
+  if (head !== null && !isFullHash(head)) return null;
+  if (branch !== null && !isFullRef(branch)) return null;
+  const message = parseCommitMessage(value.message);
+  if (message === null) return null;
+  const files = parseProposalFiles(value.files);
+  if (typeof files === "string") return null;
+  return { request: "propose-commit", commonDir, worktree, head, branch, message, files };
+}
+
 function parseCheckpointRequest(value: Fields): CheckpointRequest | null {
   const { request, commonDir, worktree, label, id } = value;
   if (!isText(commonDir) || !isText(worktree)) return null;
@@ -403,6 +429,8 @@ export function parseRequest(line: string): ChannelRequest | null {
     }
     case "propose-rebase":
       return parseProposal(value);
+    case "propose-commit":
+      return parseCommitProposal(value);
     case "save-checkpoint":
     case "restore-checkpoint":
       return parseCheckpointRequest(value);
@@ -435,12 +463,13 @@ export function parseShownAnswer(line: string): ShownAnswer | null {
 
 export function parseOutcomeAnswer(line: string): OutcomeAnswer | null {
   const value = parseObject(line);
-  if (value === null || !hasOnly(value, ["state", "reason", "edited"])) return null;
-  const { state, reason, edited } = value;
+  if (value === null || !hasOnly(value, ["state", "reason", "edited", "commit"])) return null;
+  const { state, reason, edited, commit } = value;
   const valid =
     PROPOSAL_STATES.some((known) => known === state) &&
     (reason === null || (typeof reason === "string" && WORD_PATTERN.test(reason))) &&
-    typeof edited === "boolean";
+    typeof edited === "boolean" &&
+    (commit === null || isFullHash(commit));
   return valid ? (value as OutcomeAnswer) : null;
 }
 

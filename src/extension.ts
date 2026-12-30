@@ -157,8 +157,13 @@ export function activate(context: vscode.ExtensionContext) {
         if (currentPanel === undefined) openGraphView(undefined, undefined, true);
         return currentPanel?.showProposal(proposal) ?? false;
       },
+      showCommit(proposal) {
+        if (currentPanel === undefined) openGraphView(undefined, undefined, true);
+        return currentPanel?.showCommitProposal(proposal) ?? false;
+      },
       reveal: () => currentPanel?.revealQuietly(),
       close: (id, reason) => currentPanel?.closeProposal(id, reason),
+      closeCommit: (id, reason) => currentPanel?.closeCommitProposal(id, reason),
       focusRepository(repo) {
         if (extensionState.getLastActiveRepo() === repo) return;
         extensionState.setLastActiveRepo(repo);

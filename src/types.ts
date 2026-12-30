@@ -13,6 +13,7 @@ import type {
 import type { DeepSearchOpening } from "@/deepSearchTabTypes";
 import type { RefBadgeOverflowMode } from "@/refBadgeOverflowMode";
 
+import type { CommitFile } from "./agent/proposal";
 import type { TodoEntry } from "./backend/rebase/todo";
 
 export type {
@@ -743,6 +744,40 @@ export type RequestRebaseProposalState = {
 };
 
 /**
+ * A commit that an agent proposes (AT19). The hunks are shown in full; at
+ * the click they come from the extension's own record, never from the page.
+ */
+export type ProposedCommit = {
+  id: string;
+  /** The worktree as this window names it, and its real folder. */
+  repo: string;
+  worktree: string;
+  /** Null before the first commit. */
+  head: string | null;
+  /** The full name of the checked-out branch, or null for a detached HEAD. */
+  branch: string | null;
+  message: string;
+  files: CommitFile[];
+};
+/** Opens the commit dialog with a proposal, unless a dialog is open. */
+export type ResponseShowCommitProposal = {
+  command: "showCommitProposal";
+  proposal: ProposedCommit;
+};
+/** Takes a commit proposal off the screen. An empty reason closes it without a word. */
+export type ResponseCloseCommitProposal = {
+  command: "closeCommitProposal";
+  id: string;
+  reason: string;
+};
+/** What became of a commit proposal on the page, apart from its commit. */
+export type RequestCommitProposalState = {
+  command: "commitProposalState";
+  id: string;
+  state: "shown" | "busy" | "closed";
+};
+
+/**
  * Sent to the graph when the Reflog or Deep Search tab runs "Show in Graph"
  * (F1-06): reveals `commitHash` in `repo`. `enable` names the setting the user
  * agreed to turn on for `repo` first, or is null when none is needed.
@@ -938,6 +973,7 @@ export type RequestMessage =
   | RequestPickFolder
   | RequestGraphReady
   | RequestRebaseProposalState
+  | RequestCommitProposalState
   | RequestFileIcons;
 
 export type ResponseMessage =
@@ -974,6 +1010,8 @@ export type ResponseMessage =
   | ResponseCloseRebaseProposal
   | ResponseSubversionTrace
   | ResponseEnableRepoSetting
+  | ResponseShowCommitProposal
+  | ResponseCloseCommitProposal
   | ResponsePickFolder
   | ResponseFileIcons
   | ResponseFileIconThemeChanged;

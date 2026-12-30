@@ -67,6 +67,7 @@ afterEach(() => {
 /** For the tests about the channel itself; proposals have a file of their own. */
 const noProposals: ProposalDesk & CheckpointDesk = {
   propose: () => Promise.resolve({ refused: "display" }),
+  proposeCommit: () => Promise.resolve({ refused: "display" }),
   outcome: () => ({ refused: "unknown" })
 };
 

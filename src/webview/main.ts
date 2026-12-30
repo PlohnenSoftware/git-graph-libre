@@ -87,6 +87,12 @@ import {
   suggestedMergeDate
 } from "./multiMergeDialog";
 import {
+  COMMIT_MESSAGE_ID,
+  COMMIT_NOTICE_ID,
+  commitProposalHtml,
+  messageEdited
+} from "./proposalDialog";
+import {
   keptBranchesNote,
   pruneMergedInputs,
   pruneMergedReport,
@@ -5887,6 +5893,68 @@ class GitGraphView {
     if (reason === "") return;
     showDialog(dialogTitleHtml(escapeHtml(reason)), null, l10n.dialogDismiss, null, null);
   }
+  /**
+   * Shows a commit that an agent proposed (AT19). It never takes the place
+   * of a dialog or menu that is open, and Commit is off for the first
+   * second, for a click or key that was meant for something else.
+   */
+  public showCommitProposal(proposal: GGL.ProposedCommit) {
+    const { id, repo } = proposal;
+    const isBusy = [dialog, contextMenu].some((elem) => elem.classList.contains("active"));
+    if (isBusy) {
+      sendMessage({ command: "commitProposalState", id, state: "busy" });
+      return;
+    }
+    showDialog(
+      dialogTitleHtml(escapeHtml(l10n.commitProposalTitle)) + commitProposalHtml(proposal),
+      l10n.commitProposalCommit,
+      l10n.dialogCancel,
+      () => {
+        const box = document.getElementById(COMMIT_MESSAGE_ID) as HTMLTextAreaElement | null;
+        const message = box?.value ?? proposal.message;
+        const edited = messageEdited(proposal.message, message);
+        // Committed, not closed: nothing to report but the commit itself.
+        shownCommitProposalId = null;
+        dialogDismissCallback = null;
+        clearCommitProposalTimer();
+        this.clearCommitSelection();
+        sendMessage({
+          command: "commitProposal",
+          repo,
+          proposal: { id, edited },
+          message
+        });
+        showActionRunningDialog(l10n.statusCommittingProposal);
+      },
+      null
+    );
+    dialog.classList.add("commitProposalDialog");
+    shownCommitProposalId = id;
+    dialogDismissCallback = () => {
+      if (shownCommitProposalId !== id) return;
+      shownCommitProposalId = null;
+      clearCommitProposalTimer();
+      sendMessage({ command: "commitProposalState", id, state: "closed" });
+    };
+    const action = document.getElementById("dialogAction");
+    action?.classList.add("commitProposalArmedOff");
+    commitProposalTimer = setTimeout(() => {
+      commitProposalTimer = null;
+      action?.classList.remove("commitProposalArmedOff");
+    }, 1000);
+    document.getElementById(COMMIT_NOTICE_ID)?.focus();
+    sendMessage({ command: "commitProposalState", id, state: "shown" });
+  }
+  /** Ends a commit proposal that the extension took back, as for a rebase. */
+  public closeCommitProposal(id: string, reason: string) {
+    if (shownCommitProposalId !== id) return;
+    shownCommitProposalId = null;
+    dialogDismissCallback = null;
+    clearCommitProposalTimer();
+    hideDialog();
+    if (reason === "") return;
+    showDialog(dialogTitleHtml(escapeHtml(reason)), null, l10n.dialogDismiss, null, null);
+  }
   private showRebaseEditorDialog(
     range: GitRebaseRangeResult,
     base: string | null,
@@ -11365,6 +11433,15 @@ const dialogFocus = createDialogFocus(dialog);
 let dialogMenuSource: HTMLElement | null = null;
 /** The agent's proposal that the rebase editor shows, until it is started or closed. */
 let shownProposalId: string | null = null;
+/** The agent's commit that the dialog shows, until it is committed or closed. */
+let shownCommitProposalId: string | null = null;
+let commitProposalTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearCommitProposalTimer(): void {
+  if (commitProposalTimer === null) return;
+  clearTimeout(commitProposalTimer);
+  commitProposalTimer = null;
+}
 /**
  * Runs once when the dialog is dismissed without taking its action: the button,
  * Escape, or another dialog replacing it. For a dialog that holds the page in a
@@ -11484,6 +11561,7 @@ const actionErrorLabels = {
   resetToCommit: l10n.unableToReset,
   rebaseCurrentBranch: l10n.unableToRebase,
   interactiveRebase: l10n.unableToStartInteractiveRebase,
+  commitProposal: l10n.unableToCommitProposal,
   commitFixup: l10n.unableToCreateAutosquash,
   revertCommit: l10n.unableToRevert,
   squashCommitSelection: l10n.unableToSquashSelection,
@@ -11709,6 +11787,8 @@ const responseHandlers: ResponseHandlerMap = {
   showPruneWorktrees: () => gitGraph.showPruneWorktrees(),
   showRebaseProposal: (msg) => gitGraph.showRebaseProposal(msg.proposal),
   closeRebaseProposal: (msg) => gitGraph.closeRebaseProposal(msg.id, msg.reason),
+  showCommitProposal: (msg) => gitGraph.showCommitProposal(msg.proposal),
+  closeCommitProposal: (msg) => gitGraph.closeCommitProposal(msg.id, msg.reason),
   showCommit: (msg) => gitGraph.showCommit(msg.repo, msg.commitHash, msg.enable),
   tagDetails: handleTagDetailsResponse,
   uncommittedDetails: handleUncommittedDetailsResponse,
@@ -12751,7 +12831,7 @@ function hideDialog() {
 
 /** Also runs when the graph refreshes itself, which must not close a proposal unseen. */
 function hideDialogAndContextMenu(byPerson = false) {
-  const mayClose = byPerson || shownProposalId === null;
+  const mayClose = byPerson || (shownProposalId === null && shownCommitProposalId === null);
   if (dialog.classList.contains("active") && mayClose) hideDialog();
   if (contextMenu.classList.contains("active")) hideContextMenu();
 }
@@ -12764,7 +12844,12 @@ document.addEventListener("keyup", (e) => {
   if (e.key === "Escape") hideDialogAndContextMenu(true);
 });
 document.addEventListener("keydown", (e) => {
-  if (dialog.classList.contains("rebaseEditorDialog") || !isDialogConfirmKey(e, dialog)) return;
+  if (
+    dialog.classList.contains("rebaseEditorDialog") ||
+    dialog.classList.contains("commitProposalDialog") ||
+    !isDialogConfirmKey(e, dialog)
+  )
+    return;
   // Closing the dialog returns the focus to the button that opened it, and
   // the rest of this keypress would click that button again.
   e.preventDefault();

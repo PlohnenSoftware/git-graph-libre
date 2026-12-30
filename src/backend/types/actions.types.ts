@@ -202,6 +202,14 @@ type ActionPayloads = {
      */
     proposal?: { id: string; edited: boolean };
   };
+  /**
+   * Commits a commit an agent proposed (AT19). Only the message as the
+   * person left it travels; the hunks come from the extension's own record.
+   */
+  commitProposal: {
+    proposal: { id: string; edited: boolean };
+    message: string;
+  };
   /** `git rebase --continue` for the repository's in-progress rebase (F2-03). No payload. */
   continueRebase: unknown;
   /** `git rebase --skip` for the repository's in-progress rebase (F2-03). No payload. */

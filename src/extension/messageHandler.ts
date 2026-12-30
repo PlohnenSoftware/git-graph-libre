@@ -807,8 +807,11 @@ export function registerMessageHandlers(
     telemetry?: Pick<TelemetryReporter, "logFeature">;
     /** Re-opens the consent notification for the screen's Set now button. */
     telemetryConsentPrompt?: { promptIfUnset: () => Promise<void> };
-    /** The rebases that agents propose (AT18). Without it, none can be started. */
-    proposals?: Pick<Proposals, "start" | "pageSays" | "predict">;
+    /** What agents propose (AT18, AT19). Without it, none can be started. */
+    proposals?: Pick<
+      Proposals,
+      "start" | "startCommit" | "pageSays" | "pageSaysCommit" | "predict"
+    >;
     /**
      * Opens the GGL Diff tab for a commit-details file. Defaults to D44's
      * panel fed by D45's engine source, assembled from this handler's live
@@ -1323,6 +1326,16 @@ export function registerMessageHandlers(
   }
 
   bridge.onMessage("rebaseProposalState", ({ id, state }) => deps.proposals?.pageSays(id, state));
+  bridge.onMessage("commitProposalState", ({ id, state }) =>
+    deps.proposals?.pageSaysCommit(id, state)
+  );
+  registerAction("commitProposal", async (msg) => {
+    if (deps.proposals === undefined) throw new Error("Unknown proposal.");
+    await deps.proposals.startCommit(msg.proposal.id, {
+      message: msg.message,
+      edited: msg.proposal.edited
+    });
+  });
   registerAction("interactiveRebase", async (msg) => {
     const result = await startInteractiveRebase(msg);
     // A pause is a successful start (the in-progress surface takes over);

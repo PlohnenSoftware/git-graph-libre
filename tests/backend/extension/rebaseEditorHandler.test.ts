@@ -320,7 +320,13 @@ describe("rebaseEditor messageHandler integration", () => {
     };
     const predict = vi.fn(() => Promise.resolve(result));
     const { dispatch, latestResponse } = createTestHarness(repo, {
-      proposals: { start: vi.fn(), pageSays: vi.fn(), predict }
+      proposals: {
+        start: vi.fn(),
+        startCommit: vi.fn(),
+        pageSays: vi.fn(),
+        pageSaysCommit: vi.fn(),
+        predict
+      }
     });
     const request = {
       command: "rebasePrediction" as const,
@@ -363,7 +369,13 @@ describe("rebaseEditor messageHandler integration", () => {
       proposal: { id: "0123456789abcdef", edited: true }
     };
     const { dispatch, latestResponse } = createTestHarness(repo, {
-      proposals: { start, pageSays, predict: vi.fn() }
+      proposals: {
+        start,
+        startCommit: vi.fn(),
+        pageSays,
+        pageSaysCommit: vi.fn(),
+        predict: vi.fn()
+      }
     });
     await dispatch(click);
     expect(start).toHaveBeenCalledWith("0123456789abcdef", {

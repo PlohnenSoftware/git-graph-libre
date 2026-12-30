@@ -42,7 +42,7 @@ import {
   type ShownAnswer,
   type StatusRequest
 } from "@/agent/channel/protocol";
-import type { RebaseProposal } from "@/agent/proposal";
+import type { CommitProposal, RebaseProposal } from "@/agent/proposal";
 import { isTrusted } from "@/agent/trust";
 
 import { foldersOf } from "./worktreeFolders";
@@ -56,6 +56,10 @@ export const REQUESTS_MS = 10_000;
 export type ProposalDesk = {
   /** Answers once the plan is on the screen, or won't be. `hungUp` says that nobody waits any more. */
   propose: (proposal: RebaseProposal, hungUp: () => boolean) => Promise<ShownAnswer | Refused>;
+  proposeCommit: (
+    proposal: CommitProposal,
+    hungUp: () => boolean
+  ) => Promise<ShownAnswer | Refused>;
   outcome: (request: OutcomeRequest) => OutcomeAnswer | Refused;
 };
 
@@ -248,6 +252,10 @@ export function createWindowChannel(deps: WindowChannelDeps) {
       case "propose-rebase": {
         const { request: _kind, ...proposal } = request;
         return deps.proposals.propose(proposal, hungUp);
+      }
+      case "propose-commit": {
+        const { request: _kind, ...proposal } = request;
+        return deps.proposals.proposeCommit(proposal, hungUp);
       }
       default:
         return deps.checkpoints.propose(request, hungUp);

@@ -5,7 +5,7 @@
 import type { Survey } from "../channel/client";
 import type { Refusal, StatusAnswer } from "../channel/protocol";
 import { AgentError } from "../envelope";
-import type { StartRefusal } from "../proposal";
+import type { CommitStartRefusal, StartRefusal } from "../proposal";
 
 function counted(count: number, one: string, many: string): string[] {
   if (count === 0) return [];
@@ -68,7 +68,7 @@ export const REFUSAL_TEXTS: Readonly<Record<Refusal, string>> = {
   trust:
     "it does not answer about this repository; its workspace or the repository is not trusted there, or the agent tools are off",
   policy:
-    "the safety policy forbids this, or could not be read (ggl policy shows the rules; for a rebase, ggl check rebase says why the plan breaks them — ask it with --force-rebase, and with --root for a plan over the whole history)",
+    "the safety policy forbids this, or could not be read (ggl policy shows the rules; ggl check commit says what speaks against a commit, and ggl check rebase why a plan breaks them — ask it with --force-rebase, and with --root for a plan over the whole history)",
   worktree: "it does not have this worktree open any more",
   busy: "a dialog is open in the graph, or another proposal is not settled yet; ask the person, or try later",
   pause:
@@ -118,7 +118,22 @@ const START_REFUSAL_TEXTS: Readonly<Record<StartRefusal, string>> = {
   failed: "the window could not check the plan again"
 };
 
+const COMMIT_START_TEXTS: Readonly<Record<CommitStartRefusal, string>> = {
+  gone: "the commit was not waiting any more",
+  trust: "agents may not propose changes to this repository any more",
+  policy: REFUSAL_TEXTS.policy,
+  worktree: "the worktree is not open there any more, or has changed",
+  operation: REFUSAL_TEXTS.operation,
+  head: "HEAD has moved since the commit was made; make a new plan",
+  branch: "another branch is checked out than when the commit was made; make a new plan",
+  file: "a file in HEAD is not what the hunks were made against; make a new plan",
+  patch: "the hunks do not apply to HEAD any more; make a new plan from diff",
+  message: "the message is empty or not text that Git can store",
+  failed: "the window could not check the commit again"
+};
+
 const REASON_TEXTS: Readonly<Record<string, string>> = {
+  ...COMMIT_START_TEXTS,
   ...REFUSAL_TEXTS,
   ...START_REFUSAL_TEXTS,
   // Only a checkpoint ends with these.

@@ -529,7 +529,7 @@ export function createCheckpoints(deps: CheckpointDeps) {
     outcome({ commonDir, id }: OutcomeRequest): OutcomeAnswer | Refused {
       const found = outcomes.get(id);
       if (found?.commonDir !== commonDir) return refuse("unknown");
-      return { state: found.state, reason: found.reason, edited: false };
+      return { state: found.state, reason: found.reason, edited: false, commit: null };
     },
 
     /** Takes a waiting request back when the setting or the workspace's trust says so. */
