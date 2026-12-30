@@ -15,6 +15,7 @@ import {
 } from "@/backend/actions/branch";
 import {
   deleteRemoteBranch,
+  deleteRemoteTrackingBranch,
   fetchIntoLocalBranch,
   pullBranch,
   pushBranch,
@@ -1220,6 +1221,9 @@ export function registerMessageHandlers(
     deleteRemoteBranch(gitClient.getInstance(), msg, recordGitCommand)
   );
   registerAction("editRemote", (msg) => editRemote(gitClient.getInstance(), msg, recordGitCommand));
+  registerAction("deleteRemoteTrackingBranch", (msg) =>
+    deleteRemoteTrackingBranch(gitClient.getInstance(), msg, recordGitCommand)
+  );
   registerAction("fetchIntoLocalBranch", (msg) =>
     fetchIntoLocalBranch(gitClient.getInstance(), msg, recordGitCommand)
   );

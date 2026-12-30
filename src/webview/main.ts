@@ -105,7 +105,7 @@ import {
 } from "./rebaseEditor";
 import { RefBadgeLayout } from "./refBadgeLayout";
 import { RefBadgePopover, refBadgePopoverCommit } from "./refBadgePopover";
-import { groupCommitRefs, parseRemoteBranchName } from "./refLabels";
+import { groupCommitRefs, type ParsedRemoteBranch, parseRemoteBranchName } from "./refLabels";
 import {
   buildRemoteDropdownOptions,
   parseRemotesControlMode,
@@ -7114,47 +7114,26 @@ class GitGraphView {
     sourceElem: HTMLElement,
     refName: string
   ): ContextMenuElement[] {
+    // Null for a tracking ref of no configured remote, such as a fetched
+    // `pr/172`: it gets nothing that contacts a server, only a local delete.
     const remoteBranch = parseRemoteBranchName(refName, this.getRemoteNames());
     const menu: ContextMenuElement[] = [
       this.buildRemoteCheckoutItem(sourceElem, refName, remoteBranch?.branchName ?? null)
     ];
-    if (remoteBranch === null) return menu;
-
-    const { remote, branchName } = remoteBranch;
+    const branchName = remoteBranch?.branchName ?? refName;
     // Under the worktree header, the holding worktree's action is a group of
     // its own, as in the local branch's menu; the remote branch's follow.
-    if (this.otherWorktreePath(branchName) !== null) menu.push(null);
+    if (remoteBranch !== null && this.otherWorktreePath(branchName) !== null) menu.push(null);
     const remoteActions: ContextMenuElement[] = [
       ...this.buildIssueContextMenuItems(refName, sourceElem),
-      this.isContextMenuActionVisible("remoteBranch", "delete")
-        ? {
-            title: l10n.deleteRemoteBranch + ELLIPSIS,
-            onClick: () => this.showDeleteRemoteBranchDialog(remote, branchName, refName)
-          }
-        : undefined,
+      this.buildRemoteDeleteItem(refName, remoteBranch),
       this.isContextMenuActionVisible("remoteBranch", "merge")
         ? {
             title: l10n.merge + ELLIPSIS,
             onClick: () => this.showMergeBranchDialog(refName)
           }
         : undefined,
-      ...(this.hasLocalBranch(branchName) &&
-      this.gitBranchHead !== branchName &&
-      this.otherWorktreePath(branchName) === null &&
-      this.isContextMenuActionVisible("remoteBranch", "fetchIntoLocalBranch")
-        ? [
-            {
-              title: l10n.fetchIntoLocalBranch + ELLIPSIS,
-              onClick: () => this.showFetchIntoLocalBranchDialog(remote, branchName, refName)
-            }
-          ]
-        : []),
-      this.isContextMenuActionVisible("remoteBranch", "pull")
-        ? {
-            title: l10n.pullBranch + ELLIPSIS,
-            onClick: () => this.showPullBranchDialog(remote, branchName, refName)
-          }
-        : undefined,
+      ...this.buildRemoteUpdateItems(refName, remoteBranch),
       this.isContextMenuActionVisible("remoteBranch", "createArchive")
         ? {
             title: l10n.createArchive,
@@ -7186,11 +7165,58 @@ class GitGraphView {
         : undefined
     ];
     menu.push(...remoteActions);
-    const pullRequestItem = this.buildCreatePullRequestMenuItem(branchName, remote, sourceElem);
+    const pullRequestItem =
+      remoteBranch === null
+        ? null
+        : this.buildCreatePullRequestMenuItem(branchName, remoteBranch.remote, sourceElem);
     if (pullRequestItem !== null) {
       menu.push(null, pullRequestItem);
     }
     return menu;
+  }
+  private buildRemoteDeleteItem(
+    refName: string,
+    remoteBranch: ParsedRemoteBranch | null
+  ): ContextMenuElement {
+    if (!this.isContextMenuActionVisible("remoteBranch", "delete")) return undefined;
+    if (remoteBranch === null) {
+      return {
+        title: l10n.deleteRemoteTrackingBranch + ELLIPSIS,
+        onClick: () => this.showDeleteRemoteTrackingBranchDialog(refName)
+      };
+    }
+    const { remote, branchName } = remoteBranch;
+    return {
+      title: l10n.deleteRemoteBranch + ELLIPSIS,
+      onClick: () => this.showDeleteRemoteBranchDialog(remote, branchName, refName)
+    };
+  }
+  /** Fetch into Local Branch and Pull, which both need a remote to talk to. */
+  private buildRemoteUpdateItems(
+    refName: string,
+    remoteBranch: ParsedRemoteBranch | null
+  ): ContextMenuElement[] {
+    if (remoteBranch === null) return [];
+    const { remote, branchName } = remoteBranch;
+    const items: ContextMenuElement[] = [];
+    if (
+      this.hasLocalBranch(branchName) &&
+      this.gitBranchHead !== branchName &&
+      this.otherWorktreePath(branchName) === null &&
+      this.isContextMenuActionVisible("remoteBranch", "fetchIntoLocalBranch")
+    ) {
+      items.push({
+        title: l10n.fetchIntoLocalBranch + ELLIPSIS,
+        onClick: () => this.showFetchIntoLocalBranchDialog(remote, branchName, refName)
+      });
+    }
+    if (this.isContextMenuActionVisible("remoteBranch", "pull")) {
+      items.push({
+        title: l10n.pullBranch + ELLIPSIS,
+        onClick: () => this.showPullBranchDialog(remote, branchName, refName)
+      });
+    }
+    return items;
   }
   /** Checkout of a remote branch, or "Open Worktree…" when its local branch is held by another worktree. */
   private buildRemoteCheckoutItem(
@@ -8356,6 +8382,19 @@ class GitGraphView {
       null
     );
   }
+  private showDeleteRemoteTrackingBranchDialog(refName: string) {
+    showConfirmationDialog(
+      l10n.dialogDeleteRemoteTrackingBranchConfirm.replace(
+        "{0}",
+        () => `<b><i>${escapeHtml(refName)}</i></b>`
+      ),
+      () => {
+        sendMessage({ command: "deleteRemoteTrackingBranch", repo: this.currentRepo, refName });
+        showActionRunningDialog(l10n.statusDeletingRemoteTrackingBranch);
+      },
+      null
+    );
+  }
   private showFetchIntoLocalBranchDialog(remote: string, branchName: string, refName: string) {
     if (!this.hasLocalBranch(branchName) || this.gitBranchHead === branchName) {
       showErrorDialog(l10n.dialogFetchIntoLocalBranchUnavailable, null, null);
@@ -9296,14 +9335,8 @@ class GitGraphView {
     } else if (sourceElem.classList.contains("remote")) {
       this.clearCommitSelection();
       this.commitSelectionAnchorHash = null;
-      const remoteNames = this.getRemoteNames();
-      const parsedRemote = parseRemoteBranchName(refName, remoteNames);
-      // parseRemoteBranchName guesses the first segment as the remote when no
-      // known remote matches, so only trust a parse whose remote is known.
       const suggestedName =
-        parsedRemote !== null && remoteNames.includes(parsedRemote.remote)
-          ? parsedRemote.branchName
-          : refName;
+        parseRemoteBranchName(refName, this.getRemoteNames())?.branchName ?? refName;
       // Before `git checkout -b` can fail with "already exists", an existing
       // local branch — the suggested name, or one tracking this remote branch
       // under another name — gets the choice dialog instead (W24).
@@ -11330,6 +11363,7 @@ const actionErrorLabels = {
   switchGraphToWorktree: l10n.unableToSwitchGraphToWorktree,
   deleteRemote: l10n.unableToDeleteRemote,
   deleteRemoteBranch: l10n.unableToDeleteRemoteBranch,
+  deleteRemoteTrackingBranch: l10n.unableToDeleteRemoteTrackingBranch,
   deleteTag: l10n.unableToDeleteTag,
   deleteUserDetails: l10n.unableToDeleteUserDetails,
   dropCommit: l10n.unableToDropCommit,

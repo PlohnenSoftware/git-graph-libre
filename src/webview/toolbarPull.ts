@@ -52,7 +52,7 @@ export function resolveToolbarPullState(input: ToolbarPullInput): ToolbarPullSta
     return { visible: true, disabled: true, reason: "noUpstream" };
   }
   const parsed = parseRemoteBranchName(upstreamRef, input.remoteNames);
-  if (parsed === null || !input.remoteNames.includes(parsed.remote)) {
+  if (parsed === null) {
     return { visible: true, disabled: true, reason: "noUpstream" };
   }
   return {

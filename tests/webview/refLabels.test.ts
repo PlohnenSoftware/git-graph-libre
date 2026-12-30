@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { describe, expect, it } from "vitest";
 
 import type { GitRef } from "@/backend/types";
@@ -13,11 +15,24 @@ describe("commit ref labels", () => {
       remote: "team/upstream",
       branchName: "feature/menu"
     });
-    expect(parseRemoteBranchName("origin/feature/menu", [])).toEqual({
-      remote: "origin",
-      branchName: "feature/menu"
-    });
     expect(parseRemoteBranchName("invalid", ["origin"])).toBeNull();
+  });
+
+  // Issue #175: `refs/remotes/pr/172` with no `remote.pr` has no remote.
+  it("never invents a remote from the first path segment", () => {
+    expect(parseRemoteBranchName("pr/172", ["origin", "upstream"])).toBeNull();
+    expect(parseRemoteBranchName("origin/feature/menu", [])).toBeNull();
+    expect(parseRemoteBranchName("team/other", ["team/upstream"])).toBeNull();
+  });
+
+  it("does not show an orphan tracking ref as a local branch's remote", () => {
+    const local = ref("172", "head");
+    const orphan = ref("pr/172", "remote");
+
+    expect(groupCommitRefs([local, orphan], ["origin"])).toEqual([
+      { kind: "ref", ref: local },
+      { kind: "ref", ref: orphan }
+    ]);
   });
 
   it("groups matching local and remote branches regardless of ref order", () => {

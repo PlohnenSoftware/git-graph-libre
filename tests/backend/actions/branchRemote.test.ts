@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   deleteRemoteBranch,
+  deleteRemoteTrackingBranch,
   fetchIntoLocalBranch,
   pullBranch,
   pushBranch,
@@ -19,6 +20,12 @@ import {
 import { createSimpleGit } from "@/backend/gitClient";
 import type { GitPushBranchMode } from "@/backend/types";
 import type { GitCommandRecord } from "@/backend/utils/gitRunner";
+
+// `@/l10n` needs the `vscode` module; the backend project gets the key and
+// arguments instead.
+vi.mock("@/l10n", () => ({
+  t: (key: string, ...args: string[]) => [key, ...args].join(" ")
+}));
 
 function gitWithRaw(raw: (args: string[]) => Promise<string>): SimpleGit {
   return { raw: vi.fn(raw) } as unknown as SimpleGit;
@@ -162,7 +169,7 @@ describe("branch remote actions", () => {
     const records: GitCommandRecord[] = [];
     const git = gitWithRaw(async (args) => {
       if (args[0] === "push") throw new Error("remote ref does not exist");
-      return "";
+      return args[0] === "remote" ? "origin\n" : "";
     });
 
     await deleteRemoteBranch(
@@ -171,18 +178,39 @@ describe("branch remote actions", () => {
       (record) => records.push(record)
     );
 
-    expect(git.raw).toHaveBeenNthCalledWith(1, [
+    expect(git.raw).toHaveBeenNthCalledWith(2, [
       "push",
       "origin",
       "--delete",
       "refs/heads/deleted"
     ]);
-    expect(git.raw).toHaveBeenNthCalledWith(2, ["branch", "-d", "-r", "origin/deleted"]);
-    expect(records.map((record) => record.success)).toEqual([false, true]);
+    expect(git.raw).toHaveBeenNthCalledWith(3, ["branch", "-d", "-r", "origin/deleted"]);
+    expect(records.map((record) => record.success)).toEqual([true, false, true]);
+  });
+
+  it("never pushes a delete to a remote that is not configured", async () => {
+    const git = gitWithRaw(async (args) => (args[0] === "remote" ? "origin\n" : ""));
+
+    await expect(
+      deleteRemoteBranch(git, { repo: "/repo", remote: "pr", branchName: "172" })
+    ).rejects.toThrow("error.remoteNotConfigured pr");
+    expect(vi.mocked(git.raw).mock.calls).toEqual([[["remote"]]]);
+  });
+
+  it("does not take a local upstream with a slash for a remote", async () => {
+    const git = gitWithRaw(async (args) => {
+      if (args[0] === "rev-parse") return "feature/base\n";
+      return args[0] === "remote" ? "origin\n" : "";
+    });
+
+    await expect(
+      updateBranchFromUpstream(git, { repo: "/repo", branchName: "topic", force: false })
+    ).rejects.toThrow("Unable to parse upstream branch feature/base.");
+    expect(git.raw).toHaveBeenCalledTimes(2);
   });
 
   it("deletes a remote branch using its full refs/heads/ ref name", async () => {
-    const gitClient = gitWithRaw(async () => "");
+    const gitClient = gitWithRaw(async (args) => (args[0] === "remote" ? "origin\n" : ""));
 
     await deleteRemoteBranch(gitClient, {
       repo: "/repo",
@@ -363,6 +391,7 @@ describe("deleteRemoteBranch (real Git)", () => {
     // With the full ref, Git succeeds directly without falling back to matching
     // its (localized) "remote ref does not exist" error message.
     expect(records.map((record) => [record.label, record.success])).toEqual([
+      ["branchRemote.remotes", true],
       ["branchRemote.deleteRemoteBranch", true]
     ]);
   });
@@ -387,5 +416,33 @@ describe("deleteRemoteBranch (real Git)", () => {
     expect(refExists("refs/remotes/origin/release", local)).toBe(false);
     expect(refExists("refs/tags/release", bare)).toBe(true);
     expect(refExists("refs/tags/release", local)).toBe(true);
+  });
+});
+
+describe("deleteRemoteTrackingBranch (real Git)", () => {
+  const tempDirs: string[] = [];
+
+  afterEach(() => {
+    while (tempDirs.length > 0) removeDir(tempDirs.pop() as string);
+  });
+
+  it("removes the one tracking ref, unmerged commit or not, and nothing else", async () => {
+    const repo = makeRepo();
+    tempDirs.push(repo);
+    const tree = cp.execFileSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: repo }).toString();
+    const unmerged = cp
+      .execFileSync("git", ["commit-tree", tree.trim(), "-m", "pr head"], { cwd: repo })
+      .toString()
+      .trim();
+    git(["update-ref", "refs/remotes/pr/172", unmerged], repo);
+    git(["update-ref", "refs/remotes/pr/171", unmerged], repo);
+    git(["branch", "pr/172", "main"], repo);
+    const refs = () =>
+      cp.execFileSync("git", ["for-each-ref", "--format=%(refname)"], { cwd: repo }).toString();
+    const before = refs();
+
+    await deleteRemoteTrackingBranch(createSimpleGit(repo), { repo, refName: "pr/172" });
+
+    expect(refs()).toBe(before.replace("refs/remotes/pr/172\n", ""));
   });
 });

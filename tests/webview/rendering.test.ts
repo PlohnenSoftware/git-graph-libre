@@ -527,6 +527,31 @@ describe("webview rendering", () => {
     });
   }
 
+  /** Refreshes the view with these remotes, which remote badges are split at. */
+  function refreshRemotes(repoInfo: GitRepoInfo) {
+    document
+      .getElementById("refreshBtn")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    receive({
+      command: "loadRepoInfo",
+      requestId: latestLoadRepoInfoRequest().requestId,
+      repoInfo,
+      error: null
+    });
+    receive({
+      command: "loadBranches",
+      requestId: latestLoadBranchesRequest().requestId,
+      branches: ["main"],
+      head: "main",
+      hard: true,
+      isRepo: true,
+      error: null,
+      worktrees: [],
+      upstreams: {}
+    });
+    receiveLoadedCommits(twoCommits, "abc123");
+  }
+
   beforeAll(async () => {
     vi.resetModules();
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
@@ -657,6 +682,7 @@ describe("webview rendering", () => {
   });
 
   it("groups local and matching remote branch refs without losing ref actions", () => {
+    refreshRemotes(repoInfoWithTwoRemotes);
     receiveLoadedCommits(
       [
         {
@@ -695,7 +721,7 @@ describe("webview rendering", () => {
       data: "origin/main"
     });
 
-    receiveLoadedCommits(twoCommits, "abc123");
+    refreshRemotes(repoInfoWithoutRemotes);
   });
 
   it("marks only the checked-out branch label as active beside other branches and tags", () => {
@@ -4532,6 +4558,7 @@ describe("webview rendering", () => {
   });
 
   it("sends remote branch action messages from context menus", () => {
+    refreshRemotes(repoInfoWithRemote);
     receive({
       command: "loadBranches",
       requestId: null,
@@ -4620,7 +4647,7 @@ describe("webview rendering", () => {
       branchName: "feature/menu"
     });
 
-    receiveLoadedCommits(twoCommits, "abc123");
+    refreshRemotes(repoInfoWithoutRemotes);
   });
 
   it("keeps a context menu inside a window shorter than the menu", () => {

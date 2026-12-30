@@ -108,7 +108,11 @@ function latestRequest<T extends GGL.RequestMessage["command"]>(
   throw new Error(`Missing ${command} request`);
 }
 
-async function bootWebview(viewState: GGL.GitGraphViewState) {
+async function bootWebview(
+  viewState: GGL.GitGraphViewState,
+  info: GitRepoInfo = repoInfo,
+  list: GitCommitNode[] = commits
+) {
   vi.resetModules();
   const vscodeMock = createVscodeMock();
   setupHtml(viewState);
@@ -117,7 +121,7 @@ async function bootWebview(viewState: GGL.GitGraphViewState) {
   receive({
     command: "loadRepoInfo",
     requestId: latestRequest(vscodeMock.sentMessages, "loadRepoInfo").requestId,
-    repoInfo,
+    repoInfo: info,
     error: null
   });
   receive({
@@ -134,7 +138,7 @@ async function bootWebview(viewState: GGL.GitGraphViewState) {
   receive({
     command: "loadCommits",
     requestId: latestRequest(vscodeMock.sentMessages, "loadCommits").requestId,
-    commits,
+    commits: list,
     head: "abc123",
     moreCommitsAvailable: false,
     hard: true,
@@ -217,5 +221,70 @@ describe("remote branch context menu visibility", () => {
 
     expect(contextMenuItems()).toEqual([]);
     expect(document.querySelectorAll("#contextMenu .contextMenuDivider")).toHaveLength(0);
+  });
+});
+
+/** Renders one remote-tracking badge and opens its menu. */
+async function openTrackingRefMenu(refName: string, remoteName: string) {
+  const vscodeMock = await bootWebview(
+    defaultViewState,
+    { ...repoInfo, remotes: [{ name: remoteName, fetchUrls: [], pushUrls: [] }] },
+    [commits[0], { ...commits[1], refs: [{ ...commits[1].refs[0], name: refName }] }]
+  );
+  const badge = document.querySelector<HTMLElement>(`.gitRef.remote[data-name="${refName}"]`);
+  expect(badge).not.toBeNull();
+  badge?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  return vscodeMock;
+}
+
+function clickItem(title: string) {
+  Array.from(document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem"))
+    .find((item) => item.textContent === title)
+    ?.click();
+}
+
+describe("remote-tracking ref of no configured remote (issue #175)", () => {
+  it("offers a local delete and no action that contacts a server", async () => {
+    await openTrackingRefMenu("pr/172", "origin");
+
+    expect(contextMenuItems()).toEqual([
+      "Checkout Branch…",
+      "Delete Remote-Tracking Branch…",
+      "Merge into current branch…",
+      "Create Archive",
+      "Create Worktree…",
+      "Compare with HEAD",
+      "Compare With…",
+      "Copy Branch Name to Clipboard"
+    ]);
+  });
+
+  it("says nothing on a server is touched and asks only for the local delete", async () => {
+    const vscodeMock = await openTrackingRefMenu("pr/172", "origin");
+    clickItem("Delete Remote-Tracking Branch…");
+
+    expect(document.getElementById("dialog")?.textContent).toContain(
+      "nothing on a server is touched"
+    );
+    document.getElementById("dialogAction")?.click();
+    expect(vscodeMock.sentMessages.at(-1)).toEqual({
+      command: "deleteRemoteTrackingBranch",
+      repo: REPO,
+      refName: "pr/172"
+    });
+  });
+
+  it("keeps the server delete for a remote whose name has a slash", async () => {
+    const vscodeMock = await openTrackingRefMenu("team/upstream/feature/x", "team/upstream");
+    expect(contextMenuItems()).not.toContain("Delete Remote-Tracking Branch…");
+    clickItem("Delete Remote Branch…");
+    document.getElementById("dialogAction")?.click();
+
+    expect(vscodeMock.sentMessages.at(-1)).toEqual({
+      command: "deleteRemoteBranch",
+      repo: REPO,
+      remote: "team/upstream",
+      branchName: "feature/x"
+    });
   });
 });

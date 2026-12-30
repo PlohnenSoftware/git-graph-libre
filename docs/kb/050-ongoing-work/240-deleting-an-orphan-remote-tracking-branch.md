@@ -1,25 +1,18 @@
 ---
 summary: >-
-  Maintainer report (`2026-12-29`): deleting the remote-tracking badge
-  `pr/172` fails with "Unable to Delete Remote Branch" and Git's
-  "'pr' does not appear to be a git repository". `refs/remotes/pr/172` is a
-  GitHub pull-request head fetched from `origin` into a pseudo-remote
-  namespace with no `remote.pr` behind it, but `parseRemoteBranchName`
-  (`src/webview/refLabels.ts`) guesses the first name segment as the remote
-  when no configured remote matches, so the menu offers a server delete on a
-  remote that does not exist and `deleteRemoteBranch` pushes it unverified.
-  Diagnosed, no fix yet; the scope decision (hide the bogus remote actions,
-  or also offer a local-only delete of the tracking ref) is recorded here.
+  Issue #175 (`2026-12-29`), fixed on `fix/175-orphan-remote-ref`
+  (`2026-12-30`), not merged: `parseRemoteBranchName` took the first segment
+  of `pr/172` for a remote, so the menu offered a server delete on a remote that
+  does not exist. A ref of no configured remote now gets no server action, only a
+  local delete of the tracking ref, and the backend refuses a remote delete for
+  an unconfigured remote.
 ---
 
 # Deleting an orphan remote-tracking branch (`2026-12-29`)
 
-**Status:** reported by the maintainer on `2026-12-29` and diagnosed the same
-day against this repository's own refs. No fix is written yet and no slice is
-assigned; Near-Term Work Order lists it under "Known bugs without a slice".
-Nothing in this record changes code, and no ref was modified while diagnosing
-(the one Git write attempted was a `--dry-run` push, which fails before any
-contact).
+**Status:** fixed `2026-12-30` on `fix/175-orphan-remote-ref`, not merged and
+not pushed. See "The fix" below. The report, diagnosis and scope options that
+follow describe the code before it.
 
 ## Report and evidence
 
@@ -113,48 +106,30 @@ any `refs/remotes/<name>/…` namespace whose `<name>` is not a configured
 remote — the common way to get one is fetching `pull/<n>/head` (GitHub) or
 `merge-requests/<n>/head` (GitLab) into a local bucket.
 
-## What correct looks like, and the open scope decision
+## The fix (`2026-12-30`)
 
-There is nothing on a server to delete: the pull-request head itself is
-`origin`'s read-only `refs/pull/172/head`. An orphan tracking ref can only
-be removed locally, with `git branch -dr pr/172` (or
-`git update-ref -d refs/remotes/pr/172`). Two fix scopes, maintainer's
-choice:
+Both scopes of the diagnosis were built (the strict parse and the local delete).
 
-1. **Minimal — stop inventing remotes.** Apply the checkout path's trust
-   check where remote actions are built, or make the parse strict (null
-   when no configured remote matches) and update the pinned test. Every
-   caller of the guess must be audited in the same slice:
-   `buildRemoteBranchContextMenu` and `localBranchOfRef` in
-   `src/webview/main.ts`, `groupCommitRefs` in `src/webview/refLabels.ts`
-   (display grouping only), `src/webview/toolbarPull.ts`, and the backend
-   twin `parseRemoteBranch`. `deleteRemoteBranch` should also refuse a
-   remote that `loadRemoteNames` does not list, so no future caller can
-   hand it an invented one. Under this scope `pr/172` keeps Checkout/Merge
-   and loses the three broken entries — but the graph then offers no way to
-   delete the badge at all.
-2. **Complete — also offer the local-only delete.** When the tracking ref's
-   namespace has no configured remote, offer a delete that removes only the
-   local `refs/remotes/…` ref, worded so it cannot be mistaken for a server
-   delete. This is the only scope under which the reported task ("remove
-   `pr/172` from my graph") succeeds inside Git Graph Libre.
+- `parseRemoteBranchName` returns null unless a configured remote, longest name
+  first, is a prefix, so remote names with slashes still parse. That covers all
+  its callers: an orphan ref is no longer grouped under a local branch's badge
+  as remote `pr`, stands for no local branch, and checkout suggests its full
+  name, as before.
+- Its badge's menu keeps Checkout, Merge, Create Archive and Create Worktree
+  (which now suggests `pr/172` for folder and branch, not `172`), and offers
+  **Delete Remote-Tracking Branch…** instead of the server delete, Pull, Fetch
+  into local branch and Create Pull Request. The entry follows the
+  `remoteBranch.delete` visibility switch. It sends
+  `deleteRemoteTrackingBranch`, which runs `git branch -d -r -- <ref>`.
+- `deleteRemoteBranch` reads `git remote` and refuses a remote that is not
+  listed before it pushes. This also covers the Delete Branch dialog's
+  "delete on remote".
+- The backend twin `parseRemoteBranch` lost the same guess: a local upstream
+  such as `feature/base` made **Pull** on a local branch run
+  `git fetch feature …`. It now fails with "Unable to parse upstream branch".
 
-Tests the fix needs either way: an orphan case for the parser (`pr/172`
-against `["origin", "upstream"]`), a webview case that the orphan badge's
-menu carries no server action on an unknown remote, a backend case that an
-unlisted remote never reaches `git push`, and — scope 2 only — a real-Git
-case alongside the ones in `tests/backend/actions/branchRemote.test.ts`
-proving the local delete removes `refs/remotes/pr/172` and nothing else.
+A ref that a configured remote's own fetch refspec writes into another
+namespace (`refs/remotes/pr/*` from `origin`) counts as orphan too. Deleting it
+is local, and the next fetch of that remote brings it back.
 
-## Diagnosis checks (`2026-12-29`)
-
-Read-only, against this checkout at `main` (ahead 3, behind 0 after
-`git fetch --all --prune`): `git for-each-ref` over `refs/heads` and
-`refs/remotes`, `git remote`, the `remote.*` fetch/url config, the
-`refs/remotes/pr/172` reflog quoted above, and the `--dry-run` push
-reproduction. Code read: `src/webview/refLabels.ts`,
-`src/webview/main.ts` (menu builder, delete dialog, checkout trust check),
-`src/backend/actions/branchRemote.ts`, `src/backend/actions/branch.ts`,
-`src/backend/queries/loadCommits.ts`, `src/backend/queries/loadBranches.ts`,
-`src/backend/utils/remoteRefs.ts`, `tests/webview/refLabels.test.ts`.
-Until the fix lands, the workaround is `git branch -dr pr/172` in a terminal.
+Not tried: the menu and dialog in a running VS Code window.

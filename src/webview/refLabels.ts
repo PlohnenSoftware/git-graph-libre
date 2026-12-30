@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { GitRef } from "@/backend/types";
 
 export type ParsedRemoteBranch = {
@@ -13,6 +15,12 @@ export type CommitRefDisplayItem =
       remotes: Array<{ ref: GitRef; remote: string }>;
     };
 
+/**
+ * Splits a remote-tracking ref name at a configured remote, the longest first,
+ * since a remote's name may contain slashes. Null when no configured remote
+ * matches: a ref such as a fetched `refs/remotes/pr/172` has no remote, and
+ * guessing one would send a command to a server that does not exist.
+ */
 export function parseRemoteBranchName(
   refName: string,
   remoteNames: readonly string[]
@@ -27,10 +35,7 @@ export function parseRemoteBranchName(
       return { remote, branchName: refName.slice(prefix.length) };
     }
   }
-
-  const separator = refName.indexOf("/");
-  if (separator <= 0 || separator === refName.length - 1) return null;
-  return { remote: refName.slice(0, separator), branchName: refName.slice(separator + 1) };
+  return null;
 }
 
 export function groupCommitRefs(

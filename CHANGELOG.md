@@ -47,6 +47,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stash commit that a branch holds is drawn once.
 - A damaged unreachable commit no longer empties the graph.
 - **Follow First Parent Only** lists a merge before its other parents.
+- **Remote-tracking branches without a remote.** A badge such as `pr/172`, from
+  a pull request head fetched into `refs/remotes/pr/`, was taken for a branch
+  of a remote called `pr`, so deleting it failed with "'pr' does not appear to
+  be a git repository". When no configured remote has that name, the menu now
+  offers **Delete Remote-Tracking Branch…** in place of **Delete Remote
+  Branch…**, **Pull Branch…** and **Fetch into local branch…**. It removes only
+  the copy in your repository and touches nothing on a server
+  ([#175](https://github.com/PlohnenSoftware/git-graph-libre/issues/175)).
 
 ## [1.15.1] - 2026-12-30
 

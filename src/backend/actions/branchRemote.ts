@@ -13,6 +13,7 @@ type ActionInput<T extends keyof ActionPayloadByCommand> = ActionPayloadByComman
 };
 type ActionPayloadByCommand = {
   deleteRemoteBranch: ActionPayload<"deleteRemoteBranch">;
+  deleteRemoteTrackingBranch: ActionPayload<"deleteRemoteTrackingBranch">;
   fetchIntoLocalBranch: ActionPayload<"fetchIntoLocalBranch">;
   pullBranch: ActionPayload<"pullBranch">;
   pushBranch: ActionPayload<"pushBranch">;
@@ -42,14 +43,9 @@ function parseRemoteBranch(remoteBranchRef: string, remotes: string[]): TrackedB
     }
   }
 
-  const separator = remoteBranchRef.indexOf("/");
-  if (separator <= 0 || separator === remoteBranchRef.length - 1) {
-    throw new Error(`Unable to parse upstream branch ${remoteBranchRef}.`);
-  }
-  return {
-    remote: remoteBranchRef.slice(0, separator),
-    remoteBranch: remoteBranchRef.slice(separator + 1)
-  };
+  // A local upstream such as `feature/base` also has a slash, so the first
+  // segment is never assumed to be a remote.
+  throw new Error(`Unable to parse upstream branch ${remoteBranchRef}.`);
 }
 
 async function loadRemoteNames(git: SimpleGit, repo: string | null, record?: GitCommandRecorder) {
@@ -176,6 +172,8 @@ export async function pushBranch(
  * Git's localized "remote ref does not exist" error wording — and
  * disambiguates when a tag on the remote shares the branch's name. The
  * `isMissingRemoteRefError` fallback stays for servers that refuse it.
+ *
+ * A remote that is not configured is refused before anything is pushed.
  */
 export async function deleteRemoteBranch(
   git: SimpleGit,
@@ -183,6 +181,11 @@ export async function deleteRemoteBranch(
   record?: GitCommandRecorder
 ): Promise<void> {
   const repo = input.repo ?? null;
+  const remotes = await loadRemoteNames(git, repo, record);
+  if (!remotes.includes(input.remote)) {
+    const { t } = await import("@/l10n");
+    throw new Error(t("error.remoteNotConfigured", input.remote));
+  }
   try {
     await runGitRaw(git, {
       label: "branchRemote.deleteRemoteBranch",
@@ -201,6 +204,24 @@ export async function deleteRemoteBranch(
       record
     });
   }
+}
+
+/**
+ * Deletes a remote-tracking ref in this repository only, for one whose
+ * namespace belongs to no configured remote. Nothing is sent to a server.
+ */
+export async function deleteRemoteTrackingBranch(
+  git: SimpleGit,
+  input: ActionInput<"deleteRemoteTrackingBranch">,
+  record?: GitCommandRecorder
+): Promise<void> {
+  await runGitRaw(git, {
+    label: "branchRemote.deleteRemoteTrackingBranch",
+    kind: "action",
+    args: ["branch", "-d", "-r", "--", input.refName],
+    repo: input.repo ?? null,
+    record
+  });
 }
 
 export async function fetchIntoLocalBranch(
