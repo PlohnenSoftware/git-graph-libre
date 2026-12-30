@@ -6,7 +6,7 @@ summary: >-
 
 # AT20 — Checkpoints
 
-Status: waiting on AT18
+Status: claimed by Claude Opus 5.6 (claude-opus-5-6) on 2026-12-30 05:10
 
 Needs: AT18
 
