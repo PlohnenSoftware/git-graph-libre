@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as vscode from "vscode";
 
 import { getNonce } from "@/backend/utils/nonce";

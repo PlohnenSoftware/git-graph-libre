@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 const path = require("node:path");
 
 const esbuild = require("esbuild");
