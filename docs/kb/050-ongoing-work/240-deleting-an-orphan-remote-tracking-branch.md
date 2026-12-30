@@ -1,7 +1,8 @@
 ---
 summary: >-
   Issue #175 (`2026-12-29`), fixed on `fix/175-orphan-remote-ref`
-  (`2026-12-30`), not merged: `parseRemoteBranchName` took the first segment
+  (`2026-12-30`), merged into `proto/engine-hidden-commits`, not into `main`:
+  `parseRemoteBranchName` took the first segment
   of `pr/172` for a remote, so the menu offered a server delete on a remote that
   does not exist. A ref of no configured remote now gets no server action, only a
   local delete of the tracking ref, and the backend refuses a remote delete for
@@ -10,8 +11,8 @@ summary: >-
 
 # Deleting an orphan remote-tracking branch (`2026-12-29`)
 
-**Status:** fixed `2026-12-30` on `fix/175-orphan-remote-ref`, not merged and
-not pushed. See "The fix" below. The report, diagnosis and scope options that
+**Status:** fixed `2026-12-30` on `fix/175-orphan-remote-ref`, merged into
+`proto/engine-hidden-commits`, not into `main`, and not pushed. See "The fix" below. The report, diagnosis and scope options that
 follow describe the code before it.
 
 ## Report and evidence
@@ -120,7 +121,11 @@ Both scopes of the diagnosis were built (the strict parse and the local delete).
   **Delete Remote-Tracking Branch…** instead of the server delete, Pull, Fetch
   into local branch and Create Pull Request. The entry follows the
   `remoteBranch.delete` visibility switch. It sends
-  `deleteRemoteTrackingBranch`, which runs `git branch -d -r -- <ref>`.
+  `deleteRemoteTrackingBranch`, which runs
+  `git update-ref --no-deref -d refs/remotes/<ref>`. Not `git branch -d -r`: that
+  also removes the `branch.<ref>` settings (upstream, description) of a local
+  branch with the same name. The dialog says that commits only this ref holds
+  become unreachable.
 - `deleteRemoteBranch` reads `git remote` and refuses a remote that is not
   listed before it pushes. This also covers the Delete Branch dialog's
   "delete on remote".

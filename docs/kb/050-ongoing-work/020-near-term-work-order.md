@@ -20,6 +20,8 @@ commits** also draws commits that only another ref holds. Backend and tests:
 "Lost and unreachable commits: what each view finds" (Ongoing work). On top of it
 (`2026-12-30`), also not merged: `proto/hidden-backend`, with other refs as an option
 of their own and the engine's Deep Search, and `proto/hidden-ui`, with the settings.
+All of these, `proto/deep-search` and the fix of #175 are merged into
+`proto/engine-hidden-commits` for one pull request (`2026-12-30`); its gate is `OK`.
 Record: "Deep Search tab" (Ongoing work).
 
 **Release 1.15.1 (`2026-12-30`), prepared on `main`, not tagged.** Extension

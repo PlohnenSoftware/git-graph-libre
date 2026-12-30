@@ -80,8 +80,8 @@ On branch `proto/deep-search`, on top of the hidden-commit page work.
   `openDeepSearch` assembly in `src/extension/messageHandler.ts` hands it to
   `deepSearch` of the repository reader (`src/backend/engine/index.ts`).
 - **What the contract adds to the list above.** `inReflog` is null when unknown.
-  A page can be partial: `error`, `timedOut` and `cappedAt` say what is missing,
-  and the tab shows each beside the commits it did get.
+  A page can be partial: `error` says what is missing, and the tab shows it beside
+  the commits it did get.
 - **Shared code.** The tab uses the Reflog tab's stylesheet, document
   (`src/extension/commitTabHtml.ts`), commit menu (`src/webview/commitMenu.ts`
   and `src/extension/commitMenu.ts`) and recovery actions
@@ -140,17 +140,21 @@ by commit date and cut the page from the result:
 - The list of hidden commits is kept while the refs, reflogs, stashes and objects
   stay as they are (engine), or the refs, `HEAD`s and `git count-objects` (CLI).
 - A failure of one part leaves the other results in place, with the message in
-  `error`. There is no time limit and no cap any more: `timedOut` and `cappedAt`
-  are never set, so the page can drop them.
-- The engine leaves `--glob=` branch patterns and a history with a missing commit
-  to Git.
+  `error`. There is no time limit and no cap any more, so the page dropped the
+  fields and texts that reported them.
+- The engine leaves `--glob=` branch patterns, a history with a missing commit and
+  a commit whose author or committer line it cannot split to Git. Git prints such
+  a commit with the fields it can read; the CLI side takes 0 for a missing date.
+- The tab hears of a changed repository setting (`registerRepoStateCallback` of
+  `src/extension/repoManager.ts`), so "Show in Graph" asks only for what is off.
 
 This replaced the full history search (`searchCommits`) and the lost-commit scan
 (`loadLostCommits`) on both sides; their code is gone.
 
 **Tests.** `tests/backend/engine/deepSearchParity.test.ts` holds both backends to
 one answer: every kind, all filters, pages, commits of one second, linked
-worktrees, stashes, removed remotes, partly pruned and damaged history, cancel.
+worktrees, stashes, removed remotes, partly pruned and damaged history, a
+malformed author line, cancel.
 
 **Measured** (this repository, 2,900 commits, 4,200 loose objects, release build):
 a text 40 to 80 ms; all hidden commits 0.6 s the first time and 0.1 s after that.
@@ -166,12 +170,28 @@ tag read in `messageHandler`) pass alone. The tests cover every line of the new
 TypeScript files. Not run: SonarQube (no server was running), `kb:graph`,
 `test:ext`, and anything on Linux or macOS.
 
+**Gate of the merged branch (`2026-12-30`, Windows, `proto/engine-hidden-commits`):**
+engine check, lint, format, release build and smoke test, strict Biome,
+`package`, translations and `kb:check` pass. SonarQube is `OK`: new coverage
+94.6 %, no new issues, no hotspots. Rust: 510 tests pass; only
+`weight_tables_match_v8` fails. Vitest: 4,726 pass, 28 fail, 72 are skipped.
+`origin/main` (`e89750a8`) on the same machine: 4,578 pass, 28 fail. 27 failures
+are the same tests; the other one on each side is a `gitPathRescan` test, and
+which of them fails changes from run to run. Not run: `kb:graph` (no
+`graphify`), `test:ext`, and anything on Linux or macOS.
+
 ## Open
 
+- The details of a commit with a malformed author line (`details.rs`) still
+  report the engine's error where Git would answer; so on `main`.
+- The Reflog tab does not hear of a setting changed from the graph's header menu,
+  as the Deep Search tab now does.
+- The fallback of `deleteRemoteBranch` for a server that refuses the delete still
+  runs `git branch -d -r`, which drops the settings of a local branch called
+  `<remote>/<branch>`; so on `main`.
 - An orphan `refs/remotes/*` is still offered in the Branches dropdown on both
   backends, as `git branch --all` lists it, and choosing it shows its commits
   whatever the settings say.
-- Telemetry has no signal for the new setting (`viewFeatures.ts`).
 - Preview of a selected result (details and changed files) was not asked for in
   the list, though its absence was one complaint. Ask the maintainer.
 
