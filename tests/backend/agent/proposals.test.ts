@@ -10,7 +10,10 @@ import { sendProposal } from "@/agent/channel/client";
 import { channelDir, parseRequest, readRegistrations } from "@/agent/channel/protocol";
 import type { ProposalData } from "@/agent/commands/proposeRebase";
 import type { OutcomeData } from "@/agent/commands/window";
+import { resolveGitBinary } from "@/agent/git";
+import { POLICY_FILE, readPolicyFile, storeAccepted } from "@/agent/policy";
 import { MAX_ENTRIES, parseEntries, type RebaseProposal, rejectionText } from "@/agent/proposal";
+import { resolveRepo } from "@/agent/repo";
 import { addTrust, removeTrust } from "@/agent/trust";
 import { validateTodo } from "@/backend/rebase/todo";
 import { canonicalizePath } from "@/backend/utils/git";
@@ -87,6 +90,15 @@ async function trustedRepo(): Promise<Repo> {
   const made = repoWithCommits();
   await trust(made.repo);
   return made;
+}
+
+/** Accepts a policy for the repository as `ggl policy accept` stores it. */
+async function acceptPolicy(repo: string, rules: object): Promise<void> {
+  write(repo, POLICY_FILE, JSON.stringify({ version: 1, ...rules }));
+  const file = readPolicyFile(repo);
+  if (file.state !== "ok") throw new Error("the test policy is not valid");
+  const { commonDir } = await resolveRepo(repo, resolveGitBinary(undefined));
+  storeAccepted(commonDir, file);
 }
 
 /** Drops the second commit and rewords the third. */
@@ -1252,6 +1264,101 @@ describe("a click that comes too late", () => {
       expect(stateOf(plan.repo)).toBe(plan.before);
       for (const item of running.splice(0)) item.dispose();
     }
+  });
+});
+
+describe("the safety policy (AT10)", () => {
+  it("shows and runs a plan that an accepted policy allows", async () => {
+    const made = await trustedRepo();
+    await acceptPolicy(made.repo, { protectedBranches: ["release"] });
+    const { page, proposals } = await openWindow([made.repo]);
+    const entries = planFor(made);
+    const { envelope } = await propose(made.repo, entries, "--base", made.base);
+    expect(envelope.error).toBeNull();
+    expect(page.shown).toHaveLength(1);
+    const [{ id }] = page.shown;
+    expect(await proposals.start(id, choice(entries))).toMatchObject({ outcome: "completed" });
+    expect(messagesOf(made.repo)).toEqual(["three, better", "one.txt", "init"]);
+  });
+
+  it("refuses a rewrite of a protected branch before anything is shown", async () => {
+    const made = await trustedRepo();
+    await acceptPolicy(made.repo, { protectedBranches: ["main"] });
+    const { page } = await openWindow([made.repo]);
+    const head = headOf(made.repo);
+    const { code, envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+    expect(code).toBe(1);
+    expect(envelope.error?.message).toContain("safety policy forbids");
+    expect(page.shown).toEqual([]);
+    expect(headOf(made.repo)).toBe(head);
+    expect(await send(await rawProposal(made))).toEqual({ refused: "policy" });
+    expect(page.shown).toEqual([]);
+  });
+
+  it("refuses every plan while the policy file is broken", async () => {
+    const made = await trustedRepo();
+    write(made.repo, POLICY_FILE, "{broken");
+    const { page } = await openWindow([made.repo]);
+    const { code, envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+    expect(code).toBe(1);
+    expect(envelope.error?.message).toContain("safety policy forbids");
+    expect(page.shown).toEqual([]);
+  });
+
+  it("refuses a root rewrite of a protected branch", async () => {
+    const made = await trustedRepo();
+    await acceptPolicy(made.repo, { protectedBranches: ["main"] });
+    const { page } = await openWindow([made.repo]);
+    const whole = [{ action: "pick", hash: made.base }, ...planFor(made)];
+    const { code, envelope } = await propose(made.repo, whole, "--root");
+    expect(code).toBe(1);
+    expect(envelope.error?.message).toContain("safety policy forbids");
+    expect(page.shown).toEqual([]);
+  });
+
+  it("still asks the person when the policy allows but the facts caution", async () => {
+    const made = await trustedRepo();
+    await acceptPolicy(made.repo, { protectedBranches: ["release"] });
+    const { page, proposals } = await openWindow([made.repo]);
+    write(made.repo, "one.txt", "changed");
+    const entries = planFor(made);
+    const { envelope } = await propose(made.repo, entries, "--base", made.base);
+    // Uncommitted changes caution; they do not forbid. The click still asks.
+    expect(envelope.data).toMatchObject({ state: "shown", uncommittedChanges: true });
+    expect(page.shown).toHaveLength(1);
+    const [{ id }] = page.shown;
+    expect(await proposals.start(id, choice(entries, { autostash: true }))).toMatchObject({
+      outcome: "completed"
+    });
+    expect(fs.readFileSync(path.join(made.repo, "one.txt"), "utf8")).toBe("changed");
+  });
+
+  it("refuses a dirty plan that a clean-tree rule forbids, autostash or not", async () => {
+    const made = await trustedRepo();
+    await acceptPolicy(made.repo, { requireCleanTree: ["rebase"] });
+    const { page } = await openWindow([made.repo]);
+    write(made.repo, "one.txt", "changed");
+    const { code, envelope } = await propose(made.repo, planFor(made), "--base", made.base);
+    expect(code).toBe(1);
+    expect(envelope.error?.message).toContain("safety policy forbids");
+    expect(page.shown).toEqual([]);
+  });
+
+  it("refuses at the click when the policy forbids the plan by then", async () => {
+    const made = await trustedRepo();
+    const { page, proposals } = await openWindow([made.repo]);
+    const entries = planFor(made);
+    await propose(made.repo, entries, "--base", made.base);
+    const [{ id }] = page.shown;
+    await acceptPolicy(made.repo, { protectedBranches: ["main"] });
+    const before = stateOf(made.repo);
+    await expect(proposals.start(id, choice(entries))).rejects.toThrow(
+      "agentTools.proposal.policy"
+    );
+    expect(stateOf(made.repo)).toBe(before);
+    expect(await outcomeOf(made.repo, id)).toMatchObject({ state: "refused", reason: "policy" });
+    const { out } = await ggl(["window", "proposal", "--id", id], made.repo);
+    expect(out).toContain("safety policy forbids");
   });
 });
 

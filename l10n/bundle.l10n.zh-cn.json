@@ -1346,6 +1346,7 @@
   "agentTools.text.trust": "ggl 只读取信任列表中的仓库，并且从不写入它们。它可以在打开的窗口中向您显示变基计划，只有您才能启动该计划。",
   "agentTools.proposal.gone": "此提议的变基已不再等待。未启动任何操作。",
   "agentTools.proposal.trust": "代理不再被允许为此仓库提议更改。未启动任何操作。",
+  "agentTools.proposal.policy": "安全策略禁止此变基，或无法读取安全策略。未启动任何操作。",
   "agentTools.proposal.worktree": "此计划的工作树已不在此处打开或已更改。未启动任何操作。",
   "agentTools.proposal.uncommitted": "存在显示此计划时还没有的未提交更改。未启动任何操作。",
   "agentTools.proposal.head": "自此计划制定以来 HEAD 已移动。未启动任何操作。",

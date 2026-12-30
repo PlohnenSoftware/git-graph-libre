@@ -42,6 +42,8 @@ export const REFUSAL_TEXTS: Readonly<Record<Refusal, string>> = {
   size: "the request is too long",
   trust:
     "it does not answer about this repository; its workspace or the repository is not trusted there, or the agent tools are off",
+  policy:
+    "the safety policy forbids this rebase, or could not be read (ggl check rebase and ggl policy say why)",
   worktree: "it does not have this worktree open any more",
   busy: "a dialog is open in the graph, or another proposal is not settled yet; ask the person, or try later",
   pause:
@@ -60,6 +62,7 @@ export const REFUSAL_TEXTS: Readonly<Record<Refusal, string>> = {
 const START_REFUSAL_TEXTS: Readonly<Record<StartRefusal, string>> = {
   gone: "the plan was not waiting any more",
   trust: "agents may not propose changes to this repository any more",
+  policy: "the safety policy forbids this rebase, or could not be read",
   worktree: "the worktree is not open there any more, or has changed",
   operation: REFUSAL_TEXTS.operation,
   elsewhere: REFUSAL_TEXTS.elsewhere,

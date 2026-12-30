@@ -124,6 +124,31 @@ function listed(hashes: readonly string[]): string {
   return hashes.length > 5 ? `${shown} and ${hashes.length - 5} more` : shown;
 }
 
+/**
+ * Whether the plan keeps every commit as it is: each one picked, in the
+ * order and on the parent it already has, with no new message. Anything else
+ * rewrites history, which is the fact the safety policy judges a rebase by.
+ * `range` lists the commits oldest first, as both sides read them.
+ */
+export function keepsCommits(
+  entries: readonly TodoEntry[],
+  range: readonly { hash: string; parents: readonly string[] }[],
+  base: string | null
+): boolean {
+  if (entries.length !== range.length) return false;
+  return entries.every((entry, index) => {
+    const commit = range[index];
+    const before = index === 0 ? base : range[index - 1].hash;
+    const straight = commit.parents.join() === (before ?? "");
+    return (
+      entry.action === "pick" &&
+      entry.message === undefined &&
+      entry.hash === commit.hash &&
+      straight
+    );
+  });
+}
+
 /** Why `validateTodo` refused a plan, in words for the agent. */
 export function rejectionText(rejection: TodoRejection): string {
   switch (rejection.reason) {
@@ -184,6 +209,7 @@ export type Place = {
 export type StartRefusal =
   | "gone"
   | "trust"
+  | "policy"
   | "worktree"
   | "operation"
   | "elsewhere"

@@ -24,9 +24,11 @@ import {
   hardenedEnvironment,
   resolveGitBinary
 } from "@/agent/git";
+import { checkStep, type Step } from "@/agent/policyCheck";
 import {
   type Base,
   changedPlace,
+  keepsCommits,
   MAX_ENTRIES,
   type Place,
   parseEntries,
@@ -34,6 +36,7 @@ import {
   readPlace,
   type StartRefusal
 } from "@/agent/proposal";
+import { resolveRepo } from "@/agent/repo";
 import { isTrusted } from "@/agent/trust";
 import {
   type InteractiveRebaseResult,
@@ -46,7 +49,7 @@ import {
   predictRebaseConflicts
 } from "@/backend/queries/rebasePrediction";
 import { loadRebaseRange } from "@/backend/queries/rebaseRange";
-import { type TodoRunOutcome, validateTodo } from "@/backend/rebase/todo";
+import { type TodoEntry, type TodoRunOutcome, validateTodo } from "@/backend/rebase/todo";
 import type {
   GitRebasePredictionEntry,
   GitRebasePredictionResult,
@@ -175,6 +178,8 @@ function startRefusalText(reason: StartRefusal): string {
       return l10n.t("agentTools.proposal.gone");
     case "trust":
       return l10n.t("agentTools.proposal.trust");
+    case "policy":
+      return l10n.t("agentTools.proposal.policy");
     case "worktree":
       return l10n.t("agentTools.proposal.worktree");
     case "operation":
@@ -211,8 +216,8 @@ export function createProposals(deps: ProposalDeps) {
 
   /**
    * Whether an agent may propose something about this repository. Asked when a
-   * proposal arrives and again at the click. A repository's accepted policy
-   * (AT10) belongs here, and nowhere else, once there is one.
+   * proposal arrives and again at the click. The safety policy (AT10) is asked
+   * beside it, in {@link policyRefusal}, and nowhere else.
    */
   const permitted = (commonDir: string) => canBeOn() && isTrusted(commonDir);
 
@@ -319,6 +324,39 @@ export function createProposals(deps: ProposalDeps) {
   const placeOf = (repo: string, base: Base) =>
     readPlace(createAgentGit(resolveGitBinary(deps.gitPath()), repo), base);
 
+  /**
+   * The safety policy (AT10) on this plan, judged by `checkStep` on the
+   * window's own reads. Asked when a plan arrives and again at the click,
+   * with the entries as the person left them. Only `policyAllows` gates:
+   * cautions still go to the person, whose click decides. An error refuses.
+   */
+  async function policyRefusal(
+    repo: string,
+    commonDir: string,
+    base: Base,
+    entries: readonly TodoEntry[],
+    rangeCommits: readonly GitRebaseRangeCommit[]
+  ): Promise<"policy" | "failed" | null> {
+    try {
+      const binary = resolveGitBinary(deps.gitPath());
+      const agentRepo = await resolveRepo(repo, binary);
+      if (agentRepo.bare || agentRepo.commonDir !== commonDir) return "failed";
+      const forceRebase = !keepsCommits(entries, rangeCommits, base.commit);
+      const step: Step =
+        base.commit === null
+          ? { operation: "rebase", root: true, forceRebase }
+          : { operation: "rebase", target: base.commit, forceRebase };
+      const checked = await checkStep(binary, agentRepo, step);
+      if (checked.policyAllows) return null;
+      const rules = [...new Set(checked.reasons.map((reason) => reason.rule))].join(", ");
+      deps.log(`[agentTools] a proposal was refused by the safety policy: ${rules}`);
+      return "policy";
+    } catch (error: unknown) {
+      deps.log(`[agentTools] a proposal could not be checked for policy: ${String(error)}`);
+      return "failed";
+    }
+  }
+
   /** The sender's claims against this window's own reads. */
   async function check(
     proposal: RebaseProposal
@@ -354,6 +392,14 @@ export function createProposals(deps: ProposalDeps) {
       .filter((commit) => commit.isMerge)
       .map((commit) => commit.hash);
     if (keepsMerge(proposal.entries, mergeHashes)) return "plan";
+    const refusedByPolicy = await policyRefusal(
+      repo,
+      folders.commonDir,
+      base,
+      proposal.entries,
+      rangeCommits
+    );
+    if (refusedByPolicy !== null) return refusedByPolicy;
     const { commentPrefix = "#" } = range;
     const places = { repo, folders, base, head, place };
     return { plan: { ...places, rangeHashes, rangeCommits, mergeHashes, commentPrefix }, range };
@@ -474,6 +520,14 @@ export function createProposals(deps: ProposalDeps) {
     if (typeof entries === "string") throw refuseClick("failed");
     if (keepsMerge(entries, plan.mergeHashes)) throw refuseClick("plan");
     if (!permitted(mine.commonDir)) throw refuseClick("trust");
+    const refusedByPolicy = await policyRefusal(
+      plan.repo,
+      mine.commonDir,
+      plan.base,
+      entries,
+      plan.rangeCommits
+    );
+    if (refusedByPolicy !== null) throw refuseClick(refusedByPolicy);
 
     note(mine, { state: "started", reason: null, edited });
     let outcome: OutcomeAnswer = { state: "failed", reason: null, edited };

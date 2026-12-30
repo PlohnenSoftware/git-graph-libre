@@ -18,6 +18,7 @@ import { AgentError, type Answer, printable } from "../envelope";
 import { type AgentGit, readOptional } from "../git";
 import {
   type Base,
+  keepsCommits,
   MAX_ENTRIES,
   parseEntries,
   type RebaseProposal,
@@ -156,20 +157,6 @@ async function readRange(git: AgentGit, base: string | null, head: string): Prom
   return commits;
 }
 
-/** Whether it would only pick a straight line of commits onto where it already starts. */
-function changesNothing(
-  entries: readonly TodoEntry[],
-  range: readonly RangeCommit[],
-  base: string | null
-): boolean {
-  return entries.every(({ action, hash, message }, index) => {
-    const before = index === 0 ? base : range[index - 1].hash;
-    const commit = range[index];
-    const straight = commit.parents.join() === (before ?? "");
-    return action === "pick" && message === undefined && hash === commit.hash && straight;
-  });
-}
-
 async function buildProposal(
   context: CommandContext,
   repo: AgentRepo,
@@ -194,7 +181,7 @@ async function buildProposal(
       `A plan can only drop a merge commit: ${keptMerge.hash} is one, and is a ${keptMerge.action}.`
     );
   }
-  if (changesNothing(entries, range, base.commit)) {
+  if (keepsCommits(entries, range, base.commit)) {
     throw new AgentError("bad_input", "This plan changes nothing.");
   }
   const { commonDir, root: worktree } = repo;

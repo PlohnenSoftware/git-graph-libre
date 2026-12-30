@@ -1346,6 +1346,7 @@
   "agentTools.text.trust": "ggl leest alleen de repository's op je vertrouwenslijst. Het schrijft er nooit in. Het kan je in een open venster een rebaseplan tonen, en alleen jij kunt dat starten.",
   "agentTools.proposal.gone": "Deze voorgestelde rebase staat niet meer klaar. Er is niets gestart.",
   "agentTools.proposal.trust": "Agents mogen voor deze repository geen wijzigingen meer voorstellen. Er is niets gestart.",
+  "agentTools.proposal.policy": "Het veiligheidsbeleid verbiedt deze rebase, of kon niet worden gelezen. Er is niets gestart.",
   "agentTools.proposal.worktree": "De worktree van dit plan is hier niet meer geopend of is veranderd. Er is niets gestart.",
   "agentTools.proposal.uncommitted": "Er zijn niet-gecommitte wijzigingen die er nog niet waren toen het plan werd getoond. Er is niets gestart.",
   "agentTools.proposal.head": "HEAD is verplaatst sinds dit plan werd gemaakt. Er is niets gestart.",

@@ -1346,6 +1346,7 @@
   "agentTools.text.trust": "ggl 只讀取信任清單中的存放庫，且永遠不會寫入。它可以在開啟的視窗中向您顯示重定基底計畫，只有您才能啟動該計畫。",
   "agentTools.proposal.gone": "此提議的重定基底已不再等待。未啟動任何動作。",
   "agentTools.proposal.trust": "代理不再獲准為此存放庫提議變更。未啟動任何動作。",
+  "agentTools.proposal.policy": "安全性政策禁止此重定基底，或無法讀取安全性政策。未啟動任何動作。",
   "agentTools.proposal.worktree": "此計畫的工作樹已不在此處開啟或已變更。未啟動任何動作。",
   "agentTools.proposal.uncommitted": "存在顯示此計畫時還沒有的未提交變更。未啟動任何動作。",
   "agentTools.proposal.head": "自此計畫制定以來 HEAD 已移動。未啟動任何動作。",

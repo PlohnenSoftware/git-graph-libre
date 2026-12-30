@@ -126,6 +126,7 @@ export type OutcomeAnswer = {
  * - `request`: not a request it knows, or fields that don't belong there
  * - `rate`, `size`: too many, or too long
  * - `trust`: not on the trust list, or the agent tools are being turned off
+ * - `policy`: the safety policy forbids this rebase, or could not be read
  * - `worktree`: the window doesn't have it open
  * - `busy`: a dialog is open, or another proposal is not settled
  * - `pause`: the person has just closed one, or has seen many
@@ -142,6 +143,7 @@ export const REFUSALS = [
   "rate",
   "size",
   "trust",
+  "policy",
   "worktree",
   "busy",
   "pause",

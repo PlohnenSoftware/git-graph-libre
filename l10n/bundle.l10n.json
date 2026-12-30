@@ -1346,6 +1346,7 @@
   "agentTools.text.trust": "ggl reads only the repositories on your trust list. It never writes to them. It can show you a rebase plan in an open window, and only you can start it.",
   "agentTools.proposal.gone": "This proposed rebase is no longer waiting. Nothing was started.",
   "agentTools.proposal.trust": "Agents may no longer propose changes to this repository. Nothing was started.",
+  "agentTools.proposal.policy": "The safety policy forbids this rebase, or could not be read. Nothing was started.",
   "agentTools.proposal.worktree": "The worktree of this plan is no longer open here or has changed. Nothing was started.",
   "agentTools.proposal.uncommitted": "There are uncommitted changes that were not there when the plan was shown. Nothing was started.",
   "agentTools.proposal.head": "HEAD has moved since this plan was made. Nothing was started.",

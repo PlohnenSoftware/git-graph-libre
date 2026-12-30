@@ -1346,6 +1346,7 @@
   "agentTools.text.trust": "ggl czyta tylko repozytoria z Twojej listy zaufanych. Nigdy w nich nie zapisuje. Może pokazać w otwartym oknie plan rebase, który tylko Ty możesz uruchomić.",
   "agentTools.proposal.gone": "Ten proponowany rebase już nie czeka. Niczego nie uruchomiono.",
   "agentTools.proposal.trust": "Agenci nie mogą już proponować zmian w tym repozytorium. Niczego nie uruchomiono.",
+  "agentTools.proposal.policy": "Zasady bezpieczeństwa zabraniają tego rebase lub nie mogły zostać odczytane. Niczego nie uruchomiono.",
   "agentTools.proposal.worktree": "Drzewo robocze tego planu nie jest już tutaj otwarte lub się zmieniło. Niczego nie uruchomiono.",
   "agentTools.proposal.uncommitted": "Pojawiły się niezatwierdzone zmiany, których nie było, gdy plan został pokazany. Niczego nie uruchomiono.",
   "agentTools.proposal.head": "HEAD zmienił się od czasu utworzenia tego planu. Niczego nie uruchomiono.",
