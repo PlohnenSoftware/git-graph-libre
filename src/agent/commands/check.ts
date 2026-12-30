@@ -13,7 +13,7 @@ const OPTIONS: Readonly<Record<Operation, readonly string[]>> = {
   commit: ["amend"],
   push: ["branch", "remote", "to", "force", "force-with-lease", "delete"],
   reset: ["target", "mode"],
-  rebase: ["target", "onto", "branch"]
+  rebase: ["target", "onto", "branch", "root", "force-rebase"]
 };
 
 const text = (input: CommandInput, name: string) =>
@@ -45,6 +45,9 @@ function validate(input: CommandInput): void {
   if (input.delete === true && (input.force === true || input["force-with-lease"] === true)) {
     throw new AgentError("bad_input", "A delete takes no force option.");
   }
+  if (input.root === true && (input.target !== undefined || input.onto !== undefined)) {
+    throw new AgentError("bad_input", "A root rebase names no target or onto.");
+  }
 }
 
 function stepOf(input: CommandInput): Step {
@@ -59,7 +62,14 @@ function stepOf(input: CommandInput): Step {
   }
   const branch = text(input, "branch");
   if (operation === "rebase") {
-    return { operation, branch, target: text(input, "target"), onto: text(input, "onto") };
+    return {
+      operation,
+      branch,
+      target: text(input, "target"),
+      onto: text(input, "onto"),
+      root: input.root === true,
+      forceRebase: input["force-rebase"] === true
+    };
   }
   let force: "plain" | "lease" | undefined;
   if (input.force === true) force = "plain";
@@ -123,7 +133,16 @@ export const checkCommand: Command = {
       description: "reset: where to (default: HEAD); rebase: onto what (default: the upstream)"
     },
     mode: { type: "string", description: "reset: soft, mixed (default), hard, merge or keep" },
-    onto: { type: "string", description: "rebase: the --onto commit" }
+    onto: { type: "string", description: "rebase: the --onto commit" },
+    root: {
+      type: "boolean",
+      description: "rebase: the whole history (--root); not with target or onto"
+    },
+    "force-rebase": {
+      type: "boolean",
+      description:
+        "rebase: it rewrites the commits it replays even in place, as a proposed plan does (--force-rebase)"
+    }
   },
   positional: "operation",
   mcp: true,

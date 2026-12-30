@@ -1509,7 +1509,10 @@ describe.concurrent("ggl policy and check as commands", () => {
       ["check", "push", "--mirror"],
       ["check", "reset", "--hard"],
       ["check", "reset", "--mode", "harder"],
-      ["check", "reset", "--onto", "x"]
+      ["check", "reset", "--onto", "x"],
+      ["check", "push", "--root"],
+      ["check", "commit", "--force-rebase"],
+      ["check", "rebase", "--root", "--target", "x"]
     ]) {
       expect((await ggl(argv, tempDir())).code).toBe(2);
     }
@@ -1522,6 +1525,27 @@ describe.concurrent("ggl policy and check as commands", () => {
     ]) {
       expect((await ggl(argv, repo)).code).toBe(2);
     }
+  });
+
+  it("asks about a proposed rebase with --force-rebase and --root", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    await accept(repo, PROTECT_MAIN);
+    git(["update-ref", "refs/heads/base", "HEAD~1"], repo);
+    const answer = async (...argv: string[]) =>
+      (await gglJson(["check", "rebase", ...argv], repo)).envelope.data;
+    // The plain step is up to date on its base; a proposed plan rewrites there.
+    await expect(answer("--target", "base")).resolves.toMatchObject({ policyAllows: true });
+    await expect(answer("--target", "base", "--force-rebase")).resolves.toMatchObject({
+      policyAllows: false,
+      verdict: "refused"
+    });
+    await expect(answer("--root")).resolves.toMatchObject({ policyAllows: true });
+    await expect(answer("--root", "--force-rebase")).resolves.toMatchObject({
+      policyAllows: false
+    });
+    const text = (await ggl(["check", "rebase", "--root", "--force-rebase"], repo)).out;
+    expect(text).toContain("main is protected");
   });
 
   it("changes nothing in the repository", async () => {

@@ -471,7 +471,10 @@ node out/ggl.js window proposal --id <id from propose-rebase>
   committed are not searched.
 - **`check <commit|push|reset|rebase>`** says what speaks against a step before
   it is run. It takes the step's own options, such as `--amend`, `--to <branch>`,
-  `--force`, `--mode hard` or `--target <rev>`. The answer is `refused` (the
+  `--force`, `--mode hard` or `--target <rev>`; for a rebase plan that
+  `propose-rebase` would send, `--force-rebase` (and `--root` for the whole
+  history) asks about that plan, which rewrites in place where a plain rebase
+  would find nothing to do. The answer is `refused` (the
   policy forbids it, or can't be read), `reasons found`, `not known` or `no
   reason found`, with each reason and its files. It never calls a step safe. It
   warns, for example, when staged lines differ from the file on disk, when

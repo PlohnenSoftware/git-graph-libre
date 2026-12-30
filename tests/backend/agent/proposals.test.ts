@@ -1300,6 +1300,8 @@ describe("the safety policy (AT10)", () => {
     const { code, envelope } = await propose(made.repo, planFor(made), "--base", made.base);
     expect(code).toBe(1);
     expect(envelope.error?.message).toContain("safety policy forbids");
+    // The way to ask about this very plan, which a plain check can't express.
+    expect(envelope.error?.message).toContain("--force-rebase");
     expect(page.shown).toEqual([]);
     expect(headOf(made.repo)).toBe(head);
     expect(await send(await rawProposal(made))).toEqual({ refused: "policy" });
@@ -1414,6 +1416,7 @@ describe("the safety policy (AT10)", () => {
     expect(await outcomeOf(made.repo, id)).toMatchObject({ state: "refused", reason: "policy" });
     const { out } = await ggl(["window", "proposal", "--id", id], made.repo);
     expect(out).toContain("safety policy forbids");
+    expect(out).toContain("--force-rebase");
   });
 });
 
