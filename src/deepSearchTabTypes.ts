@@ -94,13 +94,6 @@ export type DeepSearchResult = {
   commits: DeepSearchCommit[];
   /** True when the next page has commits. */
   hasMore: boolean;
-  /**
-   * How many matching commits the search reads before it stops, when it
-   * stopped there and older ones may be missing; null when it saw them all.
-   */
-  cappedAt: number | null;
-  /** The search for unreachable commits ran out of time, so they are missing. */
-  timedOut: boolean;
   /** Why the search, or a part of it, failed; null when nothing did. */
   error: string | null;
 };
@@ -124,7 +117,7 @@ export type DeepSearchSource = DeepSearchProvider & {
 
 /** A page with nothing in it, before the first search and in place of a failed one. */
 export function emptyDeepSearchResult(error: string | null = null): DeepSearchResult {
-  return { commits: [], hasMore: false, cappedAt: null, timedOut: false, error };
+  return { commits: [], hasMore: false, error };
 }
 
 /**
@@ -199,8 +192,6 @@ export type DeepSearchLabels = CommitMenuLabels & {
   noResults: string;
   noHidden: string;
   canceled: string;
-  timedOut: string;
-  cappedAt: string;
   error: string;
   loadMore: string;
   hiddenNote: string;

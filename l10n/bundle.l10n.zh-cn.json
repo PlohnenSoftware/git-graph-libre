@@ -1211,8 +1211,6 @@
   "deepSearch.prompt": "输入提交说明、作者或哈希以搜索完整历史。要列出所有隐藏提交，请勾选“{0}”。",
   "deepSearch.noHidden": "未找到隐藏提交。",
   "deepSearch.canceled": "已取消搜索。",
-  "deepSearch.timedOut": "扫描隐藏提交耗时过长，部分提交未显示。对于超大仓库，请在终端中运行 git fsck。",
-  "deepSearch.cappedAt": "搜索在找到 {0} 个匹配项后停止；较旧的匹配项可能未显示。",
   "deepSearch.error": "无法搜索历史：{0}",
   "deepSearch.hiddenNote": "普通的图不显示高亮的提交。Git 在垃圾回收时会删除不可达提交；仍在 reflog 中的提交会保留到条目过期。",
   "deepSearch.unreachable": "不可达",

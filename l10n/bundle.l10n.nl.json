@@ -1211,8 +1211,6 @@
   "deepSearch.prompt": "Voer een bericht, auteur of hash in om de volledige geschiedenis te doorzoeken. Selecteer \"{0}\" om alle verborgen commits te tonen.",
   "deepSearch.noHidden": "Geen verborgen commits gevonden.",
   "deepSearch.canceled": "Zoekopdracht geannuleerd.",
-  "deepSearch.timedOut": "Het zoeken naar verborgen commits duurde te lang, dus sommige worden niet getoond. Voer bij zeer grote repositories git fsck uit in een terminal.",
-  "deepSearch.cappedAt": "De zoekopdracht is na {0} resultaten gestopt; oudere resultaten worden mogelijk niet weergegeven.",
   "deepSearch.error": "Kan de geschiedenis niet doorzoeken: {0}",
   "deepSearch.hiddenNote": "Een gewone graaf toont de gemarkeerde commits niet. Git verwijdert onbereikbare commits bij het opruimen (garbage collection); commits die nog in de reflog staan, blijven tot hun vermelding verloopt.",
   "deepSearch.unreachable": "Onbereikbaar",

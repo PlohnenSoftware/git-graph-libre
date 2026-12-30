@@ -216,22 +216,12 @@ function progress(labels: DeepSearchLabels, callbacks: ResultsCallbacks): HTMLEl
 }
 
 /** What the search did not see, so that a short list never passes for a full one. */
-function gapNotes({ result, status, labels, locale }: DeepSearchStateMessage): HTMLElement[] {
+function gapNotes({ result, status, labels }: DeepSearchStateMessage): HTMLElement[] {
   const notes: HTMLElement[] = [];
   if (status === "canceled") notes.push(note(labels.canceled, "status"));
   if (result.error !== null) {
     const text = labels.error.replace("{0}", () => result.error ?? "");
     notes.push(note(text, "alert", "deep-search-note-error"));
-  }
-  if (result.timedOut) notes.push(note(labels.timedOut, "alert", "deep-search-note-error"));
-  if (result.cappedAt !== null) {
-    const count = result.cappedAt.toLocaleString(locale);
-    notes.push(
-      note(
-        labels.cappedAt.replace("{0}", () => count),
-        "status"
-      )
-    );
   }
   return notes;
 }
@@ -244,7 +234,7 @@ function emptyMessage({ status, result, query, labels }: DeepSearchStateMessage)
     return [message];
   };
   if (status === "idle") return say(labels.prompt.replace("{0}", () => labels.onlyHidden));
-  if (status !== "done" || result.error !== null || result.timedOut) return [];
+  if (status !== "done" || result.error !== null) return [];
   return say(
     query.text === "" ? labels.noHidden : labels.noResults.replace("{0}", () => query.text)
   );

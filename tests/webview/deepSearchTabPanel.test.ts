@@ -386,8 +386,7 @@ describe("the Deep Search tab's open telemetry", () => {
 
   it.each<[string, Answer]>([
     ["a failed search", result({ error: "not a repository" })],
-    ["a search that throws", new Error("gone")],
-    ["a scan that ran out of time", result({ timedOut: true })]
+    ["a search that throws", new Error("gone")]
   ])("reports %s as a failed open", async (_name, answer) => {
     const { sent, telemetry } = telemetrySpy();
     open(fakeSource(answer).source, { telemetry });

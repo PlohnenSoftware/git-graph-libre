@@ -223,15 +223,9 @@ describe("the Deep Search results", () => {
 
   it("says what a search missed, with the commits it did find", () => {
     const { root, view, notes, rows, message } = start();
-    view.render(
-      stateMessage({ result: result({ cappedAt: 1200, timedOut: true, error: "fsck $& failed" }) })
-    );
-    expect(notes()).toEqual([
-      "Unable to search the history: fsck $& failed",
-      "The scan took too long.",
-      "The search stopped after 1,200 matches."
-    ]);
-    expect(root.querySelectorAll("[role=alert]")).toHaveLength(2);
+    view.render(stateMessage({ result: result({ error: "fsck $& failed" }) }));
+    expect(notes()).toEqual(["Unable to search the history: fsck $& failed"]);
+    expect(root.querySelectorAll("[role=alert]")).toHaveLength(1);
     expect(rows()).toHaveLength(1);
 
     // An empty list after a failure is not "nothing found".

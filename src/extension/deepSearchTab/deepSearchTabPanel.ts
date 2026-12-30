@@ -188,7 +188,7 @@ function createDeepSearchTab(
     running = null;
     if (kind !== "more") {
       update({ status: "done", result: page });
-      settleOpen(page.error === null && !page.timedOut);
+      settleOpen(page.error === null);
       return;
     }
     const failed = page.error !== null && page.commits.length === 0;
@@ -311,8 +311,6 @@ function readLabels(): DeepSearchLabels {
     noResults: l10n.t("dialog.searchHistory.noResults"),
     noHidden: l10n.t("deepSearch.noHidden"),
     canceled: l10n.t("deepSearch.canceled"),
-    timedOut: l10n.t("deepSearch.timedOut"),
-    cappedAt: l10n.t("deepSearch.cappedAt"),
     error: l10n.t("deepSearch.error"),
     loadMore: l10n.t("ui.loadMore"),
     hiddenNote: l10n.t("deepSearch.hiddenNote"),

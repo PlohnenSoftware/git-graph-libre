@@ -28,8 +28,6 @@ export const LABELS: DeepSearchLabels = {
   noResults: "No commits found for {0}.",
   noHidden: "No hidden commits found.",
   canceled: "Search canceled.",
-  timedOut: "The scan took too long.",
-  cappedAt: "The search stopped after {0} matches.",
   error: "Unable to search the history: {0}",
   loadMore: "Load More Commits",
   hiddenNote: "A normal graph does not show the highlighted commits.",

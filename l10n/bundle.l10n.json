@@ -1211,8 +1211,6 @@
   "deepSearch.prompt": "Enter a message, author or hash to search the full history. To list every hidden commit, select \"{0}\".",
   "deepSearch.noHidden": "No hidden commits found.",
   "deepSearch.canceled": "Search canceled.",
-  "deepSearch.timedOut": "The scan for hidden commits took too long, so some are not shown. For very large repositories, run git fsck in a terminal.",
-  "deepSearch.cappedAt": "The search stopped after {0} matches; older matches may not be shown.",
   "deepSearch.error": "Unable to search the history: {0}",
   "deepSearch.hiddenNote": "A normal graph does not show the highlighted commits. Git deletes unreachable ones when it runs garbage collection; those still in the reflog stay until their entry expires.",
   "deepSearch.unreachable": "Unreachable",

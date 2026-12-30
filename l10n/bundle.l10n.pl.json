@@ -1211,8 +1211,6 @@
   "deepSearch.prompt": "Wpisz treść wiadomości, autora lub hash, aby przeszukać całą historię. Aby wyświetlić wszystkie ukryte commity, zaznacz „{0}”.",
   "deepSearch.noHidden": "Nie znaleziono ukrytych commitów.",
   "deepSearch.canceled": "Anulowano wyszukiwanie.",
-  "deepSearch.timedOut": "Wyszukiwanie ukrytych commitów trwało zbyt długo, więc część z nich nie jest wyświetlana. W bardzo dużych repozytoriach uruchom git fsck w terminalu.",
-  "deepSearch.cappedAt": "Wyszukiwanie zatrzymano po {0} wynikach; starsze wyniki mogą nie być pokazane.",
   "deepSearch.error": "Nie można przeszukać historii: {0}",
   "deepSearch.hiddenNote": "Zwykły graf nie pokazuje wyróżnionych commitów. Git usuwa nieosiągalne podczas odśmiecania; te, które są jeszcze w reflogu, pozostają do wygaśnięcia wpisu.",
   "deepSearch.unreachable": "Nieosiągalny",
