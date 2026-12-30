@@ -1516,6 +1516,29 @@ describe("what changes while the click is checked", () => {
   );
 });
 
+describe("the run's environment", () => {
+  it("rebases this repository when the host's GIT_DIR names another one", async () => {
+    const plan = await shownPlan();
+    const other = repoWithCommits();
+    const otherHead = headOf(other.repo);
+    const saved = { GIT_DIR: process.env.GIT_DIR, GIT_WORK_TREE: process.env.GIT_WORK_TREE };
+    process.env.GIT_DIR = path.join(other.repo, ".git");
+    process.env.GIT_WORK_TREE = other.repo;
+    try {
+      expect(await plan.window.proposals.start(plan.id, choice(plan.entries))).toMatchObject({
+        outcome: "completed"
+      });
+    } finally {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+    expect(messagesOf(plan.repo)).toEqual(["three, better", "one.txt", "init"]);
+    expect(headOf(other.repo)).toBe(otherHead);
+  });
+});
+
 describe("one proposal at a time", () => {
   const again = (made: Repo) => propose(made.repo, planFor(made), "--base", made.base);
   const message = async (made: Repo) => (await again(made)).envelope.error?.message;

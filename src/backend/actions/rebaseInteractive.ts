@@ -36,7 +36,12 @@ import {
 } from "@/backend/rebase/todo";
 import type { ActionPayload } from "@/backend/types";
 import { resolveGitDirs } from "@/backend/utils/gitDirs";
-import { GitCommandError, type GitCommandRecorder, runGitWithEnv } from "@/backend/utils/gitRunner";
+import {
+  GitCommandError,
+  type GitCommandRecorder,
+  guardedEnvironment,
+  runGitWithEnv
+} from "@/backend/utils/gitRunner";
 
 /**
  * The sequence editor command. Git appends its todo file's path (shell
@@ -287,6 +292,9 @@ async function readHasUnmergedPaths(
       args: ["diff", "--name-only", "--diff-filter=U", "-z"],
       repo: input.repo ?? null,
       binary: input.binary,
+      // A proposed run is judged against this repository; the host's `GIT_*`
+      // variables must not point its Git at another one.
+      ...(input.proposed === undefined ? {} : { baseEnv: guardedEnvironment() }),
       env: { LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" },
       record
     });
@@ -378,6 +386,7 @@ export async function runInteractiveRebase(
         args,
         repo,
         binary: input.binary,
+        ...(proposed === undefined ? {} : { baseEnv: guardedEnvironment() }),
         env: {
           GIT_SEQUENCE_EDITOR:
             input.sequenceEditor ??

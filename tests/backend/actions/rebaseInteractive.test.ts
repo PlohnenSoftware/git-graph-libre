@@ -466,6 +466,31 @@ describe("runInteractiveRebase (real Git)", () => {
     expect(git(["rev-parse", "mid"], fixture.dir).trim()).toBe(b);
   });
 
+  it("does not let the host's GIT_DIR redirect a proposed run", async () => {
+    const fixture = makeRepo();
+    const victim = makeRepo();
+    const [, a, b, c] = fixture.hashes as [string, string, string, string];
+    const victimHead = git(["rev-parse", "HEAD"], victim.dir).trim();
+    const saved = { GIT_DIR: process.env.GIT_DIR, GIT_WORK_TREE: process.env.GIT_WORK_TREE };
+    process.env.GIT_DIR = gitDirOf(victim.dir);
+    process.env.GIT_WORK_TREE = victim.dir;
+    let result: InteractiveRebaseResult;
+    try {
+      result = await rebase(fixture, [entry("drop", a), entry("pick", b), entry("pick", c)], {
+        proposed: { head: c, branch: "refs/heads/main", commentPrefix: "#" }
+      });
+    } finally {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+    expect(result.outcome).toBe("completed");
+    expect(subjects(fixture.dir)).toEqual(["commit base", "commit B", "commit C"]);
+    expect(git(["rev-parse", "HEAD"], victim.dir).trim()).toBe(victimHead);
+    expect(subjects(victim.dir)).toEqual(["commit base", "commit A", "commit B", "commit C"]);
+  });
+
   it("leaves rebase.updateRefs to the repository in the person's own run", async () => {
     const fixture = makeRepo();
     const [, a, b, c] = fixture.hashes as [string, string, string, string];

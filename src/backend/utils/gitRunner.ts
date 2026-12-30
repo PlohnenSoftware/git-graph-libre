@@ -270,9 +270,15 @@ export function runGitWithInput(
 export type GitEnvOptions = GitCommandOptions & {
   /**
    * Extra environment variables for this one process, layered over
-   * `process.env`. Nothing here is written back to the process environment.
+   * `baseEnv`. Nothing here is written back to the process environment.
    */
   env: Readonly<Record<string, string>>;
+  /**
+   * The environment under `env`; this process's own when unset. A caller
+   * that must not inherit the host's `GIT_*` variables passes
+   * {@link guardedEnvironment}.
+   */
+  baseEnv?: NodeJS.ProcessEnv;
   /** Resolved git binary path, threaded in like {@link GitInputOptions.binary}. */
   binary: string;
 };
@@ -287,7 +293,7 @@ type GitSpawnOptions = Pick<GitEnvOptions, "args" | "binary" | "repo"> & {
 };
 
 function spawnGitWithEnv(options: GitEnvOptions): Promise<string> {
-  return spawnGit({ ...options, env: { ...process.env, ...options.env } });
+  return spawnGit({ ...options, env: { ...(options.baseEnv ?? process.env), ...options.env } });
 }
 
 /** Like runGitRaw, but keep the bytes for output that mixes encodings. */
