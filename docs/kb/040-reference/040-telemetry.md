@@ -63,10 +63,11 @@ Client rules that must survive any refactor:
   is sent.
 - **Outside the chokepoints, on purpose.** An editor tab reports its open
   through `createTabOpenReporter()` in `src/telemetry/tabOpen.ts` (`tab.reflog`,
-  `tab.diff`, `tab.blame`, and `tab.statistics` since 1.14.0). Three single
-  signals sit at their handler: `copyWorktreePath`, `viewComparisonChanges`
-  (**Open All Changes**; a canceled question reports nothing), and
-  `git-graph-libre.timeline.openCommit` (a click on our Timeline entry).
+  `tab.diff`, `tab.blame`, `tab.statistics` since 1.14.0, and `tab.deepSearch`,
+  not released yet). Three single signals sit at their handler:
+  `copyWorktreePath`, `viewComparisonChanges` (**Open All Changes**; a canceled
+  question reports nothing), and `git-graph-libre.timeline.openCommit` (a click
+  on our Timeline entry).
 - **Checked for 1.14.0 (`2026-12-26`):** every feature added since 1.12 either
   reports itself (an action, a command, a tab, a `view.` signal, or
   `setting.<name>` when somebody turns it on), or is on this list of things we

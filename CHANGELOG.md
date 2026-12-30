@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Deep Search tab.** **Search full history** in the Find box now opens an
+  editor tab with a search over the whole history. It finds commits by message,
+  author or hash, loads the results page by page, and can be canceled.
+  **Include unreachable commits** adds the commits that no branch, tag or other
+  ref reaches; it starts ticked when the graph shows them too. They are
+  highlighted, and each says whether the reflog still holds it. **Only
+  unreachable commits** without a search text lists all of them. Right-click a
+  result to create a branch or tag, check it out, copy its hash, show it in the
+  graph, or reset the current branch to it.
 - **Commits held only by other refs.** With **Include unreachable commits**
   on, the graph now also draws the commits that only a ref outside branches,
   tags and remotes holds on to, such as a tool's backup under
@@ -21,6 +30,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Rust engine now serves graph loads with **Include reflog** and
   **Include unreachable commits** on.
+- **Full history search has its own tab.** The results used to be a dialog that
+  stopped at 50 matches. The history button now also works with an empty Find
+  box, and the **Search Git Graph Commits** command opens the tab directly.
+
+### Removed
+
+- **Scan for Lost Commits… in the Reflog tab.** The Deep Search tab replaces it:
+  tick **Only unreachable commits**. The list has the whole window and can be
+  searched. It now also includes the commits that only the reflog holds, and
+  says so on each.
 
 ### Fixed
 

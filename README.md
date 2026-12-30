@@ -44,8 +44,8 @@
   cached per repository and updated when the repository changes.
 - **File history**: **Show File History** (from the Command Palette and editor
   or Explorer file context menus) lists commits touching a file across all refs,
-  following renames (`git log --follow`), in the search results dialog to reveal
-  any commit directly in the graph. On VS Code 1.145 or newer, with the Rust
+  following renames (`git log --follow`), in a results dialog to reveal any
+  commit directly in the graph. On VS Code 1.145 or newer, with the Rust
   engine active, Git Graph Libre also adds each file's commit history to VS
   Code's **Timeline** view, where clicking an entry reveals the commit in the
   graph. To compare two entries, Ctrl/Cmd-click both, right-click, and choose
@@ -57,8 +57,15 @@
   choose HEAD, a local branch, the stash or another worktree's HEAD, or show
   only the entries whose commit is only in the reflog. Columns can be resized
   and keep their widths per repository. Recover an entry by creating a branch or
-  tag there, checking it out, or resetting the current branch to it, and find
-  commits that nothing reaches with **Scan for Lost Commits…**.
+  tag there, checking it out, or resetting the current branch to it.
+- **Deep Search tab**: **Search full history** in the graph's Find box, or
+  **Search Git Graph Commits** from the Command Palette, looks through commit
+  messages, authors and hashes in the whole history, not only the commits the
+  graph has loaded. **Include unreachable commits** adds those that no branch,
+  tag or other ref reaches; they are highlighted, and each says whether the
+  reflog still holds it. **Only unreachable commits** without a search text
+  lists every one of them. A result's menu creates a branch or tag there,
+  checks it out, resets the current branch to it, or shows it in the graph.
 - **Commit details**: Click a commit to see message, files (with icons from your
   VS Code file icon theme, `workbench.iconTheme`), and diffs
 - **Filter dropdowns**: Filter the repository, Branches, Authors, Tags, and
@@ -337,8 +344,8 @@ third-party analytics provider.
   prune — each as its name and outcome only, never which worktree it was. The
   same goes for a comparison's **Open All Changes** button and a click on one
   of our entries in the Timeline view: never which file or commit.
-- Each time the Reflog tab, the GGL Diff tab, the Blame tab or the Statistics
-  tab is opened, from its toolbar button, a context menu or a command, and
+- Each time the Reflog tab, the GGL Diff tab, the Blame tab, the Statistics tab
+  or the Deep Search tab is opened, from its toolbar button, a context menu or a command, and
   whether that went without errors: the tab appeared and its first content
   loaded. An open that could not happen — no repository or file to show, the
   tab unavailable, or its first load failing — is recorded as a failed open.

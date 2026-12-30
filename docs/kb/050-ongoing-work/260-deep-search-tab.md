@@ -3,7 +3,8 @@ summary: >-
   Maintainer decision (`2026-12-30`): remove "Scan for Lost Commits…" from the
   Reflog tab; "Search full history" opens a new Deep Search tab, searched by the
   engine, that can include, highlight and filter unreachable commits. Holds the
-  requirements, the order of work and the open points. Being built.
+  requirements, the contract, what the interim search does not do and the open
+  points. The tab is built (`2026-12-30`); the engine search is next.
 ---
 
 # Deep Search tab (`2026-12-30`)
@@ -66,10 +67,63 @@ On branch `proto/deep-search`, on top of the hidden-commit page work.
 
 1. **Tab** (requirements 1 and 3–8): remove the scan, moving its list code into
    the new tab rather than deleting and rewriting it. Build against the contract.
+   **Done `2026-12-30`**, see below.
 2. **Search** (requirement 2 and the data for 7 and 8), after the hidden-commit
    backend on `proto/engine-hidden-commits` is finished and merged in.
 
+## The tab as built (`2026-12-30`)
+
+- **Seam.** `DeepSearchProvider` in `src/deepSearchTabTypes.ts` is the only way
+  the tab gets a commit: `search(request, signal)` answers one page. Step 2
+  replaces `createInterimDeepSearchProvider` in the `openDeepSearch` assembly of
+  `src/extension/messageHandler.ts` and deletes
+  `src/extension/deepSearchTab/interimProvider.ts`.
+- **What the contract adds to the list above.** `inReflog` is null when unknown.
+  A page can be partial: `error`, `timedOut` and `cappedAt` say what is missing,
+  and the tab shows each beside the commits it did get.
+- **Shared code.** The tab uses the Reflog tab's stylesheet, document
+  (`src/extension/commitTabHtml.ts`), commit menu (`src/webview/commitMenu.ts`
+  and `src/extension/commitMenu.ts`) and recovery actions
+  (`src/extension/recoveryActions.ts`).
+
+### Decisions taken while building
+
+- A search runs on Enter, the button or a checkbox, not on each keystroke: it
+  reads the whole history.
+- An empty text without **Only unreachable commits** runs nothing and says what
+  to enter, instead of listing the history the graph already shows.
+- The box starts from the graph's **Include unreachable commits** only. **Include
+  reflog** alone does not tick it, although it shows some unreachable commits.
+- The graph's branch, author and tag filters come along and are named under the
+  bar. An author filter applies to every commit; branch, remote and tag filters
+  say nothing about a commit no ref reaches.
+- **Show in Graph** on an unreachable commit asks to turn on **Include
+  unreachable commits** first, like the Reflog tab with its own setting.
+- The results are a snapshot. A successful action from the menu searches again;
+  a change in the repository does not, as the scan is too heavy for that.
+
+### What the interim search does not do
+
+It joins the old history search (`searchCommits`) and the lost-commit scan
+(`loadLostCommits`). Step 2 has to close these before a release, or the README
+and changelog must name them:
+
+- It finds at most 200 commits on branches and tags per search, and says so.
+- Canceling stops the scan, but the history search runs on unseen.
+- It does not find commits held only by a ref outside heads, tags and remotes,
+  or only by a detached `HEAD`.
+- It returns no refs, so the page's ref badges never show.
+- It leaves stashes out, dropped ones excepted.
+- Every new search scans again. The scan stops after 30 seconds, and the tab
+  then shows the other results.
+- Only the history search can use the engine; the scan is Git CLI.
+
 ## Open
+
+- The contract does not tell a commit that only a ref outside heads, tags and
+  remotes reaches from any other reachable one, unless the ref points at it. So
+  **Show in Graph** cannot offer the setting such a commit needs. Step 2 should
+  add that when it finds them.
 
 - Preview of a selected result (details and changed files) was not asked for in
   the list, though its absence was one complaint. Ask the maintainer.
