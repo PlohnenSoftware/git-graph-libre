@@ -6,7 +6,7 @@ summary: >-
 
 # AT19 — Propose a commit
 
-Status: claimed by Muse Code (muse-wonder-full-1.0) on 2026-12-30 01:00
+Status: done, awaiting integration
 
 Needs: AT18
 
@@ -83,4 +83,89 @@ work is byte-identical; line endings and filters are tested.
 
 ## Report
 
-Not started.
+Done as the five subslices above say.
+
+- **`ggl propose-commit` and the data.** `src/agent/proposal.ts` holds the
+  commit proposal beside the rebase plan: per file `oldPath`/`newPath`
+  (null makes or deletes a file), modes (`100644`, `100755`, `120000` only),
+  and hunks whose `@@` counts are checked against their lines. Paths that a
+  patch header could misread (quotes, backslashes, control characters,
+  `.git`, leading or parent parts) are refused, as are binary files
+  (there is no hunk form for them), a hunk that changes nothing, and a file
+  named by two entries. `buildPatch` is the only way hunks become Git input;
+  the check and the commit apply that one text. Limits: 50 files, 50 hunks
+  per file, 4000 hunk lines, 512 KiB of patch. `ggl` records HEAD, the
+  branch and every file's HEAD blob itself, refuses during a running
+  operation, proves the patch on a scratch index outside the repository,
+  and only then asks the one window with the worktree open. The channel is
+  now protocol 3 with a 768 KiB request limit (a commit's hunks do not fit
+  the rebase plan's 64 KiB); over MCP the 64 KiB line limit still bounds a
+  proposal, so a large one belongs on the command line from a file.
+- **The window and the AT10 policy.** Commit proposals share the rebase
+  desk's one-at-a-time, pause and rate rules in
+  `src/extension/agentTools/proposals.ts`; the rebase path itself is
+  untouched except that it now also answers busy while a commit is on the
+  screen and that every outcome carries `commit: null`. On arrival and
+  again at the click the window re-reads HEAD, the branch, the operation
+  state and the HEAD entries, re-checks the patch on a scratch index, and
+  calls `checkStep` for `commit`: an error or `policyAllows: false`
+  refuses (channel word `policy`, click reason `policy`). The desk holds
+  the hunks; the page sends only the id, the message as left and whether
+  it was edited. `window proposal` answers with the new commit's ID.
+- **The commit.** `src/backend/actions/commitProposal.ts` seeds a temporary
+  index in a scratch folder from the recorded HEAD (`read-tree`, empty
+  before the first commit), applies the shown patch with
+  `apply --cached`, and runs an ordinary `git commit` on that index
+  (`-F` file, `--cleanup=verbatim`, UTF-8, no `--no-verify` and no signing
+  setting touched), so hooks and signing are the person's own. The real
+  index is never the commit's index and no work-tree file is written;
+  afterwards, entries that held only the old HEAD follow to the new one
+  and entries with staged work keep their blob. HEAD is read last before
+  the commit; the moment's gap Git leaves stays, as the README says.
+- **The dialog.** `src/webview/proposalDialog.ts` renders the worktree,
+  branch and full HEAD, the editable message and every file and hunk in
+  full, with hidden characters written out as everywhere an agent's text
+  is shown. In the graph it opens only when nothing else is open, **Commit**
+  is off for the first second and Enter never commits, focus starts on the
+  notice, and a refresh leaves it open. New strings are in all five
+  languages (bundle and `package.nls`, whose setting text now names a
+  proposed commit too); translations are mine and want a native look.
+- **Files outside Touch**, each to carry the plan end to end as in AT18:
+  the channel client, `channelServer.ts`, `mcp.ts`, `window.ts` with
+  `windowNotes.ts`, `instructions.ts`, `extension.ts`, `webviewPanel.ts`,
+  `webviewL10n.ts`, `actions.types.ts` and `package.nls*.json`. Nothing
+  was pushed, tagged or posted; no version number changed.
+- **Left for the maintainer.** The dialog in a running VS Code (the tests
+  drive the real graph code in jsdom and the real desk against real Git,
+  but no person has clicked it), and a signed proposed commit with a real
+  key (hooks are tested; signing is the person's unchanged `git commit`
+  configuration and is not exercised in the test repositories).
+
+Checks (on Windows, Git 2.56.1, in this worktree only):
+
+- `tsc` for `src`, the webview and the tests; strict Biome
+  (`lint:strict:changed`) and `format:changed` clean; `esbuild.js` builds;
+  `l10n:check` complete (1384 bundle keys, 185 package keys, five
+  languages). There is no `test:template` script in this checkout.
+- New tests: `commitProposals.test.ts`, 25 passed (parsers; shown versus
+  clicked; exactly the shown hunks; one hunk of two with staged and
+  unstaged work byte-identical; new, deleted, renamed and mode-only
+  files; the first commit; an edited message stored verbatim; hooks
+  running and refusing; moved HEAD, another branch, a running operation,
+  busy and closed; the policy on arrival, at the click and broken; CRLF
+  under `eol=crlf`; blob-form hunks under a clean filter; no final
+  newline; a spaced file name), and `proposalDialog.test.ts`, 8 passed
+  (full text and hidden characters; shown, armed Commit, no Enter, busy,
+  refresh, close both ways). The rebase desk still passes:
+  `proposals.test.ts` 106, `cli`/`mcp`/`channel` 78.
+- Full suites compared with the branch base `c09f3d85`. Backend: AT19 had
+  36 failures in 10 files; the same files on the base fail 31 of them
+  (the engine parity files, `ancestry`, `rebasePrediction`,
+  `remoteTags`, `worktreeStatus`, part of `gitPathRescan`), and the five
+  seen only in the AT19 full run (one `conflict-packet`, one rebase
+  `i18n.commitEncoding`, three `gitPathRescan`) all pass when run again
+  on their own on AT19, so they are load flakes, not regressions.
+  Webview: AT19 had 34 failures in 9 files; the base fails 31 of them in
+  the same files (tab panels, command manager, worktree handlers and
+  friends), and the three seen only in the AT19 full run pass in a
+  file-wise rerun on AT19.
