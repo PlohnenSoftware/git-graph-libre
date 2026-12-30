@@ -131,6 +131,13 @@ async function openWindow(repositories: string[], deps: Partial<CheckpointDeps> 
   return { person, log, desk };
 }
 
+function deleteRefs(repo: string): void {
+  for (const id of checkpointRefs(repo))
+    read(repo, "update-ref", "-d", `refs/ggl/checkpoints/${id}`);
+}
+
+type Changes = { enabled: boolean; repositories: string[]; unsaved: string[] };
+
 async function workingRepo(): Promise<string> {
   const repo = newRepo();
   commit(repo, "a.txt", "one\n");
@@ -312,49 +319,36 @@ describe("an agent's request", () => {
     expect(checkpointRefs(repo)).toEqual([id]);
   });
 
-  it("is checked again after the click", async () => {
-    const cases: [string, (state: { repo: string; change: Changes }) => void][] = [
-      ["trust", ({ change }) => (change.enabled = false)],
-      ["worktree", ({ change }) => (change.repositories = [])],
-      ["unsaved", ({ change }) => (change.unsaved = ["a.txt"])],
-      ["changed", ({ repo }) => put(repo, "a.txt", "edited meanwhile\n")],
-      ["locked", ({ repo }) => fs.writeFileSync(path.join(gitDirOf(repo), "index.lock"), "")],
-      [
-        "missing",
-        ({ repo }) =>
-          read(
-            repo,
-            "update-ref",
-            "-d",
-            `refs/ggl/${read(repo, "for-each-ref", "--format=%(refname:lstrip=2)", "refs/ggl").trim()}`
-          )
-      ]
-    ];
-    for (const [reason, act] of cases) {
-      const repo = await workingRepo();
-      const id = await save(repo);
-      put(repo, "a.txt", "later\n");
-      const change: Changes = { enabled: true, repositories: [repo], unsaved: [] };
-      const { person } = await openWindow([repo], {
-        enabled: () => change.enabled,
-        repositories: () => change.repositories,
-        unsavedFiles: () => change.unsaved
-      });
-      let now = pictureOf(repo);
-      person.meanwhile = () => {
-        act({ repo, change });
-        now = pictureOf(repo);
-      };
-      const proposal = await asked(repo, "restore", "--id", id);
-      await vi.waitFor(() => expect(person.seen.at(-1)).toMatch(/^warn/), 30_000);
-      expect(person.seen.at(-1), reason).toContain("nothingChanged");
-      expect(pictureOf(repo), reason).toEqual(now);
-      change.enabled = true;
-      change.repositories = [repo];
-      expect(await outcomeOf(repo, proposal), reason).toMatchObject({ state: "refused", reason });
-      expect(checkpointRefs(repo), reason).not.toContain(proposal);
-      for (const item of running.splice(0)) item.dispose();
-    }
+  it.each<[string, (state: { repo: string; change: Changes }) => void]>([
+    ["trust", ({ change }) => (change.enabled = false)],
+    ["worktree", ({ change }) => (change.repositories = [])],
+    ["unsaved", ({ change }) => (change.unsaved = ["a.txt"])],
+    ["changed", ({ repo }) => put(repo, "a.txt", "edited meanwhile\n")],
+    ["locked", ({ repo }) => fs.writeFileSync(path.join(gitDirOf(repo), "index.lock"), "")],
+    ["missing", ({ repo }) => deleteRefs(repo)]
+  ])("is checked again after the click: %s", async (reason, act) => {
+    const repo = await workingRepo();
+    const id = await save(repo);
+    put(repo, "a.txt", "later\n");
+    const change: Changes = { enabled: true, repositories: [repo], unsaved: [] };
+    const { person } = await openWindow([repo], {
+      enabled: () => change.enabled,
+      repositories: () => change.repositories,
+      unsavedFiles: () => change.unsaved
+    });
+    let now = pictureOf(repo);
+    person.meanwhile = () => {
+      act({ repo, change });
+      now = pictureOf(repo);
+    };
+    const proposal = await asked(repo, "restore", "--id", id);
+    await vi.waitFor(() => expect(person.seen.at(-1)).toMatch(/^warn/), 30_000);
+    expect(person.seen.at(-1)).toContain("nothingChanged");
+    expect(pictureOf(repo)).toEqual(now);
+    change.enabled = true;
+    change.repositories = [repo];
+    expect(await outcomeOf(repo, proposal)).toMatchObject({ state: "refused", reason });
+    expect(checkpointRefs(repo)).not.toContain(proposal);
   });
 
   it("is taken back when the agent tools are turned off, also from an open dialog", async () => {
@@ -412,9 +406,9 @@ describe("an agent's request", () => {
     expect(await askOther()).toEqual({ refused: "pause" });
   });
 
-  it("shows nothing when nobody waits for the answer any more", async () => {
+  it("shows nothing when nobody waits for the answer, or the repository is not trusted", async () => {
     const repo = await workingRepo();
-    const { person } = await openWindow([repo]);
+    const { person, desk } = await openWindow([repo]);
     const [{ id }] = readRegistrations(channelDir());
     const request: CheckpointRequest = {
       request: "save-checkpoint",
@@ -422,7 +416,7 @@ describe("an agent's request", () => {
       worktree: await canonicalizePath(repo),
       label: null
     };
-    expect(await sendProposal(id, request, channelDir(), 50)).toBe("silent");
+    expect(await desk.propose(request, () => true)).toEqual({ refused: "display" });
     expect(await sendProposal(id, { ...request, commonDir: "/elsewhere" })).toEqual({
       refused: "trust"
     });
@@ -452,8 +446,6 @@ describe("an agent's request", () => {
     for (const request of bad) expect(parseRequest(JSON.stringify(request))).toBeNull();
   });
 });
-
-type Changes = { enabled: boolean; repositories: string[]; unsaved: string[] };
 
 describe("the commands of the palette", () => {
   it("save, restore and delete, without the agent tools or a trust list", async () => {

@@ -221,26 +221,23 @@ describe("a restore is refused", () => {
     expect(checkpointRefs(repo)).toEqual([id]);
   });
 
-  it("when anything has changed since it was shown", async () => {
-    const changes: [string, (repo: string) => void][] = [
-      ["an edited file", (repo) => put(repo, "a.txt", "one, edited!\n")],
-      ["a new file", (repo) => put(repo, "newer.txt", "x")],
-      ["the index", (repo) => git(["add", "new.txt"], repo)],
-      ["a commit", (repo) => git(["commit", "-q", "--allow-empty", "-m", "more"], repo)],
-      ["the branch", (repo) => git(["checkout", "-q", "-b", "other"], repo)]
-    ];
-    for (const [name, change] of changes) {
-      const repo = repoWithWork();
-      const id = await save(repo);
-      put(repo, "a.txt", "one, later!!\n");
-      const context = await contextOf(repo);
-      const { shown } = await previewRestore(context, id);
-      change(repo);
-      const before = pictureOf(repo);
-      const request = { id, shown, safetyId: newCheckpointId() };
-      expect(await refused(repo, restoreCheckpoint(context, request)), name).toEqual(["changed"]);
-      expect(pictureOf(repo), name).toEqual(before);
-    }
+  it.each<[string, (repo: string) => void]>([
+    ["an edited file", (repo) => put(repo, "a.txt", "one, edited!\n")],
+    ["a new file", (repo) => put(repo, "newer.txt", "x")],
+    ["the index", (repo) => git(["add", "new.txt"], repo)],
+    ["a commit", (repo) => git(["commit", "-q", "--allow-empty", "-m", "more"], repo)],
+    ["the branch", (repo) => git(["checkout", "-q", "-b", "other"], repo)]
+  ])("when something has changed since it was shown: %s", async (_name, change) => {
+    const repo = repoWithWork();
+    const id = await save(repo);
+    put(repo, "a.txt", "one, later!!\n");
+    const context = await contextOf(repo);
+    const { shown } = await previewRestore(context, id);
+    change(repo);
+    const before = pictureOf(repo);
+    const request = { id, shown, safetyId: newCheckpointId() };
+    expect(await refused(repo, restoreCheckpoint(context, request))).toEqual(["changed"]);
+    expect(pictureOf(repo)).toEqual(before);
   });
 
   it("for what a save would refuse, since the present state could not be kept", async () => {
