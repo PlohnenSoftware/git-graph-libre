@@ -33,6 +33,7 @@ import { createSimpleGit, type GitClient } from "@/backend/gitClient";
 import { setOperationLog, traceRequest } from "@/backend/utils/operationLog";
 import type { BlameOpenTarget } from "@/blameTabTypes";
 import type { Config } from "@/config";
+import { type DeepSearchOpening, normalizeDeepSearchFilters } from "@/deepSearchTabTypes";
 import { decodeDiffDocUri } from "@/diffDocProvider";
 import type { DiffTabRequest } from "@/diffTabTypes";
 import { registerMessageHandlers } from "@/extension/messageHandler";
@@ -96,6 +97,7 @@ describe("registerMessageHandlers", () => {
     const consentPrompts: number[] = [];
     const openedDiffTabs: DiffTabRequest[] = [];
     const openedReflogTabs: string[] = [];
+    const openedDeepSearches: DeepSearchOpening[] = [];
     const openedStatsTabs: string[] = [];
     const openedBlameTabs: BlameOpenTarget[] = [];
     const handlers = new Map<
@@ -181,6 +183,9 @@ describe("registerMessageHandlers", () => {
       openReflogTab: (repoPath: string) => {
         openedReflogTabs.push(repoPath);
       },
+      openDeepSearchTab: (opening: DeepSearchOpening) => {
+        openedDeepSearches.push(opening);
+      },
       openStatsTab: (repoPath: string) => {
         openedStatsTabs.push(repoPath);
       },
@@ -202,6 +207,7 @@ describe("registerMessageHandlers", () => {
       consentPrompts,
       openedDiffTabs,
       openedReflogTabs,
+      openedDeepSearches,
       openedStatsTabs,
       openedBlameTabs
     };
@@ -629,30 +635,6 @@ describe("registerMessageHandlers", () => {
     } finally {
       log.dispose();
     }
-  });
-
-  it("echoes request ids when searching commits", async () => {
-    const { handlers, posts } = registerHandlersForTest();
-
-    const handler = handlers.get("searchCommits");
-    expect(handler).toBeDefined();
-    await handler?.({
-      command: "searchCommits",
-      requestId: 7,
-      repo,
-      query: "init",
-      maxResults: 10,
-      showRemoteBranches: false,
-      showTags: true
-    });
-
-    expect(posts).toHaveLength(1);
-    expect(posts[0]).toMatchObject({
-      command: "searchCommits",
-      requestId: 7,
-      results: [expect.objectContaining({ message: "init", loadCount: 1 })],
-      error: null
-    });
   });
 
   it("routes fileHistory queries and echoes request ids and repo", async () => {
@@ -2303,6 +2285,45 @@ describe("registerMessageHandlers", () => {
     // T1: a refused open is a failed open, carrying nothing about the path.
     expect(telemetryEvents).toEqual([{ feature: "tab.reflog", ok: false }]);
     expect(JSON.stringify(telemetryEvents)).not.toContain("elsewhere");
+  });
+
+  it("opens the Deep Search tab on what the graph asks for, made safe for Git", async () => {
+    const { handlers, openedDeepSearches, telemetryEvents } = registerHandlersForTest();
+    const filters = {
+      showRemoteBranches: false,
+      hiddenRemotes: ["backup"],
+      showTags: true,
+      branches: ["main", "--output=x"],
+      authors: null,
+      tags: null
+    };
+    await handlers.get("showDeepSearch")?.({
+      command: "showDeepSearch",
+      repo,
+      query: { text: "fix", includeUnreachable: true, onlyUnreachable: false },
+      filters
+    });
+    expect(openedDeepSearches).toEqual([
+      {
+        repo,
+        query: { text: "fix", includeUnreachable: true, onlyUnreachable: false },
+        filters: { ...filters, branches: ["main"] }
+      }
+    ]);
+    // Its panel reports the open, which the injected double here is not.
+    expect(telemetryEvents).toEqual([]);
+  });
+
+  it("refuses a Deep Search in a repository the extension does not know", async () => {
+    const { handlers, openedDeepSearches, telemetryEvents } = registerHandlersForTest();
+    await handlers.get("showDeepSearch")?.({
+      command: "showDeepSearch",
+      repo: "/elsewhere",
+      query: { text: "fix", includeUnreachable: false, onlyUnreachable: false },
+      filters: normalizeDeepSearchFilters({})
+    });
+    expect(openedDeepSearches).toEqual([]);
+    expect(telemetryEvents).toEqual([{ feature: "tab.deepSearch", ok: false }]);
   });
 
   it("opens the blame tab for a known repository and safe path without emitting unapproved telemetry (F4-07)", async () => {

@@ -7,7 +7,6 @@ import type {
   GitCommandStatus,
   GitCommitDetails,
   GitCommitNode,
-  GitCommitSearchResult,
   GitCommitSignature,
   GitFileChange,
   GitFileHistoryEntry,
@@ -165,7 +164,7 @@ import {
 } from "./worktreeList";
 import { isCommitRow, withWorktreeRows } from "./worktreeRows";
 
-const searchHistoryMaxResults = 50;
+const fileHistoryMaxResults = 50;
 const failureScreens = createFailureScreenReporter(sendMessage);
 window.addEventListener("pagehide", () => failureScreens.dispose(), { once: true });
 const FILTER_SHOW_ALL_VALUE = "";
@@ -796,7 +795,6 @@ class GitGraphView {
   private readonly findPreviousBtn: HTMLButtonElement;
   private readonly findNextBtn: HTMLButtonElement;
   private readonly findClearBtn: HTMLButtonElement;
-  private readonly findSearchHistoryBtn: HTMLButtonElement;
   private readonly fetchBtn: HTMLButtonElement;
   private readonly pullBtn: HTMLButtonElement;
   private readonly syncBtn: HTMLButtonElement;
@@ -821,8 +819,6 @@ class GitGraphView {
   private findQuery = "";
   private findMatches: number[] = [];
   private activeFindMatchIndex = -1;
-  private activeSearchCommitsRequestId: number | null = null;
-  private activeSearchQuery: string | null = null;
   private activeFileHistoryRequestId: number | null = null;
   private activeFileHistoryTarget: { repo: string; filePath: string } | null = null;
   private pendingFocusCommitHash: string | null = null;
@@ -1072,7 +1068,6 @@ class GitGraphView {
     this.findPreviousBtn = requireElement<HTMLButtonElement>("findPreviousBtn");
     this.findNextBtn = requireElement<HTMLButtonElement>("findNextBtn");
     this.findClearBtn = requireElement<HTMLButtonElement>("findClearBtn");
-    this.findSearchHistoryBtn = requireElement<HTMLButtonElement>("findSearchHistoryBtn");
     this.fetchBtn = requireElement<HTMLButtonElement>("fetchBtn");
     this.pullBtn = requireElement<HTMLButtonElement>("pullBtn");
     this.syncBtn = requireElement<HTMLButtonElement>("syncBtn");
@@ -1125,8 +1120,8 @@ class GitGraphView {
     this.findClearBtn.addEventListener("click", () => {
       this.clearFind();
     });
-    this.findSearchHistoryBtn.addEventListener("click", () => {
-      this.requestSearchCommits();
+    document.getElementById("findSearchHistoryBtn")?.addEventListener("click", () => {
+      this.openDeepSearch();
     });
     this.fetchBtn.addEventListener("click", () => {
       this.showFetchDialog();
@@ -2390,9 +2385,30 @@ class GitGraphView {
     this.findInputElem.focus();
     this.findInputElem.select();
   }
-  public startHistorySearch() {
-    this.showFindWidget();
-    if (this.findQuery.trim() !== "") this.requestSearchCommits();
+  /**
+   * "Search full history": opens the Deep Search tab on what the Find box holds,
+   * with the graph's filters. The tab includes unreachable commits from the
+   * start when the graph does.
+   */
+  public openDeepSearch() {
+    if (this.currentRepo === "") return;
+    sendMessage({
+      command: "showDeepSearch",
+      repo: this.currentRepo,
+      query: {
+        text: this.findQuery.trim(),
+        includeUnreachable: this.getIncludeUnreachableCommits(),
+        onlyUnreachable: false
+      },
+      filters: {
+        showRemoteBranches: this.getShowRemoteBranches(),
+        hiddenRemotes: this.getHiddenRemotes(),
+        showTags: this.getShowTags(),
+        branches: this.currentBranches,
+        authors: this.currentAuthors,
+        tags: this.currentTags
+      }
+    });
   }
 
   private clearFind() {
@@ -2470,7 +2486,6 @@ class GitGraphView {
     const hasMatches = this.findMatches.length > 0;
     this.findPreviousBtn.disabled = !hasMatches;
     this.findNextBtn.disabled = !hasMatches;
-    this.findSearchHistoryBtn.disabled = !hasQuery || this.activeSearchCommitsRequestId !== null;
     this.findControlElem.classList.toggle("findNoResults", hasQuery && !hasMatches);
     if (hasQuery && hasMatches) {
       this.findMatchCountElem.textContent = formatFindMatchCount(
@@ -2494,58 +2509,6 @@ class GitGraphView {
     if (typeof row?.scrollIntoView === "function") {
       row.scrollIntoView({ block: "center" });
     }
-  }
-  private requestSearchCommits() {
-    const query = this.findQuery.trim();
-    if (query === "" || this.activeSearchCommitsRequestId !== null || this.currentRepo === "") {
-      return;
-    }
-
-    const requestId = this.createRequestId();
-    this.activeSearchCommitsRequestId = requestId;
-    this.activeSearchQuery = query;
-    this.updateFindUi();
-    setStatusStrip("loading", l10n.statusSearchingHistory);
-    sendMessage({
-      command: "searchCommits",
-      requestId,
-      repo: this.currentRepo,
-      query,
-      maxResults: searchHistoryMaxResults,
-      showRemoteBranches: this.getShowRemoteBranches(),
-      hiddenRemotes: this.getHiddenRemotes(),
-      showTags: this.getShowTags(),
-      branches: this.currentBranches,
-      authors: this.currentAuthors,
-      tags: this.currentTags
-    });
-  }
-  public loadSearchCommitResults(
-    requestId: number,
-    results: GitCommitSearchResult[],
-    errorReason: string | null
-  ) {
-    const query = this.acceptSearchCommitsResponse(requestId);
-    if (query === null) return;
-
-    setStatusStrip("ready", l10n.statusReady);
-    if (errorReason !== null) {
-      showErrorDialog(l10n.unableToSearchCommits, errorReason, null);
-      return;
-    }
-    if (results.length === 0) {
-      showErrorDialog(
-        l10n.dialogSearchHistoryNoResults.replace("{0}", `<b>${escapeHtml(query)}</b>`),
-        null,
-        null
-      );
-      return;
-    }
-
-    this.showCommitResultsDialog(
-      l10n.dialogSearchHistoryResults.replace("{0}", `<b>${escapeHtml(query)}</b>`),
-      results
-    );
   }
   public showFileHistory(repo: string, filePath: string) {
     const trimmedPath = filePath.trim();
@@ -2575,7 +2538,7 @@ class GitGraphView {
       requestId,
       repo: targetRepo,
       filePath: trimmedPath,
-      maxResults: searchHistoryMaxResults
+      maxResults: fileHistoryMaxResults
     });
   }
   public loadFileHistoryResults(
@@ -2613,7 +2576,7 @@ class GitGraphView {
           .replace("{0}", escapedPath)
           .replace("{1}", String(commits.length))
       : l10n.historyResults.replace("{0}", escapedPath);
-    this.showCommitResultsDialog(heading, commits, true);
+    this.showCommitResultsDialog(heading, commits);
   }
   private showCommitResultsDialog(
     headingHtml: string,
@@ -2622,8 +2585,7 @@ class GitGraphView {
       message: string;
       author: string;
       loadCount: number | null;
-    }>,
-    clearAllFilters = false
+    }>
   ) {
     showSelectDialog(
       headingHtml,
@@ -2636,30 +2598,20 @@ class GitGraphView {
       (hash) => {
         const selected = results.find((result) => result.hash === hash);
         if (selected !== undefined) {
-          this.revealSearchResult(selected.hash, selected.loadCount, clearAllFilters);
+          this.revealSearchResult(selected.hash, selected.loadCount);
         }
       },
       null
     );
   }
-  private acceptSearchCommitsResponse(requestId: number) {
-    if (this.activeSearchCommitsRequestId !== requestId) return null;
-    const query = this.activeSearchQuery ?? this.findQuery.trim();
-    this.activeSearchCommitsRequestId = null;
-    this.activeSearchQuery = null;
-    this.updateFindUi();
-    return query;
-  }
-  private revealSearchResult(hash: string, loadCount: number | null, clearAllFilters = false) {
+  private revealSearchResult(hash: string, loadCount: number | null) {
     if (this.revealCommit(hash)) return;
 
     this.pendingFocusCommitHash = hash;
     this.currentBranch = FILTER_SHOW_ALL_VALUE;
     this.currentBranches = null;
-    if (clearAllFilters) {
-      this.currentAuthors = null;
-      this.currentTags = null;
-    }
+    this.currentAuthors = null;
+    this.currentTags = null;
     this.updateFilterDropdowns();
     if (loadCount !== null) {
       this.maxCommits = Math.max(this.maxCommits, loadCount);
@@ -11625,10 +11577,8 @@ const responseHandlers: ResponseHandlerMap = {
       msg.hasMore,
       formatQueryError(msg.error)
     ),
-  searchCommits: (msg) =>
-    gitGraph.loadSearchCommitResults(msg.requestId, msg.results, formatQueryError(msg.error)),
   showFileHistory: (msg) => gitGraph.showFileHistory(msg.repo, msg.filePath),
-  startHistorySearch: () => gitGraph.startHistorySearch(),
+  startHistorySearch: () => gitGraph.openDeepSearch(),
   showPruneWorktrees: () => gitGraph.showPruneWorktrees(),
   showCommit: (msg) => gitGraph.showCommit(msg.repo, msg.commitHash, msg.enable),
   tagDetails: handleTagDetailsResponse,

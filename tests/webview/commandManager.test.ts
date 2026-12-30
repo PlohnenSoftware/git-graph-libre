@@ -530,7 +530,7 @@ describe("command manager", () => {
     expect(clearCache).toHaveBeenCalled();
   });
 
-  it("opens the graph and starts the full-history search UI", async () => {
+  it("opens the graph and has it start the full history search", async () => {
     const { currentPanel, openGraphView, run } = makeHarness();
 
     await run("git-graph-libre.searchCommits");

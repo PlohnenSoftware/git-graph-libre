@@ -9,6 +9,7 @@ import type {
   QueryRequest,
   QueryResponse
 } from "@/backend/types";
+import type { DeepSearchOpening } from "@/deepSearchTabTypes";
 import type { RefBadgeOverflowMode } from "@/refBadgeOverflowMode";
 
 export type {
@@ -508,6 +509,9 @@ export type RequestShowReflog = {
   repo: string;
 };
 
+/** Opens the Deep Search tab on what the graph's Find box holds and its filters say. */
+export type RequestShowDeepSearch = { command: "showDeepSearch" } & DeepSearchOpening;
+
 export type RequestShowStatistics = {
   command: "showStatistics";
   repo: string;
@@ -858,6 +862,7 @@ export type RequestMessage =
   | RequestViewComparisonChanges
   | RequestOpenDiffTab
   | RequestShowReflog
+  | RequestShowDeepSearch
   | RequestShowStatistics
   | RequestShowBlame
   | RequestViewFileAtRevision

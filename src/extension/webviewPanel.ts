@@ -7,6 +7,7 @@ import type { ExtensionState } from "@/extensionState";
 import type { RepoFileWatcher } from "@/repoFileWatcher";
 import type { TelemetryReporter } from "@/telemetry";
 import { isConsentPending } from "@/telemetry/consentPrompt";
+import { createTabOpenReporter, TAB_FEATURE_DEEP_SEARCH } from "@/telemetry/tabOpen";
 import type { GitRepoSet, GraphRevealSetting, RepoLayout } from "@/types";
 
 import { buildComponentStatus, describeEngineStatus } from "./componentStatus";
@@ -92,6 +93,8 @@ export function createWebviewPanel(opts: {
   let disposed = false;
   let webviewReady = false;
   let pendingFileHistory: { repo: string; filePath: string } | null = null;
+  /** A full history search asked for before the graph was listening, as below. */
+  let pendingHistorySearch = false;
   /**
    * A reveal asked for before the webview was listening. A graph document that
    * has just been built cannot receive messages yet, and one posted to it is
@@ -141,7 +144,10 @@ export function createWebviewPanel(opts: {
     isGraphViewLoaded = result.isGraphLoaded;
     // A reveal belongs to a graph document, and a startup screen has none to
     // receive it, so one that is still waiting would only fire much later.
-    if (!result.isGraphLoaded) pendingShowCommit = null;
+    if (!result.isGraphLoaded) {
+      pendingShowCommit = null;
+      pendingHistorySearch = false;
+    }
     hadRepositories = Object.keys(repoManager.getRepos()).length > 0;
   }
 
@@ -201,6 +207,10 @@ export function createWebviewPanel(opts: {
       pendingShowCommit = null;
       bridge.post({ command: "showCommit", ...next });
     }
+    if (pendingHistorySearch) {
+      pendingHistorySearch = false;
+      bridge.post({ command: "startHistorySearch" });
+    }
   });
 
   bridge.onMessage("setTemporaryLanguage", (msg) => {
@@ -257,8 +267,19 @@ export function createWebviewPanel(opts: {
       panel.reveal(column);
       if (!isGraphViewLoaded && !hadRepositories) void recovery?.refresh();
     },
+    /**
+     * Opens the Deep Search tab for the repository the graph shows, with its
+     * Find text and filters. Only the graph knows those, so it is asked, once
+     * it is listening. Without a graph there is nothing to search.
+     */
     startHistorySearch() {
-      bridge.post({ command: "startHistorySearch" });
+      if (!isGraphViewLoaded) {
+        createTabOpenReporter(telemetry, TAB_FEATURE_DEEP_SEARCH)(false);
+      } else if (webviewReady) {
+        bridge.post({ command: "startHistorySearch" });
+      } else {
+        pendingHistorySearch = true;
+      }
     },
     /** Re-reads the other worktrees' statuses, when the window is focused again. */
     refreshWorktreeChanges() {

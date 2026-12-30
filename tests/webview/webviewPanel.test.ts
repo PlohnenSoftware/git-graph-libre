@@ -645,6 +645,29 @@ describe("createWebviewPanel", () => {
     });
   });
 
+  it("holds a full history search until the graph is listening, then asks it once", () => {
+    const { bridge, send, webviewPanel } = createHarness();
+    webviewPanel.startHistorySearch();
+    webviewPanel.startHistorySearch();
+    expect(bridge.post).not.toHaveBeenCalled();
+
+    send("graphReady", { command: "graphReady" });
+    send("graphReady", { command: "graphReady" });
+    expect(bridge.post.mock.calls).toEqual([[{ command: "startHistorySearch" }]]);
+    webviewPanel.startHistorySearch();
+    expect(bridge.post).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports a full history search without a graph as a Deep Search tab that did not open", () => {
+    const { bridge, send, telemetryEvents, webviewPanel } = createHarness({
+      initialIsGraphLoaded: false
+    });
+    webviewPanel.startHistorySearch();
+    expect(telemetryEvents).toEqual([{ feature: "tab.deepSearch", ok: false }]);
+    send("graphReady", { command: "graphReady" });
+    expect(bridge.post).not.toHaveBeenCalled();
+  });
+
   it("holds no reveal for a startup screen, which has no graph to receive it", () => {
     const { bridge, panel, send } = createHarness({ initialIsGraphLoaded: false });
 

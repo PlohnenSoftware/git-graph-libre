@@ -2,13 +2,7 @@
 
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import type {
-  GitCommitDetails,
-  GitCommitNode,
-  GitCommitSearchResult,
-  GitQueryError,
-  GitRepoInfo
-} from "@/backend/types";
+import type { GitCommitDetails, GitCommitNode, GitQueryError, GitRepoInfo } from "@/backend/types";
 import { DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY } from "@/contextMenuVisibility";
 import type * as GGL from "@/types";
 import {
@@ -31,7 +25,7 @@ type LoadExtensionSettingsRequest = Extract<
 type LoadRepoInfoRequest = Extract<GGL.RequestMessage, { command: "loadRepoInfo" }>;
 type SaveRepoStateRequest = Extract<GGL.RequestMessage, { command: "saveRepoState" }>;
 type BranchPushDefaultsRequest = Extract<GGL.RequestMessage, { command: "branchPushDefaults" }>;
-type SearchCommitsRequest = Extract<GGL.RequestMessage, { command: "searchCommits" }>;
+type ShowDeepSearchRequest = Extract<GGL.RequestMessage, { command: "showDeepSearch" }>;
 type FileHistoryRequest = Extract<GGL.RequestMessage, { command: "fileHistory" }>;
 type UpdateExtensionSettingRequest = Extract<
   GGL.RequestMessage,
@@ -379,12 +373,12 @@ describe("webview rendering", () => {
     document.getElementById("dialogAction")?.dispatchEvent(new MouseEvent("click"));
   }
 
-  function latestSearchCommitsRequest(): SearchCommitsRequest {
+  function latestDeepSearchRequest(): ShowDeepSearchRequest {
     for (let i = vscodeMock.sentMessages.length - 1; i >= 0; i--) {
       const msg = vscodeMock.sentMessages[i];
-      if (msg.command === "searchCommits") return msg;
+      if (msg.command === "showDeepSearch") return msg;
     }
-    throw new Error("Missing searchCommits request");
+    throw new Error("Missing showDeepSearch request");
   }
 
   function latestFileHistoryRequest(): FileHistoryRequest {
@@ -912,17 +906,13 @@ describe("webview rendering", () => {
       .getElementById("findSearchHistoryBtn")
       ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
-    const searchRequest = latestSearchCommitsRequest();
-    expect(searchRequest).toMatchObject({
+    expect(latestDeepSearchRequest().filters).toEqual({
+      showRemoteBranches: true,
+      hiddenRemotes: [],
+      showTags: true,
       branches: ["--glob=heads/feature/*"],
       authors: ["Alice"],
       tags: ["v1.0.0"]
-    });
-    receive({
-      command: "searchCommits",
-      requestId: searchRequest.requestId,
-      results: [],
-      error: null
     });
     clearFind();
 
@@ -2171,77 +2161,38 @@ describe("webview rendering", () => {
     clearFind();
   });
 
-  it("searches full history and loads enough commits to reveal a selected result", () => {
-    const archivedSearchResult: GitCommitSearchResult = {
-      hash: "ghi789",
-      parentHashes: ["def456"],
-      author: "Cara",
-      email: "cara@example.com",
-      date: 1698000000,
-      message: "Deep archived fix",
-      loadCount: 305
-    };
-    const archivedCommit: GitCommitNode = {
-      ...archivedSearchResult,
-      refs: []
-    };
-
-    document.getElementById("findBtn")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    setFindQuery("archived");
-
-    document
-      .getElementById("findSearchHistoryBtn")
-      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-
-    const searchRequest = latestSearchCommitsRequest();
-    expect(searchRequest).toMatchObject({
-      command: "searchCommits",
-      repo: REPO,
-      query: "archived",
-      maxResults: 50,
+  it("opens the Deep Search tab with the Find text, or an empty one", () => {
+    const search = () =>
+      document
+        .getElementById("findSearchHistoryBtn")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const filters = {
       showRemoteBranches: true,
-      showTags: true
-    });
-    expect(document.getElementById("statusText")?.textContent).toBe("Searching history");
-
-    receive({
-      command: "searchCommits",
-      requestId: searchRequest.requestId,
-      results: [archivedSearchResult],
-      error: null
-    });
-
-    expect(document.getElementById("dialog")?.textContent).toContain(
-      "Search history results for archived"
-    );
-    expect(document.getElementById("dialog")?.textContent).toContain("ghi7 - Deep archived fix");
-
-    document.getElementById("dialogAction")?.dispatchEvent(new MouseEvent("click"));
-
-    const loadCommitsRequest = latestLoadCommitsRequest();
-    expect(loadCommitsRequest).toMatchObject({
-      command: "loadCommits",
-      branchName: "",
-      hard: true
-    });
-    expect(loadCommitsRequest.maxCommits).toBeGreaterThanOrEqual(305);
-
-    receive({
-      command: "loadCommits",
-      requestId: loadCommitsRequest.requestId,
-      commits: [twoCommits[0], archivedCommit, twoCommits[1]],
-      head: "abc123",
-      moreCommitsAvailable: false,
-      hard: true,
-      error: null
+      hiddenRemotes: [],
+      showTags: true,
+      branches: null,
+      authors: null,
+      tags: null
+    };
+    document.getElementById("findBtn")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    search();
+    expect(latestDeepSearchRequest()).toEqual({
+      command: "showDeepSearch",
+      repo: REPO,
+      query: { text: "", includeUnreachable: false, onlyUnreachable: false },
+      filters
     });
 
-    expect(findRow("ghi789")).not.toBeNull();
-    expect(findRow("ghi789")?.classList.contains("blinking")).toBe(true);
-    findRow("ghi789")?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    expect(findRow("ghi789")?.classList.contains("blinking")).toBe(false);
-
+    setFindQuery(" archived ");
+    search();
+    expect(latestDeepSearchRequest().query.text).toBe("archived");
+    // The tab shows the results; the graph waits for nothing.
+    expect(document.getElementById("statusText")?.textContent).not.toBe("Searching history");
     clearFind();
+
+    // The palette command reaches the graph as a message.
+    receive({ command: "startHistorySearch" });
+    expect(latestDeepSearchRequest().query.text).toBe("");
   });
 
   it("opens file history results in the existing search dialog and reveals the selected commit", () => {
@@ -2555,6 +2506,12 @@ describe("webview rendering", () => {
       hard: true,
       error: null
     });
+
+    // A full history search opened now includes them from the start.
+    document
+      .getElementById("findSearchHistoryBtn")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(latestDeepSearchRequest().query.includeUnreachable).toBe(true);
 
     const enabledItem = openDiscoveryMenuItem();
     expect(enabledItem?.getAttribute("aria-checked")).toBe("true");

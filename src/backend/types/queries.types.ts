@@ -279,22 +279,6 @@ type QueryPayloads = {
     result: LoadRepoInfoResult;
     response: { requestId: number } & LoadRepoInfoResult;
   };
-  searchCommits: {
-    request: {
-      requestId: number;
-      repo: string;
-      query: string;
-      maxResults: number;
-      showRemoteBranches: boolean;
-      hiddenRemotes?: string[];
-      showTags: boolean;
-      branches?: string[] | null;
-      authors?: string[] | null;
-      tags?: string[] | null;
-    };
-    result: SearchCommitsResult;
-    response: { requestId: number } & SearchCommitsResult;
-  };
   tagDetails: {
     request: { repo: string; tagName: string };
     result: TagDetailsResult;
@@ -385,7 +369,17 @@ export type QueryResponse = {
   [K in keyof QueryPayloads]: { command: K } & QueryPayloads[K]["response"];
 }[keyof QueryPayloads];
 
-export type QueryResult<T extends keyof QueryPayloads> = QueryPayloads[T]["result"];
+/** Queries the extension host runs for itself: no webview asks for them by message. */
+type HostQueryResults = {
+  searchCommits: SearchCommitsResult;
+};
+
+export type QueryResult<T extends keyof QueryPayloads | keyof HostQueryResults> =
+  T extends keyof HostQueryResults
+    ? HostQueryResults[T]
+    : T extends keyof QueryPayloads
+      ? QueryPayloads[T]["result"]
+      : never;
 
 /** One reflog entry: the move a ref made, as Git recorded it. */
 export type GitReflogEntry = {

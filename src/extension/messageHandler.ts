@@ -124,8 +124,16 @@ import {
 import { abbrevCommit } from "@/backend/utils/string";
 import type { BlameOpenTarget } from "@/blameTabTypes";
 import type { Config } from "@/config";
+import {
+  type DeepSearchOpening,
+  normalizeDeepSearchFilters,
+  normalizeDeepSearchQuery
+} from "@/deepSearchTabTypes";
 import { encodeDiffDocUri } from "@/diffDocProvider";
 import type { DiffTabRequest, DiffTabSide } from "@/diffTabTypes";
+import { openDeepSearchTab as openGglDeepSearchTab } from "@/extension/deepSearchTab/deepSearchTabPanel";
+import { createInterimDeepSearchProvider } from "@/extension/deepSearchTab/interimProvider";
+import { runRecoveryAction } from "@/extension/recoveryActions";
 import { copyToClipboard } from "@/extension/utils/clipboard";
 import type { ExtensionState } from "@/extensionState";
 import * as l10n from "@/l10n";
@@ -134,6 +142,7 @@ import type { TelemetryReporter } from "@/telemetry";
 import {
   createTabOpenReporter,
   TAB_FEATURE_BLAME,
+  TAB_FEATURE_DEEP_SEARCH,
   TAB_FEATURE_DIFF,
   TAB_FEATURE_REFLOG,
   TAB_FEATURE_STATISTICS
@@ -812,6 +821,12 @@ export function registerMessageHandlers(
      */
     openReflogTab?: (repo: string) => void;
     /**
+     * Opens the Deep Search tab on a search. Defaults to the tab fed by the
+     * interim provider and this handler's live deps, like the reflog route
+     * above; tests replace it.
+     */
+    openDeepSearchTab?: (opening: DeepSearchOpening) => void;
+    /**
      * Opens the Statistics tab for a repository (F3-02). Defaults to the
      * statistics panel fed by F3-01's engine-only source, assembled from
      * this handler's live deps like the reflog route above.
@@ -851,6 +866,7 @@ export function registerMessageHandlers(
   const reportDiffOpen = createTabOpenReporter(telemetry, TAB_FEATURE_DIFF);
   const reportBlameOpen = createTabOpenReporter(telemetry, TAB_FEATURE_BLAME);
   const reportStatisticsOpen = createTabOpenReporter(telemetry, TAB_FEATURE_STATISTICS);
+  const reportDeepSearchOpen = createTabOpenReporter(telemetry, TAB_FEATURE_DEEP_SEARCH);
   const recordGitCommand: GitCommandRecorder | undefined = outputChannel
     ? (record) => {
         outputChannel.appendLine(formatGitCommandRecord(record));
@@ -878,19 +894,21 @@ export function registerMessageHandlers(
         }
       );
     });
+  /** Tabs outlive a switch of the graph's repository, so each reads through a Git of its own. */
+  const createTabGit = (root: string) =>
+    createSimpleGit({
+      baseDir: root,
+      binary: config.gitPath(),
+      maxConcurrentProcesses: 6,
+      trimmed: false
+    });
   const openReflog =
     deps.openReflogTab ??
     ((repo: string): void => {
       openGglReflogTab(
         repo,
         createReflogSource({
-          createGit: (root) =>
-            createSimpleGit({
-              baseDir: root,
-              binary: config.gitPath(),
-              maxConcurrentProcesses: 6,
-              trimmed: false
-            }),
+          createGit: createTabGit,
           gitPath: config.gitPath,
           record: recordGitCommand,
           backend: config.backend,
@@ -904,19 +922,36 @@ export function registerMessageHandlers(
         }
       );
     });
+  const openDeepSearch =
+    deps.openDeepSearchTab ??
+    ((opening: DeepSearchOpening): void => {
+      const reads = {
+        createGit: createTabGit,
+        gitPath: config.gitPath,
+        record: recordGitCommand
+      };
+      openGglDeepSearchTab(
+        opening,
+        {
+          ...createInterimDeepSearchProvider({
+            ...reads,
+            backend: config.backend,
+            isVerified: (repo) => deps.repoSearch?.isVerified(repo) ?? false,
+            useMailmap: config.useMailmap,
+            dateType: config.dateType
+          }),
+          runAction: (repo, action) => runRecoveryAction(reads, repo, action)
+        },
+        { extensionPath, telemetry, repoManager }
+      );
+    });
   const openBlame =
     deps.openBlameTab ??
     ((target: BlameOpenTarget): void => {
       openGglBlameTab(
         target,
         createBlameSource({
-          createGit: (root) =>
-            createSimpleGit({
-              baseDir: root,
-              binary: config.gitPath(),
-              maxConcurrentProcesses: 6,
-              trimmed: false
-            }),
+          createGit: createTabGit,
           gitPath: config.gitPath,
           record: recordGitCommand,
           backend: config.backend,
@@ -1596,28 +1631,6 @@ export function registerMessageHandlers(
     bridge.post({ command: "loadExtensionSettings", requestId: msg.requestId, settings, status });
   });
 
-  bridge.onMessage("searchCommits", async (msg) => {
-    const reader = readerFor(msg.repo);
-    bridge.post({
-      command: "searchCommits",
-      requestId: msg.requestId,
-      ...(await reader.searchCommits({
-        repoPath: msg.repo,
-        git: gitClient.getInstance(),
-        query: msg.query,
-        maxResults: msg.maxResults,
-        showRemoteBranches: msg.showRemoteBranches,
-        hiddenRemotes: msg.hiddenRemotes,
-        showTags: msg.showTags,
-        branches: msg.branches,
-        authors: msg.authors,
-        tags: msg.tags,
-        dateType: config.dateType(),
-        recordGitCommand
-      }))
-    });
-  });
-
   bridge.onMessage("fileHistory", async (msg) => {
     const git =
       currentRepo !== null && currentRepo !== msg.repo
@@ -2108,6 +2121,20 @@ export function registerMessageHandlers(
   bridge.onMessage("showReflog", (msg) => {
     if (Object.hasOwn(repoManager.getRepos(), msg.repo)) openReflog(msg.repo);
     else reportReflogOpen(false);
+  });
+
+  // "Search full history": the same rule as the Reflog button above. What the
+  // graph asks for crosses the webview boundary, so it is normalized here.
+  bridge.onMessage("showDeepSearch", ({ repo, query, filters }) => {
+    if (!Object.hasOwn(repoManager.getRepos(), repo)) {
+      reportDeepSearchOpen(false);
+      return;
+    }
+    openDeepSearch({
+      repo,
+      query: normalizeDeepSearchQuery(query),
+      filters: normalizeDeepSearchFilters(filters)
+    });
   });
 
   // Commit Details file context menu's "Show Blame" action (F4-07):
