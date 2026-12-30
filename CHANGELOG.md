@@ -50,8 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   staged lines that differ from the file on disk, or a rule of your own. Rules
   come from a `.ggl-policy.json` in the repository, such as protected branches
   and no forced pushes. You accept them with `ggl policy accept`, and after that
-  changing or removing the file doesn't loosen them. They bind only `ggl`, not
-  Git itself. See **Safety policy** in the README.
+  changing or removing the file doesn't loosen them; `ggl policy revoke` takes
+  that back. They bind only `ggl`, not Git itself. See **Safety policy** in the
+  README.
 - **Handoff packages for coding agents.** `ggl handoff --purpose <text>` prints
   what the next agent or person needs: your purpose, the base, the commits and
   files since it, unfinished work and whether the base would conflict. It says

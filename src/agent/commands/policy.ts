@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * `ggl policy`: what applies, and accepting the file. Accepting is what can
- * loosen the rules, so only a person on a terminal does it: no MCP client is
+ * `ggl policy`: what applies, accepting the file, and revoking that. Both can
+ * loosen the rules, so only a person on a terminal does them: no MCP client is
  * offered this command, and no option or piped input answers for the person.
  */
 
@@ -16,6 +16,7 @@ import {
   type PolicyRules,
   readAccepted,
   readPolicyFile,
+  removeAccepted,
   storeAccepted,
   visible
 } from "../policy";
@@ -23,7 +24,7 @@ import type { AgentRepo } from "../repo";
 import type { Command, CommandContext } from "./types";
 
 type PolicyData = {
-  action: "show" | "accepted";
+  action: "show" | "accepted" | "revoked";
   file: "absent" | "ok" | "refused";
   fileProblem: string | null;
   fileRules: PolicyRules | null;
@@ -54,20 +55,21 @@ function show(repo: AgentRepo): Answer {
   return { repo: { root: repo.root, commonDir: repo.commonDir }, data, limits };
 }
 
-/** What a person types to accept: at the root of a drive the folder has no name. */
+/** What a person types to agree: at the root of a drive the folder has no name. */
 export function nameToType(root: string): string {
   return path.basename(root) || root;
 }
+
+const listed = (rules: PolicyRules) => describeRules(rules).map((line) => `  ${visible(line)}`);
 
 function question(repo: AgentRepo, rules: PolicyRules): string {
   const accepted = readAccepted(repo.commonDir);
   if (accepted.state === "damaged") {
     throw new AgentError(
       "failed",
-      `What was accepted before can't be read: ${accepted.file}. Fix or delete it first.`
+      `What was accepted before can't be read: ${accepted.file}. Fix it, or use ggl policy revoke first.`
     );
   }
-  const listed = (of: PolicyRules) => describeRules(of).map((line) => `  ${visible(line)}`);
   return [
     `Repository: ${visible(repo.root)}`,
     ...(accepted.state === "ok" ? ["Accepted until now:", ...listed(accepted.rules)] : []),
@@ -78,10 +80,18 @@ function question(repo: AgentRepo, rules: PolicyRules): string {
   ].join("\n");
 }
 
+function needsPerson(context: CommandContext, done: string): void {
+  if (context.isTerminal) return;
+  throw new AgentError("failed", `A policy can only be ${done} by a person on a terminal.`);
+}
+
+const answer = (repo: AgentRepo, action: PolicyData["action"]): Answer => {
+  const shown = show(repo);
+  return { ...shown, data: { ...(shown.data as PolicyData), action } };
+};
+
 async function accept(context: CommandContext, start: unknown): Promise<Answer> {
-  if (!context.isTerminal) {
-    throw new AgentError("failed", "A policy can only be accepted by a person on a terminal.");
-  }
+  needsPerson(context, "accepted");
   const { repo } = await openTrustedRepo(context, start);
   if (repo.bare) {
     throw new AgentError("failed", "A bare repository has no file to accept; use a worktree.");
@@ -95,43 +105,71 @@ async function accept(context: CommandContext, start: unknown): Promise<Answer> 
     throw new AgentError("failed", "The name does not match. Nothing was accepted.");
   }
   storeAccepted(repo.commonDir, file);
-  const shown = show(repo);
-  return { ...shown, data: { ...(shown.data as PolicyData), action: "accepted" } };
+  return answer(repo, "accepted");
+}
+
+/** The way back from accepting that needs no other file: also from a record that is damaged. */
+async function revoke(context: CommandContext, start: unknown): Promise<Answer> {
+  needsPerson(context, "revoked");
+  const { repo } = await openTrustedRepo(context, start);
+  const accepted = readAccepted(repo.commonDir);
+  if (accepted.state === "none") throw new AgentError("failed", "Nothing was accepted here.");
+  const typed = await context.ask(
+    [
+      `Repository: ${visible(repo.root)}`,
+      ...(accepted.state === "ok"
+        ? ["Accepted until now:", ...listed(accepted.rules)]
+        : [`What was accepted can't be read: ${visible(accepted.file)}`]),
+      `That ends for every worktree of this repository. The rules in a ${POLICY_FILE} still apply to its worktree.`,
+      `Type the folder name (${visible(nameToType(repo.root))}) to revoke it: `
+    ].join("\n")
+  );
+  if (typed.trim() !== nameToType(repo.root)) {
+    throw new AgentError("failed", "The name does not match. Nothing was revoked.");
+  }
+  // Only what was shown.
+  if (JSON.stringify(readAccepted(repo.commonDir)) !== JSON.stringify(accepted)) {
+    throw new AgentError("failed", "What was accepted has just changed. Nothing was revoked.");
+  }
+  removeAccepted(repo.commonDir);
+  return answer(repo, "revoked");
 }
 
 function lines(value: unknown): string[] {
   const data = value as PolicyData;
-  const listed = (title: string, rules: PolicyRules | null) =>
-    rules === null ? [] : [title, ...describeRules(rules).map((line) => `  ${visible(line)}`)];
+  const titled = (title: string, rules: PolicyRules | null) =>
+    rules === null ? [] : [title, ...listed(rules)];
   let file = data.file === "ok" ? "present" : "absent";
   if (data.fileProblem !== null) file = `refused: ${printable(data.fileProblem)}`;
   return [
-    ...(data.action === "accepted" ? ["accepted"] : []),
+    ...(data.action === "show" ? [] : [data.action]),
     `file: ${file}${data.differs ? ", differs from the accepted one" : ""}`,
     ...(data.accepted === null
       ? [data.acceptedDamaged ? "accepted: can't be read" : "accepted: nothing"]
       : []),
-    ...listed(`accepted (${data.acceptedAt}):`, data.accepted),
-    ...(data.differs || data.accepted === null ? listed("in the file:", data.fileRules) : [])
+    ...titled(`accepted (${data.acceptedAt}):`, data.accepted),
+    ...(data.differs || data.accepted === null ? titled("in the file:", data.fileRules) : [])
   ];
 }
 
 export const policyCommand: Command = {
   name: "policy",
-  summary: "Show the safety policy, or accept the repository's policy file (on a terminal)",
+  summary:
+    "Show the safety policy, or accept the repository's policy file or revoke that (on a terminal)",
   input: {
     repo: { type: "string", description: "A folder of the repository (default: here)" },
-    action: { type: "string", description: "show (default) or accept" }
+    action: { type: "string", description: "show (default), accept or revoke" }
   },
   positional: "action",
   mcp: false,
   validate(input) {
-    if (input.action !== undefined && input.action !== "show" && input.action !== "accept") {
-      throw new AgentError("bad_input", "policy takes show or accept.");
+    if (!["show", "accept", "revoke", undefined].includes(input.action as string | undefined)) {
+      throw new AgentError("bad_input", "policy takes show, accept or revoke.");
     }
   },
   async run(context, input) {
     if (input.action === "accept") return accept(context, input.repo);
+    if (input.action === "revoke") return revoke(context, input.repo);
     return show((await openTrustedRepo(context, input.repo)).repo);
   },
   text: lines

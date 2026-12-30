@@ -395,7 +395,7 @@ node out/ggl.js search "some text"   # or: search --path <file>
 node out/ggl.js why <file> --line 12-30
 node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
 node out/ggl.js check push --force-with-lease   # or: check commit, reset, rebase
-node out/ggl.js policy           # then: policy accept, typed by you
+node out/ggl.js policy           # then: policy accept or policy revoke, typed by you
 node out/ggl.js window status
 node out/ggl.js propose-rebase --base <rev> --entries '<JSON list>'   # or: --entries-file <file>, or --entries - for stdin
 node out/ggl.js window proposal --id <id from propose-rebase>
@@ -665,6 +665,11 @@ the file apply too, and the answer says so. Loosening a rule therefore takes
 your confirmation. A file nobody accepted applies only as long as it is there. A
 file with an unknown key, a key twice or any other error refuses every step, and
 so does a damaged record of what was accepted.
+
+**Take it back.** Run `ggl policy revoke` on a terminal. It shows what you
+accepted, asks for the folder's name again and forgets it, also when the record
+is damaged. The rules in a file go on applying to its own worktree. No option and
+no MCP tool answers either question for you.
 
 The policy binds only Git Graph Libre's own tools for agents. Git itself doesn't
 know it, and an agent with a raw shell can go around it. Use the branch

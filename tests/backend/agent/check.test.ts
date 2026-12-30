@@ -1514,6 +1514,60 @@ describe.concurrent("ggl policy and check as commands", () => {
     expect((await ggl(["policy"], repo)).out).toContain("differs from the accepted one");
   });
 
+  it("revokes what was accepted, also when it can't be read", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    const { commonDir } = await resolveRepo(repo, gitBinary);
+    const nothing = await ggl(["policy", "revoke"], repo, terminal("work"));
+    expect(nothing).toMatchObject({
+      code: 1,
+      err: expect.stringContaining("Nothing was accepted")
+    });
+
+    write(repo, POLICY_FILE, policy(PROTECT_MAIN));
+    await ggl(["policy", "accept"], repo, terminal("work"));
+    fs.rmSync(path.join(repo, POLICY_FILE));
+    const accepted = readAccepted(commonDir);
+    expect(accepted.state).toBe("ok");
+    const piped = await ggl(["policy", "revoke"], repo, { ask: () => Promise.resolve("work") });
+    expect(piped).toMatchObject({ code: 1, err: expect.stringContaining("terminal") });
+    expect((await ggl(["policy", "revoke"], repo, terminal("yes"))).code).toBe(1);
+    expect(readAccepted(commonDir)).toEqual(accepted);
+
+    let asked = "";
+    const { envelope } = await gglJson(["policy", "revoke"], repo, {
+      isTerminal: true,
+      ask: (question) => {
+        asked = question;
+        return Promise.resolve("work");
+      }
+    });
+    expect(asked).toContain("Accepted until now:\n  Protected branches: main\n");
+    expect(envelope.data).toMatchObject({ action: "revoked", accepted: null });
+    expect(readAccepted(commonDir)).toEqual({ state: "none" });
+
+    fs.writeFileSync(acceptedFile(commonDir), "{");
+    const damaged = await ggl(["policy", "revoke"], repo, terminal("work"));
+    expect(damaged).toMatchObject({ code: 0, out: expect.stringContaining("\nrevoked\n") });
+    expect(fs.existsSync(acceptedFile(commonDir))).toBe(false);
+  });
+
+  it("revokes only what the person was shown", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    const { commonDir } = await resolveRepo(repo, gitBinary);
+    await accept(repo, PROTECT_MAIN);
+    const result = await ggl(["policy", "revoke"], repo, {
+      isTerminal: true,
+      ask: async () => {
+        await accept(repo, EVERYTHING);
+        return "work";
+      }
+    });
+    expect(result).toMatchObject({ code: 1, err: expect.stringContaining("just changed") });
+    expect(readAccepted(commonDir)).toMatchObject({ rules: EVERYTHING });
+  });
+
   it("accepts nothing from a broken or missing file", async () => {
     const repo = freshRepo();
     await trust(repo);
@@ -1531,12 +1585,14 @@ describe.concurrent("ggl policy and check as commands", () => {
     await trust(repo);
     const questions = [
       { command: "policy", action: "accept" },
+      { command: "policy", action: "revoke" },
       { command: "check", operation: "push" }
     ];
     const argv = ["batch", "--questions", JSON.stringify(questions)];
     const { envelope } = await gglJson(argv, repo);
     expect(envelope.data).toMatchObject({
       answers: [
+        { ok: false, error: { code: "bad_input" } },
         { ok: false, error: { code: "bad_input" } },
         { ok: true, command: "check" }
       ]
@@ -1546,7 +1602,12 @@ describe.concurrent("ggl policy and check as commands", () => {
   it("reads nothing of a repository that is not trusted", async () => {
     const repo = freshRepo();
     write(repo, POLICY_FILE, policy(PROTECT_MAIN));
-    for (const argv of [["check", "push"], ["policy"], ["policy", "accept"]]) {
+    for (const argv of [
+      ["check", "push"],
+      ["policy"],
+      ["policy", "accept"],
+      ["policy", "revoke"]
+    ]) {
       expect((await ggl(argv, repo, terminal("work"))).code).toBe(3);
     }
   });

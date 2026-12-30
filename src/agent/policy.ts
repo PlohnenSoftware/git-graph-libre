@@ -302,6 +302,11 @@ export function storeAccepted(
   replaceOwnFile(acceptedFile(commonDir, dir), `${JSON.stringify(record, null, 2)}\n`);
 }
 
+/** Forgets what was accepted, also when it can't be read. The files keep applying. */
+export function removeAccepted(commonDir: string, dir: string = configDir()): void {
+  fs.rmSync(acceptedFile(commonDir, dir), { force: true });
+}
+
 // ---- Checkpoints ------------------------------------------------------------
 
 /**
