@@ -6,7 +6,6 @@ import { normalizeColumnWidths, savedColumnWidths } from "./columnResize";
 import {
   applyData,
   applyLoading,
-  applyLostCommits,
   initialReflogState,
   markLoadingMore,
   type ReflogViewState
@@ -77,18 +76,6 @@ const view = createReflogView(root, {
       )
     });
   },
-  onScanLostCommits: () => {
-    host.postMessage({ command: "scanLostCommits" });
-  },
-  onCancelLostCommitsScan: () => {
-    host.postMessage({ command: "cancelLostCommitsScan" });
-  },
-  onCloseLostCommits: () => {
-    host.postMessage({ command: "closeLostCommits" });
-  },
-  onCreateLostCommitBranch: (hash) => {
-    host.postMessage({ command: "createLostCommitBranch", hash });
-  },
   onAction: (action) => {
     host.postMessage({ command: "action", action });
   },
@@ -111,12 +98,6 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
   } else if (message?.command === "reflogData") {
     state = seedColumnWidths(
       applyData(state, message as Extract<ReflogHostMessage, { command: "reflogData" }>)
-    );
-    view.render(state);
-  } else if (message?.command === "reflogLostCommits") {
-    state = applyLostCommits(
-      state,
-      message as Extract<ReflogHostMessage, { command: "reflogLostCommits" }>
     );
     view.render(state);
   } else if (message?.command === "reflogActionResult") {

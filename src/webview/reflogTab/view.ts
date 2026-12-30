@@ -26,20 +26,18 @@ import {
   MIN_COLUMN_WIDTH,
   resizeColumnWidths
 } from "./columnResize";
-import { type LostCommitsViewCallbacks, renderLostCommitsSection } from "./lostCommitsView";
 import { badgeFor, entryDate, type ReflogViewState, selectorFor } from "./rowModel";
 
-export type ReflogViewCallbacks = LostCommitsViewCallbacks &
-  CommitMenuCallbacks & {
-    onLoadMore: () => void;
-    /** A column drag ended with these widths; the caller keeps them per repo. */
-    onColumnWidthsChange?: (widths: number[]) => void;
-    /**
-     * A filter control changed the query. `search` is one keystroke in the
-     * search box (the caller debounces it); `instant` acts at once.
-     */
-    onQueryChange?: (query: ReflogQuery, mode: "search" | "instant") => void;
-  };
+export type ReflogViewCallbacks = CommitMenuCallbacks & {
+  onLoadMore: () => void;
+  /** A column drag ended with these widths; the caller keeps them per repo. */
+  onColumnWidthsChange?: (widths: number[]) => void;
+  /**
+   * A filter control changed the query. `search` is one keystroke in the
+   * search box (the caller debounces it); `instant` acts at once.
+   */
+  onQueryChange?: (query: ReflogQuery, mode: "search" | "instant") => void;
+};
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -87,25 +85,6 @@ function option(value: string, text: string, title?: string): HTMLOptionElement 
   node.value = value;
   if (title !== undefined) node.title = title;
   return node;
-}
-
-/**
- * The opt-in lost-commit scan (F1-07), last in the filter bar and pushed
- * to its right end by CSS. Disabled and marked busy while a scan runs.
- */
-function scanButton(
-  state: ReflogViewState,
-  labels: ReflogLabels,
-  callbacks: ReflogViewCallbacks
-): HTMLButtonElement {
-  const scanBtn = element("button", "reflog-scan-button", labels.lostCommits.scan);
-  scanBtn.id = "reflogLostScanBtn";
-  scanBtn.type = "button";
-  const scanning = state.lostCommits.status === "scanning";
-  scanBtn.disabled = scanning;
-  scanBtn.setAttribute("aria-busy", String(scanning));
-  scanBtn.addEventListener("click", () => callbacks.onScanLostCommits?.());
-  return scanBtn;
 }
 
 /**
@@ -198,7 +177,7 @@ function controls(
     callbacks.onQueryChange?.(current(), "instant");
   });
 
-  bar.append(refSelect, search, actionSelect, onlyLabel, scanButton(state, labels, callbacks));
+  bar.append(refSelect, search, actionSelect, onlyLabel);
   return bar;
 }
 
@@ -657,16 +636,12 @@ export function createReflogView(root: HTMLElement, callbacks: ReflogViewCallbac
         dialogs.hideDialog();
       }
 
-      const children: HTMLElement[] = [controls(state, labels, callbacks)];
-      const lostSection = renderLostCommitsSection(state, labels, now, callbacks);
-      if (lostSection !== null) {
-        children.push(lostSection);
-      }
-      children.push(
+      root.replaceChildren(
+        controls(state, labels, callbacks),
         ...searchCapNotes(state, labels),
-        ...bodyBlocks(state, labels, now, callbacks, dialogs.openMenu, registerFit)
+        ...bodyBlocks(state, labels, now, callbacks, dialogs.openMenu, registerFit),
+        ...dialogs.overlays
       );
-      root.replaceChildren(...children, ...dialogs.overlays);
       // Only now is the table laid out, so only now can its widths be
       // fitted to the width the tab actually has.
       runFit();

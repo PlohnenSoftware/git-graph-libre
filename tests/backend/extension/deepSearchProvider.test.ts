@@ -211,12 +211,19 @@ describe("the interim Deep Search provider (real Git)", () => {
       git(["stash", "push", "-m", name], dir);
     }
     const lost = abandon(dir, "really lost");
+    const find = async () =>
+      (
+        await provider().search(
+          request(dir, { includeUnreachable: true, onlyUnreachable: true }),
+          live()
+        )
+      ).commits.map((entry) => entry.hash);
+    expect(await find()).toEqual([lost]);
 
-    const found = await provider().search(
-      request(dir, { includeUnreachable: true, onlyUnreachable: true }),
-      live()
-    );
-    expect(found.commits.map((entry) => entry.hash)).toEqual([lost]);
+    // Dropped, it is one.
+    const dropped = run(dir, ["rev-parse", "stash@{0}"]);
+    git(["stash", "drop"], dir);
+    expect(await find()).toContain(dropped);
   });
 
   it("cuts further pages from the first answer, and reads again for a new search", async () => {

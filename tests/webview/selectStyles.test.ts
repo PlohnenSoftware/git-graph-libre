@@ -42,7 +42,7 @@ describe("select arrow", () => {
 
   it.each([
     ["the graph", ["webviewHtml.ts"]],
-    ["the Reflog tab", ["reflogTab", "reflogTabHtml.ts"]],
+    ["the Reflog tab", ["commitTabHtml.ts"]],
     ["the Blame tab", ["blameTab", "blameTabHtml.ts"]]
   ])("is loaded by %s", (_name, path) => {
     expect(read("src", "extension", ...path)).toContain('"select.css"');

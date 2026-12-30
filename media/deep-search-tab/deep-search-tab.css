@@ -1,0 +1,114 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The Deep Search tab: what it adds to the Reflog tab's bar, table and badges
+   (media/reflog-tab/reflog-tab.css, loaded first). Theme tokens first,
+   `--ngg-*` OKLCH fallbacks second, per the Webview UI Styling Guide. */
+
+.ggl-deep-search {
+  /* One color for everything that marks a commit as unreachable. */
+  --deep-search-unreachable: var(--vscode-editorWarning-foreground, var(--ngg-warning));
+  /* The ref badges' icons take the lane color in the graph; this list has no
+     lanes. */
+  --git-graph-color: var(--ngg-accent);
+}
+.ggl-deep-search .deep-search-count[hidden] { display: none; }
+.ggl-deep-search .reflog-only-checkbox:disabled { opacity: 0.5; cursor: default; }
+.ggl-deep-search .reflog-only-toggle:has(> :disabled) { cursor: default; }
+.ggl-deep-search .deep-search-button {
+  flex: none;
+  height: 28px;
+  box-sizing: border-box;
+  border: 1px solid var(--vscode-button-border, var(--ngg-neutral-border));
+  border-radius: 2px;
+  padding: 0 10px;
+  background: var(--vscode-button-secondaryBackground, var(--ngg-neutral-overlay-muted));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground, oklch(88% 0 0)));
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ggl-deep-search .deep-search-button:hover {
+  background: var(--vscode-button-secondaryHoverBackground, var(--ngg-neutral-overlay-medium));
+}
+.ggl-deep-search .deep-search-button:focus-visible { outline: 1px solid var(--vscode-focusBorder, oklch(70% 0.15 240)); outline-offset: 2px; }
+
+/* The lines between the bar and the list. They stay put while it scrolls. */
+.ggl-deep-search .deep-search-note {
+  flex: none;
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--vscode-descriptionForeground, oklch(70% 0 0));
+  border-bottom: 1px solid var(--vscode-panel-border, var(--ngg-neutral-border-subtle));
+}
+.ggl-deep-search .deep-search-note-error { color: var(--vscode-errorForeground, var(--ngg-error)); }
+/* Drawn as the rows it explains, so it doubles as their legend. */
+.ggl-deep-search .deep-search-note-unreachable {
+  box-shadow: inset 3px 0 0 var(--deep-search-unreachable);
+  background: color-mix(in oklab, var(--deep-search-unreachable) 10%, var(--ngg-transparent));
+}
+.ggl-deep-search .deep-search-progress {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 12px;
+  color: var(--vscode-descriptionForeground, oklch(70% 0 0));
+  border-bottom: 1px solid var(--vscode-panel-border, var(--ngg-neutral-border-subtle));
+}
+.ggl-deep-search .deep-search-spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--vscode-descriptionForeground, oklch(70% 0 0));
+  border-top-color: var(--ngg-transparent);
+  border-radius: 50%;
+  animation: deep-search-spin 0.8s linear infinite;
+}
+@keyframes deep-search-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* The region under the bar, rebuilt by every message. */
+.ggl-deep-search .deep-search-results {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* The subject takes whatever width the other columns leave, so the table fits
+   its container at any width without a sideways scroll. */
+.ggl-deep-search .deep-search-subject { width: 100%; }
+.ggl-deep-search .deep-search-author {
+  max-width: 160px;
+  white-space: nowrap;
+  color: var(--vscode-descriptionForeground, oklch(70% 0 0));
+}
+.ggl-deep-search .deep-search-state { white-space: nowrap; }
+.ggl-deep-search .reflog-row .reflog-cell { vertical-align: middle; }
+.ggl-deep-search .gitRef { margin-top: 0; vertical-align: middle; }
+.ggl-deep-search .deep-search-unreachable {
+  background: color-mix(in oklab, var(--deep-search-unreachable) 10%, var(--ngg-transparent));
+}
+.ggl-deep-search .deep-search-unreachable > .reflog-cell:first-child { box-shadow: inset 3px 0 0 var(--deep-search-unreachable); }
+.ggl-deep-search .deep-search-unreachable:hover {
+  background: color-mix(in oklab, var(--deep-search-unreachable) 22%, var(--ngg-transparent));
+}
+/* Nothing holds the commit any more: outlined in the marking color, against the
+   filled badge of one that a reflog still holds. */
+.ggl-deep-search .deep-search-badge-lost {
+  background: var(--ngg-transparent);
+  color: var(--vscode-editor-foreground, oklch(88% 0 0));
+  box-shadow: inset 0 0 0 1px var(--deep-search-unreachable);
+}
+/* A narrow tab gives the author's width to the message. */
+@media (max-width: 640px) {
+  .ggl-deep-search .deep-search-author { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ggl-deep-search .deep-search-spinner { animation: none; }
+}
+@media (forced-colors: active) {
+  .ggl-deep-search .deep-search-button { border: 1px solid ButtonText; }
+  /* Shadows and tints are gone here; a border still marks the rows. */
+  .ggl-deep-search .deep-search-note-unreachable,
+  .ggl-deep-search .deep-search-unreachable > .reflog-cell:first-child { border-left: 3px solid Highlight; }
+}

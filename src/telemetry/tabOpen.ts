@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Open-and-outcome reporting for the extension's editor tabs (maintainer,
  * `2026-11-23`, slice T1): whether a tab was opened — the person clicked its
@@ -49,13 +51,16 @@ export const TAB_FEATURE_DIFF = "tab.diff";
 export const TAB_FEATURE_BLAME = "tab.blame";
 /** The Statistics tab was opened; `ok` is its first load's outcome. */
 export const TAB_FEATURE_STATISTICS = "tab.statistics";
+/** The Deep Search tab was opened; `ok` is its first search's outcome. */
+export const TAB_FEATURE_DEEP_SEARCH = "tab.deepSearch";
 
 /** Every tab-open feature id, for the pattern and declaration tests. */
 export const TAB_FEATURE_IDS: readonly string[] = [
   TAB_FEATURE_REFLOG,
   TAB_FEATURE_DIFF,
   TAB_FEATURE_BLAME,
-  TAB_FEATURE_STATISTICS
+  TAB_FEATURE_STATISTICS,
+  TAB_FEATURE_DEEP_SEARCH
 ];
 
 /** Reports one tab open's outcome: `true` opened, `false` failed to open. */

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -6,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   createTabOpenReporter,
   TAB_FEATURE_BLAME,
+  TAB_FEATURE_DEEP_SEARCH,
   TAB_FEATURE_DIFF,
   TAB_FEATURE_IDS,
   TAB_FEATURE_REFLOG,
@@ -32,7 +35,8 @@ describe("tab-open reporting", () => {
       TAB_FEATURE_REFLOG,
       TAB_FEATURE_DIFF,
       TAB_FEATURE_BLAME,
-      TAB_FEATURE_STATISTICS
+      TAB_FEATURE_STATISTICS,
+      TAB_FEATURE_DEEP_SEARCH
     ]);
     expect(TAB_FEATURE_BLAME).toBe("tab.blame");
     for (const feature of TAB_FEATURE_IDS) {

@@ -13,6 +13,7 @@ import {
   readCommitMenuLabels,
   revealCommitInGraph
 } from "@/extension/commitMenu";
+import { buildCommitTabHtml } from "@/extension/commitTabHtml";
 import type { RepoManager } from "@/extension/repoManager";
 import { tabIconPaths } from "@/extension/tabIcon";
 import * as l10n from "@/l10n";
@@ -39,9 +40,6 @@ import { RepoFileWatcher } from "@/repoFileWatcher";
 import type { TelemetryReporter } from "@/telemetry";
 import { createTabOpenReporter, TAB_FEATURE_REFLOG } from "@/telemetry/tabOpen";
 
-import { createLostCommitsController } from "./lostCommitsController";
-import { buildReflogTabHtml } from "./reflogTabHtml";
-
 /** The file watcher's part the panel uses; tests substitute their own. */
 export type ReflogWatcher = Pick<RepoFileWatcher, "start" | "stop">;
 
@@ -61,8 +59,6 @@ export type ReflogTabDeps = Pick<GraphRevealDeps, "showInGraph"> & {
    */
   repoManager?: Pick<RepoManager, "registerRepoRemovedCallback" | "deregisterRepoRemovedCallback"> &
     Partial<Pick<RepoManager, "getRepos" | "setRepoState">>;
-  /** Prompts for a branch name when recovering a lost commit (F1-07); defaults to `vscode.window.showInputBox`. */
-  promptBranchName?: (options: vscode.InputBoxOptions) => Thenable<string | undefined>;
   /** Writes text to the clipboard (F1-06 "Copy Hash"); defaults to VS Code's. */
   copyText?: (text: string) => Promise<boolean>;
 };
@@ -112,7 +108,10 @@ function createReflogTab(deps: ReflogTabDeps) {
     }
   );
   panel.iconPath = tabIconPaths(deps.extensionPath, config.tabIconColorTheme());
-  panel.webview.html = buildReflogTabHtml(panel.webview, deps.extensionPath);
+  panel.webview.html = buildCommitTabHtml(panel.webview, deps.extensionPath, {
+    id: "reflogTab",
+    styles: [["reflog-tab", "reflog-tab.css"]]
+  });
   const reportOpen = createTabOpenReporter(deps.telemetry, TAB_FEATURE_REFLOG);
 
   let ready = false;
@@ -247,24 +246,12 @@ function createReflogTab(deps: ReflogTabDeps) {
     void load(false, refreshLimit());
   });
 
-  const lostCommits = createLostCommitsController({
-    post: (message) => {
-      if (ready) void panel.webview.postMessage(message);
-    },
-    promptBranchName: deps.promptBranchName,
-    onBranchCreated: () => {
-      void load(false, refreshLimit());
-    }
-  });
-
   const show = (nextRepo: string, nextSource: ReflogSource): void => {
     // A kept query could name a branch the new repository does not have.
     if (nextRepo !== repo) {
       // The tab follows the switch: the old source lets go of any other
-      // worktree it read (F1-08), any in-flight lost-commit scan stops
-      // (F1-07), and the query starts over.
+      // worktree it read (F1-08), and the query starts over.
       source?.releaseWorktrees?.();
-      lostCommits.reset(nextRepo);
       query = defaultReflogQuery();
       refOptions = defaultRefOptions();
       bareRepo = false;
@@ -285,7 +272,6 @@ function createReflogTab(deps: ReflogTabDeps) {
       ready = true;
       if (last !== undefined) void panel.webview.postMessage(last);
       else if (pending !== undefined) void panel.webview.postMessage(pending);
-      lostCommits.postCurrent();
     } else if (message.command === "loadMore") {
       void load(true);
     } else if (message.command === "refresh") {
@@ -298,14 +284,6 @@ function createReflogTab(deps: ReflogTabDeps) {
       query = next;
       loadedCount = 0;
       void load(false);
-    } else if (message.command === "scanLostCommits") {
-      void lostCommits.startScan(repo, source);
-    } else if (message.command === "cancelLostCommitsScan") {
-      lostCommits.cancelScan(repo);
-    } else if (message.command === "closeLostCommits") {
-      lostCommits.close(repo);
-    } else if (message.command === "createLostCommitBranch") {
-      void lostCommits.createBranchHere(repo, source, message.hash);
     } else if (message.command === "action") {
       void runRecoveryAction(message.action);
     } else if (message.command === "copyHash") {
@@ -335,7 +313,6 @@ function createReflogTab(deps: ReflogTabDeps) {
   deps.repoManager?.registerRepoRemovedCallback(closeWithRepo);
   panel.onDidDispose(() => {
     disposed = true;
-    lostCommits.dispose();
     received.dispose();
     settings.dispose();
     watcher.stop();
@@ -385,20 +362,6 @@ function readLabels(): ReflogLabels {
     subActions: Object.fromEntries(
       REFLOG_SUB_ACTIONS.map((sub) => [sub, l10n.t(`reflog.sub.${sub}`)])
     ),
-    lostCommits: {
-      scan: l10n.t("reflog.lostCommits.scan"),
-      rescan: l10n.t("reflog.lostCommits.rescan"),
-      close: l10n.t("reflog.lostCommits.close"),
-      cancel: l10n.t("dialog.cancel"),
-      title: l10n.t("reflog.lostCommits.title"),
-      scanning: l10n.t("reflog.lostCommits.scanning"),
-      gcNote: l10n.t("reflog.lostCommits.gcNote"),
-      empty: l10n.t("reflog.lostCommits.empty"),
-      canceled: l10n.t("reflog.lostCommits.canceled"),
-      timedOut: l10n.t("reflog.lostCommits.timedOut"),
-      error: l10n.t("reflog.lostCommits.error"),
-      createBranch: l10n.t("reflog.lostCommits.createBranch")
-    },
     dialogShowInGraphConfirm: l10n.t("reflog.showInGraph.confirm"),
     dialogShowInGraphNote: l10n.t("reflog.showInGraph.note"),
     dialogShowInGraphSubmit: l10n.t("reflog.showInGraph.submit"),

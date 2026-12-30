@@ -5,7 +5,7 @@ import { buildExtensionUri } from "@/backend/utils/path";
 
 /**
  * The Statistics tab's document, with the Reflog tab's CSP pattern
- * (`reflogTabHtml.ts`): nothing by default, styles from the extension,
+ * (`commitTabHtml.ts`): nothing by default, styles from the extension,
  * and scripts only with this document's nonce, so no `unsafe-eval`. The
  * tab shows no images, so it has no `img-src`. Its data arrives later
  * by message.
