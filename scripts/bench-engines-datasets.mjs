@@ -577,16 +577,20 @@ function commitsOptions(overrides = {}) {
   });
 }
 
-function searchOptions(query) {
+function searchOptions(query, hidden = false) {
   return JSON.stringify({
     query,
-    maxResults: 50,
+    includeHidden: hidden,
+    onlyHidden: false,
+    offset: 0,
+    pageSize: 200,
     branches: null,
     authors: null,
     showTags: true,
     showRemoteBranches: true,
     hideRemotes: [],
-    useAuthorDate: false
+    useAuthorDate: false,
+    useMailmap: false
   });
 }
 
@@ -742,15 +746,12 @@ function planFileDiffs(p, facts) {
 
 function planHistoryScans(p, facts) {
   const { add, repo } = p;
-  add("search_commits", "searchCommits", "search_commits (term)", [repo, searchOptions("fix")]);
-  add("search_commits", "searchCommits", "search_commits (no hit)", [
-    repo,
-    searchOptions("zzz-no-such-term-qqq")
-  ]);
-  add("search_commits", "searchCommits", "search_commits (hash)", [
-    repo,
-    searchOptions(facts.head.slice(0, 7))
-  ]);
+  const search = (label, options) =>
+    add("deep_search_page", "deepSearchPage", `deep_search_page (${label})`, [repo, options, 1]);
+  search("term", searchOptions("fix"));
+  search("no hit", searchOptions("zzz-no-such-term-qqq"));
+  search("hash", searchOptions(facts.head.slice(0, 7)));
+  search("term, hidden commits", searchOptions("fix", true));
   add("author_stats", "authorStats", "author_stats", [repo]);
   add("activity_heatmap", "activityHeatmap", "activity_heatmap", [repo]);
   add("authors", "authors", "authors", [repo]);

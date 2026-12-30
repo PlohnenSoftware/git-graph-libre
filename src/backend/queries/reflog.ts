@@ -180,10 +180,9 @@ function pageArgs(
     `--format=${format}`,
     `--max-count=${limit + 1}`,
     `--skip=${offset}`,
-    // The graph's commit search spells a literal search the same way
-    // (`searchCommits`): the user text is the `--grep-reflog=` value and
-    // nothing else, fixed and case-insensitive, so it can never turn
-    // into an option or a pattern of its own.
+    // The user text is the `--grep-reflog=` value and nothing else, fixed
+    // and case-insensitive, so it can never turn into an option or a pattern
+    // of its own.
     ...(grep === "" ? [] : ["--regexp-ignore-case", "--fixed-strings", `--grep-reflog=${grep}`]),
     "--end-of-options",
     fullRef,

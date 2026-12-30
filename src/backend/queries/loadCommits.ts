@@ -11,6 +11,7 @@ import type {
   GitRef,
   GitRefData,
   GitStash,
+  GitWorktree,
   QueryResult
 } from "@/backend/types";
 import {
@@ -146,16 +147,15 @@ function parseRefRecord(line: string) {
   };
 }
 
-function buildRefFormat() {
-  return [
-    "%(objectname)",
-    "%(refname)",
-    "%(*objectname)",
-    "%(objecttype)",
-    gitRefSignatureAtom,
-    "%(HEAD)"
-  ].join(gitRefFormatFieldSeparator);
-}
+/** The `git for-each-ref` format {@link parseRefLines} reads. */
+export const REF_LINE_FORMAT = [
+  "%(objectname)",
+  "%(refname)",
+  "%(*objectname)",
+  "%(objecttype)",
+  gitRefSignatureAtom,
+  "%(HEAD)"
+].join(gitRefFormatFieldSeparator);
 
 type ParsedRefRecord = NonNullable<ReturnType<typeof parseRefRecord>>;
 
@@ -259,7 +259,7 @@ type RefScope = { tags: boolean; remotes: boolean; others: boolean };
 /** `others` are those of the `refs` that a graph hides unless asked, whatever their type. */
 type LoadedRefs = GitRefData & { others: ReadonlySet<GitRef> };
 
-function parseRefLines(
+export function parseRefLines(
   stdout: string,
   remotes: string[],
   hiddenRemotes: string[] | undefined,
@@ -310,7 +310,7 @@ async function getRefs(
   context: GitQueryContext
 ): Promise<QueryValue<LoadedRefs>> {
   try {
-    const refsArgs = ["for-each-ref", `--format=${buildRefFormat()}`];
+    const refsArgs = ["for-each-ref", `--format=${REF_LINE_FORMAT}`];
     // Other refs have no pattern of their own: list everything and sort it out.
     if (!withOtherRefs) {
       refsArgs.push("refs/heads");
@@ -429,9 +429,13 @@ async function getOtherWorktreeHeadTips(
   if (refs !== null || context.repo === null) return [];
   const read = context.readWorktrees ?? loadWorktrees;
   const result = await read(git, context.repo, context.record);
-  if (result.error !== null) return [];
+  return result.error === null ? detachedHeadsElsewhere(result.value) : [];
+}
+
+/** Where the other worktrees with a detached `HEAD` stand, each commit once. */
+export function detachedHeadsElsewhere(worktrees: readonly GitWorktree[]): string[] {
   const heads = new Set<string>();
-  for (const worktree of result.value) {
+  for (const worktree of worktrees) {
     if (!worktree.isCurrent && worktree.detached && worktree.head !== null) {
       heads.add(worktree.head);
     }

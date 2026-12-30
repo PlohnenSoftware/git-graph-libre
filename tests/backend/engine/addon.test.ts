@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -29,7 +31,8 @@ function completeAddon() {
     configList: async () => "{}",
     authors: async () => "[]",
     loadConfig: async () => "{}",
-    searchCommits: async () => "[]",
+    deepSearchPage: async () => JSON.stringify({ commits: [], hasMore: false }),
+    cancelDeepSearch: () => {},
     loadRefs: async () => "{}",
     closeRepository: () => {},
     closeAllRepositories: () => {},
@@ -324,7 +327,7 @@ describe("engine load status", () => {
   });
 
   it("names a binary missing a function the extension calls", () => {
-    const { searchCommits: _dropped, ...partial } = completeAddon();
+    const { deepSearchPage: _dropped, ...partial } = completeAddon();
     const load = resolveEngineLoad([LINUX], candidates, () => partial, "linux-x64");
     expect(load.status).toMatchObject({ state: "unavailable", reason: "incompatible" });
   });

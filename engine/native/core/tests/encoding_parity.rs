@@ -20,10 +20,9 @@ use ggl_core::details::{commit_bodies, commit_details_base, commit_summaries, ta
 use ggl_core::error::{ErrorKind, Result};
 use ggl_core::log::{self, WalkOptions};
 use ggl_core::repository::Repo;
-use ggl_core::search::search_commits;
 use ggl_core::stash::read_stashes;
 use ggl_core::stats::author_stats;
-use ggl_core::types::{CommitRecord, SearchOptions};
+use ggl_core::types::CommitRecord;
 use ggl_core::{Engine, GraphOptions};
 
 use common::TestRepo;
@@ -174,20 +173,6 @@ fn expect_unsupported<T: std::fmt::Debug>(result: Result<T>) {
     assert_eq!(error.kind, ErrorKind::Unsupported, "{error}");
 }
 
-fn search_options(query: &str) -> SearchOptions {
-    SearchOptions {
-        query: query.to_string(),
-        max_results: 50,
-        branches: None,
-        authors: None,
-        show_tags: true,
-        show_remote_branches: true,
-        hide_remotes: Vec::new(),
-        use_author_date: false,
-        use_mailmap: false,
-    }
-}
-
 #[test]
 fn iso_8859_1_text_is_what_git_prints() {
     require_git!();
@@ -263,7 +248,7 @@ fn search_matches_the_decoded_text() {
             "git does not find {query}"
         );
 
-        let results = search_commits(&repo, &search_options(query)).expect("search failed");
+        let results = common::find(&repo, query, false).expect("search failed");
         assert_eq!(results.len(), 1, "the engine does not find {query}");
         assert_eq!(results[0].hash, hash);
         assert_eq!(results[0].message, "café");
@@ -370,7 +355,7 @@ fn leading_blank_lines_and_a_multi_line_first_paragraph() {
 
     // The same subject reaches search results.
     let repo = raw.open();
-    let results = search_commits(&repo, &search_options("after blanks")).expect("search failed");
+    let results = common::find(&repo, "after blanks", false).expect("search failed");
     assert_eq!(results[0].message, "Subject after blanks");
 }
 
@@ -430,7 +415,7 @@ fn an_unsupported_encoding_declines_every_read() {
         expect_unsupported(commit_summaries(&repo, std::slice::from_ref(&hash)));
         expect_unsupported(log::authors(&repo));
         expect_unsupported(author_stats(&repo));
-        expect_unsupported(search_commits(&repo, &search_options("text")));
+        expect_unsupported(common::find(&repo, "text", false));
         let engine = Engine::open(raw.repo.path()).expect("could not open the engine");
         expect_unsupported(engine.graph(&GraphOptions::default()));
     }
@@ -449,7 +434,7 @@ fn bytes_invalid_in_the_declared_encoding_decline_the_reads_that_show_them() {
     expect_unsupported(commit_details_base(&repo, &hash));
     expect_unsupported(commit_bodies(&repo, std::slice::from_ref(&hash)));
     expect_unsupported(commit_summaries(&repo, std::slice::from_ref(&hash)));
-    expect_unsupported(search_commits(&repo, &search_options("text")));
+    expect_unsupported(common::find(&repo, "text", false));
     // The names alone are ASCII and read the same in every encoding accepted here.
     assert_eq!(log::authors(&repo).expect("authors failed")[0].name, "Ann");
     assert_eq!(
@@ -516,7 +501,7 @@ fn a_repository_that_prints_another_encoding_declines() {
     expect_unsupported(raw.walk());
     expect_unsupported(author_stats(&repo));
     expect_unsupported(read_stashes(&repo));
-    expect_unsupported(search_commits(&repo, &search_options("plain")));
+    expect_unsupported(common::find(&repo, "plain", false));
     expect_unsupported(commit_details_base(&repo, &raw.repo.head()));
 
     // Naming UTF-8 explicitly is the default again.

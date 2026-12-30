@@ -435,7 +435,7 @@ export type GitTimeoutOptions = GitCommandOptions & {
  * keeps from its children ({@link ALLOWED_GIT_ENVIRONMENT}): an ambient
  * `GIT_DIR` would point even a `git -C <path>` read at another repository.
  */
-function guardedEnvironment(): NodeJS.ProcessEnv {
+export function guardedEnvironment(): NodeJS.ProcessEnv {
   return Object.fromEntries(
     Object.entries(process.env).filter(([name]) => {
       const key = name.toUpperCase();

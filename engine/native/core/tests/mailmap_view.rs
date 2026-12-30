@@ -11,8 +11,8 @@ use std::path::Path;
 
 use ggl_core::error::ErrorKind;
 use ggl_core::repository::Repo;
-use ggl_core::types::{LogOptions, SearchOptions};
-use ggl_core::{details, graph, log, search};
+use ggl_core::types::LogOptions;
+use ggl_core::{details, graph, log};
 
 use common::TestRepo;
 
@@ -116,25 +116,12 @@ fn assert_parity_in(repo: &TestRepo, dir: &Path) {
             "author filter {name}"
         );
 
-        let found: BTreeSet<String> = search::search_commits(
-            &engine,
-            &SearchOptions {
-                query: name.clone(),
-                max_results: 100,
-                branches: None,
-                authors: None,
-                show_tags: true,
-                show_remote_branches: true,
-                hide_remotes: Vec::new(),
-                use_author_date: false,
-                use_mailmap: true,
-            },
-        )
-        .expect("search failed")
-        .into_iter()
-        .filter(|result| &result.author == name)
-        .map(|result| result.hash)
-        .collect();
+        let found: BTreeSet<String> = common::find(&engine, name, true)
+            .expect("search failed")
+            .into_iter()
+            .filter(|result| &result.author == name)
+            .map(|result| result.hash)
+            .collect();
         let pattern = format!("--author={name}");
         assert_eq!(
             found,

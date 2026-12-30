@@ -79,10 +79,12 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * history, and declines textconv drivers and `diff.indentHeuristic=false`.
  * It shows names as the mailmap says in the graph, the details, the author
  * list and Find when asked; before, a `.mailmap` declined the graph load.
- * `2.0.5` serves a graph that includes reflog or unreachable commits, also
- * draws and names the commits only another ref holds, and links gitoxide
- * `5ead4faa`. Following first parents only, it lists a merge before each of its
- * parents on the page, as Git does without a commit-graph file.
+ * `2.0.5` serves a graph that includes the commits only a reflog, another ref
+ * or nothing holds, each on its own option, and names those other refs. It
+ * searches the whole history for the Deep Search tab, hidden commits included,
+ * which replaces the search of the Find dialog. It links gitoxide `5ead4faa`.
+ * Following first parents only, it lists a merge before each of its parents on
+ * the page, as Git does without a commit-graph file.
  */
 export const EXPECTED_ENGINE_VERSION = "2.0.5";
 
@@ -114,12 +116,13 @@ export type EngineAddon = {
    */
   loadCommits(repoPath: string, optionsJson: string): Promise<string>;
   /**
-   * `search_commits` encoded as JSON: the Find dialogue's hits, each carrying
-   * its position in the graph walk. Options are the JSON built by
-   * `buildSearchOptions`. This replaced the engine's own `search_history`,
-   * a regex over messages whose semantics did not match this project's.
+   * One page of a Deep Search encoded as JSON. Options are the JSON built by
+   * `buildDeepSearchOptions`. `searchId` names the search for
+   * {@link cancelDeepSearch}, which makes the promise reject as `Cancelled`.
    */
-  searchCommits(repoPath: string, optionsJson: string): Promise<string>;
+  deepSearchPage(repoPath: string, optionsJson: string, searchId: number): Promise<string>;
+  /** Stops a running search; one that has ended is none of its business. */
+  cancelDeepSearch(searchId: number): void;
   /**
    * `load_commit_details` encoded as JSON: the commit's fields with its file
    * statuses, counts left null for `load_line_counts` to settle.
@@ -385,6 +388,7 @@ export function withEngineLogging(addon: EngineAddon): EngineAddon {
         typeof method !== "function" ||
         [
           "engineVersion",
+          "cancelDeepSearch",
           "closeRepository",
           "closeAllRepositories",
           "openRepositoryCount"
@@ -553,7 +557,8 @@ function isEngineAddon(loaded: unknown): loaded is EngineAddon {
     configList?: unknown;
     authors?: unknown;
     loadConfig?: unknown;
-    searchCommits?: unknown;
+    deepSearchPage?: unknown;
+    cancelDeepSearch?: unknown;
     loadRefs?: unknown;
     closeRepository?: unknown;
     closeAllRepositories?: unknown;
@@ -573,7 +578,8 @@ function isEngineAddon(loaded: unknown): loaded is EngineAddon {
     typeof candidate.configList === "function" &&
     typeof candidate.authors === "function" &&
     typeof candidate.loadConfig === "function" &&
-    typeof candidate.searchCommits === "function" &&
+    typeof candidate.deepSearchPage === "function" &&
+    typeof candidate.cancelDeepSearch === "function" &&
     typeof candidate.loadRefs === "function" &&
     typeof candidate.closeRepository === "function" &&
     typeof candidate.closeAllRepositories === "function" &&

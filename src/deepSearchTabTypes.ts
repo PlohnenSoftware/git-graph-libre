@@ -85,6 +85,8 @@ export type DeepSearchCommit = GitLogEntry & {
   inReflog: boolean | null;
   /** The refs that point at the commit. */
   refs: GitRef[];
+  /** Only other refs reach the commit, so a normal graph hides it. Never set with `unreachable`. */
+  heldByOtherRefs?: boolean;
 };
 
 /** One page, newest first. A part that failed leaves the commits of the others in place. */

@@ -17,8 +17,7 @@ mod common;
 use std::process::Command;
 
 use ggl_core::repository::Repo;
-use ggl_core::search::search_commits;
-use ggl_core::types::{GitFileStatus, LogOptions, SearchOptions};
+use ggl_core::types::{GitFileStatus, LogOptions};
 use ggl_core::{blob, details, diff, graph, log, status};
 
 use common::TestRepo;
@@ -139,18 +138,8 @@ fn a_shallow_boundary_commit_has_no_parents_and_opens_its_details() {
     assert_eq!(counts["a.txt"].additions, Some(1));
     assert_eq!(counts["a.txt"].deletions, Some(0));
 
-    // The Find dialogue reports the same parents the graph draws.
-    let hits = search_commits(
-        &engine,
-        &SearchOptions {
-            query: "commit 3".to_string(),
-            max_results: 10,
-            show_tags: true,
-            show_remote_branches: true,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    // A search reports the same parents the graph draws.
+    let hits = common::find(&engine, "commit 3", false).unwrap();
     let hit = hits.iter().find(|hit| hit.hash == boundary).unwrap();
     assert!(hit.parents.is_empty(), "{:?}", hit.parents);
 }
@@ -420,13 +409,7 @@ fn assert_reads_match_git_under_replacements(repo: &TestRepo, two: &str, expecte
     assert_eq!(file.contents.as_deref(), Some(expected_text.as_str()));
 
     // Search walks the same history: "one" is found only while the first commit is reachable.
-    let search = SearchOptions {
-        query: "one".to_string(),
-        max_results: 10,
-        show_tags: true,
-        ..Default::default()
-    };
-    let hits: Vec<String> = search_commits(&engine, &search)
+    let hits: Vec<String> = common::find(&engine, "one", false)
         .unwrap()
         .into_iter()
         .map(|hit| hit.hash)

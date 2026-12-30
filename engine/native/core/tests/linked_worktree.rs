@@ -17,8 +17,7 @@ use std::path::PathBuf;
 use ggl_core::error::ErrorKind;
 use ggl_core::log::{self, WalkOptions};
 use ggl_core::repository::{Repo, RepoManager};
-use ggl_core::search::search_commits;
-use ggl_core::types::{CommitOrdering, RefReadOptions, SearchOptions};
+use ggl_core::types::{CommitOrdering, RefReadOptions};
 use ggl_core::{blob, config, details, diff, refs, stash, stats, status};
 
 use common::TestRepo;
@@ -268,21 +267,7 @@ fn stashes_search_and_configuration_match_git_on_a_linked_worktree() {
     );
     assert_eq!(stashes.len(), 1);
 
-    let hits = search_commits(
-        &engine,
-        &SearchOptions {
-            query: "local".to_string(),
-            max_results: 50,
-            branches: None,
-            authors: None,
-            show_tags: true,
-            show_remote_branches: true,
-            hide_remotes: Vec::new(),
-            use_author_date: false,
-            use_mailmap: false,
-        },
-    )
-    .unwrap();
+    let hits = common::find(&engine, "local", false).unwrap();
     let expected = lines(&f.repo.git_in(
         &f.one,
         &[

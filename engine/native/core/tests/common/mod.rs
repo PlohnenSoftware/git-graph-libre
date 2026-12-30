@@ -11,7 +11,10 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::AtomicBool;
 
+use ggl_core::types::{DeepSearchOptions, GitCommit};
+use ggl_core::{deep_search, Repo, Result};
 use tempfile::TempDir;
 
 pub struct TestRepo {
@@ -271,6 +274,20 @@ impl TestRepo {
     pub fn update_ref(&self, name: &str, hash: &str) {
         self.git(&["update-ref", name, hash]);
     }
+}
+
+/// The commits a search of the whole history finds for `query`.
+pub fn find(repo: &Repo, query: &str, use_mailmap: bool) -> Result<Vec<GitCommit>> {
+    let options = DeepSearchOptions {
+        query: query.to_string(),
+        page_size: 100,
+        show_tags: true,
+        show_remote_branches: true,
+        use_mailmap,
+        ..Default::default()
+    };
+    let page = deep_search::search(repo, &options, &AtomicBool::new(false))?;
+    Ok(page.commits.into_iter().map(|found| found.commit).collect())
 }
 
 /// `git` for a fixture whose home directory is `home`, configured by nothing outside the fixture.

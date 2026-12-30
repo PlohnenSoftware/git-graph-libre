@@ -5,6 +5,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
+import { deepSearchInput } from "@tests/backend/deepSearchInput";
 import { type SimpleGit, simpleGit } from "simple-git";
 
 import { type EngineAddon, loadEngineAddon } from "@/backend/engine/addon";
@@ -352,19 +353,7 @@ function buildCases(): Case[] {
     {
       name: `search all history ("${SEARCH_TERM}")`,
       kind: "reader",
-      run: ({ reader }) =>
-        reader.searchCommits({
-          repoPath,
-          git,
-          query: SEARCH_TERM,
-          maxResults: 50,
-          showRemoteBranches: true,
-          showTags: true,
-          branches: null,
-          authors: null,
-          tags: null,
-          dateType: "Commit Date" as const
-        })
+      run: ({ reader }) => reader.deepSearch(deepSearchInput(repoPath, SEARCH_TERM))
     },
     { name: "remote url", kind: "reader", run: ({ reader }) => reader.getRemoteUrl(repoPath) },
     {
@@ -401,8 +390,7 @@ function buildCases(): Case[] {
 
 /** What an arm did for one operation: its samples, or why it has none. */
 type Cell =
-  | { status: "ok"; samples: number[] }
-  | { status: "fallback" | "n/a" | "failed"; samples: never[] };
+  { status: "ok"; samples: number[] } | { status: "fallback" | "n/a" | "failed"; samples: never[] };
 
 /**
  * Runs one untimed pass and says whether the arm's own backend served it.

@@ -25,12 +25,6 @@ export function normalizeHiddenRemotes(hiddenRemotes: readonly string[] | undefi
   return normalized;
 }
 
-export function remoteExcludeArgs(hiddenRemotes: readonly string[] | undefined): string[] {
-  return normalizeHiddenRemotes(hiddenRemotes).map((remote) => {
-    return `--exclude=refs/remotes/${remote}/*`;
-  });
-}
-
 const remoteRefPattern = /^(?:refs\/)?remotes\//;
 
 /** Whether one of `remotes` owns `refs/remotes/<below>`. A remote's name may hold a slash. */

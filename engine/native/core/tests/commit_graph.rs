@@ -14,9 +14,8 @@ use ggl_core::commit_graph::Refusal;
 use ggl_core::graph::load_commits;
 use ggl_core::log::{self, WalkOptions};
 use ggl_core::merged::merged_branches;
-use ggl_core::search::search_commits;
 use ggl_core::stats::{activity_heatmap, author_stats};
-use ggl_core::types::{CommitOrdering, LogOptions, SearchOptions};
+use ggl_core::types::{CommitOrdering, LogOptions};
 use ggl_core::Repo;
 
 use common::TestRepo;
@@ -1004,15 +1003,7 @@ fn a_damaged_file_does_not_affect_filtered_date_walks_authors_search_or_statisti
     );
 
     // The search and the statistics walk the same way.
-    let found = search_commits(
-        &engine,
-        &SearchOptions {
-            query: "by carol".to_string(),
-            max_results: 10,
-            ..Default::default()
-        },
-    )
-    .expect("search failed");
+    let found = common::find(&engine, "by carol", false).expect("search failed");
     assert_eq!(found.len(), 1, "search must not read an unchecked file");
     let stats = author_stats(&engine).expect("author stats failed");
     assert!(

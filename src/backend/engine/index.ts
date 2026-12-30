@@ -23,16 +23,17 @@
 import type { SimpleGit } from "simple-git";
 import { commitComparison } from "@/backend/queries/commitComparison";
 import { commitDetails } from "@/backend/queries/commitDetails";
+import { type DeepSearchInput, deepSearch } from "@/backend/queries/deepSearch";
 import type { WorktreeReader } from "@/backend/queries/loadBranches";
 import { loadCommits } from "@/backend/queries/loadCommits";
 import { emptyRepoInfo, loadRepoInfo } from "@/backend/queries/loadRepoInfo";
-import { normalizeMaxResults, searchCommits } from "@/backend/queries/searchCommits";
 import type { DateType, GitCommitDetails, GitFileChange, QueryResult } from "@/backend/types";
 import { getRemoteUrl } from "@/backend/utils/git";
 import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
 import { uniqueNonEmpty } from "@/backend/utils/logFilters";
 import { logBackendRoute, noteServedBy } from "@/backend/utils/operationLog";
 import { toGitQueryError } from "@/backend/utils/queryError";
+import { type DeepSearchResult, emptyDeepSearchResult } from "@/deepSearchTabTypes";
 import type {
   EngineBackend,
   EngineComponentStatus,
@@ -49,6 +50,11 @@ import {
   parseEngineCommitData
 } from "./commits";
 import {
+  buildDeepSearchOptions,
+  parseEngineDeepSearchPage,
+  shouldServeDeepSearchFromEngine
+} from "./deepSearch";
+import {
   applyLineCounts,
   type EngineCommitDetails,
   type EngineStashEntry,
@@ -62,13 +68,6 @@ import {
   stashEntryPayload
 } from "./details";
 import { buildRepoInfoOptions, composeEngineRepoInfo, parseEngineRepoInfo } from "./repoInfo";
-import {
-  buildSearchOptions,
-  type EngineSearchInput,
-  mapEngineSearchResults,
-  parseEngineSearchResults,
-  shouldServeSearchFromEngine
-} from "./search";
 
 /** How the reader loads the addon. The default is the real loader; tests inject fakes. */
 export type AddonProvider = () => EngineAddon | null;
@@ -110,8 +109,8 @@ export type RepoReader = {
   loadCommitDetails(args: CommitDetailsArgs): Promise<QueryResult<"commitDetails">>;
   /** One arbitrary revision pair, counts settled eagerly like the CLI. */
   loadCommitComparison(args: CommitComparisonArgs): Promise<QueryResult<"commitComparison">>;
-  /** The Find dialogue's hits, ordered by their position in the graph walk. */
-  searchCommits(args: SearchArgs): Promise<QueryResult<"searchCommits">>;
+  /** One page of the Deep Search tab's results. Never rejects. */
+  deepSearch(args: DeepSearchArgs): Promise<DeepSearchResult>;
 };
 
 export type RepoInfoArgs = {
@@ -140,11 +139,7 @@ export type CommitDetailsArgs = {
   recordGitCommand?: GitCommandRecorder;
 };
 
-export type SearchArgs = EngineSearchInput & {
-  repoPath: string;
-  git: SimpleGit;
-  recordGitCommand?: GitCommandRecorder;
-};
+export type DeepSearchArgs = DeepSearchInput & { git: SimpleGit };
 
 export type CommitComparisonArgs = {
   repoPath: string;
@@ -380,7 +375,8 @@ export function createRepoReader(deps: RepoReaderDeps): RepoReader {
       readCommitDetails(preference, provider, { ...args, useMailmap }),
     loadCommitComparison: (args: CommitComparisonArgs) =>
       readCommitComparison(preference, provider, { ...args, useMailmap }),
-    searchCommits: (args: SearchArgs) => readSearch(preference, provider, { ...args, useMailmap })
+    deepSearch: (args: DeepSearchArgs) =>
+      readDeepSearch(preference, deps.gitPath, provider, { ...args, useMailmap })
   };
 }
 
@@ -839,58 +835,45 @@ async function readCommitComparison(
   }
 }
 
-/**
- * The Find dialogue's search.
- *
- * A decline, a failed engine call, or a payload this version does not
- * recognise all land on the CLI with the same arguments, so the dialogue's
- * behaviour is identical either way.
- */
-async function readSearch(
+/** Tells the engine's running searches apart, for canceling one. */
+let deepSearches = 0;
+
+/** One page of a Deep Search. A canceled one answers with an empty page. */
+async function readDeepSearch(
   preference: EngineBackend,
+  gitPath: string,
   provider: AddonProvider,
-  args: SearchArgs
-): Promise<QueryResult<"searchCommits">> {
-  const cliRead = (): Promise<QueryResult<"searchCommits">> =>
-    searchCommits(args.git, {
-      query: args.query,
-      maxResults: args.maxResults,
-      showRemoteBranches: args.showRemoteBranches,
-      hiddenRemotes: args.hiddenRemotes,
-      showTags: args.showTags,
-      branches: args.branches,
-      authors: args.authors,
-      tags: args.tags,
-      dateType: args.dateType,
-      useMailmap: args.useMailmap,
-      repo: args.repoPath,
-      recordGitCommand: args.recordGitCommand
-    });
+  { git, ...input }: DeepSearchArgs
+): Promise<DeepSearchResult> {
+  const cliRead = () => deepSearch(git, gitPath, input);
   // The total no-op path: the addon is not even loaded.
   if (preference === "git-cli") return cliRead();
-  if (!shouldServeSearchFromEngine(args))
-    return rerouteToCli("searchCommits", "searchShape", cliRead);
+  if (!shouldServeDeepSearchFromEngine(input)) {
+    return rerouteToCli("deepSearch", "searchShape", cliRead);
+  }
   const addon = provider();
   if (addon === null) return cliRead();
-  // The CLI clamps before building `--max-count`; the engine is given the same
-  // clamped number so both page identically.
-  const maxResults = normalizeMaxResults(args.maxResults);
-  // An empty query is not a search on either backend.
-  if (args.query.trim() === "") return { results: [], error: null };
+  const { signal } = input;
+  if (signal.aborted) return emptyDeepSearchResult();
+  const id = ++deepSearches;
+  const cancel = () => addon.cancelDeepSearch(id);
   try {
-    const parsed = parseEngineSearchResults(
-      await addon.searchCommits(args.repoPath, buildSearchOptions(args, maxResults))
-    );
-    if (parsed === null) {
+    const answer = addon.deepSearchPage(input.repo, buildDeepSearchOptions(input), id);
+    signal.addEventListener("abort", cancel, { once: true });
+    const page = parseEngineDeepSearchPage(await answer);
+    if (page === null) {
       engineFailedRead = true;
-      return rerouteToCli("searchCommits", "malformedPayload", cliRead);
+      return await rerouteToCli("deepSearch", "malformedPayload", cliRead);
     }
     engineServedRead = true;
-    return { results: mapEngineSearchResults(parsed), error: null };
+    return page;
   } catch (error: unknown) {
-    if (!noteEngineThrow(error, "searchCommits")) {
-      return { results: [], error: toGitQueryError(error, "Unable to search commits") };
+    if (signal.aborted) return emptyDeepSearchResult();
+    if (!noteEngineThrow(error, "deepSearch")) {
+      return emptyDeepSearchResult(toGitQueryError(error, "Unable to search commits").message);
     }
     return cliRead();
+  } finally {
+    signal.removeEventListener("abort", cancel);
   }
 }

@@ -99,6 +99,11 @@ vi.mock("@/backend/utils/git", async (importOriginal) => {
 
 const ORIGIN_URL = "https://github.com/some/repo.git";
 
+/** No test in this file searches. */
+const unusedDeepSearch = async (): Promise<string> => {
+  throw new Error("Unsupported: deep search not stubbed");
+};
+
 let repoWithRemote: string;
 let repoWithoutRemote: string;
 let initialHash: string;
@@ -158,7 +163,8 @@ function fakeAddon(implementation: (repoPath: string) => Promise<string | null>)
     },
     authors: async () => "[]",
     loadConfig: async () => JSON.stringify({ remotes: [] }),
-    searchCommits: async () => "[]",
+    deepSearchPage: unusedDeepSearch,
+    cancelDeepSearch: () => {},
     loadRefs: async () => JSON.stringify({ head: null }),
     configList: async () => {
       throw new Error("Unsupported: config not stubbed");
@@ -491,7 +497,8 @@ describe("createRepoReader repoInfo", () => {
           JSON.stringify({
             remotes: [{ name: "origin", url: "https://github.com/some/repo.git", pushUrl: null }]
           }),
-        searchCommits: async () => "[]",
+        deepSearchPage: unusedDeepSearch,
+        cancelDeepSearch: () => {},
         loadRefs: async () => JSON.stringify({ head: null }),
         configList: async (_repo: string, local: boolean) =>
           JSON.stringify(local ? { "user.name": "T", "user.email": "t@t.com" } : {}),
@@ -545,7 +552,8 @@ describe("createRepoReader repoInfo", () => {
       },
       authors: async () => "[]",
       loadConfig: async () => JSON.stringify({ remotes: [] }),
-      searchCommits: async () => "[]",
+      deepSearchPage: unusedDeepSearch,
+      cancelDeepSearch: () => {},
       loadRefs: async () => JSON.stringify({ head: null }),
       configList: async () => {
         throw new Error("Unsupported: config not stubbed");
@@ -598,7 +606,8 @@ describe("createRepoReader repoInfo", () => {
       },
       authors: async () => "[]",
       loadConfig: async () => JSON.stringify({ remotes: [] }),
-      searchCommits: async () => "[]",
+      deepSearchPage: unusedDeepSearch,
+      cancelDeepSearch: () => {},
       loadRefs: async () => JSON.stringify({ head: null }),
       configList: async () => {
         throw new Error("Unsupported: config not stubbed");
@@ -651,7 +660,8 @@ describe("createRepoReader repoInfo", () => {
         },
         authors: async () => "[]",
         loadConfig: async () => JSON.stringify({ remotes: [] }),
-        searchCommits: async () => "[]",
+        deepSearchPage: unusedDeepSearch,
+        cancelDeepSearch: () => {},
         loadRefs: async () => JSON.stringify({ head: null }),
         configList: async () => {
           throw new Error("Unsupported: config not stubbed");
@@ -705,7 +715,8 @@ describe("createRepoReader repoInfo", () => {
       },
       authors: async () => "[]",
       loadConfig: async () => JSON.stringify({ remotes: [] }),
-      searchCommits: async () => "[]",
+      deepSearchPage: unusedDeepSearch,
+      cancelDeepSearch: () => {},
       loadRefs: async () => JSON.stringify({ head: null }),
       configList: async () => {
         throw new Error("Unsupported: config not stubbed");
@@ -883,7 +894,8 @@ describe("createRepoReader loadCommits", () => {
       loadCommitFile: unsupported,
       authors: unsupported,
       loadConfig: unsupported,
-      searchCommits: unsupported,
+      deepSearchPage: unsupported,
+      cancelDeepSearch: () => {},
       loadRefs: unsupported,
       configList: unsupported,
       closeRepository: unsupported,
@@ -1054,7 +1066,8 @@ describe("createRepoReader loadCommits", () => {
       },
       authors: async () => "[]",
       loadConfig: async () => JSON.stringify({ remotes: [] }),
-      searchCommits: async () => "[]",
+      deepSearchPage: unusedDeepSearch,
+      cancelDeepSearch: () => {},
       loadRefs: async () => JSON.stringify({ head: null }),
       configList: async () => {
         throw new Error("Unsupported: config not stubbed");
@@ -1192,7 +1205,8 @@ describe("createRepoReader loadCommits", () => {
       },
       authors: async () => "[]",
       loadConfig: async () => JSON.stringify({ remotes: [] }),
-      searchCommits: async () => "[]",
+      deepSearchPage: unusedDeepSearch,
+      cancelDeepSearch: () => {},
       loadRefs: async () => JSON.stringify({ head: null }),
       configList: async () => {
         throw new Error("Unsupported: config not stubbed");
@@ -1307,7 +1321,8 @@ describe("createRepoReader loadCommitDetails", () => {
       loadCommitFile: unsupported,
       authors: unsupported,
       loadConfig: unsupported,
-      searchCommits: unsupported,
+      deepSearchPage: unsupported,
+      cancelDeepSearch: () => {},
       loadRefs: unsupported,
       configList: unsupported,
       closeRepository: unsupported,
@@ -1753,7 +1768,8 @@ describe("createRepoReader loadCommitComparison", () => {
       loadCommitFile: unsupported,
       authors: unsupported,
       loadConfig: unsupported,
-      searchCommits: unsupported,
+      deepSearchPage: unsupported,
+      cancelDeepSearch: () => {},
       loadRefs: unsupported,
       configList: unsupported,
       closeRepository: unsupported,

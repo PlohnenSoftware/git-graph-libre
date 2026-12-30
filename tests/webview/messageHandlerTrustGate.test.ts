@@ -13,6 +13,7 @@ import type { WorktreeReader } from "@/backend/queries/loadBranches";
 import { loadWorktrees } from "@/backend/queries/worktrees";
 import { setOperationLog } from "@/backend/utils/operationLog";
 import type { Config } from "@/config";
+import { emptyDeepSearchResult } from "@/deepSearchTabTypes";
 import { registerMessageHandlers } from "@/extension/messageHandler";
 import type { RepoManager } from "@/extension/repoManager";
 import type { WebviewBridge } from "@/extension/webviewBridge";
@@ -57,7 +58,7 @@ vi.mock("@/backend/engine/index", async (importOriginal) => {
         },
         loadCommitDetails: async () => ({ commitDetails: null, error: null }),
         loadCommitComparison: async () => ({ commitDetails: null, error: null }),
-        searchCommits: async () => ({ results: [], error: null })
+        deepSearch: async () => emptyDeepSearchResult()
       };
     }
   };

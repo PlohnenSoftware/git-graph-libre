@@ -11,6 +11,10 @@
 //! The extension never calls this module directly: `src/backend/addon.ts` wraps it in the typed
 //! API, and `src/backend/api.ts` is what replaces the original `DataSource`.
 
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
@@ -36,10 +40,10 @@ fn init_runtime() {
 
 mod diff_wire;
 
-use ggl_core::types::{LogOptions, RefReadOptions, SearchOptions};
+use ggl_core::types::{DeepSearchOptions, LogOptions, RefReadOptions};
 use ggl_core::{
-    blame, blob, config, details, diff, graph, log, merged, reflog, refs, search, stash, stats,
-    status, worktrees, Error, ErrorKind, RepoManager,
+    blame, blob, config, deep_search, details, diff, graph, log, merged, reflog, refs, stash,
+    stats, status, worktrees, Error, ErrorKind, RepoManager,
 };
 
 /// Open a repository and keep it open.
@@ -92,19 +96,45 @@ pub async fn load_repo_info(path: String, options_json: String) -> Result<String
     .await
 }
 
-/// The Find dialogue's commit search. `options_json` is a serialised `SearchOptions`.
+/// The deep searches that run right now, by the id their caller gave them. Setting a flag stops
+/// the search it belongs to.
+static DEEP_SEARCHES: Mutex<BTreeMap<u32, Arc<AtomicBool>>> = Mutex::new(BTreeMap::new());
+
+fn deep_searches() -> MutexGuard<'static, BTreeMap<u32, Arc<AtomicBool>>> {
+    DEEP_SEARCHES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One page of a search of the whole history. `options_json` is a serialised `DeepSearchOptions`.
 ///
-/// Distinct from `search_history`: this reproduces what the `git` CLI backend does — a literal
-/// message match, an author match, a hash lookup, and the graph-walk position each hit carries.
+/// `search_id` is what [`cancel_deep_search`] takes, and is in use until the promise settles. The
+/// search is registered before this returns, so a cancellation right after the call is not lost.
 #[napi]
-pub async fn search_commits(path: String, options_json: String) -> Result<String> {
-    run(move || {
-        let options: SearchOptions = decode(&options_json)?;
-        let repo = RepoManager::global().get(&path)?;
-        let results = search::search_commits(&repo, &options)?;
-        encode(&results)
+pub fn deep_search_page(
+    env: &Env,
+    path: String,
+    options_json: String,
+    search_id: u32,
+) -> Result<PromiseRaw<'_, String>> {
+    let stop = Arc::new(AtomicBool::new(false));
+    deep_searches().insert(search_id, Arc::clone(&stop));
+    env.spawn_future(async move {
+        let page = run(move || {
+            let options: DeepSearchOptions = decode(&options_json)?;
+            let repo = RepoManager::global().get(&path)?;
+            encode(&deep_search::search(&repo, &options, &stop)?)
+        })
+        .await;
+        deep_searches().remove(&search_id);
+        page
     })
-    .await
+}
+
+/// Stop a running [`deep_search_page`]. Its promise then rejects as `Cancelled`.
+#[napi]
+pub fn cancel_deep_search(search_id: u32) {
+    if let Some(stop) = deep_searches().get(&search_id) {
+        stop.store(true, Ordering::Relaxed);
+    }
 }
 
 /// A page of the graph. `options_json` is a serialised `LogOptions`.

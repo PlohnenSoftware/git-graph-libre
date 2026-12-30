@@ -58,7 +58,7 @@ in terms of git, since that layer is not incorporated. The parts taken:
   passes over, instead of letting them end the walk early.
 - `repository::Shallow` reports a shallow clone's boundary commits without
   parents, as git does. The graph walk, commit details, diffs and line counts
-  read parents through it, and so does this project's own `search_commits`.
+  read parents through it, and so does this project's own Deep Search.
 - `status::count_changes` counts what `git status --porcelain` prints: a
   `git add -N` path, both lines of a path removed from the index but kept on
   disk, and both halves of a staged rename when `status.renames` (or

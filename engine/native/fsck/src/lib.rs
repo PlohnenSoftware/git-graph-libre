@@ -10,7 +10,8 @@
 mod hidden;
 
 pub use hidden::{
-    Remotes, has_missing_parent, other_refs, reflog_tips, refresh, unreachable_commits,
+    HiddenRoots, Holder, Remotes, has_missing_parent, hidden_commits, other_refs, reflog_tips,
+    refresh, unreachable_commits,
 };
 
 use std::collections::VecDeque;

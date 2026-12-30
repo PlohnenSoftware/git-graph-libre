@@ -4,6 +4,7 @@ import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { deepSearchInput } from "@tests/backend/deepSearchInput";
 import { git, gitPath, removeDir } from "@tests/backend/helpers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadEngineAddon } from "@/backend/engine/addon";
@@ -16,8 +17,8 @@ import {
 import { readAuthorStats, type StatsDeps } from "@/backend/engine/stats";
 import { createSimpleGit } from "@/backend/gitClient";
 import { commitDetails } from "@/backend/queries/commitDetails";
+import { deepSearch } from "@/backend/queries/deepSearch";
 import { loadCommits } from "@/backend/queries/loadCommits";
-import { searchCommits as searchCommitsQuery } from "@/backend/queries/searchCommits";
 
 /**
  * Engine/CLI parity on a repository whose object names are SHA-256
@@ -199,43 +200,17 @@ describe("engine/CLI parity on a SHA-256 repository (RM1)", () => {
       [hashes.main.slice(0, 50), "a 50-char hash prefix, past the old 40-char limit"]
     ];
     for (const [query, label] of cases) {
-      const args = {
-        repoPath: dir,
-        git: createSimpleGit(dir),
-        query,
-        maxResults: 50,
-        showRemoteBranches: true,
-        showTags: true,
-        branches: null,
-        authors: null,
-        tags: null,
-        dateType: "Commit Date" as const
-      };
+      const input = deepSearchInput(dir, query);
       resetEngineServedRead();
-      const viaAuto = await createRepoReader({ preference: "auto", gitPath: "git" }).searchCommits(
-        args
+      const viaAuto = await createRepoReader({ preference: "auto", gitPath: "git" }).deepSearch(
+        input
       );
       const served = didEngineServeRead();
-      const viaCli = await createRepoReader({
-        preference: "git-cli",
-        gitPath: "git"
-      }).searchCommits(args);
-      const direct = await searchCommitsQuery(createSimpleGit(dir), {
-        query,
-        maxResults: 50,
-        showRemoteBranches: true,
-        showTags: true,
-        branches: null,
-        authors: null,
-        tags: null,
-        dateType: "Commit Date",
-        repo: dir
-      });
+      const direct = await deepSearch(input.git, "git", input);
       expect(served, `${label} served`).toBe(true);
-      expect(viaAuto, `${label} auto`).toEqual(direct);
-      expect(viaCli, `${label} git-cli`).toEqual(direct);
+      expect(viaAuto, label).toEqual(direct);
       expect(
-        direct.results.map((result) => result.hash),
+        direct.commits.map((result) => result.hash),
         `${label} hit`
       ).toEqual([hashes.main]);
     }

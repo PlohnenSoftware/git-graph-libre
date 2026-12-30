@@ -29,7 +29,7 @@ pub struct GitCommit {
     pub remotes: Vec<GitCommitRemote>,
     pub stash: Option<GitCommitStash>,
     /// The refs outside heads, tags and remotes that point here, without their leading `refs/`.
-    /// Named only when unreachable commits are shown.
+    /// Named only when the read asks for other refs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub others: Vec<String>,
 }
@@ -134,45 +134,65 @@ pub struct RefReadOptions {
     pub hide_branches: Vec<String>,
 }
 
-/* ---------- Commit search ---------- */
+/* ---------- Deep Search ---------- */
 
-/// What the Find dialogue asks for. Mirrors the inputs the `git` CLI backend builds its four
-/// `git log` runs from, so both backends answer the same question.
+/// What the Deep Search tab asks for.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SearchOptions {
+pub struct DeepSearchOptions {
+    /// Literal text, in any case, to find in a message, an author or as the start of a hash. Empty
+    /// matches every commit.
     pub query: String,
-    /// Already normalised by the caller (the CLI clamps to 1..=200, defaulting to 50).
-    pub max_results: u32,
-    /// An explicit ref selection from the dropdowns, or `None` to search what the view shows.
+    /// Also find the hidden commits.
+    pub include_hidden: bool,
+    /// Find nothing but hidden commits.
+    pub only_hidden: bool,
+    /// How many of the search's commits to skip.
+    pub offset: usize,
+    pub page_size: usize,
+    /// The branches and tags to search, or `None` for all the graph shows. Says nothing about a
+    /// hidden commit.
     pub branches: Option<Vec<String>>,
-    /// The author filter, which narrows the numbering walk as well as the matches.
+    /// The author filter, which applies to every commit.
     pub authors: Option<Vec<String>>,
-    #[serde(default = "default_true")]
     pub show_tags: bool,
     pub show_remote_branches: bool,
     pub hide_remotes: Vec<String>,
-    /// Report the author date rather than the committer date, for `dateType: "Author Date"`.
+    /// Report the author date rather than the committer date. The order does not depend on it.
     pub use_author_date: bool,
     /// Show, and match, names and emails as the repository's mailmap says.
-    #[serde(default)]
     pub use_mailmap: bool,
 }
 
-/// One search hit, in the shape the Find dialogue lists.
+/// What still holds a hidden commit, one that branches, tags and the configured remotes do not
+/// lead to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HiddenKind {
+    /// A ref outside heads, tags and the remote-tracking refs of a configured remote.
+    OtherRef,
+    /// Only a reflog, until the entry expires.
+    Reflog,
+    /// Nothing: Git may delete the commit.
+    Unreachable,
+}
+
+/// One commit a Deep Search found.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct GitSearchResult {
-    pub hash: String,
-    pub parents: Vec<String>,
-    pub author: String,
-    pub email: String,
-    pub date: i64,
-    /// The subject line only, as `%s` prints it.
-    pub message: String,
-    /// The commit's 1-based position in the graph's own walk — how far the view would have to load
-    /// to reach it, and the key the results are ordered by.
-    pub load_count: u32,
+pub struct DeepSearchCommit {
+    #[serde(flatten)]
+    pub commit: GitCommit,
+    /// Set for a hidden commit when the search asked for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<HiddenKind>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeepSearchPage {
+    pub commits: Vec<DeepSearchCommit>,
+    pub has_more: bool,
 }
 
 /* ---------- Repository info ---------- */

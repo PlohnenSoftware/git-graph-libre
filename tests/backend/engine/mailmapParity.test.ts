@@ -4,6 +4,7 @@ import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { deepSearchInput } from "@tests/backend/deepSearchInput";
 import { git, makeRepo, removeDir } from "@tests/backend/helpers";
 import { simpleGit } from "simple-git";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -102,13 +103,7 @@ async function readEverything(preference: "auto" | "git-cli", useMailmap: boolea
       compareRef: hash,
       dateType: "Commit Date"
     }),
-    reader.searchCommits({
-      ...read,
-      query: useMailmap ? "Robbie Smith" : "Robbie",
-      maxResults: 50,
-      showRemoteBranches: true,
-      dateType: "Commit Date"
-    })
+    reader.deepSearch(deepSearchInput(dir, useMailmap ? "Robbie Smith" : "Robbie"))
   ]);
   const author = useMailmap ? "Robbie Smith" : "Robbie";
   const filtered = await reader.loadCommits(graphArgs(dir, { authors: [author] }));
@@ -122,7 +117,7 @@ async function readEverything(preference: "auto" | "git-cli", useMailmap: boolea
       details.commitDetails?.committerEmail
     ],
     comparison: [comparison.commitDetails?.author, comparison.commitDetails?.email],
-    found: found.results.map((result) => [result.message, result.author, result.email]),
+    found: found.commits.map((result) => [result.message, result.author, result.email]),
     filtered: filtered.commits.map((commit) => commit.message)
   };
 }
@@ -195,14 +190,9 @@ describe("useMailmap", () => {
       await reader.loadCommits(graphArgs(repo, { authors: ["Bob"], recordGitCommand }));
       await reader.loadRepoInfo({ ...read, showStashes: true });
       await reader.loadCommitDetails({ ...read, commitHash: head, dateType: "Commit Date" });
-      await reader.searchCommits({
-        ...read,
-        query: "bob",
-        maxResults: 5,
-        showRemoteBranches: true,
-        authors: ["Bob"],
-        dateType: "Commit Date"
-      });
+      await reader.deepSearch(
+        deepSearchInput(repo, "bob", { filters: { authors: ["Bob"] }, record: recordGitCommand })
+      );
 
       const args = records.flatMap((record) => record.args);
       expect(args).toContain("--format=%an");

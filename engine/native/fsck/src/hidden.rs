@@ -2,21 +2,17 @@
 //! The commits that branches, tags and remotes do not lead to: the ones only a reflog or another
 //! ref still names, and the ones nothing names at all.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gix::ObjectId;
 use gix::object::Kind;
 use gix_error::{Result, bail, message};
 
-/// Namespaces whose refs are not "other": heads and tags are drawn anyway, and the rest are Git's
-/// own bookkeeping (notes, background fetches and replacement objects).
-const NOT_OTHER: [&str; 5] = [
-    "refs/heads/",
-    "refs/tags/",
-    "refs/notes/",
-    "refs/prefetch/",
-    "refs/replace/",
-];
+/// Namespaces whose refs a graph always draws, besides those of the configured remotes.
+const SHOWN: [&str; 2] = ["refs/heads/", "refs/tags/"];
+/// Git's own bookkeeping, which no graph draws: notes, background fetches and replacement objects.
+const BOOKKEEPING: [&str; 3] = ["refs/notes/", "refs/prefetch/", "refs/replace/"];
 const REMOTE_REFS: &[u8] = b"refs/remotes/";
 /// The newest stash. It is not "other" either: stashes have rows of their own.
 const STASH_REF: &str = "refs/stash";
@@ -64,10 +60,14 @@ fn other_worktrees(git: &gix::Repository) -> Vec<gix::Repository> {
     others
 }
 
-fn is_private_to_a_worktree(name: &[u8]) -> bool {
-    PER_WORKTREE
+fn is_below(namespaces: &[&str], name: &[u8]) -> bool {
+    namespaces
         .iter()
         .any(|prefix| name.starts_with(prefix.as_bytes()))
+}
+
+fn is_private_to_a_worktree(name: &[u8]) -> bool {
+    is_below(&PER_WORKTREE, name)
 }
 
 /// Every ref whose name `keep` accepts, with the commit it leads to.
@@ -125,6 +125,18 @@ impl Remotes {
                 .is_some_and(|rest| rest.starts_with(b"/"))
         })
     }
+
+    /// Whether the ref `name` is neither drawn anyway nor Git's own bookkeeping.
+    fn leave_out(&self, name: &[u8]) -> bool {
+        match name.strip_prefix(REMOTE_REFS) {
+            Some(below) => !self.own(below),
+            None => {
+                name != STASH_REF.as_bytes()
+                    && !is_below(&SHOWN, name)
+                    && !is_below(&BOOKKEEPING, name)
+            }
+        }
+    }
 }
 
 /// The refs outside heads, tags, the configured remotes, the stash and Git's own bookkeeping, each
@@ -132,15 +144,7 @@ impl Remotes {
 /// ref under `refs/remotes/` that no configured remote owns.
 pub fn other_refs(git: &gix::Repository) -> Result<Vec<(String, ObjectId)>> {
     let remotes = Remotes::of(git);
-    commit_refs(git, |name| {
-        name != STASH_REF.as_bytes()
-            && !NOT_OTHER
-                .iter()
-                .any(|prefix| name.starts_with(prefix.as_bytes()))
-            && !name
-                .strip_prefix(REMOTE_REFS)
-                .is_some_and(|below| remotes.own(below))
-    })
+    commit_refs(git, |name| remotes.leave_out(name))
 }
 
 #[derive(Default)]
@@ -238,28 +242,158 @@ pub fn unreachable_commits(git: &gix::Repository, count_reflogs: bool) -> Result
         roots.extend(reflog_tips(&git)?);
     }
 
-    let shallow = shallow_boundary(&git);
+    let never = AtomicBool::new(false);
     let mut reached = HashSet::new();
-    while let Some(id) = roots.pop() {
-        if !reached.insert(id) || shallow.contains(&id) {
-            continue;
+    let walk = Walk {
+        git: &git,
+        shallow: shallow_boundary(&git),
+        stop: &never,
+    };
+    walk.reach(roots, &mut reached, |_| {})?;
+    Ok(walk.commits_outside(&reached)?.into_iter().collect())
+}
+
+/// A search over one repository, given up once `stop` is set.
+struct Walk<'a> {
+    git: &'a gix::Repository,
+    shallow: HashSet<ObjectId>,
+    stop: &'a AtomicBool,
+}
+
+impl Walk<'_> {
+    fn go_on(&self) -> Result<()> {
+        if self.stop.load(Ordering::Relaxed) {
+            bail!(message!("The search was stopped"));
         }
-        if let Ok(commit) = git.find_commit(id) {
-            roots.extend(commit.parent_ids().map(gix::Id::detach));
-        }
+        Ok(())
     }
 
-    let mut seen = HashSet::new();
-    let mut lost = Vec::new();
-    for id in context(git.objects.iter(), "Could not list the objects")? {
-        let id = context(id, "Could not list the objects")?;
-        // An object in two packs is listed twice. Only commits are remembered: a repository
-        // has many times more trees and blobs.
-        if !reached.contains(&id) && kind_of(&git, id) == Some(Kind::Commit) && seen.insert(id) {
-            lost.push(id);
+    /// Adds every commit `roots` lead to, and tells `found` which ones `reached` did not have.
+    fn reach(
+        &self,
+        mut roots: Vec<ObjectId>,
+        reached: &mut HashSet<ObjectId>,
+        mut found: impl FnMut(ObjectId),
+    ) -> Result<()> {
+        while let Some(id) = roots.pop() {
+            self.go_on()?;
+            if !reached.insert(id) {
+                continue;
+            }
+            found(id);
+            if self.shallow.contains(&id) {
+                continue;
+            }
+            if let Ok(commit) = self.git.find_commit(id) {
+                roots.extend(commit.parent_ids().map(gix::Id::detach));
+            }
         }
+        Ok(())
     }
-    Ok(lost)
+
+    /// Every commit in the object database that is not in `reached`.
+    fn commits_outside(&self, reached: &HashSet<ObjectId>) -> Result<HashSet<ObjectId>> {
+        // A set, as an object in two packs is listed twice. Only commits are remembered: a
+        // repository has many times more trees and blobs.
+        let mut outside = HashSet::new();
+        for id in context(self.git.objects.iter(), "Could not list the objects")? {
+            self.go_on()?;
+            let id = context(id, "Could not list the objects")?;
+            if !reached.contains(&id) && kind_of(self.git, id) == Some(Kind::Commit) {
+                outside.insert(id);
+            }
+        }
+        Ok(outside)
+    }
+}
+
+/// What still holds a commit that a graph of branches, tags and remotes does not show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Holder {
+    /// A ref outside heads, tags and the configured remotes ([`other_refs`]), or one below it.
+    OtherRef,
+    /// No ref, but a reflog entry, or one that names a later commit.
+    Reflog,
+    /// Nothing: Git may delete the commit.
+    Nothing,
+}
+
+/// Where a search for hidden commits starts. While these and the objects stay the same, so does
+/// what [`hidden_commits`] finds.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct HiddenRoots {
+    /// What a graph shows without being asked for more, the stashes among it.
+    shown: Vec<ObjectId>,
+    others: Vec<ObjectId>,
+    /// Commits of Git's own, which are neither shown nor missing.
+    bookkeeping: Vec<ObjectId>,
+    logged: Vec<ObjectId>,
+}
+
+impl HiddenRoots {
+    /// Reads the refs, the worktrees' `HEAD`s and the reflogs. All but the newest of the `stashes`
+    /// stand in a reflog alone and are not lost, so the caller has to name them.
+    pub fn read(git: &gix::Repository, stashes: impl Iterator<Item = ObjectId>) -> Result<Self> {
+        let remotes = Remotes::of(git);
+        let mut roots = Self {
+            shown: stashes.collect(),
+            logged: reflog_tips(git)?,
+            ..Self::default()
+        };
+        for repo in std::iter::once(git).chain(&other_worktrees(git)) {
+            roots.shown.extend(repo.head_id().ok().map(gix::Id::detach));
+        }
+        for (name, id) in commit_refs(git, |_| true)? {
+            let name = name.as_bytes();
+            let list = if remotes.leave_out(name) {
+                &mut roots.others
+            } else if is_below(&BOOKKEEPING, name) {
+                &mut roots.bookkeeping
+            } else {
+                &mut roots.shown
+            };
+            list.push(id);
+        }
+        Ok(roots)
+    }
+}
+
+/// Every commit a graph of branches, tags and remotes does not show, with what holds it. Setting
+/// `stop` ends the search with an error.
+///
+/// History is followed as it is written, not as `git replace` rewrites it, like in
+/// [`unreachable_commits`].
+pub fn hidden_commits(
+    git: &gix::Repository,
+    roots: &HiddenRoots,
+    stop: &AtomicBool,
+) -> Result<HashMap<ObjectId, Holder>> {
+    refresh(git);
+    let mut git = git.clone();
+    git.objects.ignore_replacements = true;
+    let walk = Walk {
+        git: &git,
+        shallow: shallow_boundary(&git),
+        stop,
+    };
+
+    let mut hidden = HashMap::new();
+    let mut reached = HashSet::new();
+    walk.reach(roots.shown.clone(), &mut reached, |_| {})?;
+    walk.reach(roots.others.clone(), &mut reached, |id| {
+        hidden.insert(id, Holder::OtherRef);
+    })?;
+    walk.reach(roots.bookkeeping.clone(), &mut reached, |_| {})?;
+
+    let unreachable = walk.commits_outside(&reached)?;
+    hidden.extend(unreachable.iter().map(|id| (*id, Holder::Nothing)));
+    walk.reach(roots.logged.clone(), &mut reached, |id| {
+        // One the reflog names although the repository no longer has it is not there to show.
+        if let Some(holder) = hidden.get_mut(&id) {
+            *holder = Holder::Reflog;
+        }
+    })?;
+    Ok(hidden)
 }
 
 /// Whether one of `commits` names a parent the repository does not have. A walk started there

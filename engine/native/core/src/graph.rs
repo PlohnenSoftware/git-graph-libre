@@ -135,30 +135,19 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
 
     let mut commits: Vec<GitCommit> = records
         .into_iter()
-        .map(|record| GitCommit {
-            hash: record.hash,
-            parents: record.parents,
-            author: record.author,
-            email: record.email,
-            date: if options.use_author_date {
-                record.author_date
-            } else {
-                record.date
-            },
-            message: record.message,
-            heads: Vec::new(),
-            tags: Vec::new(),
-            remotes: Vec::new(),
-            stash: None,
-            others: Vec::new(),
-        })
+        .map(|record| unlabelled(record, options.use_author_date))
         .collect();
 
     // Before the stash rows: those carry no ref labels.
     name_other_refs(&others, &mut commits);
     insert_uncommitted_row(repo, options, &snapshot.ref_data, &mut commits)?;
     insert_stashes(&stashes, &mut commits);
-    annotate_refs(&snapshot.ref_data, options, &mut commits);
+    annotate_refs(
+        &snapshot.ref_data,
+        options.show_tags,
+        &options.remotes,
+        &mut commits,
+    );
 
     let tags = distinct_tag_names(&snapshot.ref_data.tags);
 
@@ -175,6 +164,27 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
             .flatten()
             .map(|refusal| refusal.as_str().to_string()),
     })
+}
+
+/// A row for `record`, without the refs that point at it.
+pub(crate) fn unlabelled(record: CommitRecord, use_author_date: bool) -> GitCommit {
+    GitCommit {
+        hash: record.hash,
+        parents: record.parents,
+        author: record.author,
+        email: record.email,
+        date: if use_author_date {
+            record.author_date
+        } else {
+            record.date
+        },
+        message: record.message,
+        heads: Vec::new(),
+        tags: Vec::new(),
+        remotes: Vec::new(),
+        stash: None,
+        others: Vec::new(),
+    }
 }
 
 /// The name of every tag, each once, in the order of the refs.
@@ -195,6 +205,18 @@ struct Tips {
     held: Vec<gix::ObjectId>,
 }
 
+/// A `--glob=` pattern is the caller's spelling of "match these branch names", which the engine
+/// cannot expand: resolved literally it would name nothing, and the branches it was meant to show
+/// would silently vanish (the same refusal `count_commits_before` makes).
+pub(crate) fn refuse_globs(branches: &[String]) -> Result<()> {
+    if branches.iter().any(|branch| branch.starts_with("--glob=")) {
+        return Err(Error::unsupported(
+            "Custom branch glob patterns are not resolved by the engine",
+        ));
+    }
+    Ok(())
+}
+
 /// The revisions the walk starts from, in the order the command line gives them to `git log`:
 /// among commits of the same second, the one named first is listed first.
 fn resolve_tips(
@@ -212,15 +234,7 @@ fn resolve_tips(
     match &options.branches {
         // A specific set of branches is shown.
         Some(branches) => {
-            // A `--glob=` pattern is the caller's spelling of "match these branch names",
-            // which the engine cannot expand: resolved literally it would name nothing, and
-            // the branches it was meant to show would silently vanish from the graph (the
-            // same refusal `count_commits_before` makes).
-            if branches.iter().any(|branch| branch.starts_with("--glob=")) {
-                return Err(crate::error::Error::unsupported(
-                    "Custom branch glob patterns are not resolved by the engine",
-                ));
-            }
+            refuse_globs(branches)?;
             revisions.extend(branches.iter().cloned());
         }
         None => {
@@ -288,12 +302,12 @@ fn searches_hidden_commits(options: &LogOptions) -> bool {
     options.branches.is_none() && (includes_reflogs(options) || includes_other_refs(options))
 }
 
-fn search_failed(error: impl std::fmt::Display) -> Error {
+pub(crate) fn search_failed(error: impl std::fmt::Display) -> Error {
     Error::unsupported(format!("Could not search for hidden commits: {error}"))
 }
 
 /// The full name and commit of every ref outside heads, tags and the configured remotes.
-fn other_refs(repo: &Repo) -> Result<Vec<(String, gix::ObjectId)>> {
+pub(crate) fn other_refs(repo: &Repo) -> Result<Vec<(String, gix::ObjectId)>> {
     ggl_fsck::other_refs(&repo.borrow()).map_err(search_failed)
 }
 
@@ -374,7 +388,7 @@ fn without_stash_commits(
 
 /// Name each ref of `others` on the commit it points at. A remote-tracking ref stays one, though no
 /// remote owns it: the page offers to delete it locally.
-fn name_other_refs(others: &[(String, gix::ObjectId)], commits: &mut [GitCommit]) {
+pub(crate) fn name_other_refs(others: &[(String, gix::ObjectId)], commits: &mut [GitCommit]) {
     if others.is_empty() {
         return;
     }
@@ -405,7 +419,7 @@ fn name_other_refs(others: &[(String, gix::ObjectId)], commits: &mut [GitCommit]
 /// worktree) are skipped by `log::resolve_tips`. The same enumeration backs the
 /// authors and stats walks (`log::other_worktree_heads`); no sibling worktree is
 /// ever opened, so a sibling that fails the trust check costs nothing here.
-fn other_worktree_head_revisions(repo: &Repo) -> Vec<String> {
+pub(crate) fn other_worktree_head_revisions(repo: &Repo) -> Vec<String> {
     let git = repo.borrow();
     let mut names = Vec::new();
     if git.git_dir() != git.common_dir() {
@@ -523,7 +537,12 @@ fn insert_stashes(stashes: &[GitStash], commits: &mut Vec<GitCommit>) {
 }
 
 /// Hang the branch, tag and remote labels on the commits they point at.
-fn annotate_refs(ref_data: &GitRefData, options: &LogOptions, commits: &mut [GitCommit]) {
+pub(crate) fn annotate_refs(
+    ref_data: &GitRefData,
+    show_tags: bool,
+    remotes: &[String],
+    commits: &mut [GitCommit],
+) {
     // One lookup, owning its keys: the loops below borrow `commits` mutably, which a map borrowing
     // the hashes from `commits` would forbid.
     let lookup: HashMap<String, usize> = commits
@@ -538,7 +557,7 @@ fn annotate_refs(ref_data: &GitRefData, options: &LogOptions, commits: &mut [Git
         }
     }
 
-    if options.show_tags {
+    if show_tags {
         for tag in &ref_data.tags {
             if let Some(&index) = lookup.get(&tag.hash) {
                 commits[index].tags.push(GitCommitTag {
@@ -556,8 +575,7 @@ fn annotate_refs(ref_data: &GitRefData, options: &LogOptions, commits: &mut [Git
             // The ref name starts with the remote it belongs to, unless that remote has since been
             // removed and only its tracking refs are left behind.
             // Compared without formatting `<name>/` per ref, as the hidden-remote check does.
-            let owner = options
-                .remotes
+            let owner = remotes
                 .iter()
                 .find(|name| {
                     remote

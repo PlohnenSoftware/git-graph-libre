@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { deepSearchInput } from "@tests/backend/deepSearchInput";
 import { git } from "@tests/backend/helpers";
 import { simpleGit } from "simple-git";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -15,9 +18,9 @@ import {
 import { readStagedFile } from "@/backend/engine/stagedFile";
 import { commitComparison } from "@/backend/queries/commitComparison";
 import { commitDetails } from "@/backend/queries/commitDetails";
+import { deepSearch } from "@/backend/queries/deepSearch";
 import { loadCommits } from "@/backend/queries/loadCommits";
 import { loadRepoInfo } from "@/backend/queries/loadRepoInfo";
-import { searchCommits as searchCommitsQuery } from "@/backend/queries/searchCommits";
 import type { GitCommitNode } from "@/backend/types";
 
 /**
@@ -257,22 +260,12 @@ describe("engine/CLI parity on a linked worktree", () => {
   it("serves search and the staged copy of a file", async (context) => {
     requireAddon(context);
     for (const query of ["local", "detached", "base"]) {
-      const args = {
-        repoPath: one,
-        git: simpleGit(one),
-        query,
-        maxResults: 50,
-        showRemoteBranches: true,
-        showTags: true,
-        branches: null,
-        authors: null,
-        tags: null,
-        dateType: "Commit Date" as const
-      };
+      const input = deepSearchInput(one, query);
       resetEngineServedRead();
-      const viaAuto = await auto().searchCommits(args);
+      const viaAuto = await auto().deepSearch(input);
       expect(didEngineServeRead(), `${query} served`).toBe(true);
-      const direct = await searchCommitsQuery(simpleGit(one), { ...args, repo: one });
+      expect(viaAuto.commits.length, query).toBeGreaterThan(0);
+      const direct = await deepSearch(input.git, "git", input);
       expect(viaAuto, query).toEqual(direct);
     }
     const deps = {

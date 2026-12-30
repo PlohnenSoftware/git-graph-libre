@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import type { SimpleGit } from "simple-git";
 
 import type {
@@ -16,17 +18,10 @@ const UNIT_SEPARATOR = "\u001f";
 const EOL_REGEX = /\r\n|\r|\n/;
 const OBJECT_NAME = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
-/**
- * Default commits returned by one file-history read. Chosen to match the
- * existing search results list (`defaultMaxResults` in `searchCommits.ts` and
- * `searchHistoryMaxResults` in `src/webview/main.ts`).
- */
+/** Default commits returned by one file-history read. */
 export const DEFAULT_FILE_HISTORY_LIMIT = 50;
 
-/**
- * Upper bound on commits returned by one file-history read, matching
- * `maxResultsLimit` in `searchCommits.ts`.
- */
+/** Upper bound on commits returned by one file-history read. */
 export const MAX_FILE_HISTORY_LIMIT = 200;
 
 /**

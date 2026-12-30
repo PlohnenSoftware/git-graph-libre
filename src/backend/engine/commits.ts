@@ -186,7 +186,7 @@ function isEngineCommitStash(value: unknown): value is EngineCommitStash {
   );
 }
 
-function isEngineCommit(value: unknown): value is EngineCommit {
+export function isEngineCommit(value: unknown): value is EngineCommit {
   if (typeof value !== "object" || value === null) return false;
   const commit = value as Record<string, unknown>;
   return (
@@ -286,7 +286,7 @@ type NamedRef = { ref: GitRef; refName: string };
  * and a mirrored remote tag (`refs/remotes/<remote>/…/tags/<tag>`) sits among
  * the remote branches, exactly where its real name puts it.
  */
-function orderedRefs(commit: EngineCommit): GitRef[] {
+export function engineCommitRefs(commit: EngineCommit): GitRef[] {
   const named: NamedRef[] = [
     ...commit.heads.map((name) => ({
       ref: { hash: commit.hash, name, type: "head" } satisfies GitRef,
@@ -348,7 +348,7 @@ export function mapEngineCommitData(data: EngineCommitData, showStashes: boolean
       email: commit.email,
       date: commit.date,
       message: commit.message,
-      refs: orderedRefs(commit)
+      refs: engineCommitRefs(commit)
     });
   }
   return nodes;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /**
  * Release check: load the Rust engine out of the packaged VSIX on the machine
  * this runs on, and make it do one small piece of real work.
@@ -60,7 +62,8 @@ export const REQUIRED_EXPORTS = [
 	'configList',
 	'authors',
 	'loadConfig',
-	'searchCommits',
+	'deepSearchPage',
+	'cancelDeepSearch',
 	'loadRefs',
 	'closeRepository',
 	'closeAllRepositories',

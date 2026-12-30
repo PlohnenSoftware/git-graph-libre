@@ -19,8 +19,7 @@ use ggl_core::log::{self, WalkOptions};
 use ggl_core::merged::merged_branches;
 use ggl_core::reflog::read_reflog;
 use ggl_core::repository::Repo;
-use ggl_core::search::search_commits;
-use ggl_core::types::{CommitOrdering, LogOptions, SearchOptions};
+use ggl_core::types::{CommitOrdering, LogOptions};
 use ggl_core::worktrees::list_worktrees;
 use ggl_core::{details, diff, graph, stats};
 
@@ -188,24 +187,11 @@ fn assert_all_reads(f: &Fixture) {
 
     // Find, by full hash, by a hash prefix longer than any SHA-1 name, and by text.
     let search = |query: &str| {
-        search_commits(
-            &engine,
-            &SearchOptions {
-                query: query.to_string(),
-                max_results: 50,
-                branches: None,
-                authors: None,
-                show_tags: true,
-                show_remote_branches: true,
-                hide_remotes: Vec::new(),
-                use_author_date: false,
-                use_mailmap: false,
-            },
-        )
-        .expect("the search failed")
-        .into_iter()
-        .map(|result| result.hash)
-        .collect::<Vec<_>>()
+        common::find(&engine, query, false)
+            .expect("the search failed")
+            .into_iter()
+            .map(|result| result.hash)
+            .collect::<Vec<_>>()
     };
     assert_eq!(search(&f.main), vec![f.main.clone()], "full 64-char hash");
     assert_eq!(

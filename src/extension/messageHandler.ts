@@ -133,7 +133,6 @@ import {
 import { encodeDiffDocUri } from "@/diffDocProvider";
 import type { DiffTabRequest, DiffTabSide } from "@/diffTabTypes";
 import { openDeepSearchTab as openGglDeepSearchTab } from "@/extension/deepSearchTab/deepSearchTabPanel";
-import { createInterimDeepSearchProvider } from "@/extension/deepSearchTab/interimProvider";
 import { runRecoveryAction } from "@/extension/recoveryActions";
 import { copyToClipboard } from "@/extension/utils/clipboard";
 import type { ExtensionState } from "@/extensionState";
@@ -934,13 +933,14 @@ export function registerMessageHandlers(
       openGglDeepSearchTab(
         opening,
         {
-          ...createInterimDeepSearchProvider({
-            ...reads,
-            backend: config.backend,
-            isVerified: (repo) => deps.repoSearch?.isVerified(repo) ?? false,
-            useMailmap: config.useMailmap,
-            dateType: config.dateType
-          }),
+          search: (request, signal) =>
+            readerFor(request.repo).deepSearch({
+              ...request,
+              signal,
+              git: createTabGit(request.repo),
+              dateType: config.dateType(),
+              record: recordGitCommand
+            }),
           runAction: (repo, action) => runRecoveryAction(reads, repo, action)
         },
         { extensionPath, telemetry, repoManager }

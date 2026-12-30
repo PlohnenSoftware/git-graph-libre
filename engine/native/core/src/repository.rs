@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::commit_graph::{CommitGraphFile, Usage};
+use crate::deep_search::HiddenCache;
 use crate::error::{Error, Result, ResultExt};
 
 /// How much decompressed object data to keep per repository. Commit objects are small and the
@@ -49,6 +50,8 @@ pub struct Repo {
     pack_cache_bytes: usize,
     /// Whether Git's commit-graph file may be trusted, as long as it stays as it is.
     pub(crate) commit_graph: CommitGraphFile,
+    /// The hidden commits the last Deep Search found.
+    pub(crate) hidden_commits: HiddenCache,
 }
 
 impl Repo {
@@ -130,6 +133,7 @@ impl Repo {
             config,
             pack_cache_bytes,
             commit_graph: CommitGraphFile::default(),
+            hidden_commits: HiddenCache::default(),
         })
     }
 
@@ -406,7 +410,7 @@ pub fn resolve_commit_in(repo: &gix::Repository, rev: &str) -> Result<gix::Objec
 /// commit that does not exist, and commit details fail on the missing parent instead of showing
 /// the commit's files as added. Read once per operation: the boundary is a small file, and in a
 /// repository that is not shallow its absence costs one failed open.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Shallow(HashSet<gix::ObjectId>);
 
 impl Shallow {
