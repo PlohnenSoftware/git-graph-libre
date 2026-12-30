@@ -95,7 +95,7 @@ If an engine source change is needed, stop: it needs its own slice.
 ## Report
 
 - **Agent / date:** Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30; first
-  report 15:30, after the independent review 17:30
+  report 15:30, after the first review 17:30, after the second one 18:25
 - **Branch and commits:** `agent/AT20`, rebased onto `agents` at `af168aee`, all
   signed
   - `ac442c13 G` docs(kb): claim the checkpoints slice (AT20)
@@ -124,21 +124,28 @@ If an engine source change is needed, stop: it needs its own slice.
   - `39ced778 G` docs(checkpoints): describe the new refusals and the policy
     rules (AT20)
   - `f9bc5205 G` fix(checkpoints): name a file that can't be read (AT20)
+  - `532b5f70 G` docs(kb): report the checkpoints slice after its review (AT20):
+    the state of the second review
+  - `0a182cb6 G` feat(agents): let a person revoke an accepted policy (AT20)
+  - `e30c4f52 G` fix(checkpoints): let no expiry take the way back (AT20)
   - the commit with this report
 - **Pull request:** none; nothing was pushed
 - **Changelog and docs:** `CHANGELOG.md` `[Unreleased]` "Checkpoints"; README:
   the feature list, the section "Checkpoints" (what is saved, not saved and
   refused, a restore that was cut off, and the `git push --mirror` warning),
   "Command line for coding agents", "Reach an open window", the `checkpoint`
-  bullet, the MCP list and the two rules in "Safety policy"; Current Architecture
+  bullet, the MCP list, and the two rules and `ggl policy revoke` in "Safety
+  policy"; Current Architecture
   names the new modules. The setting's description and the setup texts say that
   `ggl` can ask for a checkpoint
-- **Files changed:** 57 files, +6,415/−93 before this report. New:
+- **Files changed:** 59 files, +7,057/−117 before this report. New:
   `src/backend/checkpoint/` (`format`, `git`, `disk`, `contents`, `state`,
-  `store`, `plan`, `apply`, `lock`), `src/backend/actions/checkpoint.ts`,
+  `store`, `plan`, `apply`, `lock`, `unfinished`),
+  `src/backend/actions/checkpoint.ts`,
   `src/backend/queries/checkpoints.ts`, `src/agent/commands/checkpoint.ts`,
   `src/extension/agentTools/checkpointDialog.ts`, `checkpointText.ts` and
-  `checkpointUi.ts`. Changed: `policy.ts` (two rules), `gitRunner.ts`
+  `checkpointUi.ts`. Changed: `policy.ts` (two rules), `commands/policy.ts`
+  (`revoke`), `gitRunner.ts`
   (`runGuardedGit`: bytes in and out; Git started this way now gets a closed pipe
   as its input instead of the null device), the channel (`protocol.ts`,
   `client.ts`, `channelServer.ts`), `window.ts`, `windowNotes.ts` (now also holds
@@ -154,7 +161,26 @@ If an engine source change is needed, stop: it needs its own slice.
   rules; `channel`, `proposals`, `cli`, `mcp`, `gitPathRescan` and
   `commandManager` tests, for the new dependency, command and count of commands
   (27 to 30)
-- **After the independent review.** Each fix has a test that fails on `cb73a059`:
+- **After the second review.** Its two must-fixes were both about expiry. Each
+  fix has a test that fails on `532b5f70` (22 fail there):
+  - Expiry deleted the only way back from a restore that was cut off, once
+    somebody had deleted `index.lock`, after a second crash, after a crash while
+    the new index was written, and when the computer slept during a restore. A
+    note in the worktree's Git folder now outlives the lock, and nothing of the
+    worktree expires while it names a checkpoint. A person clears it by restoring
+    or deleting each checkpoint that it names; the list marks them. Expiry runs
+    after a save or a restore that is done, and spares what was just saved,
+    restored or left. The test that expected the checkpoint to go with the lock is
+    turned around
+  - Another repository in the same folder lost its checkpoints to what was
+    accepted for the first. The worktree's own `.ggl-policy.json` now has to hold
+    the rule too, and the longer time counts, also over what the dialog said
+  - Smaller: `ggl policy revoke`; a list that is closed deletes nothing; the
+    dialog of a restore says how long the way back stays; a time that we would
+    not have written makes nothing expire; the lock of another command that came
+    in between is left alone, and the restore is undone; a restore also clears
+    the half files that earlier ones left
+- **After the first review.** Each fix has a test that fails on `cb73a059`:
   - An edit of the same size right after Git had looked was written over, or
     removed, and no checkpoint had it. Files are now looked at before Git, read
     in full for a save, and read again right before they are replaced or
@@ -178,29 +204,39 @@ If an engine source change is needed, stop: it needs its own slice.
     the palette, since the policy "binds only Git Graph Libre's own tools for
     agents"
   - Expiry counts only when a person has accepted it: otherwise a file that came
-    with a branch could delete work. It runs when checkpoints are used in a
-    window, not at a set time, and covers every worktree
-- **Gates:** typecheck, strict Biome on the 53 touched files, `l10n:check`,
+    with a branch could delete work. It runs after a save or a restore in a
+    window, not at a set time
+  - It covers only the worktree that was saved or restored, since each worktree
+    has a policy file of its own. The checkpoints of a worktree that is gone
+    therefore stay until a person deletes them
+- **Gates:** typecheck, strict Biome on the 55 touched files, `l10n:check`,
   `kb:check` and `node esbuild.js` pass. Sonar: integrator
-  - Linux, both whole Vitest projects at `39ced778`: backend 3,348 passed,
-    3 failed, 64 skipped; webview 2,073 passed, 1 failed. The same four fail on
-    `agents` at `af168aee` with the same engine binary (`mailmapParity`,
-    `reflogParity`, `worktrees`, `commitDetailsFileIcons`). That binary is from
-    2026-12-28; a new one could not be built there offline. This slice changes
-    no engine source
-  - Linux, `tests/backend/agent` and `tests/backend/extension` at `f9bc5205`, the
-    last code change: 1,111 passed, 4 skipped, none failed
-  - Windows, the same two folders at `39ced778`: 1,094 passed, 19 skipped, none
-    failed; the checkpoint tests again at `f9bc5205`: 109 passed, 8 skipped, none
-    failed. The whole projects were not run again on Windows after the review
-  - The reviewer's probes, from a copy. A second process that edits at a random
-    moment lost 1 of 20 edits on `cb73a059` (Windows), and now none of 30 on
-    Windows and none of 25 on Linux. A restore that was killed halfway came back
-    in 14 of 14 tries on each. Random round trips, 90 on Windows and 120 on
-    Linux: every byte and index entry came back. On Windows one file had another
-    case in its name, which Git had not noticed either, and `git status` called
-    one file changed that it had called clean before, with the same bytes and
-    the same index entry
+  - Linux, both whole Vitest projects at `e30c4f52`, the last code change: backend
+    3,371 passed, 3 failed, 64 skipped; webview 2,073 passed, 1 failed. The same
+    four fail on `agents` at `af168aee` with the same engine binary
+    (`mailmapParity`, `reflogParity`, `worktrees`, `commitDetailsFileIcons`). That
+    binary is from 2026-12-28; a new one could not be built there offline. This
+    slice changes no engine source
+  - Windows, `tests/backend/agent` and `tests/backend/extension` at `e30c4f52`:
+    1,114 passed, 20 skipped, 2 failed, both in `gitPathRescan.test.ts`
+    ("finds repositories when git.path is a list…", "opens the graph on another
+    repository…"). They fail in the same way on `agents` at `af168aee` (3 of 3
+    runs of `tests/backend/extension`), and pass when that file runs alone. The
+    whole projects were not run again on Windows after the reviews
+  - The probes of both reviews, from copies on Windows at `e30c4f52`. Those of the
+    second review were adapted: the policy file is written as well, and a save
+    follows the closed list, or nothing would expire at all. What is old and was
+    not just used goes, as the rule asks; every way back, and everything that
+    another repository or a changed file made go, stays. A checkpoint that was
+    saved with the clock three days behind still goes at the next save under a
+    rule of one day. A restore
+    that was killed halfway came back in 25 of 25 tries, and the note was there
+    each time. A second process that edits at a random moment lost none of 26
+    edits (1 of 20 on `cb73a059`). Of 25 random round trips one ended with another
+    case in a file's name, which Git had not noticed either; no byte was lost
+  - Before the second review, at `39ced778`: 90 random round trips on Windows and
+    120 on Linux, 25 edits by a second process and 14 killed restores on Linux,
+    with no byte lost
 - **Acceptance:**
   - Round trips are byte-exact with line-ending and filter settings, or refused:
     met. `checkpoint.test.ts` compares every byte, the index and `git status`
@@ -231,6 +267,10 @@ If an engine source change is needed, stop: it needs its own slice.
   - Between the last look at a file and the rename or removal there is a moment
     that no check covers
   - An older `ggl` refuses a policy file with the new rules, as every unknown key
+  - The age is what the computer's clock says. A checkpoint that was saved while
+    the clock was wrong can expire too early, but not in the job that made it
+  - What is accepted for a folder still applies to another repository there, as
+    AT10 made it. For its other rules that can only forbid
 - **Not tried:** the dialogs in a real VS Code window (the tests use stand-ins
   for them), macOS, Git LFS itself, worktrees near the limits of 20,000 files and
   512 MiB, and a file that another program really keeps to itself on Windows (the
