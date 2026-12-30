@@ -163,7 +163,15 @@ async function openWindow(repositories: string[], deps: Partial<ProposalDeps> = 
       }
     }
   });
-  const channel = createWindowChannel({ ...shared, extensionVersion: "9.8.7", proposals });
+  const channel = createWindowChannel({
+    ...shared,
+    extensionVersion: "9.8.7",
+    proposals,
+    checkpoints: {
+      propose: () => Promise.resolve({ refused: "display" }),
+      outcome: () => ({ refused: "unknown" })
+    }
+  });
   running.push(channel);
   await channel.sync();
   return { page, log, proposals, channel };

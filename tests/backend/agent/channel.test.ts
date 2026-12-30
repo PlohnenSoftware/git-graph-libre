@@ -33,6 +33,7 @@ import {
 import type { WindowData } from "@/agent/commands/window";
 import { canonicalizePath } from "@/backend/utils/git";
 import {
+  type CheckpointDesk,
   createWindowChannel,
   MAX_CONNECTIONS,
   MAX_REQUESTS,
@@ -64,7 +65,7 @@ afterEach(() => {
 });
 
 /** For the tests about the channel itself; proposals have a file of their own. */
-const noProposals: ProposalDesk = {
+const noProposals: ProposalDesk & CheckpointDesk = {
   propose: () => Promise.resolve({ refused: "display" }),
   outcome: () => ({ refused: "unknown" })
 };
@@ -79,6 +80,7 @@ async function openWindow(deps: Partial<WindowChannelDeps> = {}): Promise<Window
     workspaceTrusted: () => true,
     repositories: () => [],
     proposals: noProposals,
+    checkpoints: noProposals,
     log: (line) => log.push(line),
     ...deps
   });
@@ -683,6 +685,7 @@ describe("the setting, the workspace's trust and the end of a window", () => {
       workspaceTrusted: () => true,
       repositories: () => [],
       proposals: noProposals,
+      checkpoints: noProposals,
       log: (line) => other.log.push(line)
     });
     const starting = enabledLate.sync();

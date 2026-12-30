@@ -3,8 +3,9 @@
 /**
  * The window's side of the channel from `ggl`: a named pipe on Windows, a Unix
  * socket elsewhere. It answers `window status` and hands a proposed rebase to
- * `proposals.ts`, which shows it to a person; it runs nothing itself. Whom it
- * protects against, and whom not, is on the page of slice AT17.
+ * `proposals.ts` and a checkpoint to `checkpointDialog.ts`, which show it to a
+ * person; it runs nothing itself. Whom it protects against, and whom not, is on
+ * the page of slice AT17.
  */
 
 import { randomBytes } from "node:crypto";
@@ -15,6 +16,7 @@ import * as path from "node:path";
 
 import {
   type ChannelRequest,
+  type CheckpointRequest,
   CONNECTION_MS,
   channelAddress,
   channelDir,
@@ -57,6 +59,13 @@ export type ProposalDesk = {
   outcome: (request: OutcomeRequest) => OutcomeAnswer | Refused;
 };
 
+/** What takes the requests for a checkpoint; see `checkpointDialog.ts`. */
+export type CheckpointDesk = {
+  /** Answers once the person has been told, or won't be. */
+  propose: (request: CheckpointRequest, hungUp: () => boolean) => Promise<ShownAnswer | Refused>;
+  outcome: (request: OutcomeRequest) => OutcomeAnswer | Refused;
+};
+
 export type WindowChannelDeps = {
   extensionVersion: string;
   enabled: () => boolean;
@@ -64,6 +73,7 @@ export type WindowChannelDeps = {
   /** Folders of the repositories this window knows. */
   repositories: () => string[];
   proposals: ProposalDesk;
+  checkpoints: CheckpointDesk;
   log: (line: string) => void;
   dir?: string;
   connectionMs?: number;
@@ -167,7 +177,7 @@ function serve(socket: net.Socket, service: Service): void {
     const request = parseRequest(line);
     if (request === null) return refuse("request");
     if (!service.hasTurn()) return refuse("rate");
-    if (request.request === "propose-rebase") {
+    if (request.request !== "status" && request.request !== "proposal") {
       clearTimeout(timer);
       timer = setTimeout(close, PROPOSAL_MS, "too slow");
     }
@@ -222,12 +232,26 @@ export function createWindowChannel(deps: WindowChannelDeps) {
   async function answer(request: ChannelRequest, hungUp: () => boolean): Promise<string | Refused> {
     if (!allowed() || !isTrusted(request.commonDir)) return { refused: "trust" };
     if (request.request === "status") return status(request);
-    const { request: kind, ...proposal } = request;
-    const found =
-      kind === "proposal"
-        ? deps.proposals.outcome(request)
-        : await deps.proposals.propose(proposal as RebaseProposal, hungUp);
+    const found = await proposed(request, hungUp);
     return "refused" in found ? found : encode(found);
+  }
+
+  function proposed(
+    request: Exclude<ChannelRequest, StatusRequest>,
+    hungUp: () => boolean
+  ): Promise<ShownAnswer | Refused> | OutcomeAnswer | Refused {
+    switch (request.request) {
+      case "proposal": {
+        const found = deps.proposals.outcome(request);
+        return "refused" in found ? deps.checkpoints.outcome(request) : found;
+      }
+      case "propose-rebase": {
+        const { request: _kind, ...proposal } = request;
+        return deps.proposals.propose(proposal, hungUp);
+      }
+      default:
+        return deps.checkpoints.propose(request, hungUp);
+    }
   }
 
   function stop(): void {

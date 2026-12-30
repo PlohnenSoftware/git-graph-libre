@@ -116,12 +116,14 @@ describe("the older lifecycle", () => {
       "lost",
       "check",
       "window",
-      "propose-rebase"
+      "propose-rebase",
+      "checkpoint"
     ]);
     for (const tool of tools) {
       expect(tool.inputSchema.required).toContain("repo");
       expect(tool.inputSchema.additionalProperties).toBe(false);
-      expect(tool.annotations.readOnlyHint, tool.name).toBe(tool.name !== "propose-rebase");
+      const asks = ["propose-rebase", "checkpoint"].includes(tool.name);
+      expect(tool.annotations.readOnlyHint, tool.name).toBe(!asks);
     }
     const proposal = tools.find((tool) => tool.name === "propose-rebase");
     expect(proposal?.description).toMatch(/only they can start it.*never means that it ran/);
@@ -155,7 +157,7 @@ describe("the 2026-07-28 lifecycle", () => {
     expect(found.ttlMs).toBeGreaterThan(0);
     const list = (await ask(line(2, "tools/list", { _meta: meta }))).result;
     expect(list).toMatchObject({ resultType: "complete", cacheScope: "public" });
-    expect(list.tools).toHaveLength(17);
+    expect(list.tools).toHaveLength(18);
   });
 
   it("refuses another version and a request without its fields", async () => {

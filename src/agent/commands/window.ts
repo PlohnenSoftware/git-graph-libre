@@ -72,11 +72,14 @@ const STATE_TEXTS: Readonly<Record<ProposalState, string>> = {
 export const windowCommand: Command = {
   name: "window",
   summary:
-    "Whether an open VS Code window has this repository open, and what became of a proposed rebase",
+    "Whether an open VS Code window has this repository open, and what became of a proposed rebase or checkpoint",
   input: {
     action: { type: "string", description: "What to ask: status (default) or proposal" },
     repo: { type: "string", description: "A folder of the repository (default: here)" },
-    id: { type: "string", description: "The proposal to ask about, from propose-rebase" }
+    id: {
+      type: "string",
+      description: "The proposal to ask about, from propose-rebase or checkpoint"
+    }
   },
   positional: "action",
   mcp: true,
@@ -89,7 +92,10 @@ export const windowCommand: Command = {
       throw new AgentError("bad_input", "id belongs to: window proposal");
     }
     if (action === "proposal" && !isProposalId(id)) {
-      throw new AgentError("bad_input", "window proposal needs the id that propose-rebase gave.");
+      throw new AgentError(
+        "bad_input",
+        "window proposal needs the id that propose-rebase or checkpoint gave."
+      );
     }
   },
   run: (context, input) =>

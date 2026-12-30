@@ -20,6 +20,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
+import { CHECKPOINT_REFUSALS, isCheckpointId, isLabel } from "@/backend/checkpoint/format";
+
 import { AgentError } from "../envelope";
 import { isFullHash, isFullRef, parseEntries, type RebaseProposal } from "../proposal";
 import { configDir } from "../trust";
@@ -73,10 +75,16 @@ export type StatusRequest = {
 
 export type ProposeRequest = { request: "propose-rebase" } & RebaseProposal;
 
+/** Asks for a dialog that saves a checkpoint, or restores one. Nothing happens before a click. */
+export type CheckpointRequest = { commonDir: string; worktree: string } & (
+  | { request: "save-checkpoint"; label: string | null }
+  | { request: "restore-checkpoint"; id: string }
+);
+
 /** What became of a proposal. Reads the window's memory and nothing else. */
 export type OutcomeRequest = { request: "proposal"; commonDir: string; id: string };
 
-export type ChannelRequest = StatusRequest | ProposeRequest | OutcomeRequest;
+export type ChannelRequest = StatusRequest | ProposeRequest | CheckpointRequest | OutcomeRequest;
 
 export type StatusAnswer = {
   /** The version of the extension in the window. */
@@ -137,6 +145,7 @@ export type OutcomeAnswer = {
  * - `failed`: the window could not read the repository
  * - `display`: the graph could not show it
  * - `unknown`: no such proposal
+ * - {@link CHECKPOINT_REFUSALS}: only for a checkpoint
  */
 export const REFUSALS = [
   "request",
@@ -153,7 +162,9 @@ export const REFUSALS = [
   "plan",
   "failed",
   "display",
-  "unknown"
+  "unknown",
+  "unsaved",
+  ...CHECKPOINT_REFUSALS
 ] as const;
 export type Refusal = (typeof REFUSALS)[number];
 export type Refused = { refused: Refusal };
@@ -362,6 +373,19 @@ function parseProposal(value: Fields): ProposeRequest | null {
   return { request: "propose-rebase", commonDir, worktree, head, branch, base, baseRef, entries };
 }
 
+function parseCheckpointRequest(value: Fields): CheckpointRequest | null {
+  const { request, commonDir, worktree, label, id } = value;
+  if (!isText(commonDir) || !isText(worktree)) return null;
+  if (request === "save-checkpoint") {
+    const known = hasOnly(value, ["request", "commonDir", "worktree", "label"]);
+    if (!known || (label !== null && !isLabel(label))) return null;
+    return { request, commonDir, worktree, label };
+  }
+  const known = hasOnly(value, ["request", "commonDir", "worktree", "id"]);
+  if (!known || !isCheckpointId(id)) return null;
+  return { request: "restore-checkpoint", commonDir, worktree, id };
+}
+
 export function parseRequest(line: string): ChannelRequest | null {
   const value = parseObject(line);
   if (value === null) return null;
@@ -379,6 +403,9 @@ export function parseRequest(line: string): ChannelRequest | null {
     }
     case "propose-rebase":
       return parseProposal(value);
+    case "save-checkpoint":
+    case "restore-checkpoint":
+      return parseCheckpointRequest(value);
     default:
       return null;
   }

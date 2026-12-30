@@ -140,6 +140,8 @@ export type CommandManagerDeps = {
   config: Config;
   /** "Set Up Agent Tools"; see `agentTools/setup.ts`. */
   setUpAgentTools?: () => unknown;
+  /** The checkpoint commands; see `agentTools/checkpointDialog.ts`. */
+  checkpoints?: { save(): unknown; restore(): unknown; remove(): unknown };
   extensionState: ExtensionState;
   repoManager: RepoManager;
   avatarManager: {
@@ -1074,6 +1076,9 @@ export function createCommandManager(deps: CommandManagerDeps) {
     register("git-graph-libre.openLogFile", () => openLogFile());
     register("git-graph-libre.copyRecentLog", () => copyRecentLog());
     register("git-graph-libre.trustRepository", () => deps.trustRepository?.());
+    register("git-graph-libre.saveCheckpoint", () => deps.checkpoints?.save());
+    register("git-graph-libre.restoreCheckpoint", () => deps.checkpoints?.restore());
+    register("git-graph-libre.deleteCheckpoint", () => deps.checkpoints?.remove());
     register("git-graph-libre.setUpAgentTools", () => deps.setUpAgentTools?.());
     register("git-graph-libre.writeAgentInstructions", async () => {
       // Loaded on demand, like the rest of the agent tools.

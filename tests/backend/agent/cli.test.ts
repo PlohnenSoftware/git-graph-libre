@@ -63,7 +63,8 @@ describe("the command line", () => {
       "lost",
       "check",
       "window",
-      "propose-rebase"
+      "propose-rebase",
+      "checkpoint"
     ]);
   });
 

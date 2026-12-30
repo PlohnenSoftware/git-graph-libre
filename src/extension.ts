@@ -13,6 +13,8 @@ import { setOperationLog } from "./backend/utils/operationLog";
 import { config } from "./config";
 import { DiffDocProvider } from "./diffDocProvider";
 import { createWindowChannel } from "./extension/agentTools/channelServer";
+import { createCheckpoints } from "./extension/agentTools/checkpointDialog";
+import { createVsCodeCheckpointUi, unsavedFiles } from "./extension/agentTools/checkpointUi";
 import { createProposals } from "./extension/agentTools/proposals";
 import { createAgentTools } from "./extension/agentTools/register";
 import { createCommandManager } from "./extension/commandManager";
@@ -164,12 +166,27 @@ export function activate(context: vscode.ExtensionContext) {
       }
     }
   });
+  const checkpoints = createCheckpoints({
+    enabled: config.agentToolsEnabled,
+    workspaceTrusted: () => vscode.workspace.isTrusted,
+    repositories: () => {
+      const active = extensionState.getLastActiveRepo();
+      const known = Object.keys(repoManager.getRepos());
+      return known.sort((a, b) => Number(b === active) - Number(a === active));
+    },
+    gitPath: config.gitPath,
+    unsavedFiles,
+    ui: createVsCodeCheckpointUi(),
+    record: (record) => logger.log(formatGitCommandRecord(record)),
+    log: logger.log
+  });
   const windowChannel = createWindowChannel({
     extensionVersion: String(context.extension.packageJSON.version ?? "unknown"),
     enabled: config.agentToolsEnabled,
     workspaceTrusted: () => vscode.workspace.isTrusted,
     repositories: () => Object.keys(repoManager.getRepos()),
     proposals,
+    checkpoints,
     log: logger.log
   });
   void windowChannel.sync();
@@ -293,6 +310,7 @@ export function activate(context: vscode.ExtensionContext) {
       ),
     isVerified: (repo) => repoSearch.isVerified(repo),
     telemetry,
+    checkpoints,
     setUpAgentTools: async () => {
       // Loaded on demand: activation has no use for the agent's Git reads.
       const { setUpAgentTools } = await import("./extension/agentTools/setup");
@@ -405,6 +423,7 @@ export function activate(context: vscode.ExtensionContext) {
         void agentTools.sync();
         void windowChannel.sync();
         proposals.sync();
+        checkpoints.sync();
       }
       if (e.affectsConfiguration("git.path")) {
         // The binary changed under us: known repositories were validated

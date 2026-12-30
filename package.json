@@ -188,6 +188,21 @@
       },
       {
         "category": "Git Graph Libre",
+        "command": "git-graph-libre.saveCheckpoint",
+        "title": "%command.saveCheckpoint%"
+      },
+      {
+        "category": "Git Graph Libre",
+        "command": "git-graph-libre.restoreCheckpoint",
+        "title": "%command.restoreCheckpoint%"
+      },
+      {
+        "category": "Git Graph Libre",
+        "command": "git-graph-libre.deleteCheckpoint",
+        "title": "%command.deleteCheckpoint%"
+      },
+      {
+        "category": "Git Graph Libre",
         "command": "git-graph-libre.clearAvatarCache",
         "title": "%command.clearAvatarCache%"
       },

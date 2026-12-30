@@ -6,6 +6,7 @@ import * as os from "node:os";
 
 import { AgentError } from "../envelope";
 import {
+  type CheckpointRequest,
   CONNECTION_MS,
   channelAddress,
   channelDir,
@@ -160,10 +161,10 @@ export function askOutcome(
   return survey({ line: encode(request), parse: parseOutcomeAnswer, timeoutMs }, dir);
 }
 
-/** Sends a plan to the one window that a survey found. */
+/** Sends a proposal to the one window that a survey found. */
 export async function sendProposal(
   window: string,
-  request: ProposeRequest,
+  request: ProposeRequest | CheckpointRequest,
   dir: string = channelDir(),
   timeoutMs: number = PROPOSAL_MS
 ): Promise<Reply<ShownAnswer>> {

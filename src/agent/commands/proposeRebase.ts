@@ -11,8 +11,7 @@ import * as path from "node:path";
 
 import { type TodoEntry, validateTodo } from "@/backend/rebase/todo";
 
-import { askWindows, type Survey, sendProposal } from "../channel/client";
-import type { StatusAnswer } from "../channel/protocol";
+import { askWindows, sendProposal } from "../channel/client";
 import { openTrustedRepo, resolveCommit } from "../diffSummary";
 import { AgentError, type Answer, printable } from "../envelope";
 import { type AgentGit, readOptional } from "../git";
@@ -27,7 +26,7 @@ import {
 } from "../proposal";
 import type { AgentRepo } from "../repo";
 import type { Command, CommandContext, CommandInput } from "./types";
-import { notFound, REFUSAL_TEXTS, unheard } from "./windowNotes";
+import { pickWindow, REFUSAL_TEXTS, unheard } from "./windowNotes";
 
 export type ProposalData = {
   /** For `ggl window proposal --id`. */
@@ -186,30 +185,6 @@ async function buildProposal(
   }
   const { commonDir, root: worktree } = repo;
   return { commonDir, worktree, head, branch, base: base.commit, baseRef: base.ref, entries };
-}
-
-/** The only window that has this worktree open. It is never picked from several. */
-function pickWindow(found: Survey<StatusAnswer>, worktree: string): string {
-  const matching = found.answers.filter(({ answer }) => answer.worktree);
-  const notes = [
-    ...unheard(found),
-    ...(found.answers.some(({ answer }) => answer.total > 0)
-      ? ["another worktree of this repository is open in a window"]
-      : notFound(found.passedOver))
-  ];
-  if (matching.length === 0) {
-    throw new AgentError(
-      "failed",
-      `No open window shows this worktree: ${worktree}. Nothing was sent. (${notes.join("; ")})`
-    );
-  }
-  if (matching.length > 1) {
-    throw new AgentError(
-      "failed",
-      `${matching.length} open windows show this worktree: ${worktree}. Nothing was sent; the person has to close it in all but one.`
-    );
-  }
-  return matching[0].window;
 }
 
 async function propose(context: CommandContext, input: CommandInput): Promise<Answer> {

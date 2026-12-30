@@ -3,7 +3,8 @@
 /** What `ggl` says about the open windows, in words for the agent. */
 
 import type { Survey } from "../channel/client";
-import type { Refusal } from "../channel/protocol";
+import type { Refusal, StatusAnswer } from "../channel/protocol";
+import { AgentError } from "../envelope";
 import type { StartRefusal } from "../proposal";
 
 function counted(count: number, one: string, many: string): string[] {
@@ -36,6 +37,30 @@ export function unheard(found: Survey<unknown>): string[] {
   ];
 }
 
+/** The only window that has this worktree open. It is never picked from several. */
+export function pickWindow(found: Survey<StatusAnswer>, worktree: string): string {
+  const matching = found.answers.filter(({ answer }) => answer.worktree);
+  const notes = [
+    ...unheard(found),
+    ...(found.answers.some(({ answer }) => answer.total > 0)
+      ? ["another worktree of this repository is open in a window"]
+      : notFound(found.passedOver))
+  ];
+  if (matching.length === 0) {
+    throw new AgentError(
+      "failed",
+      `No open window shows this worktree: ${worktree}. Nothing was sent. (${notes.join("; ")})`
+    );
+  }
+  if (matching.length > 1) {
+    throw new AgentError(
+      "failed",
+      `${matching.length} open windows show this worktree: ${worktree}. Nothing was sent; the person has to close it in all but one.`
+    );
+  }
+  return matching[0].window;
+}
+
 export const REFUSAL_TEXTS: Readonly<Record<Refusal, string>> = {
   request: "it does not know this request; reload the window",
   rate: "too many requests; try again in 10 seconds",
@@ -55,12 +80,26 @@ export const REFUSAL_TEXTS: Readonly<Record<Refusal, string>> = {
   failed: "the window could not read the repository",
   display:
     "the graph could not show the plan; the person may have to open Git Graph Libre in that window once",
-  unknown: "it knows no such proposal"
+  unknown: "it knows no such proposal",
+  unsaved: "files of this worktree have changes that are only in an editor",
+  conflicts: "the worktree has conflicts",
+  flags:
+    "files are marked assume-unchanged, skip-worktree or intent-to-add, which a checkpoint can't keep",
+  submodules: "submodules have changes, or are at another commit than in the checkpoint",
+  links: "a folder in the worktree is a link that leads outside it",
+  names: "a file name is not UTF-8",
+  tooLarge: "there is too much to store; commit or ignore large files first",
+  changing: "files changed at the same time; try again",
+  otherWorktree: "the checkpoint belongs to another worktree, or the folder has been moved",
+  locked: "another Git command is using this worktree, or left its index.lock behind",
+  inTheWay: "files that Git does not track, or a repository, are where the checkpoint has files",
+  missing: "there is no such checkpoint; ggl checkpoint lists them",
+  damaged: "the checkpoint can't be read"
 };
 
 /** Why the person's click started nothing. */
 const START_REFUSAL_TEXTS: Readonly<Record<StartRefusal, string>> = {
-  gone: "the plan was not waiting any more",
+  gone: "it was not waiting any more",
   trust: "agents may not propose changes to this repository any more",
   policy: REFUSAL_TEXTS.policy,
   worktree: "the worktree is not open there any more, or has changed",
@@ -76,8 +115,16 @@ const START_REFUSAL_TEXTS: Readonly<Record<StartRefusal, string>> = {
   failed: "the window could not check the plan again"
 };
 
+const REASON_TEXTS: Readonly<Record<string, string>> = {
+  ...REFUSAL_TEXTS,
+  ...START_REFUSAL_TEXTS,
+  // Only a checkpoint ends with these.
+  changed: "the worktree has changed since the person was asked; ask again",
+  expired: "nobody looked at it in time",
+  incomplete: "some files could not be put back; they are in the newest checkpoint"
+};
+
 /** The reason a window gave. Another version of the extension may give one that is not known here. */
 export function startRefusalNote(reason: string): string {
-  const known = Object.hasOwn(START_REFUSAL_TEXTS, reason);
-  return known ? `${reason} (${START_REFUSAL_TEXTS[reason as StartRefusal]})` : reason;
+  return Object.hasOwn(REASON_TEXTS, reason) ? `${reason} (${REASON_TEXTS[reason]})` : reason;
 }

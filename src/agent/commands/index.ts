@@ -6,6 +6,7 @@ import { createBatchCommand } from "./batch";
 import { briefCommand } from "./brief";
 import { changesCommand } from "./changes";
 import { checkCommand } from "./check";
+import { checkpointCommand } from "./checkpoint";
 import { conflictPacketCommand } from "./conflictPacket";
 import { conflictsCommand } from "./conflicts";
 import { contributionCommand } from "./contribution";
@@ -42,6 +43,7 @@ export const commands: readonly Command[] = [
   checkCommand,
   windowCommand,
   proposeRebaseCommand,
+  checkpointCommand,
   trustCommand,
   policyCommand,
   createInstructionsCommand(() => commands)
