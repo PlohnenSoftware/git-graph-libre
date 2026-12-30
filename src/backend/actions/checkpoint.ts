@@ -38,12 +38,15 @@ import {
 } from "@/backend/queries/checkpoints";
 import { otherOperationOf, rebaseStateDirOf } from "@/backend/queries/operationState";
 
-/** What the worktree holds, in numbers for the person. Throws what a save would refuse. */
-export type SavePreview = Pick<WorktreeState, "staged" | "unstaged" | "untracked"> & {
+type Counts = Pick<WorktreeState, "staged" | "unstaged" | "untracked">;
+
+/** What the worktree holds, in numbers for the person. */
+export type SavePreview = Counts & {
   /** Folders with a repository of their own, which are not saved. */
   nested: number;
 };
 
+/** Throws what a save would refuse. */
 export function previewSave(context: CheckpointContext): Promise<SavePreview> {
   const git = createCheckpointGit(context);
   return withScratch(async (scratch) => {
@@ -72,6 +75,8 @@ export type RestorePreview = {
   kept: number;
   /** Whether another commit is checked out than when it was saved. */
   headMoved: boolean;
+  /** What is there now. */
+  present: Counts;
   /** What the restore has to find as it is now. */
   shown: Shown;
 };
@@ -93,7 +98,8 @@ async function open(git: CheckpointGit, id: string): Promise<Found> {
   const saved = await findCheckpoint(git, id);
   if (typeof saved === "string") throw refuse(saved);
   const { worktree, folder } = worktreeOf(git.folders);
-  if (saved.info.worktree !== worktree || saved.info.folder !== folder) throw refuse("worktree");
+  if (saved.info.worktree !== worktree || saved.info.folder !== folder)
+    throw refuse("otherWorktree");
   if (await isRunning(git.folders.gitDir)) throw refuse("operation");
   const contents = await loadContents(git, saved.tree);
   if (contents === null) throw refuse("damaged");
@@ -110,7 +116,9 @@ export function previewRestore(context: CheckpointContext, id: string): Promise<
     if (lock !== null) throw refuse("locked");
     const state = await readState(git, { scratch, store: false });
     const plan = await planRestore(git, contents, state, scratch);
+    const { staged, unstaged, untracked } = state;
     return {
+      present: { staged, unstaged, untracked },
       info: saved.info,
       written: plan.writes.length,
       removed: plan.removes.length,

@@ -147,7 +147,7 @@ describe("a save is refused", () => {
   it("for a folder that is not the top of its worktree", async () => {
     const [repo, other] = [repoWithWork(), tempDir()];
     git(["config", "core.worktree", other], repo);
-    expect(await refusalOf(save(repo))).toEqual(["worktree"]);
+    expect(await refusalOf(save(repo))).toEqual(["otherWorktree"]);
   });
 });
 
@@ -182,13 +182,13 @@ describe("a restore is refused", () => {
     const linked = path.join(tempDir(), "side");
     git(["worktree", "add", "-q", "--detach", linked], repo);
     const [mainId, sideId] = [await save(repo), await save(linked)];
-    expect(await refused(repo, restore(repo, sideId))).toEqual(["worktree"]);
-    expect(await refused(linked, restore(linked, mainId))).toEqual(["worktree"]);
+    expect(await refused(repo, restore(repo, sideId))).toEqual(["otherWorktree"]);
+    expect(await refused(linked, restore(linked, mainId))).toEqual(["otherWorktree"]);
 
     git(["worktree", "remove", linked], repo);
     const again = path.join(tempDir(), "side");
     git(["worktree", "add", "-q", "--detach", again], repo);
-    expect(await refused(again, restore(again, sideId))).toEqual(["worktree"]);
+    expect(await refused(again, restore(again, sideId))).toEqual(["otherWorktree"]);
   });
 
   it("while an operation is in progress", async () => {

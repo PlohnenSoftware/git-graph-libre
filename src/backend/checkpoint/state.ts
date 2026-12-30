@@ -276,7 +276,7 @@ async function checkPlace(git: CheckpointGit): Promise<void> {
   const { root, gitDir } = git.folders;
   const [top, dir] = await Promise.all(answers.slice(0, 2).map((folder) => fs.realpath(folder)));
   const [knownTop, knownDir] = await Promise.all([fs.realpath(root), fs.realpath(gitDir)]);
-  if (top !== knownTop || dir !== knownDir) throw new CheckpointRefused("worktree");
+  if (top !== knownTop || dir !== knownDir) throw new CheckpointRefused("otherWorktree");
 }
 
 export async function readState(git: CheckpointGit, options: StateOptions): Promise<WorktreeState> {

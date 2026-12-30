@@ -36,7 +36,7 @@ const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]/u;
  *   worktree holds can't be saved exactly; flags are assume-unchanged,
  *   skip-worktree and intent-to-add
  * - `changing`, `changed`: files changed meanwhile, or since they were shown
- * - `worktree`: it is not the worktree it was, or the checkpoint is another's
+ * - `otherWorktree`: the checkpoint is another worktree's, or the folder is not its top
  * - `operation`: a rebase, merge, cherry-pick or revert is in progress
  * - `locked`: another Git command is running, or one has crashed
  * - `inTheWay`: something that no checkpoint would hold is in a file's place
@@ -51,7 +51,7 @@ export const CHECKPOINT_REFUSALS = [
   "tooLarge",
   "changing",
   "changed",
-  "worktree",
+  "otherWorktree",
   "operation",
   "locked",
   "inTheWay",
