@@ -98,7 +98,8 @@ If an engine source change is needed, stop: it needs its own slice.
 ## Report
 
 - **Agent / date:** Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30; first
-  report 15:30, after the first review 17:30, after the second one 18:25
+  report 15:30, after the first review 17:30, after the second one 18:25,
+  after the third one 19:16
 - **Branch and commits:** `agent/AT20`, rebased onto `agents` at `af168aee`, all
   signed
   - `ac442c13 G` docs(kb): claim the checkpoints slice (AT20)
@@ -131,6 +132,14 @@ If an engine source change is needed, stop: it needs its own slice.
     the state of the second review
   - `0a182cb6 G` feat(agents): let a person revoke an accepted policy (AT20)
   - `e30c4f52 G` fix(checkpoints): let no expiry take the way back (AT20)
+  - `dd58016d G` docs(kb): report the second review of the checkpoints slice
+    (AT20): the state of the third review
+  - `f19458ff G` fix(checkpoints): know our own lock on Node 22.15 (AT20)
+  - `116a408f G` fix(checkpoints): name the way back that fits the cut-off restore
+    (AT20)
+  - `582a256d G` feat(agents): let a policy be revoked without trust (AT20)
+  - `b3851ca7 G` docs(checkpoints): say when an accepted age counts for another
+    repository (AT20)
   - the commit with this report
 - **Pull request:** none; nothing was pushed
 - **Changelog and docs:** `CHANGELOG.md` `[Unreleased]` "Checkpoints"; README:
@@ -141,7 +150,7 @@ If an engine source change is needed, stop: it needs its own slice.
   policy"; Current Architecture
   names the new modules. The setting's description and the setup texts say that
   `ggl` can ask for a checkpoint
-- **Files changed:** 59 files, +7,057/−117 before this report. New:
+- **Files changed:** 59 files, +7,162/−119 before this report. New:
   `src/backend/checkpoint/` (`format`, `git`, `disk`, `contents`, `state`,
   `store`, `plan`, `apply`, `lock`, `unfinished`),
   `src/backend/actions/checkpoint.ts`,
@@ -164,6 +173,18 @@ If an engine source change is needed, stop: it needs its own slice.
   rules; `channel`, `proposals`, `cli`, `mcp`, `gitPathRescan` and
   `commandManager` tests, for the new dependency, command and count of commands
   (27 to 30)
+- **After the third review.** One must-fix, and three smaller points. Each change
+  of code has a test that fails on `dd58016d`:
+  - With Node 22.15.1 on Windows, so in VS Code 1.101 and 1.102, no restore worked
+    and each left `index.lock` behind. `lstat` gives the device 0 there and an open
+    handle the real one, and the two were compared. The lock is now asked by its
+    path both times
+  - After a second restore that was cut off, the message names the earlier way
+    back only when that one was being restored, and else the new one
+  - `ggl policy revoke` needs no trust, and then reads no file of the repository
+  - The README no longer says that what was accepted for another repository in the
+    same folder can never delete work: it can when the one there now has the rule
+    in its own file too
 - **After the second review.** Its two must-fixes were both about expiry. Each
   fix has a test that fails on `532b5f70` (22 fail there):
   - Expiry deleted the only way back from a restore that was cut off, once
@@ -214,18 +235,25 @@ If an engine source change is needed, stop: it needs its own slice.
     therefore stay until a person deletes them
 - **Gates:** typecheck, strict Biome on the 55 touched files, `l10n:check`,
   `kb:check` and `node esbuild.js` pass. Sonar: integrator
-  - Linux, both whole Vitest projects at `e30c4f52`, the last code change: backend
-    3,371 passed, 3 failed, 64 skipped; webview 2,073 passed, 1 failed. The same
+  - Linux, both whole Vitest projects at `b3851ca7`, the last code change: backend
+    3,374 passed, 3 failed, 64 skipped; webview 2,073 passed, 1 failed. The same
     four fail on `agents` at `af168aee` with the same engine binary
     (`mailmapParity`, `reflogParity`, `worktrees`, `commitDetailsFileIcons`). That
     binary is from 2026-12-28; a new one could not be built there offline. This
     slice changes no engine source
-  - Windows, `tests/backend/agent` and `tests/backend/extension` at `e30c4f52`:
-    1,114 passed, 20 skipped, 2 failed, both in `gitPathRescan.test.ts`
+  - Windows, `tests/backend/agent` and `tests/backend/extension` at `b3851ca7`:
+    1,117 passed, 20 skipped, 2 failed, both in `gitPathRescan.test.ts`
     ("finds repositories when git.path is a list…", "opens the graph on another
     repository…"). They fail in the same way on `agents` at `af168aee` (3 of 3
     runs of `tests/backend/extension`), and pass when that file runs alone. The
     whole projects were not run again on Windows after the reviews
+  - Windows with Node 22.15.1, the lowest that VS Code 1.101 brings: the
+    checkpoint and policy tests pass (267 passed, 8 skipped). A probe that
+    restores twice, saves and runs `git add` passes on Electron 35.5.1 (it failed
+    there before) and 37.2.3 and on Node 20.18.0, 22.15.1, 22.17.0, 22.18.0,
+    22.19.0, 22.21.1 and 26.15.0. With Node 22.15.1, 14 of 14 restores that were
+    killed halfway came back, and 11 of 11 that were killed while the new index
+    was written
   - The probes of both reviews, from copies on Windows at `e30c4f52`. Those of the
     second review were adapted: the policy file is written as well, and a save
     follows the closed list, or nothing would expire at all. What is old and was
