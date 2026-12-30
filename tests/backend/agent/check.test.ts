@@ -10,6 +10,7 @@ import { nameToType } from "@/agent/commands/policy";
 import { resolveGitBinary } from "@/agent/git";
 import {
   acceptedFile,
+  describeRules,
   matchesBranch,
   POLICY_FILE,
   POLICY_LIMIT_BYTES,
@@ -119,6 +120,13 @@ describe("the policy file", () => {
     ['{"version":1,"protectedBranches":["a/.b"]}', "no branch"],
     ['{"version":1,"protectedBranches":["main."]}', "no branch"],
     ['{"version":1,"protectedBranches":["a.lock/b"]}', "no branch"],
+    ['{"version":1,"forbidCheckpoints":"yes"}', "true or false"],
+    ['{"version":1,"forbidCheckpoints":null}', "true or false"],
+    ['{"version":1,"expireCheckpointsAfterDays":0}', "whole number"],
+    ['{"version":1,"expireCheckpointsAfterDays":1.5}', "whole number"],
+    ['{"version":1,"expireCheckpointsAfterDays":"30"}', "whole number"],
+    ['{"version":1,"expireCheckpointsAfterDays":null}', "whole number"],
+    ['{"version":1,"expireCheckpointsAfterDays":4000}', "whole number"],
     ['{"version":1,"forbidForce":["push"],"forbidForce":[]}', "more than once"],
     ['{"version":1,"forbidForce":["push"],"forbid\\u0046orce":[]}', "more than once"],
     ["{version:1}", "not valid JSON"],
@@ -126,6 +134,21 @@ describe("the policy file", () => {
     ["", "not valid JSON"]
   ])("refuses %s", (content, reason) => {
     expect(read(content)).toEqual({ state: "refused", reason: expect.stringContaining(reason) });
+  });
+
+  it("has rules about checkpoints, which say nothing when they are left out", () => {
+    const rules = { forbidCheckpoints: true, expireCheckpointsAfterDays: 30 };
+    const file = read(policy(rules));
+    if (file.state !== "ok") throw new Error(file.state);
+    expect(file.rules).toMatchObject(rules);
+    expect(describeRules(file.rules)).toEqual([
+      "Agents may not ask for a checkpoint.",
+      expect.stringContaining("Checkpoints older than 30 days are deleted")
+    ]);
+    const none = read(policy({ forbidCheckpoints: false }));
+    expect(none).toMatchObject({
+      rules: expect.not.objectContaining({ forbidCheckpoints: false })
+    });
   });
 
   it("refuses too many patterns, a large file and bytes that are not UTF-8", () => {

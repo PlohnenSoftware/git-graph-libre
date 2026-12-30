@@ -17,6 +17,8 @@ export const POLICY_FILE = ".ggl-policy.json";
 export const POLICY_LIMIT_BYTES = 16 * 1024;
 export const PATTERN_LIMIT = 50;
 export const PATTERN_CHARS = 200;
+/** Ten years; whoever wants more leaves the rule out. */
+export const EXPIRY_LIMIT_DAYS = 3650;
 
 export const OPERATIONS = ["commit", "push", "reset", "rebase"] as const;
 export type Operation = (typeof OPERATIONS)[number];
@@ -30,6 +32,10 @@ export type PolicyRules = {
   forbidOnProtected: (typeof PROTECTED_FORBIDS)[number][];
   forbidForce: (typeof FORCE_FORBIDS)[number][];
   requireCleanTree: Operation[];
+  /** Agents may not ask for a checkpoint. Left out when it says nothing, as the next one. */
+  forbidCheckpoints?: true;
+  /** Checkpoints older than this are deleted. Without it none ever is. */
+  expireCheckpointsAfterDays?: number;
 };
 
 export class PolicyProblem extends Error {
@@ -104,8 +110,29 @@ const KEYS = [
   "protectedBranches",
   "forbidOnProtected",
   "forbidForce",
-  "requireCleanTree"
+  "requireCleanTree",
+  "forbidCheckpoints",
+  "expireCheckpointsAfterDays"
 ];
+
+function checkpointRules(
+  fields: Record<string, unknown>
+): Pick<PolicyRules, "forbidCheckpoints" | "expireCheckpointsAfterDays"> {
+  const { forbidCheckpoints: forbid = false, expireCheckpointsAfterDays: days } = fields;
+  if (typeof forbid !== "boolean") {
+    throw new PolicyProblem("forbidCheckpoints must be true or false");
+  }
+  const isCount = typeof days === "number" && Number.isInteger(days);
+  if (days !== undefined && (!isCount || days < 1 || days > EXPIRY_LIMIT_DAYS)) {
+    throw new PolicyProblem(
+      `expireCheckpointsAfterDays must be a whole number from 1 to ${EXPIRY_LIMIT_DAYS}`
+    );
+  }
+  return {
+    ...(forbid ? { forbidCheckpoints: true } : {}),
+    ...(isCount ? { expireCheckpointsAfterDays: days } : {})
+  };
+}
 
 /** The strict schema: an unknown key or value is refused, never skipped. */
 export function parseRules(value: unknown): PolicyRules {
@@ -130,7 +157,8 @@ export function parseRules(value: unknown): PolicyRules {
     protectedBranches: patterns,
     forbidOnProtected: onProtected,
     forbidForce: listOf(fields.forbidForce, "forbidForce", FORCE_FORBIDS, 8),
-    requireCleanTree: listOf(fields.requireCleanTree, "requireCleanTree", OPERATIONS, 8)
+    requireCleanTree: listOf(fields.requireCleanTree, "requireCleanTree", OPERATIONS, 8),
+    ...checkpointRules(fields)
   };
 }
 
@@ -274,6 +302,33 @@ export function storeAccepted(
   replaceOwnFile(acceptedFile(commonDir, dir), `${JSON.stringify(record, null, 2)}\n`);
 }
 
+// ---- Checkpoints ------------------------------------------------------------
+
+/**
+ * Whether an agent may ask for a checkpoint in this worktree: neither what was
+ * accepted nor the file forbids it. One that can't be read forbids, as it does
+ * for every step. Reads without waiting, so that it can be the last question.
+ */
+export function allowsCheckpoints(
+  { commonDir, root }: { commonDir: string; root: string },
+  dir: string = configDir()
+): boolean {
+  const accepted = readAccepted(commonDir, dir);
+  const file = readPolicyFile(root);
+  if (accepted.state === "damaged" || file.state === "refused") return false;
+  return ![accepted, file].some((one) => one.state === "ok" && one.rules.forbidCheckpoints);
+}
+
+/**
+ * After how many days a checkpoint is deleted, or null for never. Only what a
+ * person accepted counts: a file that came with a branch must not delete work.
+ */
+export function checkpointExpiry(commonDir: string, dir: string = configDir()): number | null {
+  const accepted = readAccepted(commonDir, dir);
+  if (accepted.state !== "ok") return null;
+  return accepted.rules.expireCheckpointsAfterDays ?? null;
+}
+
 // ---- Matching ---------------------------------------------------------------
 
 /** Some file systems keep one ref for names that differ only in case or composition. */
@@ -354,6 +409,12 @@ export function describeRules(rules: PolicyRules): string[] {
   }
   if (rules.requireCleanTree.length > 0) {
     lines.push(`Refused with uncommitted changes: ${rules.requireCleanTree.join(", ")}`);
+  }
+  if (rules.forbidCheckpoints) lines.push("Agents may not ask for a checkpoint.");
+  if (rules.expireCheckpointsAfterDays !== undefined) {
+    lines.push(
+      `Checkpoints older than ${rules.expireCheckpointsAfterDays} days are deleted, also your own. (Only when this is accepted.)`
+    );
   }
   return lines.length === 0 ? ["No restrictions."] : lines;
 }
