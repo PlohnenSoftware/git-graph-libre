@@ -22,10 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `repository.includeOtherRefs`, **Show commits held only by other refs**,
   draws the commits that only a ref outside branches, tags and the
   remote-tracking branches of a configured remote holds on to, such as a tool's
-  backup under `refs/original/*`. **Show all hidden commits** draws them too. Each one is labeled with that ref, marked with a bookmark
-  and a dashed border so it reads as no branch or tag. Its menu creates a
-  branch at the commit, compares it, or copies the full ref name — there is
-  nothing to check out, push or delete.
+  backup under `refs/original/*`. **Show all hidden commits** draws them too.
+  Each one is labeled with that ref, marked with a bookmark and a dashed border
+  so it reads as no branch or tag. Its menu creates a branch at the commit,
+  compares it, copies the full ref name, or deletes the ref. **Delete Ref…**
+  removes it in your repository only, and says that commits only this ref holds
+  can be lost.
 
 - **Subversion repositories.** `git svn` configures no Git remote, so its
   branches are other refs. The extension notices such a repository and offers,
@@ -38,11 +40,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by other refs** and **Show all hidden commits** (the former **Include
   unreachable commits**, which keeps its key `includeUnreachableCommits`). The
   last one shows all three kinds of hidden commits.
-- **Remote-tracking branches without a remote are now hidden.** The graph no
-  longer shows a `refs/remotes/<x>/…` branch when no remote `<x>` is configured,
-  such as `pr/172` from `refs/remotes/pr/172`, nor the commits that only such a
-  branch holds. To see them again, turn on **Show commits held only by other
-  refs** (or **Show all hidden commits**).
+- **Remote-tracking branches without a remote are now other refs.** When no
+  remote `<x>` is configured, a `refs/remotes/<x>/…` ref, such as
+  `refs/remotes/pr/172`, is no longer taken for a remote branch. The graph hides
+  it, and the commits that only it holds, and the Branches dropdown does not list
+  it. To see it, turn on **Show commits held only by other refs** (or **Show all
+  hidden commits**): it then reads `remotes/pr/172` and has the badge and the
+  menu of any other ref.
 - The Rust engine now serves graph loads with **Include reflog** and
   **Include unreachable commits** on.
 - **Full history search has its own tab.** The results used to be a dialog that
@@ -65,11 +69,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Remote-tracking branches without a remote.** A badge such as `pr/172`, from
   a pull request head fetched into `refs/remotes/pr/`, was taken for a branch
   of a remote called `pr`, so deleting it failed with "'pr' does not appear to
-  be a git repository". When no configured remote has that name, the menu now
-  offers **Delete Remote-Tracking Branch…** in place of **Delete Remote
-  Branch…**, **Pull Branch…** and **Fetch into local branch…**. It removes only
-  the copy in your repository and touches nothing on a server, and it says that
-  commits only this branch holds can be lost
+  be a git repository". When no configured remote has that name, the menu no
+  longer offers **Delete Remote Branch…**, **Pull Branch…** and **Fetch into
+  local branch…**. **Delete Ref…** removes the ref in your repository and touches
+  nothing on a server
   ([#175](https://github.com/PlohnenSoftware/git-graph-libre/issues/175)).
 
 ## [1.15.1] - 2026-12-30

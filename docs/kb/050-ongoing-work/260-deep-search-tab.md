@@ -5,7 +5,8 @@ summary: >-
   engine, that can include, highlight and filter hidden commits: those only a
   reflog, another ref or nothing holds. Holds the requirements, the contract,
   how the tab and the search are built (both `2026-12-30`), the hidden-commit
-  settings, the Subversion check and the open points.
+  settings, what an other ref is and can do (orphan `refs/remotes/*` included),
+  the Subversion check and the open points.
 ---
 
 # Deep Search tab (`2026-12-30`)
@@ -132,9 +133,8 @@ by commit date and cut the page from the result:
   result. Behind a dropped one it is, as unreachable.
 - Commits that only Git's own bookkeeping holds (`refs/notes`, `refs/prefetch`,
   `refs/replace`) or only a remote the user hides are no results either.
-- **A tracking ref of no configured remote** counts as another ref for what is
-  hidden, but keeps the type `remote` and its name (`origin/feature`) when it is
-  drawn or listed. The local delete of #175 and the Subversion warning need that.
+- **A tracking ref of no configured remote** is another ref in every way, see
+  "Other refs" below: it is listed as `remotes/origin/feature`, of type `other`.
 - **Cancel** stops the engine's walk (`cancelDeepSearch`) or ends the Git
   processes (`src/backend/utils/gitStream.ts`).
 - The list of hidden commits is kept while the refs, reflogs, stashes and objects
@@ -180,6 +180,17 @@ are the same tests; the other one on each side is a `gitPathRescan` test, and
 which of them fails changes from run to run. Not run: `kb:graph` (no
 `graphify`), `test:ext`, and anything on Linux or macOS.
 
+**Gate after orphan `refs/remotes/*` became other refs (`2026-12-30`, Windows):**
+engine check, lint, format, release build and smoke test, strict Biome,
+`package`, translations and `kb:check` pass. SonarQube is `OK`: new coverage
+94.6 %, no new issues, no hotspots. Rust: 511 tests pass; only
+`weight_tables_match_v8` fails. Vitest, one full run with coverage: 4,732 pass, 30
+fail, 72 are skipped. 26 of the failures are on `main` (`7bd7a161`) too; the other
+four (`blameParity`, `gitPathRescan` twice, one status read in
+`worktreeHandlers`) pass when their files run alone. Not run: `kb:graph`,
+`test:ext`, a running VS Code window, a real Subversion repository, and anything
+on Linux or macOS.
+
 ## Open
 
 - The details of a commit with a malformed author line (`details.rs`) still
@@ -189,9 +200,6 @@ which of them fails changes from run to run. Not run: `kb:graph` (no
 - The fallback of `deleteRemoteBranch` for a server that refuses the delete still
   runs `git branch -d -r`, which drops the settings of a local branch called
   `<remote>/<branch>`; so on `main`.
-- An orphan `refs/remotes/*` is still offered in the Branches dropdown on both
-  backends, as `git branch --all` lists it, and choosing it shows its commits
-  whatever the settings say.
 - Preview of a selected result (details and changed files) was not asked for in
   the list, though its absence was one complaint. Ask the maintainer.
 
@@ -220,13 +228,37 @@ existing ones; no view configures them:
   three kinds. Include starts ticked if any of the three settings is on. Ticking
   never changes settings. Each hidden row says which kind it is.
 - **Show in Graph** turns on the narrowest setting that shows the commit.
-- Orphan remote-tracking refs keep the local delete of #175.
+
+### Other refs (maintainer, `2026-12-30`, corrected after testing)
+
+An orphan `refs/remotes/*` behaves **exactly like every other "other ref"**
+(`refs/lt/*`, `refs/original/*`). It was first built to keep the type `remote`,
+with a remote branch's badge and menu and a delete of its own; the maintainer
+tested that and rejected it. Only the namespace is "remote", nothing else.
+
+- **Type and name.** Both backends say `other`, named without `refs/`:
+  `remotes/pr/172` beside `original/refs/heads/x`. The badge, the place in the
+  **+N** overflow, the tooltip and the Deep Search label follow from the type.
+- **Menu**, the same for all: Create Branch, **Delete Ref…**, compare, copy the
+  full name. No checkout, merge, pull, fetch, push or pull request.
+- **Delete Ref…** (`otherRef.delete`, message `deleteOtherRef`,
+  `src/backend/actions/otherRef.ts`) runs
+  `git update-ref --no-deref -d <full name>` and never contacts a server. The
+  backend reads `git remote` and refuses a ref under `refs/heads/`,
+  `refs/tags/`, Git's bookkeeping or a configured remote, the stash, and
+  anything outside `refs/`. The dialog says that only this repository's ref goes
+  and that commits only it holds become unreachable.
+- **Not a branch anywhere.** Neither backend's branch list has them
+  (`git branch --all` does; `loadBranches.ts` leaves them out), so they are not
+  in the Branches dropdown, the compare suggestions or the merge dialog. A saved
+  choice of one falls back to all branches. A `--glob` pattern still finds them.
+- The rule is `ggl_fsck::other_refs` in the engine and `isOtherRef` of
+  `src/backend/utils/remoteRefs.ts` for Git.
 
 **UI built `2026-12-30` on `proto/hidden-ui`** (settings, labels, header menu,
 Deep Search names, initial state and "Show in Graph", Subversion notice and
 delete warning in `src/extension/subversionCheck.ts`). It needs from the
-backend: the load option `includeOtherRefs`; orphan `refs/remotes/*` still
-typed `remote` when drawn; and `heldByOtherRefs` on a
+backend: the load option `includeOtherRefs`, and `heldByOtherRefs` on a
 `DeepSearchCommit` that only other refs reach (absent, such a commit is not
 marked and Show in Graph offers no setting).
 
@@ -243,8 +275,9 @@ Checked with real `git svn` (Debian bookworm, `2026-12-30`), in both layouts.
   `refs/remotes/*` are hidden and other refs are off: "This repository tracks
   Subversion, so its branches count as other refs." **Show other refs** (that
   repository only) / **Not now**.
-- **Delete** of such a ref warns that `git svn fetch` may not bring it back (a
-  deleted `origin/feature` did not return on the next fetch).
+- **Delete Ref…** on a `refs/remotes/*` other ref warns that `git svn fetch` may
+  not bring it back (a deleted `origin/feature` did not return on the next
+  fetch). Not for other namespaces: `git svn` writes no refs there.
 - **Tests** need no Subversion: write the config entry and create the refs.
   Cases: both layouts recommend; `pr/*` without `svn-remote` does not; a
   normally cloned converted repository does not; already on or dismissed does

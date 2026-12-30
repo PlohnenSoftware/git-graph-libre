@@ -18,8 +18,8 @@
 //! refspec such as `+refs/tags/*:refs/remotes/<remote>/tags/*` creates, and both backends show it as
 //! a tag.
 //!
-//! An entry no configured remote owns is an "other" ref ([`ggl_fsck::other_refs`]). Only the list of
-//! branch names has it, as `git branch --all` does.
+//! An entry no configured remote owns is an "other" ref ([`ggl_fsck::other_refs`]) and no branch, so
+//! this scan leaves it out, the list of branch names included.
 
 use std::collections::HashMap;
 
@@ -231,16 +231,14 @@ fn read_remote_refs(
         let Some(remote_ref) = full_name.strip_prefix("refs/remotes/") else {
             continue;
         };
-        if !remote_ref_shown(options, &remote_hide_patterns, remote_ref) {
+        if !configured.own(remote_ref.as_bytes())
+            || !remote_ref_shown(options, &remote_hide_patterns, remote_ref)
+        {
             continue;
         }
         let Some(hash) = remote_ref_hash(&mut reference) else {
             continue;
         };
-        if !configured.own(remote_ref.as_bytes()) {
-            branches.push(format!("remotes/{remote_ref}"));
-            continue;
-        }
 
         if let Some((name, tag)) = remote_tag_name(remote_ref) {
             // A refspec such as `+refs/tags/*:refs/remotes/<remote>/tags/*` mirrors every tag. The

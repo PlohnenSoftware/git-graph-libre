@@ -5,10 +5,10 @@ import { loadWorktrees, type WorktreeListResult } from "@/backend/queries/worktr
 import type { GitQueryError, GitWorktree, QueryResult } from "@/backend/types";
 import { isGitRepository } from "@/backend/utils/git";
 import { type GitCommandRecorder, runGitCommand, runGitRaw } from "@/backend/utils/gitRunner";
+import { hiddenBranchMatcher } from "@/backend/utils/hiddenBranches";
 import { logBackendRoute } from "@/backend/utils/operationLog";
 import { toGitQueryError } from "@/backend/utils/queryError";
-import { hiddenBranchMatcher } from "@/backend/utils/hiddenBranches";
-import { isHiddenRemoteRef } from "@/backend/utils/remoteRefs";
+import { belongsToRemote, isHiddenRemoteRef, loadRemoteNames } from "@/backend/utils/remoteRefs";
 
 /** Lists a repository's worktrees; the caller decides whether the engine may answer. */
 export type WorktreeReader = (
@@ -88,6 +88,39 @@ async function readUpstreams(git: SimpleGit, input: LoadBranchesInput): Promise<
   }
 }
 
+/** The configured remotes, or null when Git cannot name them; that is logged. */
+async function readRemotes(git: SimpleGit, input: LoadBranchesInput): Promise<string[] | null> {
+  try {
+    return await loadRemoteNames(git, {
+      label: "loadBranches.remotes",
+      repo: input.currentRepo,
+      record: input.recordGitCommand
+    });
+  } catch {
+    logBackendRoute("loadBranches", "remotes=unavailable");
+    return null;
+  }
+}
+
+/**
+ * The listed branches without the refs of no configured remote, such as a
+ * fetched `refs/remotes/pr/172`: those are other refs and no branches, though
+ * `git branch --all` lists them. `upstreams` has every local branch, which may
+ * be named `remotes/…` too.
+ */
+function withoutOtherRefs(
+  branches: string[],
+  remotes: readonly string[],
+  upstreams: Upstreams
+): string[] {
+  return branches.filter(
+    (branch) =>
+      !branch.startsWith("remotes/") ||
+      belongsToRemote(branch, remotes) ||
+      Object.hasOwn(upstreams, branch)
+  );
+}
+
 export async function loadBranches(
   git: SimpleGit,
   input: LoadBranchesInput
@@ -131,10 +164,13 @@ export async function loadBranches(
   let worktrees: GitWorktree[] = [];
   let upstreams: Upstreams = {};
   if (failure === null) {
-    [worktrees, upstreams] = await Promise.all([
+    let remotes: string[] | null;
+    [worktrees, upstreams, remotes] = await Promise.all([
       loadBranchWorktrees(git, input),
-      readUpstreams(git, input)
+      readUpstreams(git, input),
+      showRemoteBranches ? readRemotes(git, input) : null
     ]);
+    if (remotes !== null) branches = withoutOtherRefs(branches, remotes, upstreams);
   }
 
   const isRepo = failure === null ? true : await isGitRepository(currentRepo, gitPath);

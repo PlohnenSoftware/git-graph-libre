@@ -58,6 +58,7 @@ export const DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY = {
   },
   otherRef: {
     createBranch: true,
+    delete: true,
     compareWithHead: true,
     compareWith: true,
     copyName: true

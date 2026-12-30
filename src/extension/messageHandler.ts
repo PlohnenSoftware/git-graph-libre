@@ -15,7 +15,6 @@ import {
 } from "@/backend/actions/branch";
 import {
   deleteRemoteBranch,
-  deleteRemoteTrackingBranch,
   fetchIntoLocalBranch,
   pullBranch,
   pushBranch,
@@ -38,6 +37,7 @@ import { openExternalDirDiff } from "@/backend/actions/externalDiff";
 import { resetFileToRevision } from "@/backend/actions/file";
 import { mergeBranch, mergeCommit } from "@/backend/actions/merge";
 import { abortMultiMerge, continueMultiMerge, startMultiMerge } from "@/backend/actions/multiMerge";
+import { deleteOtherRef } from "@/backend/actions/otherRef";
 import { pruneMergedBranches } from "@/backend/actions/pruneMergedBranches";
 import {
   abortRebase,
@@ -1223,8 +1223,8 @@ export function registerMessageHandlers(
     deleteRemoteBranch(gitClient.getInstance(), msg, recordGitCommand)
   );
   registerAction("editRemote", (msg) => editRemote(gitClient.getInstance(), msg, recordGitCommand));
-  registerAction("deleteRemoteTrackingBranch", (msg) =>
-    deleteRemoteTrackingBranch(gitClient.getInstance(), msg, recordGitCommand)
+  registerAction("deleteOtherRef", (msg) =>
+    deleteOtherRef(gitClient.getInstance(), msg, recordGitCommand)
   );
   registerAction("fetchIntoLocalBranch", (msg) =>
     fetchIntoLocalBranch(gitClient.getInstance(), msg, recordGitCommand)

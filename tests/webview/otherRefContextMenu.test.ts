@@ -101,7 +101,8 @@ function latestRequest<T extends GGL.RequestMessage["command"]>(
   throw new Error(`Missing ${command} request`);
 }
 
-async function bootWebview(viewState: GGL.GitGraphViewState) {
+/** `refName` comes as the backends send it, without `refs/`. */
+async function bootWebview(viewState: GGL.GitGraphViewState, refName = OTHER_REF) {
   vi.resetModules();
   const vscodeMock = createVscodeMock();
   setupHtml(viewState);
@@ -127,7 +128,7 @@ async function bootWebview(viewState: GGL.GitGraphViewState) {
   receive({
     command: "loadCommits",
     requestId: latestRequest(vscodeMock.sentMessages, "loadCommits").requestId,
-    commits,
+    commits: [commits[0], { ...commits[1], refs: [{ ...commits[1].refs[0], name: refName }] }],
     head: "abc123",
     moreCommitsAvailable: false,
     hard: true,
@@ -152,6 +153,10 @@ function contextMenuItems() {
   );
 }
 
+function dialogText() {
+  return document.getElementById("dialog")?.textContent ?? "";
+}
+
 function clickMenuItem(label: string) {
   const item = Array.from(
     document.querySelectorAll<HTMLElement>("#contextMenu .contextMenuItem")
@@ -160,17 +165,24 @@ function clickMenuItem(label: string) {
   item.click();
 }
 
-describe("other ref badge", () => {
-  it("is its own badge with the bookmark icon and the full ref name as its title", async () => {
-    await bootWebview(defaultViewState);
+// A ref below `refs/remotes/` that no remote owns is one like any other (issue #175).
+const ORPHAN_REF = "remotes/pr/172";
 
-    const badge = otherRefBadge();
-    expect(badge.textContent).toContain(OTHER_REF);
-    expect(badge.getAttribute("title")).toBe(`refs/${OTHER_REF}`);
-    expect(badge.querySelector("svg.octicon-bookmark")).not.toBeNull();
-    expect(badge.classList.contains("head")).toBe(false);
-    expect(badge.classList.contains("tag")).toBe(false);
-  });
+describe("other ref badge", () => {
+  it.each([OTHER_REF, ORPHAN_REF])(
+    "is its own badge for %s, with the bookmark icon and the full ref name as its title",
+    async (refName) => {
+      await bootWebview(defaultViewState, refName);
+
+      const badge = otherRefBadge();
+      expect(badge.textContent).toContain(refName);
+      expect(badge.getAttribute("title")).toBe(`refs/${refName}`);
+      expect(badge.querySelector("svg.octicon-bookmark")).not.toBeNull();
+      for (const kind of ["head", "tag", "remote"]) {
+        expect(badge.classList.contains(kind)).toBe(false);
+      }
+    }
+  );
 
   it("does not check anything out on double-click", async () => {
     const vscodeMock = await bootWebview(defaultViewState);
@@ -183,16 +195,64 @@ describe("other ref badge", () => {
 });
 
 describe("other ref context menu", () => {
-  it("offers only create branch, compare and copy name", async () => {
-    await bootWebview(defaultViewState);
-    openOtherRefContextMenu();
+  it.each([OTHER_REF, ORPHAN_REF])(
+    "offers for %s create branch, delete, compare and copy name, and nothing for a server",
+    async (refName) => {
+      await bootWebview(defaultViewState, refName);
+      openOtherRefContextMenu();
 
-    expect(contextMenuItems()).toEqual([
-      "Create Branch…",
-      "Compare with HEAD",
-      "Compare With…",
-      "Copy Ref Name to Clipboard"
-    ]);
+      expect(contextMenuItems()).toEqual([
+        "Create Branch…",
+        "Delete Ref…",
+        "Compare with HEAD",
+        "Compare With…",
+        "Copy Ref Name to Clipboard"
+      ]);
+    }
+  );
+
+  it.each([OTHER_REF, ORPHAN_REF])(
+    "deletes %s by its full name, after saying what that does",
+    async (refName) => {
+      const vscodeMock = await bootWebview(defaultViewState, refName);
+      openOtherRefContextMenu();
+      clickMenuItem("Delete Ref…");
+
+      expect(dialogText()).toContain(
+        `Delete ref ${refName}? It is deleted only in this repository. Commits held only by this` +
+          " ref become unreachable, and Git can remove them later."
+      );
+      expect(dialogText()).not.toMatch(/remote-tracking/i);
+      document.getElementById("dialogAction")?.click();
+      expect(vscodeMock.sentMessages.at(-1)).toEqual({
+        command: "deleteOtherRef",
+        repo: REPO,
+        refName: `refs/${refName}`
+      });
+    }
+  );
+
+  it("deletes nothing when the dialog is canceled", async () => {
+    const vscodeMock = await bootWebview(defaultViewState);
+    openOtherRefContextMenu();
+    clickMenuItem("Delete Ref…");
+    document.getElementById("dialogCancel")?.click();
+
+    expect(vscodeMock.sentMessages.map(({ command }) => command)).not.toContain("deleteOtherRef");
+  });
+
+  it("warns that git svn fetch may not bring back a ref of a Subversion repository", async () => {
+    const warns = async (refName: string, tracked: boolean) => {
+      await bootWebview(defaultViewState, refName);
+      receive({ command: "subversionTrace", repo: REPO, tracked });
+      openOtherRefContextMenu();
+      clickMenuItem("Delete Ref…");
+      return dialogText().includes("git svn fetch may not bring this branch back");
+    };
+    expect(await warns("remotes/origin/feature", true)).toBe(true);
+    expect(await warns("remotes/origin/feature", false)).toBe(false);
+    // `git svn` writes nowhere else.
+    expect(await warns(OTHER_REF, true)).toBe(false);
   });
 
   it("copies the full ref name", async () => {
@@ -231,6 +291,7 @@ describe("other ref context menu", () => {
         ...DEFAULT_CONTEXT_MENU_ACTIONS_VISIBILITY,
         otherRef: {
           createBranch: false,
+          delete: false,
           compareWithHead: false,
           compareWith: false,
           copyName: false

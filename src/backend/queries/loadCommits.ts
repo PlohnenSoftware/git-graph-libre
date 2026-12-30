@@ -33,8 +33,8 @@ import {
 } from "@/backend/utils/logFilters";
 import { toGitQueryError } from "@/backend/utils/queryError";
 import {
-  belongsToRemote,
   isHiddenRemoteRef,
+  isOtherRef,
   loadRemoteNames,
   remoteTipArgs
 } from "@/backend/utils/remoteRefs";
@@ -223,41 +223,13 @@ export function toGitRef(
   return toGitTagRef(record, remoteTag.name);
 }
 
-/** Namespaces that are not "other": drawn anyway, or Git's own bookkeeping. */
-const notOtherRefPrefixes = [
-  "refs/heads/",
-  "refs/tags/",
-  "refs/notes/",
-  "refs/prefetch/",
-  "refs/replace/"
-];
-
-/**
- * Whether a ref is outside heads, tags and the configured `remotes`, such as a
- * tool's backup under `refs/original/`, or a `refs/remotes/pr/1` that no remote
- * `pr` owns. The stash has rows of its own. The engine applies the same rule.
- */
-export function isOtherRef(refName: string, remotes: readonly string[]): boolean {
-  if (refName.startsWith(remoteRefPrefix)) return !belongsToRemote(refName, remotes);
-  return refName !== "refs/stash" && !notOtherRefPrefixes.some((p) => refName.startsWith(p));
-}
-
-/**
- * A remote-tracking ref stays one, though no remote owns it: the page offers to
- * delete it locally.
- */
+/** Named without its `refs/`, also when it is below `refs/remotes/`. */
 function toOtherRef({ objectHash, peeledHash, refName }: ParsedRefRecord): GitRef {
-  const hash = peeledHash || objectHash;
-  return refName.startsWith(remoteRefPrefix)
-    ? { hash, name: refName.substring(remoteRefPrefix.length), type: "remote" }
-    : { hash, name: refName.substring(5), type: "other" };
+  return { hash: peeledHash || objectHash, name: refName.substring(5), type: "other" };
 }
 
 /** Which refs a listing without patterns keeps, besides the branches. */
 type RefScope = { tags: boolean; remotes: boolean; others: boolean };
-
-/** `others` are those of the `refs` that a graph hides unless asked, whatever their type. */
-type LoadedRefs = GitRefData & { others: ReadonlySet<GitRef> };
 
 /** The records of a listing, and each local tag's own object id. */
 function readRefRecords(stdout: string, withTags: boolean) {
@@ -281,17 +253,12 @@ export function parseRefLines(
   hiddenRemotes: string[] | undefined,
   hiddenBranches: HiddenBranchMatcher,
   scope: RefScope
-): Pick<LoadedRefs, "refs" | "others"> {
+): GitRef[] {
   const { records, localTagObjects } = readRefRecords(stdout, scope.tags);
   const refs: GitRef[] = [];
-  const others = new Set<GitRef>();
   for (const record of records) {
     if (isOtherRef(record.refName, remotes)) {
-      if (scope.others) {
-        const other = toOtherRef(record);
-        refs.push(other);
-        others.add(other);
-      }
+      if (scope.others) refs.push(toOtherRef(record));
       continue;
     }
     if (!scope.remotes && record.refName.startsWith(remoteRefPrefix)) continue;
@@ -301,7 +268,7 @@ export function parseRefLines(
     const ref = toGitRef(record, hiddenRemotes, localTagObjects, hiddenBranches);
     if (ref !== null) refs.push(ref);
   }
-  return { refs, others };
+  return refs;
 }
 
 async function getRefs(
@@ -313,7 +280,7 @@ async function getRefs(
   showTags: boolean,
   withOtherRefs: boolean,
   context: GitQueryContext
-): Promise<QueryValue<LoadedRefs>> {
+): Promise<QueryValue<GitRefData>> {
   try {
     const refsArgs = ["for-each-ref", `--format=${REF_LINE_FORMAT}`];
     // Other refs have no pattern of their own: list everything and sort it out.
@@ -340,7 +307,7 @@ async function getRefs(
     return {
       value: {
         head: headStdout.trim() || null,
-        ...parseRefLines(
+        refs: parseRefLines(
           refsStdout,
           remoteNames,
           hiddenRemotes,
@@ -352,7 +319,7 @@ async function getRefs(
     };
   } catch (error: unknown) {
     return {
-      value: { head: null, refs: [], others: new Set() },
+      value: { head: null, refs: [] },
       error: toGitQueryError(error, "Unable to load refs")
     };
   }
@@ -652,7 +619,9 @@ export async function loadCommits(
       getUnreachableCommitHashes(includeUnreachableCommits, refs, context),
       getOtherWorktreeHeadTips(git, refs, context),
       withOtherRefs && refs === null
-        ? refsPromise.then((result) => [...result.value.others].map((ref) => ref.hash))
+        ? refsPromise.then((result) =>
+            result.value.refs.filter((ref) => ref.type === "other").map((ref) => ref.hash)
+          )
         : [],
       loadStashGraphData(git, input, context)
     ]);
@@ -699,7 +668,7 @@ export async function loadCommits(
   let rawCommits = withoutCommitsBehindStashes(logResult.value, behindStashes, [
     refData.head,
     ...worktreeHeadTips,
-    ...refData.refs.filter((ref) => !refData.others.has(ref)).map((ref) => ref.hash)
+    ...refData.refs.filter((ref) => ref.type !== "other").map((ref) => ref.hash)
   ]).slice(0, maxCommits + 1);
   let detachedHeadError: GitQueryError | null = null;
   if (refs === null && refData.head !== null) {

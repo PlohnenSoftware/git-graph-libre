@@ -337,7 +337,6 @@ describe("engine/CLI parity: hidden commits, one at a time", () => {
     const view = { hiddenRemotes: ["hidden", "shown/off"], hiddenBranches: ["1"] };
     const drawn = (commits: GitCommitNode[], hashes: string[]) =>
       hashes.map((hash) => rows(commits, hash).length);
-    // They keep the type of a tracking ref, which the page can delete.
     const remotes = (commits: GitCommitNode[]) =>
       commits
         .flatMap(({ refs }) => refs)
@@ -351,10 +350,11 @@ describe("engine/CLI parity: hidden commits, one at a time", () => {
       // A remote the view hides is a remote all the same, and never another ref.
       expect(drawn(commits, hidden)).toEqual([0, 0, 0]);
       expect(drawn(commits, orphans)).toEqual(names.map(() => (withOthers ? 1 : 0)));
-      expect(others(commits)).toEqual([]);
-      expect(remotes(commits)).toEqual(
-        [...owned, ...(withOthers ? ["pr/HEAD", ...names] : [])].sort(byName)
+      // Nothing about them says remote branch, but the place of the ref in the name.
+      expect(others(commits)).toEqual(
+        withOthers ? ["pr/HEAD", ...names].map((name) => `remotes/${name}`).sort(byName) : []
       );
+      expect(remotes(commits)).toEqual(owned);
     }
 
     // Other refs are no remote branches: hiding those leaves them, and a chosen one is walked.
@@ -362,7 +362,8 @@ describe("engine/CLI parity: hidden commits, one at a time", () => {
     expect(drawn(local, [...tracked, ...orphans])).toEqual([0, 0, 0, 1, 1, 1, 1, 1]);
     const chosen = await sameGraph(dir, { ...OTHER_REFS, branches: ["remotes/git-svn"] });
     expect(messages(chosen)).toEqual(["git-svn", "first"]);
-    expect(remotes(chosen)).toEqual(["git-svn"]);
+    expect(others(chosen)).toEqual(["remotes/git-svn"]);
+    expect(remotes(chosen)).toEqual([]);
   }, 180_000);
 
   it("leaves a lost commit whose parent is gone to Git", async () => {

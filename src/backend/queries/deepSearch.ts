@@ -259,21 +259,18 @@ type Kind = Pick<DeepSearchCommit, "unreachable" | "inReflog" | "heldByOtherRefs
 
 const SHOWN: Kind = { unreachable: false, inReflog: null };
 
-/** The commits only another ref reaches. */
+/** The commits only another ref reaches, from `others`, the commits such refs name. */
 function heldByOtherRefs(
   search: Search,
-  others: ReadonlySet<GitRef>,
+  others: string[],
   shown: { args: string[]; hashes: string[] }
 ): Promise<Set<string>> {
-  if (others.size === 0) return Promise.resolve(new Set());
+  if (others.length === 0) return Promise.resolve(new Set());
   return revList(
     search,
     "deepSearch.otherRefs",
     ["--stdin", "--not", "HEAD", "--branches", "--tags", ...shown.args],
-    lines([
-      ...new Set([...others].map((ref) => ref.hash)),
-      ...shown.hashes.map((hash) => `^${hash}`)
-    ])
+    lines([...new Set(others), ...shown.hashes.map((hash) => `^${hash}`)])
   );
 }
 
@@ -291,7 +288,7 @@ function heldByStashes(search: Search, stashes: GitStash[]): Promise<Set<string>
 /** Every hidden commit with its kind. `inReflog` is null when Git cannot say. */
 async function findHidden(
   search: Search,
-  repoState: { refLines: string; others: ReadonlySet<GitRef>; stashes: GitStash[] },
+  repoState: { refLines: string; others: string[]; stashes: GitStash[] },
   worktrees: WorktreeListResult,
   remotes: string[]
 ): Promise<Map<string, Kind>> {
@@ -370,7 +367,7 @@ export async function deepSearch(
   ]);
   const stashes = stashResult.value;
   if (stashResult.error !== null) errors.push(stashResult.error.message);
-  const { refs, others } = parseRefLines(
+  const refs = parseRefLines(
     refLines,
     remotes,
     filters.hiddenRemotes,
@@ -382,6 +379,7 @@ export async function deepSearch(
       others: searchesHiddenCommits(input)
     }
   );
+  const others = refs.filter((ref) => ref.type === "other").map((ref) => ref.hash);
 
   const end = offset + pageSize;
   const history: Found[] = [];

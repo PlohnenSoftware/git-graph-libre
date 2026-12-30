@@ -4,9 +4,9 @@ summary: >-
   (`2026-12-30`), merged into `proto/engine-hidden-commits`, not into `main`:
   `parseRemoteBranchName` took the first segment
   of `pr/172` for a remote, so the menu offered a server delete on a remote that
-  does not exist. A ref of no configured remote now gets no server action, only a
-  local delete of the tracking ref, and the backend refuses a remote delete for
-  an unconfigured remote.
+  does not exist. A ref of no configured remote now gets no server action, and the
+  backend refuses a remote delete for an unconfigured remote. Since then such a
+  ref is an other ref with the menu of one, **Delete Ref…** included.
 ---
 
 # Deleting an orphan remote-tracking branch (`2026-12-29`)
@@ -108,6 +108,12 @@ remote — the common way to get one is fetching `pull/<n>/head` (GitHub) or
 `merge-requests/<n>/head` (GitLab) into a local bucket.
 
 ## The fix (`2026-12-30`)
+
+**Superseded in part, the same day:** the ref no longer has a remote branch's
+badge and menu, nor a **Delete Remote-Tracking Branch…** of its own. It is an
+other ref, and **Delete Ref…** runs the same command on the full ref name. See
+"Other refs" in [the Deep Search page](260-deep-search-tab.md). The strict parse
+and the refusal in `deleteRemoteBranch` stay as described here.
 
 Both scopes of the diagnosis were built (the strict parse and the local delete).
 

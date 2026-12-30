@@ -167,6 +167,7 @@ export type ContextMenuActionsVisibility = {
   commitDetailsViewFile: CommitDetailsViewFileContextMenuActionsVisibility;
   otherRef: {
     createBranch: boolean;
+    delete: boolean;
     compareWithHead: boolean;
     compareWith: boolean;
     copyName: boolean;
@@ -690,7 +691,7 @@ export type ResponseShowPruneWorktrees = {
 /** A repository setting that a commit off every branch needs before the graph draws it. */
 export type GraphRevealSetting = "includeReflog" | "includeOtherRefs" | "includeUnreachableCommits";
 
-/** Whether `repo` tracks Subversion, which the delete of its tracking refs warns about. */
+/** Whether `repo` tracks Subversion, which the delete of a ref under `refs/remotes/` warns about. */
 export type ResponseSubversionTrace = {
   command: "subversionTrace";
   repo: string;

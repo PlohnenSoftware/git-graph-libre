@@ -6182,9 +6182,10 @@ class GitGraphView {
     return menu;
   }
   /**
-   * A ref outside heads, tags and remotes is no branch and no tag: it cannot be
-   * checked out, pushed or deleted from here. What stays is recovering its
-   * commit onto a branch, comparing it, and copying its full name.
+   * A ref outside heads, tags and the configured remotes is no branch and no
+   * tag, whatever its name: it cannot be checked out, pushed or merged from
+   * here. What stays is recovering its commit onto a branch, comparing it,
+   * copying its full name, and deleting it, in this repository only.
    */
   private buildOtherRefContextMenu(sourceElem: HTMLElement, refName: string) {
     const menu: ContextMenuElement[] = [];
@@ -6196,6 +6197,14 @@ class GitGraphView {
           onClick: () => this.showCreateBranchDialog(refCommitHash, sourceElem)
         })
       );
+    }
+    menu.push(
+      this.visibleContextMenuItem("otherRef", "delete", {
+        title: l10n.deleteRef + ELLIPSIS,
+        onClick: () => this.showDeleteOtherRefDialog(refName)
+      })
+    );
+    if (refCommitHash !== null) {
       const compareWithHeadItem = this.buildCompareWithHeadMenuItem(
         refCommitHash,
         sourceElem,
@@ -7149,8 +7158,8 @@ class GitGraphView {
     sourceElem: HTMLElement,
     refName: string
   ): ContextMenuElement[] {
-    // Null for a tracking ref of no configured remote, such as a fetched
-    // `pr/172`: it gets nothing that contacts a server, only a local delete.
+    // Null when the page knows no such remote, because it was removed or the
+    // list is missing: the ref then gets nothing that contacts a server.
     const remoteBranch = parseRemoteBranchName(refName, this.getRemoteNames());
     const menu: ContextMenuElement[] = [
       this.buildRemoteCheckoutItem(sourceElem, refName, remoteBranch?.branchName ?? null)
@@ -7213,13 +7222,8 @@ class GitGraphView {
     refName: string,
     remoteBranch: ParsedRemoteBranch | null
   ): ContextMenuElement {
+    if (remoteBranch === null) return undefined;
     if (!this.isContextMenuActionVisible("remoteBranch", "delete")) return undefined;
-    if (remoteBranch === null) {
-      return {
-        title: l10n.deleteRemoteTrackingBranch + ELLIPSIS,
-        onClick: () => this.showDeleteRemoteTrackingBranchDialog(refName)
-      };
-    }
     const { remote, branchName } = remoteBranch;
     return {
       title: l10n.deleteRemoteBranch + ELLIPSIS,
@@ -8417,18 +8421,22 @@ class GitGraphView {
       null
     );
   }
-  private showDeleteRemoteTrackingBranchDialog(refName: string) {
-    const warning = this.subversionRepos.has(this.currentRepo)
-      ? `<br><br>${escapeHtml(l10n.dialogDeleteRemoteTrackingBranchSubversion)}`
-      : "";
+  /** `refName` comes without its `refs/`, as on the badge. `git svn` writes below `remotes/`. */
+  private showDeleteOtherRefDialog(refName: string) {
+    const warning =
+      refName.startsWith("remotes/") && this.subversionRepos.has(this.currentRepo)
+        ? `<br><br>${escapeHtml(l10n.dialogDeleteRefSubversion)}`
+        : "";
     showConfirmationDialog(
-      l10n.dialogDeleteRemoteTrackingBranchConfirm.replace(
-        "{0}",
-        () => `<b><i>${escapeHtml(refName)}</i></b>`
-      ) + warning,
+      l10n.dialogDeleteRefConfirm.replace("{0}", () => `<b><i>${escapeHtml(refName)}</i></b>`) +
+        warning,
       () => {
-        sendMessage({ command: "deleteRemoteTrackingBranch", repo: this.currentRepo, refName });
-        showActionRunningDialog(l10n.statusDeletingRemoteTrackingBranch);
+        sendMessage({
+          command: "deleteOtherRef",
+          repo: this.currentRepo,
+          refName: `refs/${refName}`
+        });
+        showActionRunningDialog(l10n.statusDeletingRef);
       },
       null
     );
@@ -11402,7 +11410,7 @@ const actionErrorLabels = {
   switchGraphToWorktree: l10n.unableToSwitchGraphToWorktree,
   deleteRemote: l10n.unableToDeleteRemote,
   deleteRemoteBranch: l10n.unableToDeleteRemoteBranch,
-  deleteRemoteTrackingBranch: l10n.unableToDeleteRemoteTrackingBranch,
+  deleteOtherRef: l10n.unableToDeleteRef,
   deleteTag: l10n.unableToDeleteTag,
   deleteUserDetails: l10n.unableToDeleteUserDetails,
   dropCommit: l10n.unableToDropCommit,

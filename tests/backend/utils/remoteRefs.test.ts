@@ -2,7 +2,12 @@
 
 import { describe, expect, it } from "vitest";
 
-import { belongsToRemote, isHiddenRemoteRef, remoteTipArgs } from "@/backend/utils/remoteRefs";
+import {
+  belongsToRemote,
+  isHiddenRemoteRef,
+  isOtherRef,
+  remoteTipArgs
+} from "@/backend/utils/remoteRefs";
 
 describe("belongsToRemote", () => {
   it("matches the whole name of a remote, slashes included", () => {
@@ -18,6 +23,24 @@ describe("belongsToRemote", () => {
     expect(belongsToRemote("refs/heads/origin/main", ["origin"])).toBe(false);
     // A local branch of that name.
     expect(isHiddenRemoteRef("origin/main", ["origin"])).toBe(false);
+  });
+});
+
+describe("isOtherRef", () => {
+  it("is a ref outside heads, tags, stash, bookkeeping and the configured remotes", () => {
+    const others = ["refs/original/refs/heads/a", "refs/lt/1", "refs/remotes/pr/172"];
+    const known = [
+      "refs/heads/a",
+      "refs/tags/a",
+      "refs/stash",
+      "refs/notes/commits",
+      "refs/prefetch/remotes/origin/a",
+      "refs/replace/a",
+      "refs/remotes/origin/a"
+    ];
+    const isOther = (refName: string) => isOtherRef(refName, ["origin"]);
+    expect([...others, ...known].filter(isOther)).toEqual(others);
+    expect(isOtherRef("refs/remotes/origin/a", [])).toBe(true);
   });
 });
 

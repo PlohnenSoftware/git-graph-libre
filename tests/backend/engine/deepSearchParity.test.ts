@@ -243,7 +243,7 @@ describe("engine/CLI parity: Deep Search, one at a time", () => {
     expect(kind(normal, left)).toBe("absent");
     const include = await sameSearch(dir, "", INCLUDE);
     expect(kind(include, left)).toBe("other ref");
-    expect(refNames(row(include, left))).toEqual(["remote team/b/main"]);
+    expect(refNames(row(include, left))).toEqual(["other remotes/team/b/main"]);
     // A hidden remote is still a remote: neither found nor called hidden.
     const filters = { hiddenRemotes: ["team/a"] };
     expect(kind(await sameSearch(dir, "", { ...INCLUDE, filters }), own)).toBe("absent");

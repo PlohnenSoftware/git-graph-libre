@@ -42,6 +42,25 @@ export function belongsToRemote(refName: string, remotes: readonly string[]): bo
   );
 }
 
+/** Namespaces that are not "other": drawn anyway, or Git's own bookkeeping. */
+const notOtherRefPrefixes = [
+  "refs/heads/",
+  "refs/tags/",
+  "refs/notes/",
+  "refs/prefetch/",
+  "refs/replace/"
+];
+
+/**
+ * Whether a ref is outside heads, tags and the configured `remotes`, such as a
+ * tool's backup under `refs/original/`, or a `refs/remotes/pr/1` that no remote
+ * `pr` owns. The stash has rows of its own. The engine applies the same rule.
+ */
+export function isOtherRef(refName: string, remotes: readonly string[]): boolean {
+  if (refName.startsWith("refs/remotes/")) return !belongsToRemote(refName, remotes);
+  return refName !== "refs/stash" && !notOtherRefPrefixes.some((p) => refName.startsWith(p));
+}
+
 export function isHiddenRemoteRef(
   refName: string,
   hiddenRemotes: readonly string[] | undefined

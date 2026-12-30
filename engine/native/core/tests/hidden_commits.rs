@@ -232,13 +232,20 @@ fn a_tracking_ref_of_no_configured_remote_is_an_other_ref() {
     let shown = load(&engine, &with_heads(other_refs_only()));
     // A remote the view hides is still a remote, so its branches are not other refs.
     assert_eq!(drawn(&shown), [true, true, false, true, true, true, true]);
-    assert_eq!(tracking(&shown, &commits[3]), ["team/main"]);
-    assert_eq!(tracking(&shown, &commits[4]), ["pr/tags/v1"]);
-    assert_eq!(tracking(&shown, &commits[5]), ["git-svn", "pr/HEAD"]);
-    assert_eq!(tracking(&shown, &commits[6]), ["empty/main"]);
-    assert_eq!(tracking(&shown, &commits[0]), ["origin/main"]);
-    // They are drawn as the remote-tracking refs they are, not as other refs.
-    assert!(shown.iter().all(|commit| commit.others.is_empty()));
+    assert_eq!(others(&shown, &commits[3]), ["remotes/team/main"]);
+    assert_eq!(others(&shown, &commits[4]), ["remotes/pr/tags/v1"]);
+    assert_eq!(
+        others(&shown, &commits[5]),
+        ["remotes/git-svn", "remotes/pr/HEAD"]
+    );
+    assert_eq!(others(&shown, &commits[6]), ["remotes/empty/main"]);
+    // Nothing takes them for remote branches.
+    let named: Vec<String> = commits[..2]
+        .iter()
+        .chain(&commits[3..])
+        .flat_map(|hash| tracking(&shown, hash))
+        .collect();
+    assert_eq!(named, ["origin/main", "team/fork/main"]);
 }
 
 #[test]
@@ -259,7 +266,7 @@ fn a_load_of_chosen_branches_names_other_refs_and_walks_from_none() {
         },
     );
     assert_eq!(hashes(&shown), [trunk.clone(), base]);
-    assert_eq!(tracking(&shown, &trunk), ["trunk"]);
+    assert_eq!(others(&shown, &trunk), ["remotes/trunk"]);
 }
 
 #[test]

@@ -95,9 +95,10 @@ type ActionPayloads = {
     pushBeforeCreate: boolean;
   };
   deleteBranch: { branchName: string; forceDelete: boolean; deleteOnRemotes?: string[] };
+  /** `refName` is the full name of a ref that is no branch, tag, stash or remote's ref. */
+  deleteOtherRef: { refName: string };
   deleteRemote: { name: string };
   deleteRemoteBranch: { branchName: string; remote: string };
-  deleteRemoteTrackingBranch: { refName: string };
   deleteTag: { tagName: string; deleteOnRemotes?: string[] };
   deleteUserDetails: {
     scope: GitConfigScope;

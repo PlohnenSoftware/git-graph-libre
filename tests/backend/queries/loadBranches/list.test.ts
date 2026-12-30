@@ -3,7 +3,7 @@
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
-import { git, makeRepo } from "@tests/backend/helpers";
+import { git, makeRepo, removeDir } from "@tests/backend/helpers";
 import { type SimpleGit, simpleGit } from "simple-git";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadBranches } from "@/backend/queries/loadBranches";
@@ -143,6 +143,36 @@ describe("loadBranches", () => {
     expect(result.branches.some((b) => b.startsWith("remotes/origin/"))).toBe(false);
     expect(result.branches).toContain("main");
   });
+
+  // Issue #175: `git branch --all` lists them, but they are other refs.
+  it("lists no ref of a remote that is not configured", async () => {
+    const repo = makeRepo();
+    try {
+      git(["remote", "add", "team/fork", "https://example.invalid/repo.git"], repo);
+      for (const below of ["team/fork/main", "team/main", "pr/172", "git-svn"]) {
+        git(["update-ref", `refs/remotes/${below}`, "HEAD"], repo);
+      }
+      // A local branch may have such a name.
+      git(["branch", "remotes/pr/local"], repo);
+
+      const input = { showRemoteBranches: true, hard: false, currentRepo: repo, gitPath: "git" };
+      const listed = await loadBranches(simpleGit(repo), input);
+      expect(listed.branches).toEqual(["main", "remotes/pr/local", "remotes/team/fork/main"]);
+
+      // Without the names of the remotes nothing is left out.
+      const real = simpleGit(repo);
+      const noRemotes = {
+        branch: () => real.branch(),
+        raw: (args: string[]) =>
+          args[0] === "remote" ? Promise.reject(new Error("fatal: no remotes")) : real.raw(args)
+      } as unknown as SimpleGit;
+      const unknown = await loadBranches(noRemotes, input);
+      expect(unknown.error).toBeNull();
+      expect(unknown.branches).toHaveLength(6);
+    } finally {
+      removeDir(repo);
+    }
+  }, 60_000);
 
   it("hides branches by name and glob, but never the checked-out one", async () => {
     git(["branch", "gh-pages"], simpleRepo);

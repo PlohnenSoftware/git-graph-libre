@@ -5,7 +5,7 @@
 //! Every `refs/remotes/*` entry of a configured remote is a remote branch, as the CLI shows it, except the
 //! `refs/remotes/<remote>/…/tags/<tag>` refs a tag refspec creates, which are tags (W26J). These
 //! tests pin both halves: a `changes` segment is an ordinary name, and a `tags` segment is still
-//! a tag.
+//! a tag. An entry of no configured remote is neither.
 
 #[macro_use]
 mod common;
@@ -123,6 +123,24 @@ fn changes_and_tags_segments_follow_the_cli_classification() {
     assert_eq!(release.len(), 1);
     assert_eq!(release[0].hash, first);
     assert!(!remotes.iter().any(|(name, _)| name.contains("/tags/")));
+}
+
+#[test]
+fn an_entry_of_no_configured_remote_is_no_branch_and_no_tag() {
+    require_git!();
+    let mut repo = TestRepo::new();
+    let first = repo.commit_file("a.txt", "1", "first");
+    repo.add_fake_remote("origin", "main", &first);
+    repo.update_ref("refs/remotes/pr/172", &first);
+    repo.update_ref("refs/remotes/pr/tags/v1", &first);
+
+    let snapshot = read_refs(&open(&repo), &scan(true, &[])).unwrap();
+    assert_eq!(
+        remote_branches(&snapshot),
+        [("origin/main".to_string(), first)]
+    );
+    assert_eq!(snapshot.branches, ["main", "remotes/origin/main"]);
+    assert!(snapshot.ref_data.tags.is_empty());
 }
 
 #[test]

@@ -386,8 +386,8 @@ fn without_stash_commits(
         .collect()
 }
 
-/// Name each ref of `others` on the commit it points at. A remote-tracking ref stays one, though no
-/// remote owns it: the page offers to delete it locally.
+/// Name each ref of `others` on the commit it points at, without its `refs/`. That goes for one under
+/// `refs/remotes/` too: no remote owns it, so nothing makes it a remote branch.
 pub(crate) fn name_other_refs(others: &[(String, gix::ObjectId)], commits: &mut [GitCommit]) {
     if others.is_empty() {
         return;
@@ -399,16 +399,8 @@ pub(crate) fn name_other_refs(others: &[(String, gix::ObjectId)], commits: &mut 
         .collect();
     for (name, id) in others {
         if let Some(&index) = lookup.get(&id.to_string()) {
-            let commit = &mut commits[index];
-            if let Some(tracking) = name.strip_prefix("refs/remotes/") {
-                commit.remotes.push(GitCommitRemote {
-                    name: tracking.to_string(),
-                    remote: None,
-                });
-            } else {
-                let short = name.strip_prefix("refs/").unwrap_or(name);
-                commit.others.push(short.to_string());
-            }
+            let short = name.strip_prefix("refs/").unwrap_or(name);
+            commits[index].others.push(short.to_string());
         }
     }
 }
@@ -572,8 +564,7 @@ pub(crate) fn annotate_refs(
 
     for remote in &ref_data.remotes {
         if let Some(&index) = lookup.get(&remote.hash) {
-            // The ref name starts with the remote it belongs to, unless that remote has since been
-            // removed and only its tracking refs are left behind.
+            // The ref name starts with the remote it belongs to, if the caller named that remote.
             // Compared without formatting `<name>/` per ref, as the hidden-remote check does.
             let owner = remotes
                 .iter()

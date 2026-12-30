@@ -62,16 +62,18 @@ describe("context menu action visibility", () => {
   it("defaults the otherRef actions to visible and honors hiding them", () => {
     expect(normalizeContextMenuActionsVisibility({}).otherRef).toEqual({
       createBranch: true,
+      delete: true,
       compareWithHead: true,
       compareWith: true,
       copyName: true
     });
 
     const normalized = normalizeContextMenuActionsVisibility({
-      otherRef: { createBranch: false }
+      otherRef: { createBranch: false, delete: false }
     });
 
     expect(normalized.otherRef.createBranch).toBe(false);
+    expect(normalized.otherRef.delete).toBe(false);
     expect(normalized.otherRef.copyName).toBe(true);
   });
 

@@ -16,10 +16,10 @@
   branches, tags and the remote-tracking branches of a configured remote, such
   as `refs/original/*`, or `refs/remotes/pr/*` with no remote `pr`), each
   labeled with a bookmark badge whose menu creates a branch there, compares it,
-  or copies the full ref name. Right-click the graph's column headers and choose
-  **Show all hidden commits**, or pick one kind in the settings. In a
-  repository that tracks Subversion with `git svn`, whose branches are other
-  refs, the extension offers once to show them
+  copies the full ref name, or deletes the ref in your repository. Right-click
+  the graph's column headers and choose **Show all hidden commits**, or pick one
+  kind in the settings. In a repository that tracks Subversion with `git svn`,
+  whose branches are other refs, the extension offers once to show them
 - **Blame view**: **Show Blame for Current File** groups a file's lines by the
   commit that last changed them, like GitHub's blame view, with each commit's
   summary, author, hash and date. Plain revision blame runs through the built-in

@@ -244,13 +244,12 @@ function clickItem(title: string) {
     ?.click();
 }
 
-describe("remote-tracking ref of no configured remote (issue #175)", () => {
-  it("offers a local delete and no action that contacts a server", async () => {
+describe("remote branch and the remotes the page knows (issue #175)", () => {
+  it("offers no delete and no action that contacts a server without its remote", async () => {
     await openTrackingRefMenu("pr/172", "origin");
 
     expect(contextMenuItems()).toEqual([
       "Checkout Branch…",
-      "Delete Remote-Tracking Branch…",
       "Merge into current branch…",
       "Create Archive",
       "Create Worktree…",
@@ -260,45 +259,8 @@ describe("remote-tracking ref of no configured remote (issue #175)", () => {
     ]);
   });
 
-  it("says nothing on a server is touched and asks only for the local delete", async () => {
-    const vscodeMock = await openTrackingRefMenu("pr/172", "origin");
-    clickItem("Delete Remote-Tracking Branch…");
-
-    expect(document.getElementById("dialog")?.textContent).toContain(
-      "nothing on a server is touched"
-    );
-    document.getElementById("dialogAction")?.click();
-    expect(vscodeMock.sentMessages.at(-1)).toEqual({
-      command: "deleteRemoteTrackingBranch",
-      repo: REPO,
-      refName: "pr/172"
-    });
-  });
-
-  it("says that commits only this ref holds can be lost", async () => {
-    await openTrackingRefMenu("pr/172", "origin");
-    clickItem("Delete Remote-Tracking Branch…");
-
-    expect(document.getElementById("dialog")?.textContent).toContain(
-      "Commits held only by this ref become unreachable, and Git can remove them later."
-    );
-  });
-
-  it("warns that git svn fetch may not bring it back, in a Subversion repository only", async () => {
-    const warning = "git svn fetch may not bring this branch back";
-    const openDelete = async (tracked: boolean) => {
-      await openTrackingRefMenu("origin/feature", "upstream");
-      receive({ command: "subversionTrace", repo: REPO, tracked });
-      clickItem("Delete Remote-Tracking Branch…");
-      return document.getElementById("dialog")?.textContent ?? "";
-    };
-    expect(await openDelete(true)).toContain(warning);
-    expect(await openDelete(false)).not.toContain(warning);
-  });
-
   it("keeps the server delete for a remote whose name has a slash", async () => {
     const vscodeMock = await openTrackingRefMenu("team/upstream/feature/x", "team/upstream");
-    expect(contextMenuItems()).not.toContain("Delete Remote-Tracking Branch…");
     clickItem("Delete Remote Branch…");
     document.getElementById("dialogAction")?.click();
 
