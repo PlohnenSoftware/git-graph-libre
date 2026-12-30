@@ -62,6 +62,9 @@ export function createCheckpointGit(context: CheckpointContext): CheckpointGit {
   return { folders, read: run("query"), write: run("action") };
 }
 
+/** A line of `ls-files -v -s`. */
+export type IndexEntry = { tag: string; mode: string; id: string; stage: string; path: string };
+
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** Output as text. Throws when a name in it is not UTF-8. */

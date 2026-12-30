@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
+import { type DiskFile, LINK } from "./disk";
 import {
   CHECKPOINT_REFS,
   type CheckpointDetails,
@@ -19,7 +20,7 @@ import {
   WORKTREE_TREE
 } from "./format";
 import { type CheckpointFolders, type CheckpointGit, decode } from "./git";
-import { type DiskFile, SUBMODULE, type WorktreeState } from "./state";
+import { SUBMODULE, type WorktreeState } from "./state";
 
 export type SaveRequest = {
   /** Chosen before the save, so that whoever asked for it can name it. */
@@ -43,31 +44,32 @@ async function storeText(git: CheckpointGit, text: string): Promise<string> {
   return decode(await git.write(["hash-object", "-w", "--stdin"], { input: text })).trim();
 }
 
-/** The permission bits that a new file gets here, which the umask decides. */
-async function newFileBits(scratch: string): Promise<number> {
+/** The permission bits that a new file gets here, which the umask decides. Null on Windows. */
+async function newFileBits(scratch: string): Promise<number | null> {
+  if (process.platform === "win32") return null;
   const probe = path.join(scratch, "probe");
   await fs.writeFile(probe, "");
   return (await fs.stat(probe)).mode & 0o777;
 }
 
-/** The bits of a file that has the same access as a new one, but can be run. */
-export const executable = (bits: number) => bits | ((bits & 0o444) >> 2);
+/** The bits of a file with the access of a new one, which can be run by who can read it. */
+export const bitsFor = (mode: string, usual: number) =>
+  mode === "100755" ? usual | ((usual & 0o444) >> 2) : usual;
 
 async function detailsOf(
   files: readonly DiskFile[],
   absent: readonly string[],
   scratch: string
 ): Promise<CheckpointDetails> {
-  const plain = await newFileBits(scratch);
+  const usual = await newFileBits(scratch);
   const crlf = files.flatMap(({ path: file, raw, lf }) =>
     lf === null ? [] : [[file, raw] as const]
   );
   const modes = files.flatMap(({ path: file, mode, permissions }) => {
-    if (permissions === null || mode === "120000") return [];
-    const usual = mode === "100755" ? executable(plain) : plain;
-    return permissions === usual ? [] : [[file, permissions] as const];
+    if (permissions === null || usual === null || mode === LINK) return [];
+    return permissions === bitsFor(mode, usual) ? [] : [[file, permissions] as const];
   });
-  return { crlf: new Map(crlf), modes: new Map(modes), absent };
+  return { crlf: new Map(crlf), usual, modes: new Map(modes), absent };
 }
 
 async function worktreeTree(
@@ -130,6 +132,7 @@ export async function storeCheckpoint(
   ];
   const tree = decode(await git.write(["mktree", "-z"], { input: lines.join("") })).trim();
   // Zeros: only if there is no such ref yet.
-  await git.write(["update-ref", `${CHECKPOINT_REFS}${id}`, tree, "0".repeat(tree.length)]);
+  const none = "0".repeat(tree.length);
+  await git.write(["update-ref", "--no-deref", `${CHECKPOINT_REFS}${id}`, tree, none]);
   return info;
 }

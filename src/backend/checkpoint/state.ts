@@ -2,8 +2,7 @@
 
 /**
  * What one worktree holds: the index, and the exact bytes of every file on disk
- * that is not ignored. Reads only, except for the file contents, which are put
- * into the object database when `store` says so.
+ * that is not ignored. Reads only, except for what {@link readContents} stores.
  */
 
 import { createHash } from "node:crypto";
@@ -11,42 +10,20 @@ import type { BigIntStats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
-import { type Disk, diskOf, inParallel, linkTarget, signatureAt, signatureOf } from "./disk";
-import { blobId, CheckpointRefused, toCrlf } from "./format";
+import { named, type Present, readContents, type StateOptions } from "./contents";
 import {
-  blobSizes,
-  type CheckpointGit,
-  decode,
-  optionalLine,
-  quotedNames,
-  readBlobs,
-  records
-} from "./git";
-
-/** Files whose contents are stored: changed, untracked, or not what the index says. */
-export const MAX_STORED_FILES = 20_000;
-export const MAX_STORED_BYTES = 512 * 1024 * 1024;
-/** Above this a file is stored as it is, without a look at its line ends. */
-const MAX_COMPARED_BYTES = 16 * 1024 * 1024;
+  type DiskFile,
+  diskOf,
+  type Found,
+  inParallel,
+  LINK,
+  signatureAt,
+  signatureOf
+} from "./disk";
+import { CheckpointRefused } from "./format";
+import { type CheckpointGit, decode, type IndexEntry, optionalLine, records } from "./git";
 
 export const SUBMODULE = "160000";
-export const LINK = "120000";
-
-export type IndexEntry = { tag: string; mode: string; id: string; stage: string; path: string };
-
-export type DiskFile = {
-  path: string;
-  mode: "100644" | "100755" | typeof LINK;
-  size: number;
-  /** See {@link signatureOf}. */
-  signature: string;
-  /** Permission bits; null where there are none. */
-  permissions: number | null;
-  /** The ID of a blob with the bytes on disk. */
-  raw: string;
-  /** The blob that has them with LF, when they have CRLF and that is all that differs. */
-  lf: string | null;
-};
 
 export type WorktreeState = {
   head: string | null;
@@ -62,13 +39,6 @@ export type WorktreeState = {
   untracked: number;
 };
 
-export type StateOptions = {
-  /** For temporary files. */
-  scratch: string;
-  /** Puts the contents that are not in the object database yet there. */
-  store: boolean;
-};
-
 const LIST_INDEX = ["ls-files", "-v", "-s", "-z"];
 
 /** The index as Git would read it, in a file that nothing else writes to. */
@@ -81,15 +51,6 @@ export async function copyIndex(gitDir: string, copy: string): Promise<void> {
   // Git trusts a file that is older than the index without reading it again.
   const seconds = Math.floor(stat.mtimeMs / 1000);
   await fs.utimes(copy, seconds, seconds);
-}
-
-/** Reads names, and refuses when one of them has no text to stand for it. */
-function named<T>(read: () => T): T {
-  try {
-    return read();
-  } catch {
-    throw new CheckpointRefused("names");
-  }
 }
 
 function parseEntries(listing: Buffer): IndexEntry[] {
@@ -149,15 +110,8 @@ function modeOf(stat: BigIntStats): DiskFile["mode"] | null {
   return process.platform !== "win32" && (Number(stat.mode) & 0o100) !== 0 ? "100755" : "100644";
 }
 
-/** A file that is on disk, before its contents are known. */
-type Present = Omit<DiskFile, "raw" | "lf"> & {
-  /** The index entry, when Git says that the file holds the same. */
-  clean: IndexEntry | null;
-};
-
 /** What is at a path that Git says holds a file. */
-async function present(disk: Disk, file: string, clean: IndexEntry | null): Promise<Present> {
-  const { stat, blockedBy } = await disk(file);
+function present({ stat, blockedBy }: Found, file: string, clean: IndexEntry | null): Present {
   // On Windows Git follows a junction, and would show what is outside the worktree.
   if (blockedBy?.isLink) throw new CheckpointRefused("links", [blockedBy.path]);
   const mode = stat === null ? null : modeOf(stat);
@@ -172,102 +126,6 @@ async function present(disk: Disk, file: string, clean: IndexEntry | null): Prom
   };
 }
 
-/** The files for which "unchanged" can mean other bytes of the same number. */
-async function converted(git: CheckpointGit, files: readonly string[]): Promise<Set<string>> {
-  if (files.length === 0) return new Set();
-  const output = await git.read(
-    ["check-attr", "-z", "--stdin", "filter", "working-tree-encoding"],
-    { input: files.map((file) => `${file}\0`).join("") }
-  );
-  const fields = named(() => decode(output)).split("\0");
-  const found = new Set<string>();
-  for (let i = 0; i + 2 < fields.length; i += 3) {
-    if (!["unspecified", "unset"].includes(fields[i + 2])) found.add(fields[i]);
-  }
-  return found;
-}
-
-type Contents = Map<string, Pick<DiskFile, "raw" | "lf">>;
-
-/** Finds files whose only difference to their blob is that they have CRLF. */
-async function findCrlf(
-  git: CheckpointGit,
-  files: readonly (Present & { blob: { id: string; size: number } })[],
-  contents: Contents
-): Promise<void> {
-  const wanted = files.map((file) => ({ ...file.blob, file }));
-  for await (const { item, bytes } of readBlobs(git, wanted)) {
-    const onDisk = await fs.readFile(path.join(git.folders.root, item.file.path));
-    if (!toCrlf(bytes).equals(onDisk)) continue;
-    contents.set(item.file.path, { raw: blobId(onDisk, item.id), lf: item.id });
-  }
-}
-
-/** Has Git name the bytes of files on disk, and store them if asked to. */
-async function hashFiles(
-  git: CheckpointGit,
-  files: readonly Present[],
-  { scratch, store }: StateOptions,
-  contents: Contents
-): Promise<void> {
-  if (files.length === 0) return;
-  const bytes = files.reduce((sum, { size }) => sum + size, 0);
-  if (files.length > MAX_STORED_FILES || bytes > MAX_STORED_BYTES) {
-    const biggest = [...files].sort((a, b) => b.size - a.size).slice(0, 5);
-    throw new CheckpointRefused("tooLarge", pathsOf(biggest));
-  }
-  const names = await Promise.all(
-    files.map(async (file, i) => {
-      if (file.mode !== LINK) return file.path;
-      // Git would read the file that a link leads to, so the target gets a file.
-      const target = path.join(scratch, `link-${i}`);
-      await fs.writeFile(target, await linkTarget(path.join(git.folders.root, file.path)));
-      return target;
-    })
-  );
-  const args = ["hash-object", ...(store ? ["-w"] : []), "--no-filters", "--stdin-paths"];
-  const run = store ? git.write : git.read;
-  const ids = decode(await run(args, { input: quotedNames(names) })).split("\n");
-  files.forEach((file, i) => {
-    contents.set(file.path, { raw: ids[i], lf: null });
-  });
-}
-
-/** Gives every file the ID of its bytes. Only what is not in the index as it is gets read. */
-async function readContents(
-  git: CheckpointGit,
-  files: readonly Present[],
-  options: StateOptions
-): Promise<Contents> {
-  const contents: Contents = new Map();
-  const clean = files.flatMap((file) => {
-    const plain = file.clean !== null && file.mode !== LINK && file.clean.mode !== LINK;
-    return plain && file.clean !== null ? [{ ...file, id: file.clean.id }] : [];
-  });
-  const sizes = await blobSizes(
-    git,
-    clean.map(({ id }) => id)
-  );
-  const odd = await converted(git, pathsOf(clean));
-  const candidates: (Present & { blob: { id: string; size: number } })[] = [];
-  for (const { id, ...file } of clean) {
-    const size = sizes.get(id);
-    if (size === undefined || odd.has(file.path)) continue;
-    if (size === file.size) contents.set(file.path, { raw: id, lf: null });
-    else if (size < file.size && file.size <= MAX_COMPARED_BYTES) {
-      candidates.push({ ...file, blob: { id, size } });
-    }
-  }
-  await findCrlf(git, candidates, contents);
-  await hashFiles(
-    git,
-    files.filter((file) => !contents.has(file.path)),
-    options,
-    contents
-  );
-  return contents;
-}
-
 /** Refuses a folder that Git takes for something else than the worktree it is known as. */
 async function checkPlace(git: CheckpointGit): Promise<void> {
   const answers = decode(
@@ -277,6 +135,22 @@ async function checkPlace(git: CheckpointGit): Promise<void> {
   const [top, dir] = await Promise.all(answers.slice(0, 2).map((folder) => fs.realpath(folder)));
   const [knownTop, knownDir] = await Promise.all([fs.realpath(root), fs.realpath(gitDir)]);
   if (top !== knownTop || dir !== knownDir) throw new CheckpointRefused("otherWorktree");
+}
+
+/** Refuses when a file, the index or HEAD is not what it was when it was read. */
+export async function checkUnchanged(
+  git: CheckpointGit,
+  { head, listing, files }: Pick<WorktreeState, "head" | "listing" | "files">
+): Promise<void> {
+  await inParallel([...files.values()], async (file) => {
+    if ((await signatureAt(path.join(git.folders.root, file.path))) !== file.signature) {
+      throw new CheckpointRefused("changing", [file.path]);
+    }
+  });
+  const same =
+    listing.equals(await git.read(LIST_INDEX)) &&
+    head === (await optionalLine(git, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]));
+  if (!same) throw new CheckpointRefused("changing");
 }
 
 export async function readState(git: CheckpointGit, options: StateOptions): Promise<WorktreeState> {
@@ -291,6 +165,15 @@ export async function readState(git: CheckpointGit, options: StateOptions): Prom
   // `h` and `s` are assume-unchanged, `S` is skip-worktree.
   refuseIf("flags", pathsOf(entries.filter(({ tag }) => tag !== "H")));
   refuseIf("flags", await intentToAdd(git, entries, env, options.scratch));
+
+  // Looked at before Git does: what Git says of a file is true for this one or an
+  // earlier one, and a file that changes from here on is noticed at the end.
+  const disk = diskOf(root);
+  const tracked = entries.filter(({ mode }) => mode !== SUBMODULE);
+  const looked = new Map<string, Found>();
+  await inParallel(tracked, async (entry) => {
+    looked.set(entry.path, await disk(entry.path));
+  });
 
   const head = await optionalLine(git, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
   const branch = await optionalLine(git, ["symbolic-ref", "--quiet", "HEAD"]);
@@ -316,9 +199,7 @@ export async function readState(git: CheckpointGit, options: StateOptions): Prom
   const states = [...status];
   const others = states.filter(([, { staged }]) => staged === "?").map(([file]) => file);
   const untracked = others.filter((file) => !file.endsWith("/"));
-  const disk = diskOf(root);
   const found: Present[] = [];
-  const tracked = entries.filter(({ mode }) => mode !== SUBMODULE);
   const onDisk = [
     ...tracked
       .filter((entry) => status.get(entry.path)?.unstaged !== "D")
@@ -329,27 +210,19 @@ export async function readState(git: CheckpointGit, options: StateOptions): Prom
     ...untracked.map((file) => ({ file, clean: null }))
   ];
   await inParallel(onDisk, async ({ file, clean }) => {
-    found.push(await present(disk, file, clean));
+    found.push(present(looked.get(file) ?? (await disk(file)), file, clean));
   });
   // In one order whatever was read first, so that two reads can be compared.
   found.sort((a, b) => (a.path < b.path ? -1 : 1));
   const contents = await readContents(git, found, options);
 
   const files = new Map<string, DiskFile>();
-  await inParallel(found, async ({ clean: _clean, ...file }) => {
+  for (const { clean: _clean, ...file } of found) {
     const content = contents.get(file.path);
-    if (
-      content === undefined ||
-      (await signatureAt(path.join(root, file.path))) !== file.signature
-    ) {
-      throw new CheckpointRefused("changing", [file.path]);
-    }
+    if (content === undefined) throw new CheckpointRefused("changing", [file.path]);
     files.set(file.path, { ...file, ...content });
-  });
-  const same =
-    listing.equals(await git.read(LIST_INDEX)) &&
-    head === (await optionalLine(git, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]));
-  if (!same) throw new CheckpointRefused("changing");
+  }
+  await checkUnchanged(git, { head, listing, files });
 
   const changes = states.filter(([, { staged }]) => staged !== "?").map(([, change]) => change);
   return {
@@ -365,10 +238,13 @@ export async function readState(git: CheckpointGit, options: StateOptions): Prom
   };
 }
 
-/** Equal for two states when everything a checkpoint holds is equal. */
+/**
+ * Equal for two reads of a worktree in which nothing was written between them.
+ * It goes by the signature: only one of the two may have read every file.
+ */
 export function fingerprintOf(state: WorktreeState): string {
   const hash = createHash("sha256").update(state.listing);
   const files = [...state.files.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
-  const rows = files.map(({ path: file, mode, raw }) => [file, mode, raw]);
+  const rows = files.map(({ path: file, signature }) => [file, signature]);
   return hash.update(JSON.stringify([state.head, state.branch, rows, state.nested])).digest("hex");
 }

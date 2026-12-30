@@ -27,7 +27,8 @@ const ID = /^[0-9a-f]{16}$/;
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 /** Refused in a label: line breaks, and characters that hide or reorder text. */
-const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]/u;
+const HIDDEN_CHARACTER =
+  /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}\u115f\u1160\u2800\u3164\uffa0]/u;
 
 /**
  * Why nothing was saved or restored:
@@ -39,6 +40,9 @@ const HIDDEN_CHARACTER = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}]/u;
  * - `otherWorktree`: the checkpoint is another worktree's, or the folder is not its top
  * - `operation`: a rebase, merge, cherry-pick or revert is in progress
  * - `locked`: another Git command is running, or one has crashed
+ * - `interrupted`: a restore is running, or was cut off; `files` holds the ID of
+ *   the checkpoint with what was there before
+ * - `unreadable`: another program keeps a file to itself, or it may not be read
  * - `inTheWay`: something that no checkpoint would hold is in a file's place
  * - `missing`, `damaged`: there is no such checkpoint, or it can't be read
  */
@@ -54,6 +58,8 @@ export const CHECKPOINT_REFUSALS = [
   "otherWorktree",
   "operation",
   "locked",
+  "interrupted",
+  "unreadable",
   "inTheWay",
   "missing",
   "damaged"
@@ -107,7 +113,9 @@ export type CheckpointDetails = {
    * index, with the ID that their bytes on disk have.
    */
   crlf: ReadonlyMap<string, string>;
-  /** Permission bits other than a new file gets, so that a private file stays private. */
+  /** The permission bits that a new file got there; null on Windows, which has none. */
+  usual: number | null;
+  /** The bits of the files that had others, so that a private file stays private. */
   modes: ReadonlyMap<string, number>;
   /** Files that a restore is about to add: to go back to this state is to remove them. */
   absent: readonly string[];
@@ -152,6 +160,14 @@ export function toCrlf(bytes: Buffer): Buffer {
   return Buffer.concat(parts);
 }
 
+/** A file of a restore on its way to its place. One that is cut off leaves it behind. */
+export const temporaryName = (id: string, count: number) => `.ggl-${id}-${count}`;
+
+export function isTemporaryOf(id: string, file: string): boolean {
+  const name = file.slice(file.lastIndexOf("/") + 1);
+  return name.startsWith(`.ggl-${id}-`) && /^\d+$/.test(name.slice(`.ggl-${id}-`.length));
+}
+
 type Fields = Record<string, unknown>;
 
 function parseObject(text: string): Fields | null {
@@ -187,7 +203,12 @@ export function parseInfo(text: string): CheckpointInfo | null {
     (head === null || isObjectId(head)) &&
     (branch === null || (typeof branch === "string" && branch.startsWith("refs/heads/"))) &&
     [value.staged, value.unstaged, value.untracked].every(isCount);
-  return valid ? (value as CheckpointInfo) : null;
+  if (!valid) return null;
+  // Only what is known goes on, to a dialog or to an agent.
+  const { staged, unstaged, untracked } = value as CheckpointInfo;
+  const place = { worktree, folder, head, branch } as Pick<CheckpointInfo, "folder">;
+  const known = { schema, id, createdAt, origin, label, ...place, staged, unstaged, untracked };
+  return known as CheckpointInfo;
 }
 
 function entriesOf<T>(value: unknown, isValid: (item: unknown) => item is T) {
@@ -203,13 +224,14 @@ export function parseDetails(text: string): CheckpointDetails | null {
   const value = parseObject(text);
   const crlf = entriesOf(value?.crlf, isObjectId);
   const modes = entriesOf(value?.modes, isPermission);
-  const absent = value?.absent;
+  const { absent, usual } = value ?? {};
   if (crlf === null || modes === null || !Array.isArray(absent)) return null;
+  if (usual !== null && !isPermission(usual)) return null;
   if (!absent.every((file): file is string => typeof file === "string")) return null;
-  return { crlf: new Map(crlf), modes: new Map(modes), absent };
+  return { crlf: new Map(crlf), usual, modes: new Map(modes), absent };
 }
 
-export function detailsText({ crlf, modes, absent }: CheckpointDetails): string {
+export function detailsText({ crlf, usual, modes, absent }: CheckpointDetails): string {
   const [lines, bits] = [Object.fromEntries(crlf), Object.fromEntries(modes)];
-  return JSON.stringify({ crlf: lines, modes: bits, absent });
+  return JSON.stringify({ crlf: lines, usual, modes: bits, absent });
 }

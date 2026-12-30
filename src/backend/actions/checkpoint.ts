@@ -9,7 +9,8 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
-import { createApplier, replace } from "@/backend/checkpoint/apply";
+import { createApplier } from "@/backend/checkpoint/apply";
+import type { StateOptions } from "@/backend/checkpoint/contents";
 import {
   CHECKPOINT_REFS,
   type CheckpointInfo,
@@ -22,8 +23,10 @@ import {
   createCheckpointGit,
   withScratch
 } from "@/backend/checkpoint/git";
+import { isLocked, takeLock, waitUntilFree } from "@/backend/checkpoint/lock";
 import { planRestore, type RestorePlan } from "@/backend/checkpoint/plan";
 import {
+  checkUnchanged,
   copyIndex,
   fingerprintOf,
   readState,
@@ -46,11 +49,27 @@ export type SavePreview = Counts & {
   nested: number;
 };
 
+/**
+ * What the worktree holds while no Git command changes it: a checkout that is
+ * halfway through would give a mix of two commits.
+ */
+async function readUnlocked(git: CheckpointGit, options: StateOptions): Promise<WorktreeState> {
+  const { gitDir } = git.folders;
+  await waitUntilFree(gitDir);
+  const state = await readState(git, options);
+  if (!(await isLocked(gitDir))) return state;
+  // One has begun since. Whether it changed anything shows once it has ended.
+  await waitUntilFree(gitDir);
+  await checkUnchanged(git, state);
+  if (await isLocked(gitDir)) throw refuse("locked");
+  return state;
+}
+
 /** Throws what a save would refuse. */
 export function previewSave(context: CheckpointContext): Promise<SavePreview> {
   const git = createCheckpointGit(context);
   return withScratch(async (scratch) => {
-    const state = await readState(git, { scratch, store: false });
+    const state = await readUnlocked(git, { scratch, store: false });
     const { staged, unstaged, untracked, nested } = state;
     return { staged, unstaged, untracked, nested: nested.length };
   });
@@ -62,7 +81,7 @@ export function saveCheckpoint(
 ): Promise<CheckpointInfo> {
   const git = createCheckpointGit(context);
   return withScratch(async (scratch) => {
-    const state = await readState(git, { scratch, store: true });
+    const state = await readUnlocked(git, { scratch, store: true });
     return storeCheckpoint(git, state, scratch, request);
   });
 }
@@ -98,24 +117,20 @@ async function open(git: CheckpointGit, id: string): Promise<Found> {
   const saved = await findCheckpoint(git, id);
   if (typeof saved === "string") throw refuse(saved);
   const { worktree, folder } = worktreeOf(git.folders);
-  if (saved.info.worktree !== worktree || saved.info.folder !== folder)
-    throw refuse("otherWorktree");
+  const isHere = saved.info.worktree === worktree && saved.info.folder === folder;
+  if (!isHere) throw refuse("otherWorktree");
   if (await isRunning(git.folders.gitDir)) throw refuse("operation");
   const contents = await loadContents(git, saved.tree);
   if (contents === null) throw refuse("damaged");
   return { saved, contents };
 }
 
-const lockOf = (gitDir: string) => path.join(gitDir, "index.lock");
-
 export function previewRestore(context: CheckpointContext, id: string): Promise<RestorePreview> {
   const git = createCheckpointGit(context);
   return withScratch(async (scratch) => {
     const { saved, contents } = await open(git, id);
-    const lock = await fs.stat(lockOf(git.folders.gitDir)).catch(() => null);
-    if (lock !== null) throw refuse("locked");
-    const state = await readState(git, { scratch, store: false });
-    const plan = await planRestore(git, contents, state, scratch);
+    const state = await readUnlocked(git, { scratch, store: false });
+    const plan = await planRestore(git, { id, contents }, state, scratch);
     const { staged, unstaged, untracked } = state;
     return {
       present: { staged, unstaged, untracked },
@@ -139,16 +154,6 @@ export type RestoreRequest = {
 
 export type RestoreResult = Pick<RestorePreview, "written" | "removed" | "kept">;
 
-/** Takes the lock that every Git command takes to change the index. */
-async function takeLock(gitDir: string): Promise<fs.FileHandle> {
-  try {
-    return await fs.open(lockOf(gitDir), "wx");
-  } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") throw refuse("locked");
-    throw error;
-  }
-}
-
 /** The checkpoint's index, with the file times of the files that are there now. */
 async function buildIndex(git: CheckpointGit, plan: RestorePlan, scratch: string): Promise<string> {
   const index = path.join(scratch, "new-index");
@@ -168,24 +173,6 @@ async function buildIndex(git: CheckpointGit, plan: RestorePlan, scratch: string
   return index;
 }
 
-/** Writes the new index into the lock and puts the lock in the index's place, as Git does. */
-async function commitIndex(gitDir: string, lock: fs.FileHandle, from: string): Promise<void> {
-  const index = path.join(gitDir, "index");
-  const { mtimeMs } = await fs.stat(from);
-  const mode = await fs.stat(index).then(
-    (stat) => stat.mode & 0o777,
-    () => null
-  );
-  await lock.writeFile(await fs.readFile(from));
-  if (mode !== null && process.platform !== "win32") await lock.chmod(mode);
-  // Not newer than when the files were read, or Git would trust a file changed since.
-  const seconds = Math.floor(mtimeMs / 1000);
-  await lock.utimes(seconds, seconds);
-  await lock.sync();
-  await lock.close();
-  await replace(lockOf(gitDir), index);
-}
-
 /**
  * Puts a checkpoint back, after the present state was saved under `safetyId`.
  * Until the new index is in place every step can be undone, and an error means
@@ -200,14 +187,13 @@ export function restoreCheckpoint(
   const { gitDir } = git.folders;
   return withScratch(async (scratch) => {
     const lock = await takeLock(gitDir);
-    let isDone = false;
     try {
       const { saved, contents } = await open(git, id);
       const state = await readState(git, { scratch, store: true });
       if (saved.tree !== shown.tree || fingerprintOf(state) !== shown.state) {
         throw refuse("changed");
       }
-      const plan = await planRestore(git, contents, state, scratch);
+      const plan = await planRestore(git, { id, contents }, state, scratch);
       await storeCheckpoint(git, state, scratch, {
         id: safetyId,
         origin: "restore",
@@ -215,11 +201,12 @@ export function restoreCheckpoint(
         absent: plan.writes.map((file) => file.path).filter((file) => !state.files.has(file))
       });
 
+      await lock.mark(safetyId);
+
       const applier = createApplier(git, state, safetyId);
       try {
         await applier.apply(plan);
-        await commitIndex(gitDir, lock, await buildIndex(git, plan, scratch));
-        isDone = true;
+        await lock.commit(await buildIndex(git, plan, scratch));
       } catch (error: unknown) {
         await applier.undo(error);
         throw error;
@@ -228,10 +215,7 @@ export function restoreCheckpoint(
       const { writes, removes, kept } = plan;
       return { written: writes.length, removed: removes.length, kept: kept.length };
     } finally {
-      if (!isDone) {
-        await lock.close().catch(() => undefined);
-        await fs.rm(lockOf(gitDir), { force: true });
-      }
+      await lock.release();
     }
   });
 }
@@ -243,5 +227,6 @@ export async function deleteCheckpoint(
   tree: string
 ): Promise<void> {
   const git = createCheckpointGit(context);
-  await git.write(["update-ref", "-d", `${CHECKPOINT_REFS}${id}`, tree]);
+  // Never the branch that a symbolic ref of this name leads to.
+  await git.write(["update-ref", "--no-deref", "-d", `${CHECKPOINT_REFS}${id}`, tree]);
 }

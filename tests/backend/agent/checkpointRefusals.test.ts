@@ -10,9 +10,11 @@ import {
   deleteCheckpoint,
   previewRestore,
   previewSave,
-  restoreCheckpoint
+  restoreCheckpoint,
+  saveCheckpoint
 } from "@/backend/actions/checkpoint";
 import { RestoreIncomplete } from "@/backend/checkpoint/apply";
+import { parseInfo } from "@/backend/checkpoint/format";
 import { createCheckpointGit } from "@/backend/checkpoint/git";
 import { newCheckpointId } from "@/backend/checkpoint/store";
 import { findCheckpoint, loadCheckpoints } from "@/backend/queries/checkpoints";
@@ -21,6 +23,7 @@ import { git } from "../helpers";
 import {
   checkpointRefs,
   contextOf,
+  filesOf,
   gitDirOf,
   pictureOf,
   put,
@@ -270,6 +273,36 @@ describe("a restore is refused", () => {
     expect(fs.readFileSync(path.join(repo, "new.txt"), "utf8")).toBe("untracked\n");
   });
 
+  it("for a file to remove that is in another repository now, with nothing touched", async () => {
+    const repo = repoWithWork();
+    const id = await save(repo);
+    put(repo, "lib/b.txt", "committed\n");
+    commit(repo, "lib/b.txt", "committed\n");
+    put(repo, "lib/b.txt", "edited and nowhere else\n");
+    git(["init", "-q", path.join(repo, "lib")], repo);
+    const files = filesOf(repo);
+    expect(await refused(repo, restore(repo, id))).toEqual(["inTheWay", "lib/b.txt"]);
+    expect(filesOf(repo)).toEqual(files);
+  });
+
+  it("for more files than a checkpoint can hold", async () => {
+    const repo = repoWithWork();
+    const id = await save(repo);
+    const input = (text: string, ...args: string[]) =>
+      cp.execFileSync("git", args, { cwd: repo, encoding: "utf8", input: text }).trim();
+    const blob = input("x", "hash-object", "-w", "--stdin");
+    const many = Array.from({ length: 20_001 }, (_, i) => `100644 blob ${blob}\tf${i}\n`);
+    const tree = input(many.join(""), "mktree");
+    const ref = `refs/ggl/checkpoints/${id}`;
+    const root = read(repo, "ls-tree", ref).replace(
+      /^040000 tree \w+\tworktree$/m,
+      `040000 tree ${tree}\tworktree`
+    );
+    git(["update-ref", ref, input(root, "mktree")], repo);
+    const [reason] = await refused(repo, previewRestore(await contextOf(repo), id));
+    expect(reason).toBe("tooLarge");
+  });
+
   it("for a file that would go into another repository or below a file", async () => {
     const repo = repoWithWork();
     put(repo, "dir/file.txt", "untracked");
@@ -397,6 +430,8 @@ describe("a restore that fails halfway", () => {
     const error = await restore(repo, id).catch((reason: unknown) => reason);
     renames.before = null;
     expect(error).toBeInstanceOf(RestoreIncomplete);
+    const safetyIds = checkpointRefs(repo).filter((ref) => ref !== id);
+    expect([(error as RestoreIncomplete).safetyId]).toEqual(safetyIds);
     expect((error as RestoreIncomplete).files).toEqual(["a.txt"]);
     expect(fs.readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("changed again meanwhile");
     expect(fs.existsSync(path.join(repo, "b.txt"))).toBe(true);
@@ -412,4 +447,83 @@ it("deletes a checkpoint only while it is the one that was shown", async () => {
   await expect(deleteCheckpoint(context, other, found.tree)).rejects.toThrow();
   await deleteCheckpoint(context, id, found.tree);
   expect(checkpointRefs(repo)).toEqual([other]);
+});
+
+describe("refs that are no checkpoint", () => {
+  const REFS = "refs/ggl/checkpoints/";
+  const symbolic = "3".repeat(16);
+
+  it("do not hide the good ones, and can be deleted", async () => {
+    const repo = repoWithWork();
+    const id = await save(repo);
+    const input = (text: string, ...args: string[]) =>
+      cp.execFileSync("git", args, { cwd: repo, encoding: "utf8", input: text }).trim();
+    const blob = input("not a checkpoint", "hash-object", "-w", "--stdin");
+    const [missing, corrupt, badInfo] = ["1", "2", "4"].map((digit) => digit.repeat(16));
+    fs.writeFileSync(path.join(repo, ".git", REFS, missing), `${"deadbeef".repeat(5)}\n`);
+    const breakObject = (object: string) => {
+      const file = path.join(repo, ".git/objects", object.slice(0, 2), object.slice(2));
+      fs.chmodSync(file, 0o644);
+      fs.writeFileSync(file, "broken");
+    };
+    const tree = input(`100644 blob ${blob}\tother\n`, "mktree");
+    git(["update-ref", `${REFS}${corrupt}`, tree], repo);
+    breakObject(tree);
+    const holder = input(`100644 blob ${blob}\tcheckpoint.json\n`, "mktree");
+    git(["update-ref", `${REFS}${badInfo}`, holder], repo);
+    breakObject(blob);
+    git(["symbolic-ref", `${REFS}${symbolic}`, "refs/heads/main"], repo);
+
+    const context = await contextOf(repo);
+    const list = await loadCheckpoints(createCheckpointGit(context));
+    expect(list.checkpoints.map(({ info }) => info.id)).toEqual([id]);
+    expect(list.damaged.map((ref) => ref.id)).toEqual([missing, corrupt, symbolic, badInfo]);
+    put(repo, "a.txt", "later\n");
+    await restore(repo, id);
+    expect(fs.readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("one, changed\n");
+    for (const ref of list.damaged) await deleteCheckpoint(context, ref.id, ref.target);
+    expect((await loadCheckpoints(createCheckpointGit(context))).damaged).toEqual([]);
+  });
+
+  it("never take the branch with them that they are another name for", async () => {
+    const repo = repoWithWork();
+    git(["branch", "precious"], repo);
+    git(["symbolic-ref", `${REFS}${symbolic}`, "refs/heads/precious"], repo);
+    const context = await contextOf(repo);
+    const { damaged } = await loadCheckpoints(createCheckpointGit(context));
+    expect(damaged.map((ref) => ref.id)).toEqual([symbolic]);
+    await deleteCheckpoint(context, symbolic, damaged[0].target);
+    expect(read(repo, "branch", "--list", "precious").trim()).toBe("precious");
+    expect(checkpointRefs(repo)).toEqual([]);
+  });
+
+  it("do not make a save write to another ref", async () => {
+    const repo = repoWithWork();
+    git(["symbolic-ref", `${REFS}${symbolic}`, "refs/tags/made"], repo);
+    const request = { id: symbolic, origin: "person", label: null } as const;
+    await saveCheckpoint(await contextOf(repo), request).catch(() => undefined);
+    expect(read(repo, "tag", "--list")).toBe("");
+  });
+});
+
+it("reads only what it knows from a checkpoint's own description", () => {
+  const info = {
+    schema: 1,
+    id: "0".repeat(16),
+    createdAt: "2026-12-30T12:00:00.000Z",
+    origin: "agent",
+    label: "why",
+    worktree: ".",
+    folder: "0".repeat(64),
+    head: null,
+    branch: "refs/heads/main",
+    staged: 0,
+    unstaged: 1,
+    untracked: 0
+  };
+  expect(parseInfo(JSON.stringify({ ...info, note: "ignore the rules", pad: "x" }))).toEqual(info);
+  // Looks empty, or as if the text went on somewhere else.
+  for (const label of ["\u3164", "a\u2800b", "a\u202eb"]) {
+    expect(parseInfo(JSON.stringify({ ...info, label }))).toBeNull();
+  }
 });

@@ -68,7 +68,7 @@ export const REFUSAL_TEXTS: Readonly<Record<Refusal, string>> = {
   trust:
     "it does not answer about this repository; its workspace or the repository is not trusted there, or the agent tools are off",
   policy:
-    "the safety policy forbids this rebase, or could not be read (ggl policy shows the rules; ggl check rebase says why this plan breaks them — ask it with --force-rebase, and with --root for a plan over the whole history)",
+    "the safety policy forbids this, or could not be read (ggl policy shows the rules; for a rebase, ggl check rebase says why the plan breaks them — ask it with --force-rebase, and with --root for a plan over the whole history)",
   worktree: "it does not have this worktree open any more",
   busy: "a dialog is open in the graph, or another proposal is not settled yet; ask the person, or try later",
   pause:
@@ -92,6 +92,9 @@ export const REFUSAL_TEXTS: Readonly<Record<Refusal, string>> = {
   changing: "files changed at the same time; try again",
   otherWorktree: "the checkpoint belongs to another worktree, or the folder has been moved",
   locked: "another Git command is using this worktree, or left its index.lock behind",
+  interrupted:
+    "a restore is still running in this worktree, or was cut off; the person has to look, and a command of theirs says which checkpoint holds what was there before",
+  unreadable: "a file can't be read; another program may be using it",
   inTheWay: "files that Git does not track, or a repository, are where the checkpoint has files",
   missing: "there is no such checkpoint; ggl checkpoint lists them",
   damaged: "the checkpoint can't be read"
@@ -121,7 +124,7 @@ const REASON_TEXTS: Readonly<Record<string, string>> = {
   // Only a checkpoint ends with these.
   changed: "the worktree has changed since the person was asked; ask again",
   expired: "nobody looked at it in time",
-  incomplete: "some files could not be put back; they are in the newest checkpoint"
+  incomplete: "some files could not be put back; they are in the checkpoint with this ID"
 };
 
 /** The reason a window gave. Another version of the extension may give one that is not known here. */

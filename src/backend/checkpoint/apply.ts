@@ -2,37 +2,42 @@
 
 /**
  * Writes and removes the files of a restore, and takes it all back when one of
- * them fails. Every file is looked at again right before it is touched: one
- * that is not what the present state's checkpoint holds is left alone, and the
- * restore ends.
+ * them fails. Every file is read again right before it is touched: one whose
+ * bytes are not what the present state's checkpoint holds is left alone, and
+ * the restore ends.
  */
 
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
-import { signatureAt, statOf } from "./disk";
-import { blobId, CheckpointRefused, toCrlf } from "./format";
+import { type DiskFile, idOnDisk, LINK, linkTarget, readable, signatureAt, statOf } from "./disk";
+import { blobId, CheckpointRefused, temporaryName, toCrlf } from "./format";
 import { blobSizes, type CheckpointGit, readBlobs } from "./git";
 import type { RestorePlan, Target } from "./plan";
-import { type DiskFile, LINK, type WorktreeState } from "./state";
-import { executable } from "./store";
+import type { WorktreeState } from "./state";
 
 /** Files were changed and could not all be put back. */
 export class RestoreIncomplete extends Error {
   /** The files that are not as they were. */
   readonly files: readonly string[];
+  /** The checkpoint that has them. */
+  readonly safetyId: string;
 
-  constructor(files: readonly string[], cause: unknown) {
-    super("the restore failed, and some files could not be put back", { cause });
+  constructor(files: readonly string[], safetyId: string, cause: unknown) {
+    super(`the restore failed, and some files are only in checkpoint ${safetyId}`, { cause });
     this.name = "RestoreIncomplete";
     this.files = files;
+    this.safetyId = safetyId;
   }
 }
+
+/** What a file has to be for it to be replaced or removed. */
+type Expected = Pick<DiskFile, "mode" | "raw" | "signature" | "size">;
 
 /** One step that was carried out. */
 type Step =
   | { did: "removed"; file: DiskFile }
-  | { did: "wrote"; path: string; signature: string; before: DiskFile | null }
+  | { did: "wrote"; path: string; now: Expected; before: DiskFile | null }
   | { did: "made"; folder: string }
   | { did: "unmade"; folder: string };
 
@@ -55,11 +60,13 @@ export async function replace(from: string, to: string): Promise<void> {
   await fs.rename(from, to);
 }
 
+/** Only this user can read it, until it has the bits that it is to have. */
+const PRIVATE = 0o600;
+
 async function setPermissions(file: string, like: Target | DiskFile): Promise<void> {
   if (process.platform === "win32") return;
-  const usual = (await fs.stat(file)).mode & 0o777;
-  const wanted = like.permissions ?? (like.mode === "100755" ? executable(usual) : usual);
-  if (wanted !== usual) await fs.chmod(file, wanted);
+  // A checkpoint that was made on Windows has none.
+  await fs.chmod(file, like.permissions ?? (like.mode === "100755" ? 0o755 : 0o644));
 }
 
 /** The folders above a path, the outermost first. */
@@ -96,39 +103,52 @@ export function createApplier(git: CheckpointGit, state: WorktreeState, id: stri
   }
 
   /**
-   * Puts bytes at a path in one step, so that nobody reads half a file.
-   * `expected` is the signature of what it replaces, or null for nothing.
+   * Refuses a file that is not what is known of it, or that is there when there
+   * should be none. The bytes count: an edit can leave the size and the times
+   * as they were. The signature comes last, so that it is of what was read.
    */
+  async function expect(file: string, expected: Expected | null): Promise<void> {
+    const isSame =
+      expected === null ||
+      (await readable(file, async () => {
+        const { mode, raw, size } = expected;
+        if (mode !== LINK) return (await idOnDisk(at(file), size, raw)) === raw;
+        const stat = await statOf(at(file));
+        return stat?.isSymbolicLink() && blobId(await linkTarget(at(file)), raw) === raw;
+      }));
+    if (!isSame || (await signatureAt(at(file))) !== (expected?.signature ?? null)) {
+      throw new CheckpointRefused("changing", [file]);
+    }
+  }
+
+  /** Puts bytes at a path in one step, so that nobody reads half a file. */
   async function put(
     file: string,
     bytes: Buffer,
     like: Target | DiskFile,
-    expected: string | null
-  ): Promise<string> {
-    const beside = path.join(path.dirname(at(file)), `.ggl-${id}-${temporary++}`);
+    expected: Expected | null
+  ): Promise<Expected> {
+    const beside = path.join(path.dirname(at(file)), temporaryName(id, temporary++));
     try {
       if (like.mode === LINK) {
         const target = process.platform === "win32" ? bytes.toString("utf8") : bytes;
         await fs.symlink(target, beside);
       } else {
-        await fs.writeFile(beside, bytes, { flag: "wx" });
+        await fs.writeFile(beside, bytes, { flag: "wx", mode: PRIVATE });
         await setPermissions(beside, like);
       }
-      if ((await signatureAt(at(file))) !== expected) {
-        throw new CheckpointRefused("changing", [file]);
-      }
+      await expect(file, expected);
       await replace(beside, at(file));
     } catch (error: unknown) {
       await fs.rm(beside, { force: true }).catch(() => undefined);
       throw error;
     }
-    return (await signatureAt(at(file))) ?? "";
+    const signature = (await signatureAt(at(file))) ?? "";
+    return { mode: like.mode, raw: like.raw, size: bytes.length, signature };
   }
 
   async function remove(file: DiskFile): Promise<void> {
-    if ((await signatureAt(at(file.path))) !== file.signature) {
-      throw new CheckpointRefused("changing", [file.path]);
-    }
+    await expect(file.path, file);
     await fs.unlink(at(file.path));
     steps.push({ did: "removed", file });
   }
@@ -140,8 +160,8 @@ export function createApplier(git: CheckpointGit, state: WorktreeState, id: stri
     const stat = await statOf(at(target.path));
     if (stat?.isDirectory()) await removeEmpty(target.path);
     const before = state.files.get(target.path) ?? null;
-    const signature = await put(target.path, bytes, target, before?.signature ?? null);
-    steps.push({ did: "wrote", path: target.path, signature, before });
+    const now = await put(target.path, bytes, target, before);
+    steps.push({ did: "wrote", path: target.path, now, before });
   }
 
   /** The bytes a file had, from the checkpoint of the present state. */
@@ -164,9 +184,9 @@ export function createApplier(git: CheckpointGit, state: WorktreeState, id: stri
       await fs.mkdir(path.dirname(at(step.file.path)), { recursive: true });
       await put(step.file.path, await bytesOf(step.file), step.file, null);
     } else if (step.before !== null) {
-      await put(step.path, await bytesOf(step.before), step.before, step.signature);
+      await put(step.path, await bytesOf(step.before), step.before, step.now);
     } else {
-      if ((await signatureAt(at(step.path))) !== step.signature) throw new Error("it has changed");
+      await expect(step.path, step.now);
       await fs.unlink(at(step.path));
     }
   }
@@ -194,7 +214,7 @@ export function createApplier(git: CheckpointGit, state: WorktreeState, id: stri
           if (step.did === "wrote") failed.push(step.path);
         }
       }
-      if (failed.length > 0) throw new RestoreIncomplete(failed, cause);
+      if (failed.length > 0) throw new RestoreIncomplete(failed, id, cause);
     },
 
     /** Folders that a removed file leaves empty go too, as they do with Git. */

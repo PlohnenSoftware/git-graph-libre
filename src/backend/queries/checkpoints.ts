@@ -25,12 +25,18 @@ export type CheckpointList = {
   damaged: { id: string; target: string }[];
 };
 
-type Ref = { id: string; target: string; type: string };
+type Ref = {
+  id: string;
+  target: string;
+  /** The ref that this one is another name for. A checkpoint is never one. */
+  symbolicFor: string;
+};
 
+/** Without the kind of what a ref leads to: Git would give up at the first one that is not there. */
 async function readRefs(git: CheckpointGit, id = ""): Promise<Ref[]> {
   const output = await git.read([
     "for-each-ref",
-    "--format=%(refname) %(objectname) %(objecttype)",
+    "--format=%(refname) %(objectname) %(symref)",
     `${CHECKPOINT_REFS}${id}`
   ]);
   return output
@@ -38,8 +44,8 @@ async function readRefs(git: CheckpointGit, id = ""): Promise<Ref[]> {
     .split("\n")
     .filter(Boolean)
     .map((line) => {
-      const [name, target, type] = line.split(" ");
-      return { id: name.slice(CHECKPOINT_REFS.length), target, type };
+      const [name, target, symbolicFor] = line.split(" ");
+      return { id: name.slice(CHECKPOINT_REFS.length), target, symbolicFor };
     });
 }
 
@@ -69,22 +75,31 @@ async function partsOf(git: CheckpointGit, tree: string): Promise<Parts | null> 
   return { info, details, index, worktree };
 }
 
+/** The kind and size of many objects, or null for one that can't be read. */
+async function kindsOf(git: CheckpointGit, names: readonly string[]) {
+  if (names.length === 0) return [];
+  const input = names.map((name) => `${name}\n`).join("");
+  const lines = decode(await git.read(["cat-file", "--batch-check"], { input })).split("\n");
+  return names.map((_name, i) => {
+    const [id, type, size] = lines[i].split(" ");
+    return size === undefined ? null : { id, type, size: Number(size) };
+  });
+}
+
 /** The `checkpoint.json` of many trees, by tree. Asks Git once for all of them. */
 async function readInfos(
   git: CheckpointGit,
   trees: readonly string[]
 ): Promise<Map<string, CheckpointInfo | null>> {
   const infos = new Map<string, CheckpointInfo | null>();
-  if (trees.length === 0) return infos;
-  const checked = decode(
-    await git.read(["cat-file", "--batch-check"], {
-      input: trees.map((tree) => `${tree}:${INFO_FILE}\n`).join("")
-    })
-  ).split("\n");
+  const kinds = await kindsOf(
+    git,
+    trees.map((tree) => `${tree}:${INFO_FILE}`)
+  );
   const blobs = trees.flatMap((tree, i) => {
-    const [id, type, size] = checked[i].split(" ");
-    if (type !== "blob" || Number(size) > INFO_LIMIT_BYTES) return [];
-    return [{ id, size: Number(size), tree }];
+    const kind = kinds[i];
+    if (kind?.type !== "blob" || kind.size > INFO_LIMIT_BYTES) return [];
+    return [{ id: kind.id, size: kind.size, tree }];
   });
   for await (const { item, bytes } of readBlobs(git, blobs)) {
     infos.set(item.tree, parseInfo(bytes.toString("utf8")));
@@ -92,15 +107,40 @@ async function readInfos(
   return infos;
 }
 
-async function withInfos(git: CheckpointGit, refs: readonly Ref[]): Promise<CheckpointList> {
-  const trees = refs.filter(({ type }) => type === "tree").map(({ target }) => target);
-  const infos = await readInfos(git, [...new Set(trees)]);
-  const list: CheckpointList = { checkpoints: [], damaged: [] };
-  for (const { id, target } of refs) {
-    const info = infos.get(target);
-    if (info?.id === id) list.checkpoints.push({ info, tree: target });
-    else list.damaged.push({ id, target });
+/** One damaged object makes Git give up on all of them, so then each is asked for alone. */
+async function readEachInfo(git: CheckpointGit, trees: readonly string[]) {
+  try {
+    return await readInfos(git, trees);
+  } catch (error: unknown) {
+    if (trees.length < 2) return new Map<string, CheckpointInfo | null>();
+    const infos = new Map<string, CheckpointInfo | null>();
+    let read = 0;
+    for (const tree of trees) {
+      const [found] = await readEachInfo(git, [tree]);
+      if (found === undefined) continue;
+      infos.set(...found);
+      read++;
+    }
+    // Not even one: that is Git, and not a checkpoint.
+    if (read === 0) throw error;
+    return infos;
   }
+}
+
+async function withInfos(git: CheckpointGit, refs: readonly Ref[]): Promise<CheckpointList> {
+  const kinds = await kindsOf(
+    git,
+    refs.map(({ target }) => target)
+  );
+  const isTree = (ref: Ref, i: number) => ref.symbolicFor === "" && kinds[i]?.type === "tree";
+  const trees = new Set(refs.filter(isTree).map(({ target }) => target));
+  const infos = await readEachInfo(git, [...trees]);
+  const list: CheckpointList = { checkpoints: [], damaged: [] };
+  refs.forEach((ref, i) => {
+    const info = isTree(ref, i) ? infos.get(ref.target) : null;
+    if (info?.id === ref.id) list.checkpoints.push({ info, tree: ref.target });
+    else list.damaged.push({ id: ref.id, target: ref.target });
+  });
   list.checkpoints.sort((a, b) => (a.info.createdAt < b.info.createdAt ? 1 : -1));
   return list;
 }

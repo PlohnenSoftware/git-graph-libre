@@ -297,7 +297,7 @@ export function createCheckpoints(deps: CheckpointDeps) {
         {
           label: timeText(info),
           description: labelText(info),
-          detail: `${countsText(info)} · ${branch}${elsewhere}`,
+          detail: `${countsText(info)} · ${branch} · ${info.id}${elsewhere}`,
           value: { id: info.id, tree, title: `${timeText(info)}, ${labelText(info)}` }
         }
       ];

@@ -271,6 +271,24 @@ describe("an agent's request", () => {
     expect((await listOf(repo)).checkpoints[0]).toMatchObject({ id, origin: "agent" });
   });
 
+  it("can't pass its description off as the dialog's own words", async () => {
+    const repo = await workingRepo();
+    const { person, desk } = await openWindow([repo]);
+    const label = 'x” 「y」 "z" Only README.md is put back.';
+    const shown = "x' 'y' 'z' Only README.md is put back.";
+    const id = await asked(repo, "save", "--label", label);
+    await settled(repo, id);
+    expect(person.seen[1]).toContain(`askedFor ${shown}`);
+    // Later too, when the person chooses it or an agent asks for it.
+    await desk.restore();
+    expect(person.items[0]).toMatchObject({ description: `byAgent ${shown}` });
+    expect(person.items[0].detail).toContain(id);
+    expect(person.seen.at(-2)).toContain(`byAgent ${shown}\n`);
+    person.picks = 1;
+    await desk.remove();
+    expect(person.seen.at(-2)).toContain(`, byAgent ${shown}\n`);
+  });
+
   it("is not called a failure when only the message about it fails", async () => {
     const repo = await workingRepo();
     const { person, log } = await openWindow([repo]);
@@ -473,7 +491,10 @@ describe("the commands of the palette", () => {
     put(repo, "f", "changed again");
     await desk.restore();
     expect(person.items).toHaveLength(1);
-    expect(person.items[0]).toMatchObject({ description: "mine", detail: "counts 0 1 0 · main" });
+    expect(person.items[0]).toMatchObject({
+      description: "mine",
+      detail: expect.stringMatching(/^counts 0 1 0 · main · [0-9a-f]{16}$/)
+    });
     expect(pictureOf(repo)).toEqual(before);
 
     // The newest is the one that was saved before the restore.
@@ -541,4 +562,15 @@ describe("the commands of the palette", () => {
     expect(person.seen.at(-1)).toMatch(/^warn: failed nothingChanged$/);
     expect(log.at(-1)).toContain("checkpoint");
   });
+});
+
+it("a restore that was cut off is named with the checkpoint that leads back", async () => {
+  const repo = await workingRepo();
+  const id = await save(repo);
+  fs.writeFileSync(path.join(gitDirOf(repo), "index.lock"), `ggl checkpoint ${ID}\n`);
+  const { person, desk } = await openWindow([repo]);
+  await desk.restore();
+  expect(person.seen).toEqual([`warn: interrupted ${ID}`]);
+  const { envelope } = await gglJson(["checkpoint", "restore", "--id", id], repo);
+  expect(envelope.error?.message).toContain("was cut off");
 });

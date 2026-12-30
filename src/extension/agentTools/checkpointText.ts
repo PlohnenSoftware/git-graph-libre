@@ -19,7 +19,7 @@ export type ClickRefusal =
 /** File names in one message; more would push its buttons away. */
 const NAMED_FILES = 5;
 
-function reasonText(reason: ClickRefusal): string {
+function reasonText(reason: Exclude<ClickRefusal, "interrupted">): string {
   switch (reason) {
     case "conflicts":
       return l10n.t("agentTools.checkpoint.conflicts");
@@ -43,6 +43,8 @@ function reasonText(reason: ClickRefusal): string {
       return l10n.t("rebase.preflightInProgress");
     case "locked":
       return l10n.t("agentTools.checkpoint.locked");
+    case "unreadable":
+      return l10n.t("agentTools.checkpoint.unreadable");
     case "inTheWay":
       return l10n.t("agentTools.checkpoint.inTheWay");
     case "missing":
@@ -68,6 +70,13 @@ function reasonText(reason: ClickRefusal): string {
 export const plain = (text: string) =>
   visible(text).replaceAll("](", "] (").replaceAll("$(", "$ (");
 
+/** Every mark that could end a quotation early, and let the rest pass for the dialog's own words. */
+const QUOTES =
+  /["\u00ab\u00bb\u2018-\u201f\u2039\u203a\u2033\u2036\u300a-\u300f\u301d-\u301f\uff02]/g;
+
+/** Somebody's words, for a text that puts them in quotation marks. */
+const quotable = (text: string) => plain(text).replace(QUOTES, "'");
+
 function named(text: string, files: readonly string[]): string {
   if (files.length === 0) return text;
   const more = files.length > NAMED_FILES ? ", …" : "";
@@ -75,13 +84,14 @@ function named(text: string, files: readonly string[]): string {
 }
 
 export function refusalText(reason: ClickRefusal, files: readonly string[] = []): string {
+  if (reason === "interrupted") return l10n.t("agentTools.checkpoint.interrupted", files[0] ?? "");
   return `${named(reasonText(reason), files)} ${l10n.t("agentTools.checkpoint.nothingChanged")}`;
 }
 
 export function errorText(error: unknown): string {
   if (error instanceof CheckpointRefused) return refusalText(error.reason, error.files);
   if (error instanceof RestoreIncomplete) {
-    return named(l10n.t("agentTools.checkpoint.incomplete"), error.files);
+    return named(l10n.t("agentTools.checkpoint.incomplete", error.safetyId), error.files);
   }
   return `${l10n.t("agentTools.checkpoint.failed")} ${l10n.t("agentTools.checkpoint.nothingChanged")}`;
 }
@@ -94,7 +104,11 @@ export function timeText(info: CheckpointInfo): string {
 }
 
 export function labelText({ label, origin }: CheckpointInfo): string {
-  if (label !== null) return plain(label);
+  if (label !== null) {
+    return origin === "agent"
+      ? l10n.t("agentTools.checkpoint.byAgent", quotable(label))
+      : plain(label);
+  }
   return origin === "restore"
     ? l10n.t("agentTools.checkpoint.beforeRestore")
     : l10n.t("agentTools.checkpoint.unnamed");
@@ -113,7 +127,7 @@ function askedText(asked: AskedBy): string[] {
   return [
     asked.label === null
       ? l10n.t("agentTools.checkpoint.asked")
-      : l10n.t("agentTools.checkpoint.askedFor", plain(asked.label))
+      : l10n.t("agentTools.checkpoint.askedFor", quotable(asked.label))
   ];
 }
 
@@ -124,6 +138,7 @@ export function saveDetail(preview: SavePreview, unsaved: number, asked: AskedBy
     ...(preview.nested > 0 ? [l10n.t("agentTools.checkpoint.nested", preview.nested)] : []),
     ...(unsaved > 0 ? [l10n.t("agentTools.checkpoint.editors", unsaved)] : []),
     l10n.t("agentTools.checkpoint.saveScope"),
+    l10n.t("agentTools.checkpoint.stays"),
     l10n.t("agentTools.checkpoint.mirror")
   ].join("\n");
 }

@@ -2,9 +2,28 @@
 
 /** What is on disk in a worktree. Links are looked at and never followed. */
 
-import type { BigIntStats } from "node:fs";
+import { createHash } from "node:crypto";
+import { type BigIntStats, constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+
+import { CheckpointRefused } from "./format";
+
+export const LINK = "120000";
+
+export type DiskFile = {
+  path: string;
+  mode: "100644" | "100755" | typeof LINK;
+  size: number;
+  /** See {@link signatureOf}. */
+  signature: string;
+  /** Permission bits; null where there are none. */
+  permissions: number | null;
+  /** The ID of a blob with the bytes on disk. */
+  raw: string;
+  /** The blob that has them with LF, when they have CRLF and that is all that differs. */
+  lf: string | null;
+};
 
 /** Files looked at or read at the same time. */
 const PARALLEL = 32;
@@ -82,4 +101,47 @@ export function diskOf(root: string): Disk {
 export async function linkTarget(file: string): Promise<Buffer> {
   if (process.platform !== "win32") return fs.readlink(file, { encoding: "buffer" });
   return Buffer.from((await fs.readlink(file)).replaceAll("\\", "/"));
+}
+
+const PIECE_BYTES = 256 * 1024;
+/** Without following a link that has just come there, or waiting for a pipe. Not on Windows. */
+const READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+
+/**
+ * The ID of the blob that has the bytes of a file, in the format of `like`, or
+ * null when the file does not have `size` bytes. Reads it piece by piece.
+ */
+export async function idOnDisk(file: string, size: number, like: string): Promise<string | null> {
+  const handle = await fs.open(file, READ_FLAGS);
+  try {
+    const hash = createHash(like.length === 40 ? "sha1" : "sha256").update(`blob ${size}\0`);
+    // One more, to notice a file that has grown.
+    const piece = Buffer.allocUnsafe(Math.min(PIECE_BYTES, size + 1));
+    let length = 0;
+    for (;;) {
+      const { bytesRead } = await handle.read(piece, 0, piece.length, null);
+      if (bytesRead === 0) return length === size ? hash.digest("hex") : null;
+      length += bytesRead;
+      if (length > size) return null;
+      hash.update(piece.subarray(0, bytesRead));
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+/** Reads a file, and names it when it can't be read or is not there any more. */
+export async function readable<T>(file: string, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error: unknown) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (["EACCES", "EBUSY", "EPERM"].includes(code ?? "")) {
+      throw new CheckpointRefused("unreadable", [file]);
+    }
+    if (["ENOENT", "ENOTDIR", "ELOOP"].includes(code ?? "")) {
+      throw new CheckpointRefused("changing", [file]);
+    }
+    throw error;
+  }
 }

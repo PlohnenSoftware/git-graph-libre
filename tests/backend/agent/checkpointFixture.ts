@@ -11,6 +11,7 @@ import { previewRestore, restoreCheckpoint, saveCheckpoint } from "@/backend/act
 import { CheckpointRefused } from "@/backend/checkpoint/format";
 import type { CheckpointContext } from "@/backend/checkpoint/git";
 import { newCheckpointId } from "@/backend/checkpoint/store";
+import type { GitCommandRecorder } from "@/backend/utils/gitRunner";
 import { foldersOf } from "@/extension/agentTools/worktreeFolders";
 
 import { gitPath } from "../helpers";
@@ -19,10 +20,23 @@ export function read(repo: string, ...args: string[]): string {
   return cp.execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: "pipe" });
 }
 
-export async function contextOf(repo: string): Promise<CheckpointContext> {
+export async function contextOf(
+  repo: string,
+  record?: GitCommandRecorder
+): Promise<CheckpointContext> {
   const folders = await foldersOf(repo);
   if (folders === null) throw new Error("not a repository");
-  return { folders, binary: resolveGitBinary("git"), timeoutMs: 60_000 };
+  return { folders, binary: resolveGitBinary("git"), record, timeoutMs: 60_000 };
+}
+
+/** Does something once, right after Git has looked at the worktree. */
+export function afterStatus(act: () => void): GitCommandRecorder {
+  let isDone = false;
+  return ({ label }) => {
+    if (isDone || label !== "checkpoint.status") return;
+    isDone = true;
+    act();
+  };
 }
 
 export function put(repo: string, file: string, content: string | Buffer): void {
@@ -67,16 +81,20 @@ export const checkpointRefs = (repo: string) =>
     .split("\n")
     .filter(Boolean);
 
-export async function save(repo: string, label: string | null = null): Promise<string> {
+export async function save(
+  repo: string,
+  label: string | null = null,
+  record?: GitCommandRecorder
+): Promise<string> {
   const id = newCheckpointId();
-  await saveCheckpoint(await contextOf(repo), { id, origin: "person", label });
+  await saveCheckpoint(await contextOf(repo, record), { id, origin: "person", label });
   return id;
 }
 
 /** The preview and the click, as the dialog does them. */
-export async function restore(repo: string, id: string) {
-  const context = await contextOf(repo);
-  const { shown, ...preview } = await previewRestore(context, id);
+export async function restore(repo: string, id: string, record?: GitCommandRecorder) {
+  const { shown, ...preview } = await previewRestore(await contextOf(repo), id);
+  const context = await contextOf(repo, record);
   const safetyId = newCheckpointId();
   const result = await restoreCheckpoint(context, { id, shown, safetyId });
   return { preview, result, safetyId };

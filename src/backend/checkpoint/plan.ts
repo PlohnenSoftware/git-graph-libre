@@ -7,10 +7,12 @@ import * as path from "node:path";
 
 import type { CheckpointContents } from "@/backend/queries/checkpoints";
 
-import { diskOf, inParallel, linkTarget, statOf } from "./disk";
-import { blobId, CheckpointRefused } from "./format";
+import { refuseTooLarge } from "./contents";
+import { type DiskFile, diskOf, inParallel, LINK, linkTarget, statOf } from "./disk";
+import { blobId, CheckpointRefused, isTemporaryOf } from "./format";
 import { blobSizes, type CheckpointGit, records } from "./git";
-import { type DiskFile, LINK, SUBMODULE, type WorktreeState } from "./state";
+import { SUBMODULE, type WorktreeState } from "./state";
+import { bitsFor } from "./store";
 
 /** A file as the checkpoint has it. */
 export type Target = Pick<DiskFile, "path" | "mode" | "raw" | "lf" | "permissions"> & {
@@ -78,20 +80,40 @@ async function targetsOf(
     const blobSize = sizes.get(id);
     if (blobSize === undefined || !isPlainPath(file)) throw new CheckpointRefused("damaged");
     const raw = details.crlf.get(file);
+    const { usual } = details;
+    const hasBits = usual !== null && mode !== LINK;
     return {
       path: file,
       mode: mode as Target["mode"],
       raw: raw ?? id,
       lf: raw === undefined ? null : id,
-      permissions: details.modes.get(file) ?? null,
+      permissions: hasBits ? (details.modes.get(file) ?? bitsFor(mode, usual)) : null,
       blobSize
     };
   });
   return { targets, submodules: submodulesOf(listed) };
 }
 
-const isSame = (target: Target, file: Pick<DiskFile, "mode" | "raw">) =>
-  target.raw === file.raw && target.mode === file.mode;
+function isSame(target: Target, file: DiskFile): boolean {
+  const comparable = target.permissions !== null && file.mode !== LINK;
+  const samePermissions = !comparable || target.permissions === file.permissions;
+  return target.raw === file.raw && target.mode === file.mode && samePermissions;
+}
+
+/** Whether a folder, or one above it, has a repository of its own. */
+function repositoriesIn(root: string): (folder: string) => Promise<boolean> {
+  const known = new Map<string, Promise<boolean>>([[".", Promise.resolve(false)]]);
+  const isRepository = (folder: string): Promise<boolean> => {
+    const found =
+      known.get(folder) ??
+      statOf(path.join(root, folder, ".git")).then(
+        (stat) => stat !== null || isRepository(path.posix.dirname(folder))
+      );
+    known.set(folder, found);
+    return found;
+  };
+  return isRepository;
+}
 
 /** The exact name of a file that is found under a name of other case. */
 async function sameFileAs(
@@ -148,17 +170,7 @@ async function writesOf(
   const disk = diskOf(root);
   const writes: Target[] = [];
   const inTheWay: string[] = [];
-  const repositories = new Map<string, Promise<boolean>>();
-  const isRepository = (folder: string): Promise<boolean> => {
-    if (folder === ".") return Promise.resolve(false);
-    const found =
-      repositories.get(folder) ??
-      statOf(path.join(root, folder, ".git")).then(
-        (stat) => stat !== null || isRepository(path.posix.dirname(folder))
-      );
-    repositories.set(folder, found);
-    return found;
-  };
+  const isRepository = repositoriesIn(root);
 
   const judge = async (target: Target): Promise<"write" | "same" | "blocked"> => {
     const { stat, blockedBy } = await disk(target.path);
@@ -173,6 +185,10 @@ async function writesOf(
     return sameKind && (await bytesMatch(git, target, Number(stat.size))) ? "same" : "blocked";
   };
 
+  // Nothing could bring one back into a repository that is not this one.
+  await inParallel(removes, async (file) => {
+    if (await isRepository(path.posix.dirname(file.path))) inTheWay.push(file.path);
+  });
   await inParallel(wanted, async (target) => {
     const verdict = await judge(target);
     if (verdict === "write") writes.push(target);
@@ -182,9 +198,34 @@ async function writesOf(
   return writes.sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
+/**
+ * Refuses a restore that is too large, or after which the way back would be:
+ * the checkpoint of what is there now has to be one that can be restored.
+ */
+function checkSizes(
+  { writes, removes, staged }: RestorePlan,
+  targets: readonly Target[],
+  state: WorktreeState,
+  kept: readonly DiskFile[]
+): void {
+  const sized = (files: readonly Target[]) =>
+    files.map((file) => ({ path: file.path, size: file.blobSize }));
+  const overwritten = writes.flatMap((file) => state.files.get(file.path) ?? []);
+  refuseTooLarge(sized(writes));
+  refuseTooLarge([...removes, ...overwritten]);
+  // What the next checkpoint would have to store.
+  const inIndex = new Map(staged.map((entry) => [entry.path, entry.id]));
+  const changed = targets.filter(
+    ({ path: file, mode, lf, raw }) => mode === LINK || inIndex.get(file) !== (lf ?? raw)
+  );
+  refuseTooLarge([...kept, ...sized(changed)]);
+}
+
+export type RestoreFrom = { id: string; contents: CheckpointContents };
+
 export async function planRestore(
   git: CheckpointGit,
-  contents: CheckpointContents,
+  { id, contents }: RestoreFrom,
   state: WorktreeState,
   scratch: string
 ): Promise<RestorePlan> {
@@ -198,24 +239,29 @@ export async function planRestore(
       state.entries.filter(({ mode }) => mode === SUBMODULE).map((entry) => entry.path)
     );
   }
-  const wanted = new Map(targets.map((target) => [target.path, target]));
+  const wanted = new Set(targets.map((target) => target.path));
   const known = new Set([
     ...[...staged, ...state.entries].map((entry) => entry.path),
     ...contents.details.absent
   ]);
-  const removes: DiskFile[] = [];
-  const kept: string[] = [];
-  const missing: Target[] = [];
-  for (const file of state.files.values()) {
-    if (wanted.has(file.path)) continue;
-    // Tracked now or then, and known not to have been on disk then.
-    if (known.has(file.path)) removes.push(file);
-    else kept.push(file.path);
-  }
-  for (const target of targets) {
+  // Tracked now or then, and known not to have been on disk then. Or left by
+  // the restore that this checkpoint was made for, when that was cut off.
+  const isKnown = ({ path: file }: DiskFile) => known.has(file) || isTemporaryOf(id, file);
+  const others = [...state.files.values()].filter((file) => !wanted.has(file.path));
+  const removes = others.filter(isKnown);
+  const kept = others.filter((file) => !isKnown(file));
+  const missing = targets.filter((target) => {
     const file = state.files.get(target.path);
-    if (file === undefined || !isSame(target, file)) missing.push(target);
-  }
+    return file === undefined || !isSame(target, file);
+  });
   const writes = await writesOf(git, missing, state, removes);
-  return { writes, removes, kept, indexTree: contents.index, staged };
+  const plan = {
+    writes,
+    removes,
+    kept: kept.map((file) => file.path),
+    indexTree: contents.index,
+    staged
+  };
+  checkSizes(plan, targets, state, kept);
+  return plan;
 }
