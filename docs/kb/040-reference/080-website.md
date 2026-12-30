@@ -17,6 +17,10 @@ Plohnen Software main page and hosted on the maintainer's Coolify.
 - **Static site.** Astro Starlight in `website/`, a pnpm workspace member. No
   server-side rendering. The settings and commands pages are generated from the
   extension manifest at build time.
+- **Features page (added `2026-12-30`, for the maintainer to review).** It is
+  generated from the list under `## Features` in `README.md`, so a new feature is
+  documented in one place. Each item must keep the form `- **Name**: text`, or the
+  site's build stops.
 - **Image.** Static Web Server `2.44.4` (a scratch image) plus
   `website/entry`, a small Rust start program: the image has no shell, so it
   adds the optional `CUSTOM_SCRIPT_SRC` script to a copy of the pages in
@@ -52,7 +56,10 @@ release run, after the extension is already published.
 
 GitHub and Coolify, done by the maintainer:
 
-1. Point the domain's DNS record at the Coolify server.
+1. Point the domain's DNS record at the Coolify server. On `2026-12-30` the name
+   already answered through Cloudflare, but a catch-all redirected it to the
+   main page. The README, which is also the extension's page in the Marketplace
+   and in VS Code, links to the site, so until step 8 readers land there.
 2. Release a stable version that contains `website/`. The first run creates the
    GHCR package; without the two values below it pushes the image and deploys
    nothing.

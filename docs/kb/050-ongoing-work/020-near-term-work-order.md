@@ -1,7 +1,9 @@
 ---
 summary: >-
-  Now (`2026-12-28`): `main` has 70 commits after release 1.14.0 (`v1.14.0`),
-  unreleased: extension `1.14.1`, engine `2.0.4`. Merged since: RM1 to RM3, RM5
+  Now (`2026-12-30`): 1.15.1 is published. Unreleased on `main`: hidden commits and
+  Deep Search (#177), engine `2.0.5`. The documentation website (#174) is on the
+  branch `website`. Earlier (`2026-12-28`): `main` had 70 commits after release
+  1.14.0 (`v1.14.0`): extension `1.14.1`, engine `2.0.4`. Merged since: RM1 to RM3, RM5
   to RM8, OI5, and the blame and Git 2.98 fixes. RM4 is merged. Next: the
   release. OI3 is measured. Open issues: `#120` (detailed memo in Future
   work, `sznorbert07` will build it) and `#42` (on hold). Earlier (`2026-12-26`):
@@ -13,7 +15,12 @@ always_read: true
 
 # Near-Term Work Order
 
-**Hidden commits in the engine (`2026-12-29`), built, not merged.** Engine `2.0.5`
+**Documentation website (`2026-12-30`), on the branch `website`.** Closes #174 when its
+pull request is merged. The maintainer's one-time setup is still to do, before the next
+stable release. Record: "Website" (Reference).
+
+**Hidden commits in the engine (`2026-12-29`), merged as pull request #177
+(`2026-12-30`), unreleased.** The branch names below are from before the merge. Engine `2.0.5`
 serves graphs with reflog and unreachable commits, and **Include unreachable
 commits** also draws commits that only another ref holds. Backend and tests:
 `proto/engine-hidden-commits`; page: `proto/hidden-page`. Record, with the gate:
@@ -24,7 +31,7 @@ All of these, `proto/deep-search` and the fix of #175 are merged into
 `proto/engine-hidden-commits` for one pull request (`2026-12-30`); its gate is `OK`.
 Record: "Deep Search tab" (Ongoing work).
 
-**Release 1.15.1 (`2026-12-30`), prepared on `main`, not tagged.** Extension
+**Release 1.15.1 (`2026-12-30`), published, tagged `v1.15.1`.** Extension
 `1.15.1`, engine `2.0.4` (unchanged). It holds the ref badge overflow setting
 of #120 (pull request #172, its first part), the two dropdown arrow fixes and
 the dialog fixes of pull request #173. SonarQube was `OK` on `e89750a8`, the

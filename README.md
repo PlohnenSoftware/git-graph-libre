@@ -4,6 +4,10 @@
        width="100%">
 </div>
 
+**Documentation:**
+[git-graph-libre.plohnensoftware.download](https://git-graph-libre.plohnensoftware.download)
+lists every feature, setting and command, with a search.
+
 ## Features
 
 - **Graph view**: See branches, tags, and uncommitted changes in one graph

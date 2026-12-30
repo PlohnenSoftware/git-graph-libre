@@ -6,7 +6,8 @@ summary: >-
   button, #67, #68, and #69 closed on `2026-12-13` in `v1.12.2`, #81, #83, #84,
   and #85 closed on `2026-12-16` in `v1.12.3`, #82 and #97 closed on
   `2026-12-22` and shipped in `v1.12.4`, and #110, #111 and #114 closed on
-  `2026-12-24` and shipped in `v1.13.0`. For each: what it asked,
+  `2026-12-24` and shipped in `v1.13.0`, and #174 (documentation), which closes
+  with the pull request of the `website` branch. For each: what it asked,
   the proposals in its thread, how it was resolved, with its dates and closing
   commit, and where the work is recorded. Two loose ends remain: #31's untested
   Flatpak and Snap installs, and #4's suggested Rebase on remote branches.
@@ -330,3 +331,15 @@ empty strip on the right"** (`2026-12-23`, `bug`). Resolution: PR #112. Record:
 **#114 — "fix(toolbar): commits show through a thin gap above the column headers
 at some zoom levels"** (`2026-12-23`, `bug`). Resolution: PR #115. Record:
 [Issue #114: thin see-through gap above column headers at fractional zoom](160-closed-github-issues-and-their-threads/190-issue-114-toolbar-sticky-header-gap.md).
+
+**#174 — "feat: docs"** (`rbalet`, `2026-12-29`, `enhancement`). The reporter found
+**Issue Linking** in the settings and no explanation of it anywhere. They asked for
+linked documentation, AI-generated if need be, to search for a feature.
+
+- Thread: the maintainer (`2026-12-29`) agreed to work on it.
+- Resolution: the website of the `website` branch, whose pull request closes the
+  issue: a guide to issue linking, and pages with every feature, setting and
+  command, with a search. The README links to it. It goes online with the next
+  stable release, after the maintainer's one-time setup.
+- Not built: links from the extension's own settings to the pages.
+- Record: Website (Reference).
