@@ -127,3 +127,50 @@ and changelog must name them:
 
 - Preview of a selected result (details and changed files) was not asked for in
   the list, though its absence was one complaint. Ask the maintainer.
+
+## Hidden commits (maintainer, `2026-12-30`, agreed after a five-way discussion)
+
+Replaces "include unreachable" wherever this page says it of a view.
+
+**Hidden commits** are what a normal graph does not show: reflog-only commits,
+unreachable commits, and commits held only by **other refs** (refs outside
+heads, tags and the remote-tracking refs of a **configured** remote; so
+`refs/remotes/pr/*` with no remote `pr` is an other ref).
+
+Settings, all off by default, with per-repository overrides like the two
+existing ones; no view configures them:
+
+| Setting | Label | Shows |
+| --- | --- | --- |
+| `repository.includeReflog` (unchanged) | Show reflog commits | reflog commits |
+| `repository.includeOtherRefs` (new) | Show commits held only by other refs | other refs |
+| `repository.includeUnreachableCommits` (key kept) | Show all hidden commits | all three |
+
+- **Graph header menu:** one item, **Show all hidden commits**, toggling the
+  third setting for the repository. Ticked only when that setting is on; with a
+  partial setting on it is unticked and those commits stay drawn.
+- **Deep Search:** **Include hidden commits** and **Only hidden**, always all
+  three kinds. Include starts ticked if any of the three settings is on. Ticking
+  never changes settings. Each hidden row says which kind it is.
+- **Show in Graph** turns on the narrowest setting that shows the commit.
+- Orphan remote-tracking refs keep the local delete of #175.
+
+## Subversion check
+
+`git svn` writes `refs/remotes/origin/*` or `refs/remotes/git-svn` and
+configures no Git remote, so under the rule above its branches are other refs.
+Checked with real `git svn` (Debian bookworm, `2026-12-30`), in both layouts.
+
+- **Trace:** an `svn-remote.<name>.url` entry in the repository's config.
+  `git-svn-id:` lines in messages are **not** a trace: a normal clone of a
+  converted repository has them and a normal `origin`.
+- **Recommend** once per repository, when there is a trace, some
+  `refs/remotes/*` are hidden and other refs are off: "This repository tracks
+  Subversion, so its branches count as other refs." **Show other refs** (that
+  repository only) / **Not now**.
+- **Delete** of such a ref warns that `git svn fetch` may not bring it back (a
+  deleted `origin/feature` did not return on the next fetch).
+- **Tests** need no Subversion: write the config entry and create the refs.
+  Cases: both layouts recommend; `pr/*` without `svn-remote` does not; a
+  normally cloned converted repository does not; already on or dismissed does
+  not.
