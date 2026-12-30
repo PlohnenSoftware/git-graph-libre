@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Writes the settings and commands pages from the extension manifest, so they
 // cannot fall behind it. The pages are build output and are not committed.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const readJson = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const manifest = readJson("../../package.json");
@@ -15,6 +15,9 @@ const text = (value = "") => {
   // VS Code's `#setting.id#` links mean nothing outside its settings editor.
   return english.replace(/`?#(git-graph-libre\.[\w.]+)#`?/g, "`$1`");
 };
+
+// Its pages are not committed, so a fresh checkout has no such directory.
+mkdirSync(new URL("../src/content/docs/docs/reference/", import.meta.url), { recursive: true });
 
 const page = (name, title, description, body) => {
   writeFileSync(
