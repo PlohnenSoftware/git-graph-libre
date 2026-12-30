@@ -304,3 +304,35 @@ default (the README says so).
     versions count each other as another version and do not speak, as AT17
     left it. Both ship together, so nothing is owed, but a launcher left
     over from before an update says only that no window was found
+- **Policy follow-up (`2026-12-30`, branch `agent/AT18-policy`):** Muse Code
+  (`muse-wonder-full-1.0`), 2026-12-30 01:44. Commits `389eca80 G` and
+  `81a682f1 G` on base `c09f3d85`; no pull request (`agents` target), nothing
+  pushed. The desk now asks AT10's `checkStep` when a plan arrives and again
+  at the click, with the entries as the person left them, and goes on only
+  when `policyAllows` is true; an error refuses (`failed`). Cautions still go
+  to the person. `checkStep` learned `root` and `forceRebase`, because a plain
+  step calls an in-place rewrite up to date and cannot name the whole
+  history; `keepsCommits` in `proposal.ts` says whether a plan rewrites. New
+  refusal `policy` on the channel and at the click, with
+  `agentTools.proposal.policy` in all five bundles. Tests: `check.test.ts`
+  +3 (forced, root, moved-along), `proposals.test.ts` +7 (allowed, protected,
+  broken file, root, dirty ask-first, clean-tree refused, click refused);
+  the 5 refused cases failed on the old code first. Gates on Windows
+  (Git 2.56.1): typecheck, strict Biome (`pnpm exec`, no `npx` here),
+  `l10n:check` complete (1,357 bundle keys), `node esbuild.js`;
+  `proposals`+`check` 234 passed (base 224); agent suite with
+  `agentTools`, `rebaseEditorHandler`, `gitPathRescan` 664 passed, 10
+  skipped, 3 failed in `gitPathRescan` startup under load — that file alone
+  passes 24/24 on the base and here, so no regression; rebase editor 113
+  passed. Sonar: integrator. No `README.md`/`CHANGELOG.md` change: the
+  feature entry is already in `[Unreleased]`, and the safety-policy section
+  already says the policy binds the agent tools. The overview's other owed
+  note is done and needed no edit: `config.agentTools.enabled` in all five
+  `package.nls` files and `agentTools.enable` in all five bundles already
+  say that open windows listen for `ggl`, which can ask about a repository
+  and propose a rebase that runs only after the click. Deviations:
+  `policyCheck.ts` is outside this slice's *Touch* list, touched only to say
+  root and forced; `ggl check` does not expose the two facts. Still open: the
+  hand test above, now also with a policy file (protected, broken,
+  clean-tree); the runner still starts Git with the host's `GIT_*`
+  variables, which AT10's report already names.
