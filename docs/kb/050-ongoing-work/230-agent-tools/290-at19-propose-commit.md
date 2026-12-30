@@ -6,7 +6,7 @@ summary: >-
 
 # AT19 — Propose a commit
 
-Status: done, awaiting integration
+Status: integrated on `agents` (`2026-12-30`); the redesigned commit path has had no independent review
 
 Needs: AT18
 
@@ -288,8 +288,10 @@ gets a new time (not on Windows). Then all passed: `commitProposals.test.ts` 94,
 skipped, and `proposalDialog.test.ts` 10. The reviewer's scripts of this and
 the earlier rounds give what a plain commit gives. `tsc` for `src`, the webview
 and the tests, strict Biome and format on the changed files, `esbuild.js`,
-`l10n:check` and `kb:check` are clean. The full backend and webview suites were
-not run; Sonar: integrator.
+`l10n:check` and `kb:check` are clean. On Linux, `77e418d0`: the same backend files
+without `noVscode`, 399 passed with 3 skipped; the two same-second tests fail
+there when the line that keeps the index's time is taken out. The full backend
+and webview suites were not run; Sonar: integrator.
 
 Checks (on Windows, Git 2.56.1, in this worktree only):
 
