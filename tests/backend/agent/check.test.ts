@@ -583,6 +583,47 @@ describe.concurrent("check against the accepted rules", () => {
     expect(forward.policyAllows).toBe(true);
   });
 
+  it("forbids a forced rewrite in place and a root rewrite of a protected branch", async () => {
+    const repo = freshRepo();
+    await accept(repo, PROTECT_MAIN);
+    git(["update-ref", "refs/heads/base", "HEAD~1"], repo);
+    // In place the plain step is up to date; a forced one still rewrites.
+    expect((await check(repo, { operation: "rebase", target: "base" })).policyAllows).toBe(true);
+    const forced = await check(repo, { operation: "rebase", target: "base", forceRebase: true });
+    expect(forced.policyAllows).toBe(false);
+    expect(rulesOf(forced)).toContain("fact.rewrites-commits");
+    // The whole history, rewritten, is judged on the same branch.
+    const root = await check(repo, { operation: "rebase", root: true, forceRebase: true });
+    expect(root.policyAllows).toBe(false);
+    expect(root.branches).toContain("main");
+    // A root step that rewrites nothing keeps every commit.
+    expect((await check(repo, { operation: "rebase", root: true })).policyAllows).toBe(true);
+    await expect(check(repo, { operation: "rebase", root: true, target: "base" })).rejects.toThrow(
+      /root/
+    );
+  });
+
+  it("allows a forced rewrite that no rule forbids, as a caution only", async () => {
+    const repo = freshRepo();
+    await accept(repo, { protectedBranches: ["release"] });
+    git(["update-ref", "refs/heads/base", "HEAD~1"], repo);
+    const forced = await check(repo, { operation: "rebase", target: "base", forceRebase: true });
+    expect(forced).toMatchObject({ policyAllows: true, verdict: "reasons found" });
+    expect(rulesOf(forced)).toContain("fact.rewrites-commits");
+  });
+
+  it("judges every branch a root rewrite moves along", async () => {
+    const repo = freshRepo();
+    await accept(repo, { protectedBranches: ["release"] });
+    git(["branch", "-q", "release", "HEAD~1"], repo);
+    const step: Step = { operation: "rebase", root: true, forceRebase: true };
+    expect((await check(repo, step)).policyAllows).toBe(true);
+    git(["config", "rebase.updateRefs", "true"], repo);
+    const moved = await check(repo, step);
+    expect(moved.policyAllows).toBe(false);
+    expect(moved.branches).toContain("release");
+  });
+
   it("judges the branches that rebase.updateRefs moves along", async () => {
     const repo = freshRepo();
     await accept(repo, { protectedBranches: ["release"] });

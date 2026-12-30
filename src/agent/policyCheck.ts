@@ -66,7 +66,19 @@ export type Step =
       delete?: boolean;
     }
   | { operation: "reset"; target?: string; mode?: ResetMode }
-  | { operation: "rebase"; target?: string; onto?: string; branch?: string };
+  | {
+      operation: "rebase";
+      target?: string;
+      onto?: string;
+      branch?: string;
+      /** The whole history (`--root`), with no target or onto. */
+      root?: boolean;
+      /**
+       * The rebase rewrites the commits it replays even in place, as an
+       * interactive todo that changes history does (`--force-rebase`).
+       */
+      forceRebase?: boolean;
+    };
 
 export type Reason = {
   /** `forbidden` comes from the policy, `caution` is a fact, `unknown` is open. */
@@ -981,13 +993,17 @@ async function resetFacts(
  * With `rebase.updateRefs`, the branches that point into the rebased commits
  * are moved along, so they are rewritten too.
  */
-async function movedAlong(session: Session, tip: string, upstream: string): Promise<string[]> {
+async function movedAlong(
+  session: Session,
+  tip: string,
+  upstream: string | null
+): Promise<string[]> {
   if (!(await isOn(session, "rebase.updateRefs"))) return [];
   const refs = await session.git([
     "for-each-ref",
     "--format=%(refname)",
     `--merged=${tip}`,
-    `--no-merged=${upstream}`,
+    ...(upstream === null ? [] : [`--no-merged=${upstream}`]),
     "refs/heads"
   ]);
   return refs.split("\n").filter(Boolean).map(shortName);
@@ -995,10 +1011,12 @@ async function movedAlong(session: Session, tip: string, upstream: string): Prom
 
 type RebasePlan = {
   tip: string;
-  upstream: string;
-  onto: string;
+  /** Null for the whole history (`--root`), whose upstream is empty. */
+  upstream: string | null;
+  onto: string | null;
   /** The upstream's ref when nobody named it, as in a plain `git rebase`. */
   implicit: string | null;
+  forceRebase: boolean;
 };
 
 /**
@@ -1006,7 +1024,7 @@ type RebasePlan = {
  * those that the upstream's reflog says it once held, and no longer does.
  */
 async function forkPointDrops(session: Session, plan: RebasePlan): Promise<number> {
-  if (plan.implicit === null) return 0;
+  if (plan.implicit === null || plan.upstream === null) return 0;
   if ((await configValue(session, "rebase.forkPoint", "bool")) === "false") return 0;
   const args = ["merge-base", "--fork-point", plan.implicit, plan.tip];
   const point = (await readOptional(session.git, args))?.trim() ?? "";
@@ -1021,23 +1039,26 @@ type RebaseEffect = {
 };
 
 async function rebaseEffect(session: Session, plan: RebasePlan): Promise<RebaseEffect> {
-  const { tip, upstream, onto } = plan;
-  const replayed = await count(session, `${upstream}..${tip}`, "--");
-  const merges = await count(session, "--merges", `${upstream}..${tip}`, "--");
+  const { tip, upstream, onto, forceRebase } = plan;
+  const range = upstream === null ? tip : `${upstream}..${tip}`;
+  const replayed = await count(session, range, "--");
+  const merges = await count(session, "--merges", range, "--");
   const dropped = await forkPointDrops(session, plan);
+  // For the whole history there is no upstream to hold: straight and unforced
+  // is up to date, and anything else rewrites.
+  const holdsUpstream = upstream === null ? true : (await holds(session, upstream, tip)) === true;
   const upToDate =
-    onto === upstream &&
-    merges === 0 &&
-    dropped === 0 &&
-    (await holds(session, upstream, tip)) === true;
+    !forceRebase && onto === upstream && merges === 0 && dropped === 0 && holdsUpstream;
   let kept: boolean | null = upToDate;
-  if (!upToDate && replayed === 0) kept = await holds(session, tip, onto);
-  // Git decides by the history it shows, which shallow and replaced commits change.
-  if ((!kept && session.shallow) || (kept && session.replaced)) kept = null;
+  if (!upToDate && replayed === 0) kept = onto === null ? false : await holds(session, tip, onto);
+  if (forceRebase && replayed > 0) kept = false;
+  // Git decides by the history it shows, which shallow and replaced commits
+  // change. A forced rewrite is known from the step itself.
+  if ((!kept && session.shallow && !forceRebase) || (kept && session.replaced)) kept = null;
   if (kept === null) {
     open(session, "rewrites-commits", "whether the rebase rewrites commits is not known");
   } else if (!kept) {
-    const local = await count(session, `${upstream}..${tip}`, "--not", "--remotes", "--");
+    const local = await count(session, range, "--not", "--remotes", "--");
     const published =
       replayed > local
         ? `; ${commits(replayed - local)} of them are on a remote-tracking branch`
@@ -1087,8 +1108,11 @@ async function rebaseFacts(
       ? session.head.oid
       : await refOid(session.git, `refs/heads/${branch}`);
   if (tip === null) throw new AgentError("bad_input", "There is no commit yet.");
+  if (step.root === true && (step.target !== undefined || step.onto !== undefined)) {
+    throw new AgentError("bad_input", "A root rebase names no target or onto.");
+  }
   let upstream = step.target;
-  if (upstream === undefined) {
+  if (upstream === undefined && step.root !== true) {
     const found =
       branch === null
         ? ""
@@ -1098,15 +1122,25 @@ async function rebaseFacts(
     if (found === "") throw new AgentError("bad_input", "No upstream here; name it with --target.");
     upstream = found;
   }
-  const upstreamOid = await revision(session, upstream);
-  const onto = step.onto === undefined ? upstreamOid : await revision(session, step.onto);
+  const upstreamOid =
+    step.root === true || upstream === undefined ? null : await revision(session, upstream);
+  const onto =
+    step.root === true
+      ? null
+      : step.onto === undefined
+        ? upstreamOid
+        : await revision(session, step.onto);
   noteStopped(session);
   const { keeps, idle } = await rebaseEffect(session, {
     tip,
     upstream: upstreamOid,
     onto,
     // With a branch of its own, the command has to name the upstream too.
-    implicit: step.target === undefined && step.branch === undefined ? upstream : null
+    implicit:
+      step.root !== true && step.target === undefined && step.branch === undefined
+        ? (upstream ?? null)
+        : null,
+    forceRebase: step.forceRebase === true
   });
   if (branch !== null) {
     const elsewhere = (
@@ -1120,10 +1154,10 @@ async function rebaseFacts(
   // Naming a branch switches to it first, even when there is nothing to rebase.
   const switches = step.branch !== undefined && branch !== session.head.branch;
   const written: Written[] = switches ? [{ commit: tip }] : [];
-  if (!idle) written.push({ commit: onto });
+  if (!idle && onto !== null) written.push({ commit: onto });
   if (keeps !== true) {
     // Each commit is written out, so a file that a later one removes is too.
-    written.push({ eachOf: `${upstreamOid}..${tip}` });
+    written.push({ eachOf: upstreamOid === null ? tip : `${upstreamOid}..${tip}` });
     session.limits.push(
       "files that a conflict or a renamed folder puts under a new name are not looked for"
     );
@@ -1132,7 +1166,9 @@ async function rebaseFacts(
   const own = branch === null ? [] : await namesOf(session, branch);
   const along = keeps === true ? [] : await movedAlong(session, tip, upstreamOid);
   session.limits.push(
-    "judged as a plain git rebase: --interactive, --force-rebase or --update-refs can change more"
+    step.forceRebase === true
+      ? "judged as a rebase that rewrites in place: which commits a todo drops or folds is the caller's fact"
+      : "judged as a plain git rebase: --interactive, --force-rebase or --update-refs can change more"
   );
   return {
     ...NO_FACTS,
