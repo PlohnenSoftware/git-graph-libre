@@ -136,10 +136,10 @@ describe("engine/CLI parity: Deep Search", () => {
     expect(refNames(row(include, all.backup))).toEqual(["other original/refs/heads/old"]);
     expect(refNames(row(include, all.archived))).toEqual(["other archive/one"]);
     // The normal results are the graph's, plus nothing.
-    expect(include.commits.filter((entry) => kind(include, entry.hash) === "shown").length).toBe(
+    expect(include.commits.filter((entry) => kind(include, entry.hash) === "shown")).toHaveLength(
       normal.commits.length
     );
-    expect(only.commits.length).toBe(include.commits.length - normal.commits.length);
+    expect(only.commits).toHaveLength(include.commits.length - normal.commits.length);
   }, 180_000);
 
   it.each(MODES)(

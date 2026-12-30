@@ -259,6 +259,22 @@ type RefScope = { tags: boolean; remotes: boolean; others: boolean };
 /** `others` are those of the `refs` that a graph hides unless asked, whatever their type. */
 type LoadedRefs = GitRefData & { others: ReadonlySet<GitRef> };
 
+/** The records of a listing, and each local tag's own object id. */
+function readRefRecords(stdout: string, withTags: boolean) {
+  const records: ParsedRefRecord[] = [];
+  const localTagObjects = new Map<string, string>();
+  for (const line of stdout.split(eolRegex)) {
+    const record = line === "" ? null : parseRefRecord(line);
+    if (record === null) continue;
+    if (record.refName.startsWith("refs/tags/")) {
+      if (!withTags) continue;
+      localTagObjects.set(record.refName.substring(10), record.objectHash);
+    }
+    records.push(record);
+  }
+  return { records, localTagObjects };
+}
+
 export function parseRefLines(
   stdout: string,
   remotes: string[],
@@ -266,18 +282,7 @@ export function parseRefLines(
   hiddenBranches: HiddenBranchMatcher,
   scope: RefScope
 ): Pick<LoadedRefs, "refs" | "others"> {
-  const records: ParsedRefRecord[] = [];
-  const localTagObjects = new Map<string, string>();
-  for (const line of stdout.split(eolRegex)) {
-    if (line === "") continue;
-    const record = parseRefRecord(line);
-    if (record === null) continue;
-    if (!scope.tags && record.refName.startsWith("refs/tags/")) continue;
-    records.push(record);
-    if (record.refName.startsWith("refs/tags/")) {
-      localTagObjects.set(record.refName.substring(10), record.objectHash);
-    }
-  }
+  const { records, localTagObjects } = readRefRecords(stdout, scope.tags);
   const refs: GitRef[] = [];
   const others = new Set<GitRef>();
   for (const record of records) {

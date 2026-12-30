@@ -13,7 +13,7 @@ import type { SimpleGit } from "simple-git";
 import { resolveLocalGitConfigPath } from "@/backend/utils/gitConfigPaths";
 import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
 
-const SVN_SECTION = /^\s*\[svn-remote[\s."]/im;
+const SVN_SECTION = /^[ \t]*\[svn-remote[\s."]/im;
 const SVN_URL_KEYS = String.raw`^svn-remote\..*\.url$`;
 
 export type SubversionCheckDeps = {

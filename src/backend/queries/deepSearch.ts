@@ -86,8 +86,8 @@ function matchReader(
   const needle = query.text.trim().toLowerCase();
   const isHash = /^[0-9a-f]{4,64}$/.test(needle);
   const authors = uniqueNonEmpty(filters.authors)?.map((name) => `${name.toLowerCase()} <`);
-  const read = (fields: string[]): boolean => {
-    const [hash, parents, author, email, committed, authored, message, body] = fields;
+  const read = (record: string[]): boolean => {
+    const [hash, parents, author, email, committed, authored, message, body] = record;
     const identity = `${author} <${email}>`.toLowerCase();
     if (authors !== undefined && !authors.some((name) => identity.includes(name))) return true;
     const matches =

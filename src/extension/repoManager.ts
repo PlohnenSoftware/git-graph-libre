@@ -118,8 +118,8 @@ export function createRepoManager(
     closeEngineRepository(repo);
     // The tabs bound to the removed repository close with it (F1-08). The
     // handle is already dropped above, so nothing the tab opened leaks.
-    // Copied first: a tab that closes deregisters itself meanwhile.
-    for (const callback of [...repoRemovedCallbacks]) callback(repo);
+    // A tab that closes deregisters itself meanwhile, which a Set allows.
+    for (const callback of repoRemovedCallbacks) callback(repo);
   }
 
   function registerViewCallback(cb: ViewCallback) {

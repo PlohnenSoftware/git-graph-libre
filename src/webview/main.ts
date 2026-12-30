@@ -4627,9 +4627,9 @@ class GitGraphView {
     this.saveState();
   }
 
-  public setSubversionTrace(repo: string, tracked: boolean) {
-    if (tracked) this.subversionRepos.add(repo);
-    else this.subversionRepos.delete(repo);
+  public loadSubversionTrace(msg: Extract<GGL.ResponseMessage, { command: "subversionTrace" }>) {
+    if (msg.tracked) this.subversionRepos.add(msg.repo);
+    else this.subversionRepos.delete(msg.repo);
   }
 
   public replaceRepoState(repo: string, state: GGL.GitRepoState) {
@@ -11509,14 +11509,6 @@ function handleActionResponse(msg: GGL.ResponseMessage) {
     handleCreateBranchResponse(msg);
     return true;
   }
-  if (msg.command === "subversionTrace") {
-    gitGraph.setSubversionTrace(msg.repo, msg.tracked);
-    return true;
-  }
-  if (msg.command === "enableRepoSetting") {
-    gitGraph.enableRepoSetting(msg.repo, msg.setting);
-    return true;
-  }
   if (msg.command === "importRepoConfig") {
     if (msg.status === null && msg.state !== null) gitGraph.replaceRepoState(msg.repo, msg.state);
     refreshGraphOrDisplayError(msg.status, l10n.unableToImportRepoConfig);
@@ -11611,6 +11603,7 @@ const responseHandlers: ResponseHandlerMap = {
   },
   copyToClipboard: handleCopyToClipboardResponse,
   createArchive: handleCreateArchiveResponse,
+  enableRepoSetting: (msg) => gitGraph.enableRepoSetting(msg.repo, msg.setting),
   fetchAvatar: (msg) => gitGraph.loadAvatar(msg.email, msg.image),
   fileIcons: (msg) => gitGraph.loadFileIcons(msg),
   fileIconThemeChanged: () => gitGraph.handleFileIconThemeChanged(),
@@ -11660,6 +11653,7 @@ const responseHandlers: ResponseHandlerMap = {
     ),
   showFileHistory: (msg) => gitGraph.showFileHistory(msg.repo, msg.filePath),
   startHistorySearch: () => gitGraph.openDeepSearch(),
+  subversionTrace: (msg) => gitGraph.loadSubversionTrace(msg),
   showPruneWorktrees: () => gitGraph.showPruneWorktrees(),
   showCommit: (msg) => gitGraph.showCommit(msg.repo, msg.commitHash, msg.enable),
   tagDetails: handleTagDetailsResponse,
