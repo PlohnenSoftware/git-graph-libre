@@ -23,7 +23,7 @@ import {
   createCheckpointGit,
   withScratch
 } from "@/backend/checkpoint/git";
-import { isLocked, takeLock, waitUntilFree } from "@/backend/checkpoint/lock";
+import { interruptedAt, isLocked, takeLock, waitUntilFree } from "@/backend/checkpoint/lock";
 import { planRestore, type RestorePlan } from "@/backend/checkpoint/plan";
 import {
   checkUnchanged,
@@ -36,6 +36,7 @@ import { type SaveRequest, storeCheckpoint, worktreeOf } from "@/backend/checkpo
 import {
   type CheckpointContents,
   findCheckpoint,
+  loadCheckpoints,
   loadContents,
   type SavedCheckpoint
 } from "@/backend/queries/checkpoints";
@@ -229,4 +230,32 @@ export async function deleteCheckpoint(
   const git = createCheckpointGit(context);
   // Never the branch that a symbolic ref of this name leads to.
   await git.write(["update-ref", "--no-deref", "-d", `${CHECKPOINT_REFS}${id}`, tree]);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export type Expired = { deleted: string[]; failed: string[] };
+
+/**
+ * Deletes the checkpoints of every worktree that are older than `days`. Only a
+ * policy that a person has accepted asks for that. What a restore that was cut
+ * off needs for the way back stays until somebody has seen to it.
+ */
+export async function expireCheckpoints(
+  context: CheckpointContext,
+  days: number
+): Promise<Expired> {
+  const { checkpoints } = await loadCheckpoints(createCheckpointGit(context));
+  const oldest = Date.now() - days * DAY_MS;
+  const expired: Expired = { deleted: [], failed: [] };
+  for (const { info, tree } of checkpoints) {
+    if (Date.parse(info.createdAt) >= oldest) continue;
+    const gitDir = path.join(context.folders.commonDir, info.worktree);
+    if ((await interruptedAt(gitDir)) === info.id) continue;
+    await deleteCheckpoint(context, info.id, tree).then(
+      () => expired.deleted.push(info.id),
+      () => expired.failed.push(info.id)
+    );
+  }
+  return expired;
 }

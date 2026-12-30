@@ -38,6 +38,12 @@ async function holder(gitDir: string): Promise<CheckpointRefused | null> {
     : new CheckpointRefused("locked");
 }
 
+/** The checkpoint to go back to after a restore that is running or was cut off, if there is one. */
+export async function interruptedAt(gitDir: string): Promise<string | null> {
+  const held = await holder(gitDir);
+  return held?.reason === "interrupted" ? held.files[0] : null;
+}
+
 export const isLocked = async (gitDir: string) => (await holder(gitDir)) !== null;
 
 /** Waits a moment for the command that has the lock, and refuses when it keeps it. */

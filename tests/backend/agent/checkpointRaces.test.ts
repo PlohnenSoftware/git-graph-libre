@@ -5,7 +5,12 @@ import * as path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { previewRestore, previewSave, restoreCheckpoint } from "@/backend/actions/checkpoint";
+import {
+  expireCheckpoints,
+  previewRestore,
+  previewSave,
+  restoreCheckpoint
+} from "@/backend/actions/checkpoint";
 import { createApplier } from "@/backend/checkpoint/apply";
 import { createCheckpointGit, withScratch } from "@/backend/checkpoint/git";
 import { readState } from "@/backend/checkpoint/state";
@@ -240,6 +245,28 @@ describe("a restore that is cut off", () => {
     await restore(repo, safetyId);
     expect(pictureOf(repo)).toEqual(before);
   });
+
+  it("keeps that checkpoint when it is old", async () => {
+    const { repo, id } = await changedRepo();
+    const { safetyId } = await cutOffAt(repo, id, "b.txt");
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 40 * 24 * 60 * 60 * 1000 });
+    try {
+      const context = await contextOf(repo);
+      expect(await expireCheckpoints(context, 30)).toEqual({ deleted: [id], failed: [] });
+      expect(checkpointRefs(repo)).toEqual([safetyId]);
+      fs.rmSync(lockOf(repo));
+      expect((await expireCheckpoints(context, 30)).deleted).toEqual([safetyId]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+it("expires only what is older than it was told", async () => {
+  const { repo, id } = await cleanRepo();
+  const context = await contextOf(repo);
+  expect(await expireCheckpoints(context, 1)).toEqual({ deleted: [], failed: [] });
+  expect(checkpointRefs(repo)).toEqual([id]);
 });
 
 it.runIf(posix)("shows nobody else a private file while it is written", async () => {

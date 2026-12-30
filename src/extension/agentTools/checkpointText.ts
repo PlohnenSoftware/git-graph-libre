@@ -14,7 +14,7 @@ import * as l10n from "@/l10n";
 
 /** Why a click changed nothing, besides what {@link CheckpointRefused} knows. */
 export type ClickRefusal =
-  CheckpointRefusal | "gone" | "trust" | "worktree" | "unsaved" | "expired";
+  CheckpointRefusal | "gone" | "trust" | "policy" | "worktree" | "unsaved" | "expired";
 
 /** File names in one message; more would push its buttons away. */
 const NAMED_FILES = 5;
@@ -56,6 +56,8 @@ function reasonText(reason: Exclude<ClickRefusal, "interrupted">): string {
       return l10n.t("agentTools.checkpoint.gone");
     case "trust":
       return l10n.t("agentTools.checkpoint.trust");
+    case "policy":
+      return l10n.t("agentTools.checkpoint.policy");
     case "worktree":
       return l10n.t("agentTools.checkpoint.worktree");
     case "unsaved":
@@ -131,14 +133,28 @@ function askedText(asked: AskedBy): string[] {
   ];
 }
 
-export function saveDetail(preview: SavePreview, unsaved: number, asked: AskedBy): string {
+/** What the person should know of a save, besides what is in it. */
+export type SaveNotes = {
+  /** Files with changes that are only in an editor. */
+  unsaved: number;
+  /** After how many days the policy has it deleted; null for never. */
+  expiry: number | null;
+};
+
+export function saveDetail(
+  preview: SavePreview,
+  { unsaved, expiry }: SaveNotes,
+  asked: AskedBy
+): string {
   return [
     ...askedText(asked),
     countsText(preview),
     ...(preview.nested > 0 ? [l10n.t("agentTools.checkpoint.nested", preview.nested)] : []),
     ...(unsaved > 0 ? [l10n.t("agentTools.checkpoint.editors", unsaved)] : []),
     l10n.t("agentTools.checkpoint.saveScope"),
-    l10n.t("agentTools.checkpoint.stays"),
+    expiry === null
+      ? l10n.t("agentTools.checkpoint.stays")
+      : l10n.t("agentTools.checkpoint.staysDays", expiry),
     l10n.t("agentTools.checkpoint.mirror")
   ].join("\n");
 }

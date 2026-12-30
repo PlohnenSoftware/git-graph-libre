@@ -16,9 +16,11 @@ import type {
   ShownAnswer
 } from "@/agent/channel/protocol";
 import { GIT_TIMEOUT_MS, resolveGitBinary } from "@/agent/git";
+import { allowsCheckpoints, checkpointExpiry } from "@/agent/policy";
 import { isTrusted } from "@/agent/trust";
 import {
   deleteCheckpoint,
+  expireCheckpoints,
   previewRestore,
   previewSave,
   restoreCheckpoint,
@@ -194,6 +196,22 @@ export function createCheckpoints(deps: CheckpointDeps) {
     return { state: "completed", reason: null };
   }
 
+  /** What the accepted policy asks for, and nothing without one. Changes no other outcome. */
+  async function expire({ folders }: Place): Promise<void> {
+    try {
+      const days = checkpointExpiry(folders.commonDir);
+      if (days === null) return;
+      const context = contextOf(folders, PERSON_TIMEOUT_MS);
+      const { deleted, failed } = await expireCheckpoints(context, days);
+      for (const id of deleted) deps.log(`[agentTools] checkpoint ${id}: older than ${days} days`);
+      if (failed.length > 0) {
+        deps.log(`[agentTools] expired checkpoints could not be deleted: ${failed.join(", ")}`);
+      }
+    } catch (error: unknown) {
+      deps.log(`[agentTools] expired checkpoints could not be looked for: ${String(error)}`);
+    }
+  }
+
   const nameOf = ({ folders }: Place) => plain(folders.root.split("/").at(-1) ?? folders.root);
 
   const save = (job: Job, label: string | null): Promise<Outcome> =>
@@ -203,17 +221,18 @@ export function createCheckpoints(deps: CheckpointDeps) {
       const preview = await ui.busy(l10n.t("agentTools.checkpoint.reading"), () =>
         previewSave(context)
       );
-      const unsaved = unsavedIn(place).length;
+      const expiry = checkpointExpiry(place.folders.commonDir);
       const confirmed = await ui.confirm(
         l10n.t("agentTools.checkpoint.saveTitle", nameOf(place)),
-        saveDetail(preview, unsaved, asked),
+        saveDetail(preview, { unsaved: unsavedIn(place).length, expiry }, asked),
         l10n.t("agentTools.checkpoint.saveButton")
       );
       if (!confirmed) return null;
       await checkAgain(job, false);
-      await ui.busy(l10n.t("agentTools.checkpoint.saving"), () =>
-        saveCheckpoint(context, { id, origin, label })
-      );
+      await ui.busy(l10n.t("agentTools.checkpoint.saving"), async () => {
+        await saveCheckpoint(context, { id, origin, label });
+        await expire(place);
+      });
       return l10n.t("agentTools.checkpoint.saved");
     });
 
@@ -231,9 +250,10 @@ export function createCheckpoints(deps: CheckpointDeps) {
       );
       if (!confirmed) return null;
       await checkAgain(job, true);
-      await ui.busy(l10n.t("agentTools.checkpoint.restoring"), () =>
-        restoreCheckpoint(context, { id, shown: preview.shown, safetyId: job.id })
-      );
+      await ui.busy(l10n.t("agentTools.checkpoint.restoring"), async () => {
+        await restoreCheckpoint(context, { id, shown: preview.shown, safetyId: job.id });
+        await expire(place);
+      });
       return l10n.t("agentTools.checkpoint.restored");
     });
 
@@ -276,7 +296,9 @@ export function createCheckpoints(deps: CheckpointDeps) {
   });
 
   /** The list, or nothing when it could not be read, which the person is told. */
-  async function readList({ folders }: Place): Promise<CheckpointList | null> {
+  async function readList(place: Place): Promise<CheckpointList | null> {
+    const { folders } = place;
+    await expire(place);
     try {
       return await loadCheckpoints(createCheckpointGit(contextOf(folders, PERSON_TIMEOUT_MS)));
     } catch (error: unknown) {
@@ -351,10 +373,7 @@ export function createCheckpoints(deps: CheckpointDeps) {
 
   // ---- For an agent ---------------------------------------------------------
 
-  /**
-   * Whether an agent may ask for something in this repository. The accepted
-   * policy (AT10) has no rule for a checkpoint; one would be asked for here.
-   */
+  /** Whether an agent may ask for something in this repository. */
   const permitted = (commonDir: string) => canBeOn() && isTrusted(commonDir);
 
   function mayShow(): boolean {
@@ -388,7 +407,8 @@ export function createCheckpoints(deps: CheckpointDeps) {
       origin: "agent",
       refusal() {
         if (turn !== mine) return "gone";
-        return permitted(mine.commonDir) ? null : "trust";
+        if (!permitted(mine.commonDir)) return "trust";
+        return allowsCheckpoints(place.folders) ? null : "policy";
       },
       begin() {
         mine.phase = "working";
@@ -437,6 +457,7 @@ export function createCheckpoints(deps: CheckpointDeps) {
     );
     const folders = found[at];
     if (!folders) return refuse("worktree");
+    if (!allowsCheckpoints(folders)) return refuse("policy");
     const place: Place = { repo: known[at], folders };
     const context = contextOf(folders, GIT_TIMEOUT_MS);
     const isSave = request.request === "save-checkpoint";

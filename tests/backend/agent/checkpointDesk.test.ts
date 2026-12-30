@@ -14,6 +14,7 @@ import {
 } from "@/agent/channel/protocol";
 import type { CheckpointListData, CheckpointShownData } from "@/agent/commands/checkpoint";
 import type { OutcomeData } from "@/agent/commands/window";
+import { acceptedFile, POLICY_FILE, readPolicyFile, storeAccepted } from "@/agent/policy";
 import { removeTrust } from "@/agent/trust";
 import { canonicalizePath } from "@/backend/utils/git";
 import { createWindowChannel } from "@/extension/agentTools/channelServer";
@@ -561,6 +562,116 @@ describe("the commands of the palette", () => {
     await desk.save();
     expect(person.seen.at(-1)).toMatch(/^warn: failed nothingChanged$/);
     expect(log.at(-1)).toContain("checkpoint");
+  });
+});
+
+/** Writes a policy file, and accepts it as `ggl policy accept` does, without the question. */
+async function putPolicy(repo: string, rules: object, isAccepted: boolean): Promise<string> {
+  put(repo, POLICY_FILE, JSON.stringify({ version: 1, ...rules }));
+  const commonDir = await canonicalizePath(path.join(repo, ".git"));
+  const file = readPolicyFile(repo);
+  if (file.state !== "ok") throw new Error("the test policy is not valid");
+  if (isAccepted) storeAccepted(commonDir, file);
+  return acceptedFile(commonDir);
+}
+
+describe("the safety policy (AT10)", () => {
+  const FORBID = { forbidCheckpoints: true };
+
+  it.each<[string, (repo: string) => Promise<void>]>([
+    [
+      "an accepted one, also when its file is gone",
+      async (repo) => {
+        await putPolicy(repo, FORBID, true);
+        fs.rmSync(path.join(repo, POLICY_FILE));
+      }
+    ],
+    [
+      "a file that nobody has accepted",
+      async (repo) => void (await putPolicy(repo, FORBID, false))
+    ],
+    ["a file that can't be read", async (repo) => put(repo, POLICY_FILE, "{")],
+    [
+      "a damaged record of what was accepted",
+      async (repo) => fs.writeFileSync(await putPolicy(repo, {}, true), "{")
+    ]
+  ])("keeps agents from asking, and not the person: %s", async (_name, forbid) => {
+    const repo = await workingRepo();
+    const id = await save(repo);
+    await forbid(repo);
+    const { person, desk } = await openWindow([repo]);
+    for (const args of [["save"], ["restore", "--id", id]]) {
+      const { envelope } = await gglJson(["checkpoint", ...args], repo);
+      expect(envelope.error?.message).toContain("the safety policy forbids this");
+    }
+    expect(person.seen).toEqual([]);
+    expect(checkpointRefs(repo)).toEqual([id]);
+    await desk.save();
+    expect(person.seen.at(-1)).toBe("tell: saved");
+  });
+
+  it("is asked again at the click", async () => {
+    const repo = await workingRepo();
+    const { person } = await openWindow([repo]);
+    person.meanwhile = async () => void (await putPolicy(repo, FORBID, true));
+    const id = await asked(repo, "save");
+    expect(await settled(repo, id)).toMatchObject({ state: "refused", reason: "policy" });
+    expect(person.seen.at(-1)).toBe("warn: policy nothingChanged");
+    expect(checkpointRefs(repo)).toEqual([]);
+  });
+
+  /** Goes on for some days. The clock of Git itself does not matter here. */
+  const later = (days: number) =>
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + days * 24 * 60 * 60 * 1000 });
+
+  it("without a rule, or without anybody's consent, lets nothing expire", async () => {
+    const repo = await workingRepo();
+    const id = await save(repo);
+    const { person, desk } = await openWindow([repo]);
+    later(5000);
+    await desk.save();
+    expect(person.seen[0]).toContain("\nstays\n");
+    expect(checkpointRefs(repo)).toContain(id);
+    await putPolicy(repo, { expireCheckpointsAfterDays: 1 }, false);
+    person.picks = undefined;
+    await desk.restore();
+    await desk.save();
+    expect(checkpointRefs(repo)).toHaveLength(3);
+  });
+
+  it("deletes old checkpoints once a person has accepted that", async () => {
+    const repo = await workingRepo();
+    const old = await save(repo);
+    await putPolicy(repo, { expireCheckpointsAfterDays: 30 }, true);
+    const { person, desk, log } = await openWindow([repo]);
+    later(29);
+    await desk.save();
+    expect(person.seen[0]).toContain("\nstaysDays 30\n");
+    expect(checkpointRefs(repo)).toContain(old);
+    later(2);
+    await desk.save();
+    expect(checkpointRefs(repo)).toHaveLength(2);
+    expect(checkpointRefs(repo)).not.toContain(old);
+    expect(log.join("\n")).toContain(`checkpoint ${old}: older than 30 days`);
+    // The list is cleared first, so that nothing is offered that has to go.
+    later(31);
+    await desk.restore();
+    expect(person.seen.at(-1)).toBe("tell: none");
+    expect(checkpointRefs(repo)).toEqual([]);
+  });
+
+  it("does not turn a save into a failure when an old one can't be deleted", async () => {
+    const repo = await workingRepo();
+    const old = await save(repo);
+    await putPolicy(repo, { expireCheckpointsAfterDays: 1 }, true);
+    const lock = path.join(repo, ".git/refs/ggl/checkpoints", `${old}.lock`);
+    fs.writeFileSync(lock, "");
+    const { person, desk, log } = await openWindow([repo]);
+    later(2);
+    await desk.save();
+    expect(person.seen.at(-1)).toBe("tell: saved");
+    expect(checkpointRefs(repo)).toHaveLength(2);
+    expect(log.join("\n")).toContain(`could not be deleted: ${old}`);
   });
 });
 
