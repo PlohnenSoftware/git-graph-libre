@@ -6,10 +6,10 @@ summary: >-
   meant: commits held only by refs outside heads, tags and remotes. Being built
   since `2026-12-29` on `proto/engine-hidden-commits`: engine `2.0.5` finds all
   of them itself, and a parity test holds both backends to one answer; the page
-  is built on `proto/hidden-page`. That also fixes the doubled stash rows. Still
-  open: the scan lists reflog-only commits and live stashes, Reflog tab badges
-  can all vanish, history search never finds a lost commit, and hidden remotes
-  are not hidden on the CLI path.
+  is built on `proto/hidden-page`. That also fixes the doubled stash rows. Since
+  `2026-12-30` (`proto/hidden-backend`) the Deep Search finds all hidden commits,
+  says which kind each is, and hidden remotes stay hidden on the CLI path. Still
+  open: Reflog tab badges can all vanish.
 ---
 
 # Lost and unreachable commits: what each view finds (`2026-12-28`)
@@ -199,8 +199,16 @@ every combination of the toggles, with 250 and with 3,000 commits.
   first parents alone, so a merge may come after its other parent there. The
   engine keeps the order Git has without the file.
 
-**Left alone:** findings 1, 3, 4, 5, 6 and 8 (the scan's list, the badges of the
-Reflog tab, history search, hidden remotes on the CLI path).
+**Left alone then:** findings 1, 3, 4, 5, 6 and 8 (the scan's list, the badges of
+the Reflog tab, history search, hidden remotes on the CLI path).
+
+**Closed on `proto/hidden-backend` (`2026-12-30`):** 1 and 4, by the Deep Search,
+which replaced the scan and the history search ("Deep Search tab"); and 5, as
+`remoteTipArgs` in `src/backend/utils/remoteRefs.ts` now names the remotes to walk.
+Commits that only another ref holds got a load option of their own,
+`includeOtherRefs`; `includeUnreachableCommits` implies it and the reflog. Refs of no
+configured remote under `refs/remotes/` count among them. Findings 3, 6 and 8 are
+still open.
 
 **Gate (`2026-12-30`, `e7bee840`, Windows, without the page):** strict Biome,
 `package`, translations, the release build and its smoke test pass. Vitest with

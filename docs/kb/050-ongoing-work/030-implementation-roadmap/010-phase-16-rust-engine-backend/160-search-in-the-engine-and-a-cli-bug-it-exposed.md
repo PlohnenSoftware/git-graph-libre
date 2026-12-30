@@ -7,6 +7,10 @@ summary: >-
 
 # Search in the engine, and a CLI bug it exposed (`2026-09-23`)
 
+**Superseded (`2026-12-30`):** the Deep Search (`deep_search.rs`,
+`src/backend/queries/deepSearch.ts`) replaced `search_commits` on both backends.
+Its text still means the same. See "Deep Search tab" (Ongoing work).
+
 Slice 16.7 declined `search_history` because the engine's search and this
 project's search answer different questions. That decline was correct and the
 conclusion drawn from it was not: the fix is not to wire the mismatched

@@ -2,9 +2,10 @@
 summary: >-
   Maintainer decision (`2026-12-30`): remove "Scan for Lost Commits…" from the
   Reflog tab; "Search full history" opens a new Deep Search tab, searched by the
-  engine, that can include, highlight and filter unreachable commits. Holds the
-  requirements, the contract, what the interim search does not do and the open
-  points. The tab is built (`2026-12-30`); the engine search is next.
+  engine, that can include, highlight and filter hidden commits: those only a
+  reflog, another ref or nothing holds. Holds the requirements, the contract,
+  how the tab and the search are built (both `2026-12-30`), the hidden-commit
+  settings, the Subversion check and the open points.
 ---
 
 # Deep Search tab (`2026-12-30`)
@@ -51,8 +52,8 @@ but cannot search all of them or tell them apart.
 Request: repository, query (may be empty), `includeUnreachable`,
 `onlyUnreachable` (implies the first), page size and offset, and the filters
 today's full history search sends. Result per commit: hash, parents, author,
-email, date, subject, `unreachable`, `inReflog`, refs; plus whether more
-results exist. Results are paged ("Load more"): today's search stops at 50.
+email, date, subject, `unreachable`, `inReflog`, `heldByOtherRefs`, refs; plus
+whether more results exist. Results are paged ("Load more"): today's search stops at 50.
 The search can be canceled and shows progress.
 
 ## Also required by standing rules
@@ -70,14 +71,14 @@ On branch `proto/deep-search`, on top of the hidden-commit page work.
    **Done `2026-12-30`**, see below.
 2. **Search** (requirement 2 and the data for 7 and 8), after the hidden-commit
    backend on `proto/engine-hidden-commits` is finished and merged in.
+   **Done `2026-12-30`** on `proto/hidden-backend`, see "The search as built".
 
 ## The tab as built (`2026-12-30`)
 
 - **Seam.** `DeepSearchProvider` in `src/deepSearchTabTypes.ts` is the only way
-  the tab gets a commit: `search(request, signal)` answers one page. Step 2
-  replaces `createInterimDeepSearchProvider` in the `openDeepSearch` assembly of
-  `src/extension/messageHandler.ts` and deletes
-  `src/extension/deepSearchTab/interimProvider.ts`.
+  the tab gets a commit: `search(request, signal)` answers one page. The
+  `openDeepSearch` assembly in `src/extension/messageHandler.ts` hands it to
+  `deepSearch` of the repository reader (`src/backend/engine/index.ts`).
 - **What the contract adds to the list above.** `inReflog` is null when unknown.
   A page can be partial: `error`, `timedOut` and `cappedAt` say what is missing,
   and the tab shows each beside the commits it did get.
@@ -102,29 +103,75 @@ On branch `proto/deep-search`, on top of the hidden-commit page work.
 - The results are a snapshot. A successful action from the menu searches again;
   a change in the repository does not, as the scan is too heavy for that.
 
-### What the interim search does not do
+## The search as built (`2026-12-30`)
 
-It joins the old history search (`searchCommits`) and the lost-commit scan
-(`loadLostCommits`). Step 2 has to close these before a release, or the README
-and changelog must name them:
+One read, served by the engine (`engine/native/core/src/deep_search.rs`,
+`deepSearchPage` of the addon) or by the Git CLI
+(`src/backend/queries/deepSearch.ts`). Both merge two lists of matching commits
+by commit date and cut the page from the result:
 
-- It finds at most 200 commits on branches and tags per search, and says so.
-- Canceling stops the scan, but the history search runs on unseen.
-- It does not find commits held only by a ref outside heads, tags and remotes,
-  or only by a detached `HEAD`.
-- It returns no refs, so the page's ref badges never show.
-- It leaves stashes out, dropped ones excepted.
-- Every new search scans again. The scan stops after 30 seconds, and the tab
-  then shows the other results.
-- Only the history search can use the engine; the scan is Git CLI.
+- **History:** what the graph's filters show, in the order of `git log`: `HEAD`,
+  branches, tags, remote branches, other worktrees' detached `HEAD`s and what
+  the stashes were taken from; or the chosen branches and tags alone. It is read
+  only until the page is full, so there is no limit to how far **Load more** goes.
+- **Extras:** the stash commits (not with chosen branches), and on request the
+  hidden commits.
+
+| Commit | `unreachable` | `inReflog` | `heldByOtherRefs` |
+| --- | --- | --- | --- |
+| Shown by a normal graph, a stash included | false | null | - |
+| Only a reflog holds it | true | true | - |
+| Nothing holds it | true | false (null if Git cannot say) | - |
+| Only another ref holds it | false | null | true |
+
+- `includeUnreachable` and `onlyUnreachable` keep their names and mean all three
+  kinds. Kinds and the labels of other refs are given only when one of them is set.
+- The text is literal, in any case, and is looked for in the whole message, in
+  `Name <email>` and at the start of the hash (from four digits).
+- What Git keeps behind a live stash (its index and untracked files) is no
+  result. Behind a dropped one it is, as unreachable.
+- Commits that only Git's own bookkeeping holds (`refs/notes`, `refs/prefetch`,
+  `refs/replace`) or only a remote the user hides are no results either.
+- **A tracking ref of no configured remote** counts as another ref for what is
+  hidden, but keeps the type `remote` and its name (`origin/feature`) when it is
+  drawn or listed. The local delete of #175 and the Subversion warning need that.
+- **Cancel** stops the engine's walk (`cancelDeepSearch`) or ends the Git
+  processes (`src/backend/utils/gitStream.ts`).
+- The list of hidden commits is kept while the refs, reflogs, stashes and objects
+  stay as they are (engine), or the refs, `HEAD`s and `git count-objects` (CLI).
+- A failure of one part leaves the other results in place, with the message in
+  `error`. There is no time limit and no cap any more: `timedOut` and `cappedAt`
+  are never set, so the page can drop them.
+- The engine leaves `--glob=` branch patterns and a history with a missing commit
+  to Git.
+
+This replaced the full history search (`searchCommits`) and the lost-commit scan
+(`loadLostCommits`) on both sides; their code is gone.
+
+**Tests.** `tests/backend/engine/deepSearchParity.test.ts` holds both backends to
+one answer: every kind, all filters, pages, commits of one second, linked
+worktrees, stashes, removed remotes, partly pruned and damaged history, cancel.
+
+**Measured** (this repository, 2,900 commits, 4,200 loose objects, release build):
+a text 40 to 80 ms; all hidden commits 0.6 s the first time and 0.1 s after that.
+The very first listing of the day took 26 s, once: probably an empty file cache,
+as it reads every loose object's header. Cancel ended a search in 0.1 s.
+
+**Gate (`2026-12-30`, Windows, without the page's branch):** engine check, lint,
+format, release build and smoke test, strict Biome, `package`, translations and
+`kb:check` pass. Rust: 509 tests pass; only `weight_tables_match_v8` fails, as before
+on Windows. Vitest: 4,696 pass, 30 fail, 72 are skipped. 26 of the 30 are known
+Windows failures; the other four (`blameParity`, `gitPathRescan` twice, one remote
+tag read in `messageHandler`) pass alone. The tests cover every line of the new
+TypeScript files. Not run: SonarQube (no server was running), `kb:graph`,
+`test:ext`, and anything on Linux or macOS.
 
 ## Open
 
-- The contract does not tell a commit that only a ref outside heads, tags and
-  remotes reaches from any other reachable one, unless the ref points at it. So
-  **Show in Graph** cannot offer the setting such a commit needs. Step 2 should
-  add that when it finds them.
-
+- An orphan `refs/remotes/*` is still offered in the Branches dropdown on both
+  backends, as `git branch --all` lists it, and choosing it shows its commits
+  whatever the settings say.
+- Telemetry has no signal for the new setting (`viewFeatures.ts`).
 - Preview of a selected result (details and changed files) was not asked for in
   the list, though its absence was one complaint. Ask the maintainer.
 

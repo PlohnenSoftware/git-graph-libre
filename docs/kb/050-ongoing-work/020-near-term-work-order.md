@@ -17,7 +17,10 @@ always_read: true
 serves graphs with reflog and unreachable commits, and **Include unreachable
 commits** also draws commits that only another ref holds. Backend and tests:
 `proto/engine-hidden-commits`; page: `proto/hidden-page`. Record, with the gate:
-"Lost and unreachable commits: what each view finds" (Ongoing work).
+"Lost and unreachable commits: what each view finds" (Ongoing work). On top of it
+(`2026-12-30`), also not merged: `proto/hidden-backend`, with other refs as an option
+of their own and the engine's Deep Search, and `proto/hidden-ui`, with the settings.
+Record: "Deep Search tab" (Ongoing work).
 
 **Release 1.15.1 (`2026-12-30`), prepared on `main`, not tagged.** Extension
 `1.15.1`, engine `2.0.4` (unchanged). It holds the ref badge overflow setting
