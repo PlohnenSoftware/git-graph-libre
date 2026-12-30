@@ -42,6 +42,34 @@ Round trips are byte-exact with line-ending and filter settings, or refused;
 each refusal is tested; the ref never appears in graph, search or Statistics.
 If an engine source change is needed, stop: it needs its own slice.
 
+## Subslices
+
+1. **Format and save.** One ref leads to a tree, not to a commit. The tree holds
+   `checkpoint.json`, `details.json`, `index/` and `worktree/`. `git log --all`,
+   `rev-list --all` and the engine pass over a ref that leads to no commit, so
+   it stays out of every "all refs" view, also in other programs. HEAD's commit
+   is only named. A file is stored as the bytes on disk, without filters; a
+   clean CRLF file is its LF blob and a note, so that a repository with
+   `core.autocrlf` does not store all its files again.
+2. **Restore.** Under `index.lock`: read the present state, compare it with what
+   the dialog showed, save it, look at each file again right before touching it,
+   and put the new index in place last. Everything before that can be undone.
+3. **Dialogs.** Palette commands to save, restore and delete. A request from
+   `ggl` first shows a notification that takes no focus, then the same dialog.
+4. **Command and channel.** `ggl checkpoint` lists; `save` and `restore` ask the
+   window. The number of the request is the number of the checkpoint it makes.
+5. **Docs and checks.**
+
+## Rules
+
+- What the present state's checkpoint could not hold is never overwritten or
+  removed. Untracked files that a checkpoint does not know stay.
+- A tree from a ref can come from anywhere: every path goes through Git's own
+  check, and every blob is compared with the ID that was noted for it.
+- The ref holds no path of this computer, because `push --mirror` publishes it.
+- Not kept: file times, access lists, empty folders, repositories inside the
+  worktree, and marks such as assume-unchanged, which are refused.
+
 ## Report
 
 Not started.
