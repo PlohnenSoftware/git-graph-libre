@@ -4,13 +4,13 @@ summary: >-
   AT21 build the 25 ideas of "Tools for AI coding agents", and the other
   unfinished slices (RM3, RM4, RM8, OI3, OI5) are placed in the same order.
   Holds the slice table, dependencies, shared files, PR order, gates and the
-  integration log. AT00 to AT18 are integrated on `agents`.
+  integration log. AT00 to AT18 and AT20 are integrated on `agents`.
 ---
 
 # Agent tools (GGL4Agents)
 
-Status: in progress (`2026-12-30`). AT00 to AT18 are integrated on `agents`,
-with the AT10 policy now applied to proposed rebases; AT19 and AT20 are next.
+Status: in progress (`2026-12-30`). AT00 to AT18 and AT20 are integrated on
+`agents`, with the AT10 policy now applied to proposed rebases; AT19 is next.
 Owed: the wave gate with coverage and SonarQube. The maintainer asked for
 multi-agent implementation, which replaces "no slices for now" in the memorandum
 "Tools for AI coding agents (`2026-12-25`)" (Future work). That page stays the
@@ -138,6 +138,7 @@ Slices before `2026-12-28` were integrated without an entry here.
 | `2026-12-29` | AT13 | `38ad0daa` | Muse Code and Claude Sonnet 5.6; see its report | Claude review: the findings were fixed and reported; the fixes had no second review. `tests/backend/agent` passed on Linux (509, 2 skipped) |
 | `2026-12-29` | AT18 | `5188cc7b` | Muse Code; fixes by Muse Code and Claude Opus 5.6 | Claude Opus 5.6 reviewed twice (5 and then 3 must-fix findings); Muse Code reviewed the last fixes and rated them ready. Owed: `propose-rebase` does not yet apply the AT10 policy |
 | `2026-12-30` | AT18 policy | `14e11c3f` | Muse Code; one fix by Claude Sonnet 5.6 | `propose-rebase` now applies the AT10 policy. A second independent review found nothing that must be fixed; its open minor points are on the slice page. Backend agent, runner, extension and rebase editor tests on Windows: 831 passed, 10 skipped, 2 `gitPathRescan` startup tests failed under load; that file alone passes 24/24 |
+| `2026-12-30` | AT20 | `51128e4c` | Claude Opus 5.6, fixes too | Landed before AT19, which will conflict with it (see its slice page). Three independent reviews with 2, 2 and 1 must-fix findings: the worst an edit that a restore wrote over with no copy left, the last that no restore worked on Windows in VS Code 1.101 and 1.102. The fixes of the last one had no further review. Whole suites on Linux at `b3851ca7`: backend 3,374 passed, 3 failed; webview 2,073 passed, 1 failed; the same four fail without AT20. `tests/backend/agent` and `tests/backend/extension` on Windows: 1,117 passed, the 2 `gitPathRescan` startup tests failed as before. Not tried in a real VS Code window |
 
 On Linux with Git 2.98.0, `tests/backend/agent` passes after AT12 (258 tests),
 and with `agentTools` and `gitPathRescan` after AT17 (343 tests).

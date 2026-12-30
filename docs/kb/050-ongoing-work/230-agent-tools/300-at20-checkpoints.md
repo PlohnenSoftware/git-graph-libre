@@ -6,7 +6,7 @@ summary: >-
 
 # AT20 — Checkpoints
 
-Status: done — awaiting integration
+Status: integrated on `agents`
 
 Needs: AT18
 
