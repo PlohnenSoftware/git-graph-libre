@@ -2,5 +2,6 @@
 /node_modules/
 /dist/
 /entry/target/
+/src/content/docs/docs/features.md
 /src/content/docs/docs/reference/settings.md
 /src/content/docs/docs/reference/commands.md

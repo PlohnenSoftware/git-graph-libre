@@ -3,6 +3,7 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !package.nls.json
+!README.md
 !website
 website/node_modules
 website/dist
