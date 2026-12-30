@@ -234,7 +234,9 @@ them asks in a dialog first:
   byte for byte. What is there now is saved as a checkpoint first, so that you
   can go back. HEAD and the branches stay where they are, and untracked files
   that the checkpoint doesn't know stay too.
-- **Delete Checkpoint** removes one, of any worktree of the repository.
+- **Delete Checkpoint** removes one, of any worktree of the repository. None is
+  ever deleted without you, unless you accepted a [safety policy](#safety-policy)
+  that sets an age for them.
 
 **Do not run `git push --mirror` in a repository with checkpoints.** Each one is
 a ref below `refs/ggl/checkpoints/` in your repository. An ordinary push, a
@@ -251,17 +253,24 @@ move the folder it can't be restored there.
 
 - conflicts, or a rebase, merge, cherry-pick or revert in progress (for a
   restore);
+- another Git command that is using the worktree, or files that change while
+  they are read;
 - submodules that have changes or are at another commit;
 - files marked assume-unchanged, skip-worktree or intent-to-add;
 - a folder that is a link to a place outside the worktree, or a file name that
   is not UTF-8;
-- more than 20,000 changed files or 512 MiB to store;
-- for a restore also: a file that Git ignores or a repository where the
-  checkpoint has a file, files with changes that are only in an editor, or
-  anything that changed since the dialog was opened.
+- more than 20,000 changed files or 512 MiB to store or to restore;
+- for a restore also: a file that Git ignores where the checkpoint has a file, a
+  repository of its own where a file would be written or removed, files with
+  changes that are only in an editor, or anything that changed since the dialog
+  was opened.
 
 If a restore fails halfway, it puts back what it had changed and says so if that
-wasn't possible for a file. No hook runs, and no filter such as Git LFS changes
+wasn't possible for a file. If VS Code or the computer stops in the middle of
+one, the next command names the checkpoint with what was there before: delete the
+file `index.lock` in the Git folder, then restore that one. A save reads every
+file of the worktree, since an edit can leave a file's size and times as they
+were, so it takes a while in a large one. No hook runs, and no filter such as Git LFS changes
 the bytes. An agent can ask you to save or restore one; see `checkpoint` under
 "Run it from source".
 
@@ -573,8 +582,9 @@ node out/ggl.js checkpoint       # or: checkpoint save --label "why", checkpoint
   `ggl window proposal --id` says what became of it, and its number is also that
   of the checkpoint that the click makes: the saved one, or the one with what
   was there before the restore. `--label` is one line of at most 100
-  characters, and the person sees it. What can't be done is refused before
-  anybody is asked. A request waits 10 minutes, one at a time; closing one
+  characters, and the person sees it as the agent's words, which nobody has
+  checked. What can't be done, or what the [safety policy](#safety-policy)
+  forbids, is refused before anybody is asked. A request waits 10 minutes, one at a time; closing one
   pauses them for 30 seconds, and at most 5 are shown in 10 minutes. No agent
   can delete a checkpoint, and `batch` cannot ask this command.
 - **`batch`** takes 1 to 10 questions about one repository, runs four at a
@@ -615,7 +625,9 @@ restrict; every key but `version` is optional:
   "protectedBranches": ["main", "release/*"],
   "forbidOnProtected": ["commit", "push"],
   "forbidForce": ["push-without-lease", "reset-hard"],
-  "requireCleanTree": ["reset", "rebase"]
+  "requireCleanTree": ["reset", "rebase"],
+  "forbidCheckpoints": true,
+  "expireCheckpointsAfterDays": 90
 }
 ```
 
@@ -636,6 +648,13 @@ restrict; every key but `version` is optional:
   there are uncommitted or untracked files. For a commit, what is staged is
   fine. Changes inside submodules are not looked at, so the rule can't be met
   while the folder of one holds files.
+- **`forbidCheckpoints`** keeps agents from asking you to save or restore a
+  [checkpoint](#checkpoints). Your own commands go on working.
+- **`expireCheckpointsAfterDays`** (1 to 3650) deletes checkpoints that are
+  older, yours too and those of every worktree. It happens when you save, restore
+  or list checkpoints in a window, not at a set time. This rule counts only once
+  you have accepted it: a file that comes with a branch can't delete your work.
+  Without it checkpoints never expire.
 
 **Accept it.** Run `ggl policy accept` on a terminal. It shows the rules and asks
 you to type the folder's name. The accepted rules are kept beside the trust list,

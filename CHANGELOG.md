@@ -97,7 +97,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to save or restore one; only your click does it. Checkpoints are refs below
   `refs/ggl/checkpoints/`, which no graph, search or statistics shows, and which
   only `git push --mirror` would publish, with files that were never committed.
-  See **Checkpoints** in the README.
+  They never expire, unless a safety policy that you accepted sets an age with
+  `expireCheckpointsAfterDays`; `forbidCheckpoints` in it keeps agents from
+  asking. See **Checkpoints** in the README.
 - **Lost work finder for coding agents.** `ggl lost` lists stashes, dropped
   ones too, and commits that no branch, tag or other ref holds any more, such as
   reset-away and amended ones, filtered by path, message or time, each with the

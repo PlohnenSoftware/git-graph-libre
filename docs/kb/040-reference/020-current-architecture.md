@@ -28,9 +28,10 @@ The extension is already split into clean layers:
   tag, merge, and commit operations.
 - Checkpoints: `src/backend/checkpoint/` saves a worktree's uncommitted work as
   a tree under `refs/ggl/checkpoints/` and puts it back. `format.ts` says what
-  the tree holds and why something is refused, `state.ts` reads the worktree,
-  `store.ts` writes the tree, `plan.ts` decides what a restore touches and
-  `apply.ts` does it and can undo it; `actions/checkpoint.ts` and
+  the tree holds and why something is refused, `state.ts` reads the worktree
+  and `contents.ts` the bytes of its files, `store.ts` writes the tree,
+  `plan.ts` decides what a restore touches and `apply.ts` does it and can undo
+  it, `lock.ts` is `index.lock`; `actions/checkpoint.ts` and
   `queries/checkpoints.ts` are what others call. Files go in and out as bytes,
   past Git's filters and hooks, through `runGuardedGit`. A ref to a tree and not
   to a commit stays out of every walk over all refs, in Git and in the engine,
@@ -58,7 +59,9 @@ The extension is already split into clean layers:
   it only for the person's click, after checking again (slice AT18).
   `checkpointDialog.ts` asks before a checkpoint is saved, restored or deleted,
   for the palette's commands and for a request from the channel (slice AT20);
-  its commands need neither the setting nor the trust list.
+  its commands need neither the setting nor the trust list. For a request it asks
+  the safety policy (`src/agent/policy.ts`), whose accepted rules can also let
+  old checkpoints expire.
 - Message contracts: `src/types.ts` and `src/backend/types/*` define typed request
   and response payloads.
 - Webview bridge: `src/extension/webviewBridge.ts` maps messages between the
