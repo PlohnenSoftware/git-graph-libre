@@ -476,11 +476,16 @@ export function createProposals(deps: ProposalDeps) {
     }
   }
 
+  /** Whether the plan's folder no longer holds its worktree in this window. */
+  async function worktreeGone(plan: Plan): Promise<boolean> {
+    const { repo, folders } = plan;
+    return !deps.repositories().includes(repo) || !sameFolders(await foldersOf(repo), folders);
+  }
+
   /** Reads everything again. HEAD and the refs come last, to be as fresh as can be. */
   async function changedSince(plan: Plan, autostash: boolean): Promise<StartRefusal | null> {
-    const { repo, folders, base } = plan;
-    if (!deps.repositories().includes(repo)) return "worktree";
-    if (!sameFolders(await foldersOf(repo), folders)) return "worktree";
+    const { repo, base } = plan;
+    if (await worktreeGone(plan)) return "worktree";
     const counted = await countRange(repo, base, "HEAD");
     if (counted === null) return "failed";
     if (counted > MAX_ENTRIES) {
@@ -512,12 +517,22 @@ export function createProposals(deps: ProposalDeps) {
     };
 
     // The order is the safety: each wait comes before the checks it could
-    // outdate. The policy check reads Git for about a second, so the place is
-    // read again after it, and permission — read without waiting — is last,
-    // with nothing between it and the run.
+    // outdate. The policy check reads Git in this folder for about a second,
+    // so the folder has to still hold the plan's worktree before it is asked
+    // — a repository that took the folder's place is refused, not judged —
+    // and the place is read again after it, worktree included. Permission —
+    // read without waiting — is last, with nothing between it and the run.
     const entries = parseEntries(choice.entries);
     if (typeof entries === "string") throw refuseClick("failed");
     if (keepsMerge(entries, plan.mergeHashes)) throw refuseClick("plan");
+    let gone: boolean;
+    try {
+      gone = await worktreeGone(plan);
+    } catch (error: unknown) {
+      deps.log(`[agentTools] a proposal could not be checked again: ${String(error)}`);
+      throw refuseClick("failed");
+    }
+    if (gone) throw refuseClick("worktree");
     const refusedByPolicy = await policyRefusal(
       plan.repo,
       mine.commonDir,

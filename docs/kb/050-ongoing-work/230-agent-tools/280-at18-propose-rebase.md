@@ -336,3 +336,55 @@ default (the README says so).
   hand test above, now also with a policy file (protected, broken,
   clean-tree); the runner still starts Git with the host's `GIT_*`
   variables, which AT10's report already names.
+- **Review fixes after `a10064a0` (`2026-12-30`, branch `agent/AT18-policy`):**
+  Muse Code (`muse-wonder-full-1.0`), 2026-12-30 05:18; no pull request
+  (`agents` target), nothing pushed. The review round was cut off after five
+  signed commits (10 files, +391/−30 against `a10064a0`): `caf25103 G` reads
+  permission last at the click, so nothing that changes during the policy
+  check's second — the setting, trust, a base ref, a replace ref — still
+  starts the run; `78e170c4 G` judges a proposed plan with no branch moving
+  along (`updateRefs: false` in the step, `-c rebase.updateRefs=false` in
+  the run), so `rebase.updateRefs=true` no longer refuses allowed plans;
+  `b9cc4b94 G` runs a proposed rebase over the guarded environment instead
+  of the host's, so an ambient `GIT_DIR` or `GIT_WORK_TREE` cannot point it
+  at another repository (the item left open above; the person's own run
+  keeps the host environment); `60e4f180 G` lets `ggl check rebase` ask
+  about a proposed plan (`--root`, `--force-rebase`, named in both policy
+  refusal texts and the README); `96ec2a3c G` (AT10) reads branch names in
+  reftable repositories, where `.git/refs/heads` is a plain file and every
+  name came back unknown (a stand-in of an unborn branch can still be
+  missed there). One regression rode along in `caf25103`: with the policy
+  asked before the place is read again, a folder that another repository
+  had taken over was refused as `failed` instead of `worktree`, because
+  `resolveRepo` in that folder resolves to the other repository and
+  `policyRefusal`'s common-dir guard answers `failed` before the worktree
+  check in `changedSince` runs — the plan was judged in a foreign folder,
+  and only the generic reason reached the person and the agent. Proven on
+  Windows: the swapped-folder test passes at `a10064a0` (scratch-worktree
+  run) and fails at `96ec2a3c`, and the reorder is the only one of the five
+  that can reach that guard — the other four change the step built after
+  it, the run after every check, the `check` command's own parsing, and a
+  read inside `checkStep`, which a mismatched folder never reaches. The commit
+  with this note fixes the cause, not the test: `start()` now asks
+  `worktreeGone()` — the identity half of `changedSince`, extracted —
+  before the policy is judged in the folder, and `changedSince` asks again
+  after the policy wait; permission stays last (`proposals.ts` only,
+  +21/−6). Slice checks on Windows (Git 2.56.1): strict Biome on the round's
+  9 TypeScript files, clean; typecheck (src, webview, tests), clean;
+  `node esbuild.js` builds; `l10n:check` complete (1,357 bundle keys and
+  185 package keys at 100%, no string changed in this fix); `kb:check`
+  passes. Tests: the swapped-folder test alone fails before the fix
+  (`agentTools.proposal.failed`) and passes after; `tests/backend/agent`
+  with `rebaseInteractive`, `agentTools`, `rebaseEditorHandler` and
+  `gitPathRescan` together: 712 passed, 10 skipped, 7 failed — three 60 s
+  timeouts in `check.test.ts` and four startup waits in
+  `gitPathRescan.test.ts`, all under parallel load; alone, the three pass
+  in 9 s and `gitPathRescan` passes 24/24 in 14 s (the proposal end-to-end
+  included), as in the round above, so no regression; `proposals.test.ts`
+  passed in full within the combined run, the four during-policy and four
+  just-past-permission tests of `caf25103` included;
+  `tests/webview/rebaseEditor` 113 passed. Sonar: integrator. No engine
+  change, no `CHANGELOG.md` change (no user-visible behavior moves: a
+  swapped folder started nothing before, and now says so by its own
+  reason again). Still open: the hand test above, now also the reftable
+  and `updateRefs` cases.
