@@ -211,10 +211,20 @@ fn a_stash_is_found_and_not_lost_until_it_is_dropped() {
     require_git!();
     let mut repo = TestRepo::new();
     repo.commit_file("a.txt", "1", "on main");
-    for message in ["dropped", "older", "newest"] {
+    // Git writes the index of all three as one commit if they are of the same second.
+    for (message, seconds) in [
+        ("dropped", 1_800_000_000),
+        ("older", 1_800_000_060),
+        ("newest", 1_800_000_120),
+    ] {
         repo.write("a.txt", message);
         repo.write("untracked.txt", message);
-        repo.git(&["stash", "push", "--quiet", "-u", "-m", message]);
+        let date = format!("{seconds} +0000");
+        repo.git_in(
+            repo.path(),
+            &["stash", "push", "--quiet", "-u", "-m", message],
+            &[("GIT_AUTHOR_DATE", &date), ("GIT_COMMITTER_DATE", &date)],
+        );
     }
     repo.git(&["stash", "drop", "--quiet", "stash@{2}"]);
 
