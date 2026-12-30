@@ -40,10 +40,11 @@ isolate();
 
 const posix = process.platform !== "win32";
 
-/** Called before each file of a restore gets its place, and before its permissions are set. */
+/** Called before a file is renamed, gets its permissions or is opened. */
 const files = vi.hoisted(() => ({
   beforeRename: null as ((to: string) => void) | null,
-  beforeChmod: null as ((file: string) => void) | null
+  beforeChmod: null as ((file: string) => void) | null,
+  beforeOpen: null as ((file: string) => void) | null
 }));
 
 vi.mock("node:fs/promises", async (original) => {
@@ -57,6 +58,10 @@ vi.mock("node:fs/promises", async (original) => {
     chmod: async (file: string, mode: number) => {
       files.beforeChmod?.(file);
       await real.chmod(file, mode);
+    },
+    open: async (file: string, flags: string | number) => {
+      files.beforeOpen?.(file);
+      return real.open(file, flags);
     }
   };
 });
@@ -64,6 +69,7 @@ vi.mock("node:fs/promises", async (original) => {
 afterEach(() => {
   files.beforeRename = null;
   files.beforeChmod = null;
+  files.beforeOpen = null;
 });
 
 const get = (repo: string, file: string) => fs.readFileSync(path.join(repo, file), "utf8");
@@ -157,35 +163,60 @@ it("saves the bytes on disk when Git no longer knows that a filter changed them"
 });
 
 describe("a lock on the index", () => {
-  it("that stays refuses a save, before and while the files are read", async () => {
+  const lock = (repo: string) => fs.writeFileSync(lockOf(repo), "");
+
+  // One test for each, since each of them waits for the lock.
+  it.each<[string, (repo: string) => Promise<unknown>]>([
+    [
+      "a preview",
+      async (repo) => {
+        lock(repo);
+        return previewSave(await contextOf(repo));
+      }
+    ],
+    [
+      "a save",
+      (repo) => {
+        lock(repo);
+        return save(repo);
+      }
+    ],
+    [
+      "a save that has begun",
+      (repo) =>
+        save(
+          repo,
+          null,
+          afterStatus(() => lock(repo))
+        )
+    ]
+  ])("that stays refuses %s", async (_name, act) => {
     const { repo, id } = await cleanRepo();
-    fs.writeFileSync(lockOf(repo), "");
-    expect(await refusalOf(previewSave(await contextOf(repo)))).toEqual(["locked"]);
-    expect(await refusalOf(save(repo))).toEqual(["locked"]);
-    fs.rmSync(lockOf(repo));
-    const lock = afterStatus(() => fs.writeFileSync(lockOf(repo), ""));
-    expect(await refusalOf(save(repo, null, lock))).toEqual(["locked"]);
+    expect(await refusalOf(act(repo))).toEqual(["locked"]);
     expect(fs.existsSync(lockOf(repo))).toBe(true);
     expect(checkpointRefs(repo)).toEqual([id]);
   });
 
   it("that goes away in a moment only makes a save wait", async () => {
     const { repo } = await cleanRepo();
-    fs.writeFileSync(lockOf(repo), "");
+    lock(repo);
     const waiting = save(repo);
     setTimeout(() => fs.rmSync(lockOf(repo)), 200);
-    expect(checkpointRefs(repo)).not.toContain(await waiting.then(() => "none"));
-    expect(checkpointRefs(repo)).toHaveLength(2);
+    const id = await waiting;
+    expect(checkpointRefs(repo)).toContain(id);
   });
 
   it("refuses a save when what held it has changed something", async () => {
     const { repo, id } = await cleanRepo();
     const checkout = afterStatus(() => {
-      fs.writeFileSync(lockOf(repo), "");
-      setTimeout(() => {
-        fs.rmSync(lockOf(repo));
+      lock(repo);
+      let looks = 0;
+      files.beforeOpen = (file) => {
+        // The first look finds the lock, and it is gone at the second.
+        if (path.basename(file) !== "index.lock" || ++looks !== 2) return;
+        fs.rmSync(file);
         git(["rm", "-q", "--cached", "version.txt"], repo);
-      }, 300);
+      };
     });
     expect(await refusalOf(save(repo, null, checkout))).toEqual(["changing"]);
     expect(checkpointRefs(repo)).toEqual([id]);
