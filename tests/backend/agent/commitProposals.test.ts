@@ -720,6 +720,25 @@ describe("line endings and filters", () => {
     expect(readBytes(repo, "show", "HEAD:a.txt").toString("utf8")).toBe("one\nTWO");
   });
 
+  it("commits a file whose name holds a space", async () => {
+    const repo = newRepo();
+    commit(repo, "a file.txt", "one\ntwo\n", "spaced");
+    await trust(repo);
+    const window = await openWindow([repo]);
+    const files = [
+      {
+        oldPath: "a file.txt",
+        newPath: "a file.txt",
+        hunks: [{ header: "@@ -1,2 +1,2 @@", lines: [" one", "-two", "+TWO"] }]
+      }
+    ];
+    const { envelope } = await propose(repo, "Spaced", files);
+    expect(envelope.error).toBeNull();
+    const { proposal: id } = envelope.data as CommitProposalData;
+    await window.proposals.startCommit(id, { message: "Spaced", edited: false });
+    expect(blobOf(repo, "a file.txt")).toBe("one\nTWO\n");
+  });
+
   it("answers through the command line as text, and refuses bad input", async () => {
     const { repo } = await shownCommit();
     const text = await ggl(["window", "status"], repo);
