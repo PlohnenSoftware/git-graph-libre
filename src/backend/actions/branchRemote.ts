@@ -197,6 +197,10 @@ export async function deleteRemoteBranch(
 /**
  * Deletes a remote-tracking ref in this repository only, for one whose
  * namespace belongs to no configured remote. Nothing is sent to a server.
+ *
+ * Not `git branch -d -r`: that also drops the `branch.<name>` settings, which
+ * belong to a local branch of the same name. The reflog goes with the ref. A ref
+ * that is gone already is a success, as in `deleteRemoteBranch`.
  */
 export async function deleteRemoteTrackingBranch(
   git: SimpleGit,
@@ -206,7 +210,7 @@ export async function deleteRemoteTrackingBranch(
   await runGitRaw(git, {
     label: "branchRemote.deleteRemoteTrackingBranch",
     kind: "action",
-    args: ["branch", "-d", "-r", "--", input.refName],
+    args: ["update-ref", "--no-deref", "-d", `refs/remotes/${input.refName}`],
     repo: input.repo ?? null,
     record
   });

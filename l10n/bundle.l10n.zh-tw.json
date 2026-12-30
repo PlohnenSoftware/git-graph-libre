@@ -418,7 +418,7 @@
   "dialog.updateBranch.force": "強制更新並捨棄本機提交",
   "dialog.updateBranch.submit": "更新分支",
   "dialog.deleteRemoteBranch.confirm": "刪除遠端分支 {0}？",
-  "dialog.deleteRemoteTrackingBranch.confirm": "刪除遠端追蹤分支 {0}？沒有使用此名稱的已設定遠端，因此只會刪除此儲存庫中的複本，不會更動任何伺服器上的內容。",
+  "dialog.deleteRemoteTrackingBranch.confirm": "刪除遠端追蹤分支 {0}？沒有使用此名稱的已設定遠端，因此只會刪除此儲存庫中的複本，不會更動任何伺服器上的內容。僅由此引用保留的提交將變為無法到達，Git 之後可能會將其刪除。",
   "subversion.notice": "此存放庫追蹤 Subversion，因此它的分支算作其他引用。",
   "subversion.showOtherRefs": "顯示其他引用",
   "subversion.notNow": "暫不",

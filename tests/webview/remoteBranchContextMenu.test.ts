@@ -275,6 +275,15 @@ describe("remote-tracking ref of no configured remote (issue #175)", () => {
     });
   });
 
+  it("says that commits only this ref holds can be lost", async () => {
+    await openTrackingRefMenu("pr/172", "origin");
+    clickItem("Delete Remote-Tracking Branch…");
+
+    expect(document.getElementById("dialog")?.textContent).toContain(
+      "Commits held only by this ref become unreachable, and Git can remove them later."
+    );
+  });
+
   it("warns that git svn fetch may not bring it back, in a Subversion repository only", async () => {
     const warning = "git svn fetch may not bring this branch back";
     const openDelete = async (tracked: boolean) => {

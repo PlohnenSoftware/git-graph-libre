@@ -418,7 +418,7 @@
   "dialog.updateBranch.force": "Bijwerken forceren en lokale commits verwerpen",
   "dialog.updateBranch.submit": "Branch bijwerken",
   "dialog.deleteRemoteBranch.confirm": "Remote branch {0} verwijderen?",
-  "dialog.deleteRemoteTrackingBranch.confirm": "Remote-tracking branch {0} verwijderen? Geen geconfigureerde remote heeft deze naam, dus alleen de kopie in deze repository wordt verwijderd en op een server verandert niets.",
+  "dialog.deleteRemoteTrackingBranch.confirm": "Remote-tracking branch {0} verwijderen? Geen geconfigureerde remote heeft deze naam, dus alleen de kopie in deze repository wordt verwijderd en op een server verandert niets. Commits die alleen door deze ref worden vastgehouden, worden onbereikbaar en kunnen later door Git worden verwijderd.",
   "subversion.notice": "Deze repository volgt Subversion, dus de branches ervan tellen als andere refs.",
   "subversion.showOtherRefs": "Andere refs tonen",
   "subversion.notNow": "Niet nu",

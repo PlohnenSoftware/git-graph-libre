@@ -418,7 +418,7 @@
   "dialog.updateBranch.force": "Force update and discard local commits",
   "dialog.updateBranch.submit": "Update Branch",
   "dialog.deleteRemoteBranch.confirm": "Delete remote branch {0}?",
-  "dialog.deleteRemoteTrackingBranch.confirm": "Delete remote-tracking branch {0}? No configured remote has this name, so only this repository's copy is deleted and nothing on a server is touched.",
+  "dialog.deleteRemoteTrackingBranch.confirm": "Delete remote-tracking branch {0}? No configured remote has this name, so only this repository's copy is deleted and nothing on a server is touched. Commits held only by this ref become unreachable, and Git can remove them later.",
   "subversion.notice": "This repository tracks Subversion, so its branches count as other refs.",
   "subversion.showOtherRefs": "Show other refs",
   "subversion.notNow": "Not now",

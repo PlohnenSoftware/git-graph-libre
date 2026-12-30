@@ -418,7 +418,7 @@
   "dialog.updateBranch.force": "强制更新并丢弃本地提交",
   "dialog.updateBranch.submit": "更新分支",
   "dialog.deleteRemoteBranch.confirm": "删除远程分支 {0}？",
-  "dialog.deleteRemoteTrackingBranch.confirm": "删除远程跟踪分支 {0}？没有使用此名称的已配置远程仓库，因此只删除本仓库中的副本，不会改动任何服务器上的内容。",
+  "dialog.deleteRemoteTrackingBranch.confirm": "删除远程跟踪分支 {0}？没有使用此名称的已配置远程仓库，因此只删除本仓库中的副本，不会改动任何服务器上的内容。仅由此引用持有的提交将变为不可达，Git 以后可能会将其删除。",
   "subversion.notice": "此仓库跟踪 Subversion，因此它的分支算作其他引用。",
   "subversion.showOtherRefs": "显示其他引用",
   "subversion.notNow": "暂不",

@@ -38,8 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by other refs** and **Show all hidden commits** (the former **Include
   unreachable commits**, which keeps its key `includeUnreachableCommits`). The
   last one shows all three kinds of hidden commits.
-- Remote-tracking branches of no configured remote, such as `pr/172`, count as
-  other refs.
+- **Remote-tracking branches without a remote are now hidden.** The graph no
+  longer shows a `refs/remotes/<x>/…` branch when no remote `<x>` is configured,
+  such as `pr/172` from `refs/remotes/pr/172`, nor the commits that only such a
+  branch holds. To see them again, turn on **Show commits held only by other
+  refs** (or **Show all hidden commits**).
 - The Rust engine now serves graph loads with **Include reflog** and
   **Include unreachable commits** on.
 - **Full history search has its own tab.** The results used to be a dialog that
@@ -65,7 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   be a git repository". When no configured remote has that name, the menu now
   offers **Delete Remote-Tracking Branch…** in place of **Delete Remote
   Branch…**, **Pull Branch…** and **Fetch into local branch…**. It removes only
-  the copy in your repository and touches nothing on a server
+  the copy in your repository and touches nothing on a server, and it says that
+  commits only this branch holds can be lost
   ([#175](https://github.com/PlohnenSoftware/git-graph-libre/issues/175)).
 
 ## [1.15.1] - 2026-12-30

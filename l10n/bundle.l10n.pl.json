@@ -418,7 +418,7 @@
   "dialog.updateBranch.force": "Wymuś aktualizację i odrzuć lokalne commity",
   "dialog.updateBranch.submit": "Zaktualizuj gałąź",
   "dialog.deleteRemoteBranch.confirm": "Usunąć zdalną gałąź {0}?",
-  "dialog.deleteRemoteTrackingBranch.confirm": "Usunąć zdalną gałąź śledzącą {0}? Żadne skonfigurowane zdalne repozytorium nie ma tej nazwy, więc usunięta zostanie tylko kopia w tym repozytorium, a na serwerze nic się nie zmieni.",
+  "dialog.deleteRemoteTrackingBranch.confirm": "Usunąć zdalną gałąź śledzącą {0}? Żadne skonfigurowane zdalne repozytorium nie ma tej nazwy, więc usunięta zostanie tylko kopia w tym repozytorium, a na serwerze nic się nie zmieni. Commity utrzymywane tylko przez ten ref staną się nieosiągalne i Git może je później usunąć.",
   "subversion.notice": "To repozytorium śledzi Subversion, więc jego gałęzie liczą się jako inne refy.",
   "subversion.showOtherRefs": "Pokaż inne refy",
   "subversion.notNow": "Nie teraz",

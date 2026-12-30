@@ -437,12 +437,43 @@ describe("deleteRemoteTrackingBranch (real Git)", () => {
     git(["update-ref", "refs/remotes/pr/172", unmerged], repo);
     git(["update-ref", "refs/remotes/pr/171", unmerged], repo);
     git(["branch", "pr/172", "main"], repo);
-    const refs = () =>
-      cp.execFileSync("git", ["for-each-ref", "--format=%(refname)"], { cwd: repo }).toString();
+    const read = (...args: string[]) => cp.execFileSync("git", args, { cwd: repo }).toString();
+    const refs = () => read("for-each-ref", "--format=%(refname)");
     const before = refs();
 
     await deleteRemoteTrackingBranch(createSimpleGit(repo), { repo, refName: "pr/172" });
 
     expect(refs()).toBe(before.replace("refs/remotes/pr/172\n", ""));
+  });
+
+  it("keeps the settings of a local branch with the same name", async () => {
+    const repo = makeRepo();
+    tempDirs.push(repo);
+    git(["update-ref", "refs/remotes/pr/172", "HEAD"], repo);
+    git(["branch", "pr/172", "main"], repo);
+    git(["config", "branch.pr/172.remote", "."], repo);
+    git(["config", "branch.pr/172.merge", "refs/heads/main"], repo);
+    git(["config", "branch.pr/172.description", "review notes"], repo);
+    const settings = () =>
+      cp.execFileSync("git", ["config", "--get-regexp", "^branch"], { cwd: repo }).toString();
+    const before = settings();
+
+    await deleteRemoteTrackingBranch(createSimpleGit(repo), { repo, refName: "pr/172" });
+
+    expect(settings()).toBe(before);
+  });
+
+  it("removes a symbolic ref itself, not the ref it names", async () => {
+    const repo = makeRepo();
+    tempDirs.push(repo);
+    git(["update-ref", "refs/remotes/pr/main", "HEAD"], repo);
+    git(["symbolic-ref", "refs/remotes/pr/HEAD", "refs/remotes/pr/main"], repo);
+
+    await deleteRemoteTrackingBranch(createSimpleGit(repo), { repo, refName: "pr/HEAD" });
+
+    const refs = cp.execFileSync("git", ["for-each-ref", "--format=%(refname)", "refs/remotes"], {
+      cwd: repo
+    });
+    expect(refs.toString()).toBe("refs/remotes/pr/main\n");
   });
 });
