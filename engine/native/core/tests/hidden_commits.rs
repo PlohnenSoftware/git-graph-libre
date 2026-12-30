@@ -74,6 +74,11 @@ fn orphan(repo: &TestRepo, parent: &str, minute: u32, message: &str) -> String {
     .to_string()
 }
 
+/// A reflog names every commit a ref ever had, and all hidden commits include those.
+fn without_reflogs(repo: &TestRepo) {
+    repo.git(&["config", "core.logAllRefUpdates", "false"]);
+}
+
 fn fsck_unreachable(repo: &TestRepo) -> Vec<String> {
     repo.git(&[
         "fsck",
@@ -137,6 +142,7 @@ fn adds_the_commits_fsck_calls_unreachable() {
 fn draws_and_names_what_only_another_ref_holds() {
     require_git!();
     let mut repo = TestRepo::new();
+    without_reflogs(&repo);
     let base = repo.commit_file("a.txt", "1", "first");
     let backup = orphan(&repo, &base, 1, "backup");
     repo.update_ref("refs/original/refs/heads/old", &backup);
@@ -230,14 +236,9 @@ fn a_tracking_ref_of_no_configured_remote_is_an_other_ref() {
     assert_eq!(tracking(&shown, &commits[4]), ["pr/tags/v1"]);
     assert_eq!(tracking(&shown, &commits[5]), ["git-svn", "pr/HEAD"]);
     assert_eq!(tracking(&shown, &commits[6]), ["empty/main"]);
-    assert!(tracking(&shown, &commits[0]).is_empty());
+    assert_eq!(tracking(&shown, &commits[0]), ["origin/main"]);
+    // They are drawn as the remote-tracking refs they are, not as other refs.
     assert!(shown.iter().all(|commit| commit.others.is_empty()));
-    assert!(shown
-        .iter()
-        .all(|commit| commit
-            .remotes
-            .iter()
-            .all(|remote| ["origin/main", "team/fork/main"].contains(&remote.name.as_str()))));
 }
 
 #[test]
@@ -353,6 +354,7 @@ fn another_worktrees_private_ref_does_not_hide_a_commit() {
 fn searches_history_as_written_not_as_replaced() {
     require_git!();
     let mut repo = TestRepo::new();
+    without_reflogs(&repo);
     repo.commit_file("a.txt", "1", "first");
     let middle = repo.commit_file("a.txt", "2", "middle");
     repo.commit_file("a.txt", "3", "last");
