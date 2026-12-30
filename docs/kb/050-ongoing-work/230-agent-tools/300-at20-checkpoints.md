@@ -64,83 +64,142 @@ If an engine source change is needed, stop: it needs its own slice.
 
 - What the present state's checkpoint could not hold is never overwritten or
   removed. Untracked files that a checkpoint does not know stay.
+- "Unchanged" from Git is no proof of the same bytes: an edit can leave the size
+  and the times as they were. A file's signature is taken before Git is asked, a
+  save reads every file, and a restore reads each one again right before it
+  replaces or removes it.
+- A folder with a repository of its own is not ours, for a write and for a
+  removal.
+- `update-ref` always gets `--no-deref`: a ref below `refs/ggl/checkpoints/` can
+  be another name for a branch.
+- While a restore changes files, `index.lock` holds the ID of the checkpoint with
+  what was there before.
+- An agent's words never stand in a dialog without quotation marks and without
+  saying whose they are.
+- Nothing expires unless a person has accepted a policy that says so.
 - A tree from a ref can come from anywhere: every path goes through Git's own
   check, and every blob is compared with the ID that was noted for it.
 - The ref holds no path of this computer, because `push --mirror` publishes it.
 - Not kept: file times, access lists, empty folders, repositories inside the
-  worktree, and marks such as assume-unchanged, which are refused.
+  worktree, the case of a name where Git doesn't notice it, and marks such as assume-unchanged, which are refused.
 
 ## Report
 
-- **Agent / date:** Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30 15:30
-- **Branch and commits:** `agent/AT20`, from `agents` at `c09f3d85`, all signed
-  - `7af2d58b G` docs(kb): claim the checkpoints slice (AT20)
-  - `20bb60c7 G` docs(kb): split the checkpoints slice (AT20)
-  - `4d0b1985 G` feat(checkpoints): save and restore a worktree's uncommitted
+- **Agent / date:** Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-30; first
+  report 15:30, after the independent review 17:30
+- **Branch and commits:** `agent/AT20`, rebased onto `agents` at `af168aee`, all
+  signed
+  - `ac442c13 G` docs(kb): claim the checkpoints slice (AT20)
+  - `702d4cb8 G` docs(kb): split the checkpoints slice (AT20)
+  - `7894caf3 G` feat(checkpoints): save and restore a worktree's uncommitted
     work (AT20)
-  - `706ac158 G` test(checkpoints): keep the ref out of every view (AT20)
-  - `716720a9 G` feat(checkpoints): ask before a checkpoint is saved or restored
+  - `3bf9d9a4 G` test(checkpoints): keep the ref out of every view (AT20)
+  - `3eee611e G` feat(checkpoints): ask before a checkpoint is saved or restored
     (AT20)
-  - `e71feb06 G` docs(checkpoints): describe checkpoints and their limits (AT20)
-  - `75a7adef G` test(checkpoints): give each refusal a test of its own (AT20)
-  - `15d12aee G` style(backend): leave two unrelated files as they were (AT20)
-  - `1d04c126 G` test(checkpoints): let each failing step of a restore have its
+  - `5600f2aa G` docs(checkpoints): describe checkpoints and their limits (AT20)
+  - `2beb4cda G` test(checkpoints): give each refusal a test of its own (AT20)
+  - `ffca828a G` style(backend): leave two unrelated files as they were (AT20)
+  - `e7a23a4f G` test(checkpoints): let each failing step of a restore have its
     test (AT20)
-  - `c44df9bf G` fix(checkpoints): keep a success when its message can't be
+  - `6d3bc2d7 G` fix(checkpoints): keep a success when its message can't be
     shown (AT20)
+  - `cb73a059 G` docs(kb): report the checkpoints slice (AT20): the state that
+    was reviewed
+  - `2604c330 G` feat(agents): give the safety policy rules for checkpoints
+    (AT20)
+  - `156496a1 G` fix(checkpoints): lose nothing to a change that Git has not seen
+    (AT20)
+  - `35d55de3 G` feat(checkpoints): follow the safety policy (AT20)
+  - `bce6e76d G` test(checkpoints): make the lock tests independent of speed
+    (AT20)
+  - `39ced778 G` docs(checkpoints): describe the new refusals and the policy
+    rules (AT20)
+  - `f9bc5205 G` fix(checkpoints): name a file that can't be read (AT20)
   - the commit with this report
 - **Pull request:** none; nothing was pushed
 - **Changelog and docs:** `CHANGELOG.md` `[Unreleased]` "Checkpoints"; README:
-  the feature list, the new section "Checkpoints" (what is saved, not saved and
-  refused, and the `git push --mirror` warning), "Command line for coding
-  agents", "Reach an open window", the `checkpoint` bullet and the MCP list;
-  Current Architecture names the new modules. The setting's description and the
-  setup texts say that `ggl` can ask for a checkpoint
-- **Files changed:** 52 files, +5,104/−87 before this report. New:
-  `src/backend/checkpoint/` (`format`, `git`, `disk`, `state`, `store`, `plan`,
-  `apply`), `src/backend/actions/checkpoint.ts`,
+  the feature list, the section "Checkpoints" (what is saved, not saved and
+  refused, a restore that was cut off, and the `git push --mirror` warning),
+  "Command line for coding agents", "Reach an open window", the `checkpoint`
+  bullet, the MCP list and the two rules in "Safety policy"; Current Architecture
+  names the new modules. The setting's description and the setup texts say that
+  `ggl` can ask for a checkpoint
+- **Files changed:** 57 files, +6,415/−93 before this report. New:
+  `src/backend/checkpoint/` (`format`, `git`, `disk`, `contents`, `state`,
+  `store`, `plan`, `apply`, `lock`), `src/backend/actions/checkpoint.ts`,
   `src/backend/queries/checkpoints.ts`, `src/agent/commands/checkpoint.ts`,
   `src/extension/agentTools/checkpointDialog.ts`, `checkpointText.ts` and
-  `checkpointUi.ts`. Changed: `gitRunner.ts` (`runGuardedGit`: bytes in and out;
-  Git started this way now gets a closed pipe as its input instead of the null
-  device), the channel (`protocol.ts`, `client.ts`, `channelServer.ts`),
-  `window.ts`, `windowNotes.ts` (now also holds `pickWindow`),
-  `proposeRebase.ts`, `mcp.ts`, `instructions.ts`, `extension.ts`,
+  `checkpointUi.ts`. Changed: `policy.ts` (two rules), `gitRunner.ts`
+  (`runGuardedGit`: bytes in and out; Git started this way now gets a closed pipe
+  as its input instead of the null device), the channel (`protocol.ts`,
+  `client.ts`, `channelServer.ts`), `window.ts`, `windowNotes.ts` (now also holds
+  `pickWindow`), `proposeRebase.ts`, `mcp.ts`, `instructions.ts`, `extension.ts`,
   `commandManager.ts`, `package.json` (three commands), and the five bundles and
   five `package.nls` files
 - **Tests added or changed:** new `checkpoint.test.ts` (round trips),
   `checkpointRefusals.test.ts` (refusals, and a restore that fails at each
-  step), `checkpointViews.test.ts` (the ref is in no view),
+  step), `checkpointRaces.test.ts` (other programs at the same time, and a
+  restore that is cut off), `checkpointViews.test.ts` (the ref is in no view),
   `checkpointDesk.test.ts` (from `ggl` or a palette command through the channel
-  to real Git) and `checkpointUi.test.ts`. Changed: `channel`, `proposals`,
-  `cli`, `mcp`, `gitPathRescan` and `commandManager` tests, for the new
-  dependency, command and count of commands (27 to 30)
-- **Gates:** typecheck, strict Biome on the touched files, `l10n:check`,
+  to real Git) and `checkpointUi.test.ts`. Changed: `check.test.ts` for the two
+  rules; `channel`, `proposals`, `cli`, `mcp`, `gitPathRescan` and
+  `commandManager` tests, for the new dependency, command and count of commands
+  (27 to 30)
+- **After the independent review.** Each fix has a test that fails on `cb73a059`:
+  - An edit of the same size right after Git had looked was written over, or
+    removed, and no checkpoint had it. Files are now looked at before Git, read
+    in full for a save, and read again right before they are replaced or
+    removed. A filter that keeps the size and is no longer configured is covered
+    too
+  - A restore removed a tracked file in a folder that had become a repository,
+    and could not bring it back. Refused before anything is touched
+  - Deleting a symbolic ref deleted the branch it led to (`--no-deref` now); an
+    agent's description passed for the dialog's own words (quoted and attributed
+    now); a save went ahead while another Git command had the index (it waits a
+    moment and is refused now)
+  - Smaller: the temporary file is private until it has its own permissions;
+    permissions alone are restored; only known fields of `checkpoint.json` go
+    on; one broken ref blocks nothing; a restore has the limits of a save; a
+    failed or cut-off restore names the checkpoint that leads back; a file that
+    can't be read is named
+- **Decisions of the maintainer:** the safety policy can forbid checkpoints
+  (`forbidCheckpoints`), and checkpoints never expire unless it asks for that
+  (`expireCheckpointsAfterDays`). Rate limits stay separate. How they were read:
+  - `forbidCheckpoints` keeps agents from asking, and not the person from using
+    the palette, since the policy "binds only Git Graph Libre's own tools for
+    agents"
+  - Expiry counts only when a person has accepted it: otherwise a file that came
+    with a branch could delete work. It runs when checkpoints are used in a
+    window, not at a set time, and covers every worktree
+- **Gates:** typecheck, strict Biome on the 53 touched files, `l10n:check`,
   `kb:check` and `node esbuild.js` pass. Sonar: integrator
-  - Linux, both whole Vitest projects at `1d04c126`: backend 3,280 passed,
+  - Linux, both whole Vitest projects at `39ced778`: backend 3,348 passed,
     3 failed, 64 skipped; webview 2,073 passed, 1 failed. The same four fail on
-    `agents` at `c09f3d85` with the same engine binary (`mailmapParity`,
+    `agents` at `af168aee` with the same engine binary (`mailmapParity`,
     `reflogParity`, `worktrees`, `commitDetailsFileIcons`). That binary is from
     2026-12-28; a new one could not be built there offline. This slice changes
-    no engine source. At `c44df9bf`, `tests/backend/agent` and
-    `tests/backend/extension`: 1,043 passed, 4 skipped, none failed
-  - Windows, the whole backend project at `75a7adef`, with an engine built from
-    this branch: 3,255 passed, 7 failed, 84 skipped. Three were tests of this
-    slice (one reached the time limit and disturbed the next two); since
-    `1d04c126` that file passes (28 passed, 1 skipped). The other four are three in `gitPathRescan`
-    and one in `remoteTags`, which failed in the same way in a full run of
-    `c09f3d85`; that run was stopped once it had shown this. Alone,
-    `gitPathRescan` passes on both. `commandManager.test.ts` has the same 9
-    failures on both. The rest of the webview project was not run on Windows
-  - A Windows run seemed to hang for 9 hours: the computer slept from 05:43 to
-    14:44. No test was waiting for anything
+    no engine source
+  - Linux, `tests/backend/agent` and `tests/backend/extension` at `f9bc5205`, the
+    last code change: 1,111 passed, 4 skipped, none failed
+  - Windows, the same two folders at `39ced778`: 1,094 passed, 19 skipped, none
+    failed; the checkpoint tests again at `f9bc5205`: 109 passed, 8 skipped, none
+    failed. The whole projects were not run again on Windows after the review
+  - The reviewer's probes, from a copy. A second process that edits at a random
+    moment lost 1 of 20 edits on `cb73a059` (Windows), and now none of 30 on
+    Windows and none of 25 on Linux. A restore that was killed halfway came back
+    in 14 of 14 tries on each. Random round trips, 90 on Windows and 120 on
+    Linux: every byte and index entry came back. On Windows one file had another
+    case in its name, which Git had not noticed either, and `git status` called
+    one file changed that it had called clean before, with the same bytes and
+    the same index entry
 - **Acceptance:**
   - Round trips are byte-exact with line-ending and filter settings, or refused:
     met. `checkpoint.test.ts` compares every byte, the index and `git status`
     for `core.autocrlf`, `eol`, mixed line ends, a clean and smudge filter and
     `working-tree-encoding`
-  - Each refusal is tested: met, in `checkpointRefusals.test.ts`, and for what
-    changes between the dialog and the click in `checkpointDesk.test.ts`
+  - Each refusal is tested: met, in `checkpointRefusals.test.ts` and
+    `checkpointRaces.test.ts`, and for what changes between the dialog and the
+    click in `checkpointDesk.test.ts`
   - The ref never appears in graph, search or Statistics: met for Git and for
     the engine, in `checkpointViews.test.ts`
   - No engine source change: met
@@ -157,16 +216,17 @@ If an engine source change is needed, stop: it needs its own slice.
     good. An agent can't ask for it
   - The channel keeps version 2: a window without this slice answers that it
     does not know the request
+- **Known limits:**
+  - A save reads every file: about 1 s for the 1,511 files of this repository,
+    5 s the first time
+  - Between the last look at a file and the rename or removal there is a moment
+    that no check covers
+  - An older `ggl` refuses a policy file with the new rules, as every unknown key
 - **Not tried:** the dialogs in a real VS Code window (the tests use stand-ins
-  for them), macOS, Git LFS itself, and worktrees near the limits of 20,000
-  files and 512 MiB
-- **Open questions:**
-  - The safety policy (AT10) has no rule for checkpoints, so none is applied.
-    `permitted` in `checkpointDialog.ts` is the place for one
-  - Checkpoints never expire. Is a limit wanted?
-  - Proposed rebases and checkpoint requests count their pauses and their limit
-    of 5 in 10 minutes separately
-  - AT19 changes the same places: expect conflicts in `protocol.ts`,
-    `client.ts`, `channelServer.ts`, `window.ts`, `windowNotes.ts`, `mcp.ts`,
-    `instructions.ts`, `commands/index.ts`, `extension.ts`, the `package.nls`
-    files, the README and the tests that count commands and tools
+  for them), macOS, Git LFS itself, worktrees near the limits of 20,000 files and
+  512 MiB, and a file that another program really keeps to itself on Windows (the
+  tests stand in for the error)
+- **For the integrator:** AT19 changes the same places: expect conflicts in
+  `protocol.ts`, `client.ts`, `channelServer.ts`, `window.ts`, `windowNotes.ts`,
+  `mcp.ts`, `instructions.ts`, `commands/index.ts`, `extension.ts`, the
+  `package.nls` files, the README and the tests that count commands and tools
