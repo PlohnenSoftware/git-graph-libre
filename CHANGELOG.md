@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   branches are other refs. The extension notices such a repository and offers,
   once, to show them, and warns before deleting one of those branches that
   `git svn fetch` may not bring it back.
+- **Documentation website.**
+  [git-graph-libre.plohnensoftware.download](https://git-graph-libre.plohnensoftware.download)
+  lists every feature, setting and command, with a search, and explains how to
+  set up issue linking. It follows the stable releases
+  ([#174](https://github.com/PlohnenSoftware/git-graph-libre/issues/174)).
 
 ### Changed
 
