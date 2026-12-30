@@ -35,4 +35,5 @@ export type StatsUnavailableReason =
 
 /** The outcome of one Statistics read: its value, or the reason there is none. */
 export type StatsReadResult<T> =
-  { state: "ok"; value: T } | { state: "unavailable"; reason: StatsUnavailableReason };
+  | { state: "ok"; value: T }
+  | { state: "unavailable"; reason: StatsUnavailableReason };
