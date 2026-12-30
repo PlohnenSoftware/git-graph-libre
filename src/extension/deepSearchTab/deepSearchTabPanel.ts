@@ -42,7 +42,12 @@ export type DeepSearchTabDeps = Pick<GraphRevealDeps, "showInGraph"> & {
   locale?: string;
   /** Closes the tab with its repository, and holds the settings "Show in Graph" may turn on. */
   repoManager?: Pick<RepoManager, "registerRepoRemovedCallback" | "deregisterRepoRemovedCallback"> &
-    Partial<Pick<RepoManager, "getRepos" | "setRepoState">>;
+    Partial<
+      Pick<
+        RepoManager,
+        "getRepos" | "setRepoState" | "registerRepoStateCallback" | "deregisterRepoStateCallback"
+      >
+    >;
   /** Writes text to the clipboard; defaults to VS Code's. */
   copyText?: (text: string) => Promise<boolean>;
 };
@@ -123,13 +128,15 @@ function createDeepSearchTab(
   const post = (message: DeepSearchHostMessage): void => {
     if (ready && !disposed) void panel.webview.postMessage(message);
   };
+  let display = readDisplay(state.repo, deps);
   const postState = (): void => {
+    display = readDisplay(state.repo, deps);
     post({
       command: "deepSearchState",
       ...state,
       locale: deps.locale ?? vscode.env.language,
       labels: readLabels(),
-      display: readDisplay(state.repo, deps)
+      display
     });
   };
   const update = (change: Partial<SearchState>): void => {
@@ -260,6 +267,15 @@ function createDeepSearchTab(
       postState();
     }
   });
+  // The graph also saves the state of a repository for what this tab does not
+  // show, such as a column width.
+  const followRepo = (changed: string): void => {
+    if (changed !== state.repo) return;
+    const next = readDisplay(changed, deps);
+    const drawn = ["includeReflog", "includeOtherRefs", "includeUnreachableCommits"] as const;
+    if (drawn.some((setting) => next[setting] !== display[setting])) postState();
+  };
+  deps.repoManager?.registerRepoStateCallback?.(followRepo);
   const closeWithRepo = (removed: string): void => {
     if (removed === state.repo && !disposed) panel.dispose();
   };
@@ -280,6 +296,7 @@ function createDeepSearchTab(
     received.dispose();
     settings.dispose();
     deps.repoManager?.deregisterRepoRemovedCallback(closeWithRepo);
+    deps.repoManager?.deregisterRepoStateCallback?.(followRepo);
     if (current === show) current = undefined;
   });
   return show;

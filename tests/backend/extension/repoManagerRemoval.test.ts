@@ -79,3 +79,18 @@ describe("repoManager removal hook (F1-08)", () => {
     expect(second).toEqual(["/ws/a", "/ws/b"]);
   });
 });
+
+describe("repoManager state hook", () => {
+  it("names the repository whose settings were saved, once they can be read", () => {
+    const { manager } = makeManager({ "/ws/a": { columnWidths: null } });
+    const seen: unknown[] = [];
+    const follow = (repo: string) =>
+      seen.push([repo, manager.getKnownRepos()[repo].includeOtherRefs]);
+    manager.registerRepoStateCallback(follow);
+    manager.setRepoState("/ws/a", { columnWidths: null, includeOtherRefs: "enabled" });
+    expect(seen).toEqual([["/ws/a", "enabled"]]);
+    manager.deregisterRepoStateCallback(follow);
+    manager.setRepoState("/ws/a", { columnWidths: null });
+    expect(seen).toHaveLength(1);
+  });
+});

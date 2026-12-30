@@ -54,6 +54,9 @@ export function createRepoManager(
   // dropdown. The Reflog and Deep Search tabs can both be open.
   type RepoRemovedCallback = (repo: string) => void;
   const repoRemovedCallbacks = new Set<RepoRemovedCallback>();
+  // The hook of a tab that shows a repository's settings, changed elsewhere.
+  type RepoStateCallback = (repo: string) => void;
+  const repoStateCallbacks = new Set<RepoStateCallback>();
   // What `git worktree list` said at the last scan, for branch labels and the
   // worktrees outside the workspace. The grouping itself needs neither.
   let worktreeDetails: ReadonlyMap<string, WorktreeDetails> = new Map();
@@ -135,6 +138,14 @@ export function createRepoManager(
     repoRemovedCallbacks.delete(cb);
   }
 
+  function registerRepoStateCallback(cb: RepoStateCallback) {
+    repoStateCallbacks.add(cb);
+  }
+
+  function deregisterRepoStateCallback(cb: RepoStateCallback) {
+    repoStateCallbacks.delete(cb);
+  }
+
   function isDirectoryWithinRepos(path: string) {
     const repoPaths = Object.keys(repos);
     for (const repoPath of repoPaths) {
@@ -198,6 +209,7 @@ export function createRepoManager(
   function setRepoState(repo: string, state: GitRepoState) {
     repos[repo] = state;
     extensionState.saveRepos(repos);
+    for (const callback of repoStateCallbacks) callback(repo);
   }
 
   /**
@@ -254,6 +266,8 @@ export function createRepoManager(
     deregisterViewCallback,
     registerRepoRemovedCallback,
     deregisterRepoRemovedCallback,
+    registerRepoStateCallback,
+    deregisterRepoStateCallback,
     getRepos,
     getLayout,
     markRepoOpened,

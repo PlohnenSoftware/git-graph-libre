@@ -344,6 +344,42 @@ describe("openDeepSearchTab", () => {
     expect(searches).toHaveLength(1);
   });
 
+  it("follows a setting of its repository changed in the graph, without searching again", async () => {
+    const changed = new Set<(repo: string) => void>();
+    const change = (repo: string) => {
+      for (const callback of changed) callback(repo);
+    };
+    const repos: Record<string, Record<string, unknown>> = { "/repos/one": { columnWidths: null } };
+    const { source, searches } = fakeSource();
+    const panel = open(source, {
+      repoManager: {
+        registerRepoRemovedCallback: () => {},
+        deregisterRepoRemovedCallback: () => {},
+        registerRepoStateCallback: (callback) => changed.add(callback),
+        deregisterRepoStateCallback: (callback) => changed.delete(callback),
+        getRepos: () => repos as never
+      }
+    });
+    panel.send({ command: "ready" });
+    await flush();
+    expect(lastState(panel).display.includeOtherRefs).toBe(false);
+    const posts = panel.posted.length;
+
+    repos["/repos/one"] = { columnWidths: [1, 2, 3, 4] };
+    change("/repos/one");
+    change("/repos/other");
+    expect(panel.posted).toHaveLength(posts);
+
+    repos["/repos/one"] = { ...repos["/repos/one"], includeOtherRefs: "enabled" };
+    change("/repos/one");
+    expect(panel.posted).toHaveLength(posts + 1);
+    expect(lastState(panel).display.includeOtherRefs).toBe(true);
+    expect(searches).toHaveLength(1);
+
+    panel.dispose();
+    expect(changed.size).toBe(0);
+  });
+
   it("closes with its repository, stopping the search", () => {
     const removed = new Set<(repo: string) => void>();
     const { source, searches } = fakeSource(never());
