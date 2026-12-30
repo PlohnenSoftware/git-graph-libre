@@ -20,7 +20,8 @@ import {
   storeAccepted,
   visible
 } from "../policy";
-import type { AgentRepo } from "../repo";
+import { type AgentRepo, resolveRepo } from "../repo";
+import { isTrusted } from "../trust";
 import type { Command, CommandContext } from "./types";
 
 type PolicyData = {
@@ -35,10 +36,17 @@ type PolicyData = {
   differs: boolean;
 };
 
+/** Why the repository's policy file is not read, or null when it is. */
+function unreadFile(repo: AgentRepo): string | null {
+  if (repo.bare) return "bare repository: no policy file is read";
+  return isTrusted(repo.commonDir) ? null : "not trusted: no policy file is read";
+}
+
 function show(repo: AgentRepo): Answer {
   const accepted = readAccepted(repo.commonDir);
-  const file = repo.bare ? ({ state: "absent" } as const) : readPolicyFile(repo.root);
-  const limits = repo.bare ? ["bare repository: no policy file is read"] : [];
+  const unread = unreadFile(repo);
+  const file = unread === null ? readPolicyFile(repo.root) : ({ state: "absent" } as const);
+  const limits = unread === null ? [] : [unread];
   if (accepted.state === "damaged") {
     limits.push(`what was accepted can't be read, so every check refuses: ${accepted.file}`);
   }
@@ -108,10 +116,15 @@ async function accept(context: CommandContext, start: unknown): Promise<Answer> 
   return answer(repo, "accepted");
 }
 
-/** The way back from accepting that needs no other file: also from a record that is damaged. */
+/**
+ * The way back from accepting that needs no other file: also from a record that
+ * is damaged, and also when the repository is no longer trusted, since only our
+ * own record is read and deleted.
+ */
 async function revoke(context: CommandContext, start: unknown): Promise<Answer> {
   needsPerson(context, "revoked");
-  const { repo } = await openTrustedRepo(context, start);
+  const folder = path.resolve(context.cwd, typeof start === "string" ? start : ".");
+  const repo = await resolveRepo(folder, context.gitBinary);
   const accepted = readAccepted(repo.commonDir);
   if (accepted.state === "none") throw new AgentError("failed", "Nothing was accepted here.");
   const typed = await context.ask(

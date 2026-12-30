@@ -673,8 +673,9 @@ so does a damaged record of what was accepted.
 
 **Take it back.** Run `ggl policy revoke` on a terminal. It shows what you
 accepted, asks for the folder's name again and forgets it, also when the record
-is damaged. The rules in a file go on applying to its own worktree. No option and
-no MCP tool answers either question for you.
+is damaged or you no longer trust the repository. The rules in a file go on
+applying to its own worktree. No option and no MCP tool answers either question
+for you.
 
 The policy binds only Git Graph Libre's own tools for agents. Git itself doesn't
 know it, and an agent with a raw shell can go around it. Use the branch

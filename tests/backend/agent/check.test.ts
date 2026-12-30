@@ -1553,6 +1553,20 @@ describe.concurrent("ggl policy and check as commands", () => {
     expect(fs.existsSync(acceptedFile(commonDir))).toBe(false);
   });
 
+  it("revokes without trust, and then reads no file of the repository", async () => {
+    const repo = freshRepo();
+    const { commonDir } = await resolveRepo(repo, gitBinary);
+    await accept(repo, PROTECT_MAIN);
+    write(repo, POLICY_FILE, "{");
+    const { envelope } = await gglJson(["policy", "revoke"], repo, terminal("work"));
+    expect(envelope).toMatchObject({
+      data: { action: "revoked", accepted: null, file: "absent", fileProblem: null },
+      limits: [expect.stringContaining("not trusted")]
+    });
+    expect(readAccepted(commonDir)).toEqual({ state: "none" });
+    expect((await ggl(["policy", "revoke"], repo, terminal("work"))).code).toBe(1);
+  });
+
   it("revokes only what the person was shown", async () => {
     const repo = freshRepo();
     await trust(repo);
@@ -1603,12 +1617,7 @@ describe.concurrent("ggl policy and check as commands", () => {
   it("reads nothing of a repository that is not trusted", async () => {
     const repo = freshRepo();
     write(repo, POLICY_FILE, policy(PROTECT_MAIN));
-    for (const argv of [
-      ["check", "push"],
-      ["policy"],
-      ["policy", "accept"],
-      ["policy", "revoke"]
-    ]) {
+    for (const argv of [["check", "push"], ["policy"], ["policy", "accept"]]) {
       expect((await ggl(argv, repo, terminal("work"))).code).toBe(3);
     }
   });
