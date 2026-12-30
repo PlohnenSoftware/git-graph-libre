@@ -76,6 +76,8 @@ export const REFUSAL_TEXTS: Readonly<Record<Refusal, string>> = {
   changed: "HEAD, the branch or the base is not what the plan was made for; make a new plan",
   operation: "a rebase, merge, cherry-pick or revert is in progress in this worktree",
   elsewhere: "the branch is also checked out in another worktree",
+  staged:
+    "a file of the commit already holds staged work; leave that file out, or ask the person to settle it first",
   plan: "the plan does not fit the commits that the window sees; make a new plan",
   failed: "the window could not read the repository",
   display:
@@ -127,8 +129,7 @@ const COMMIT_START_TEXTS: Readonly<Record<CommitStartRefusal, string>> = {
   head: "HEAD has moved since the commit was made; make a new plan",
   branch: "another branch is checked out than when the commit was made; make a new plan",
   file: "a file in HEAD is not what the hunks were made against; make a new plan",
-  staged:
-    "a file of the commit already holds staged work; leave that file out, or ask the person to settle it first",
+  staged: REFUSAL_TEXTS.staged,
   patch: "the hunks do not apply to HEAD any more; make a new plan from diff",
   message: "the message is empty or not text that Git can store",
   failed: "the window could not check the commit again"

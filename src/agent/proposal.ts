@@ -377,7 +377,7 @@ function isFileMode(value: unknown): value is FileMode {
   return FILE_MODES.some((mode) => mode === value);
 }
 
-function parseHunk(item: unknown, where: string): CommitHunk | string {
+function parseHunk(item: unknown, where: string, limited = true): CommitHunk | string {
   if (typeof item !== "object" || item === null || Array.isArray(item)) {
     return `${where}: not an object`;
   }
@@ -407,7 +407,7 @@ function parseHunk(item: unknown, where: string): CommitHunk | string {
     if (
       typeof line !== "string" ||
       line.includes("\n") ||
-      line.length > MAX_COMMIT_LINE_CHARS ||
+      (limited && line.length > MAX_COMMIT_LINE_CHARS) ||
       UNSTORABLE.test(line)
     ) {
       return `${where}, line ${index + 1}: not one line of text that Git can store`;
@@ -448,7 +448,8 @@ function parseHunk(item: unknown, where: string): CommitHunk | string {
 function parseCommitFile(
   item: unknown,
   index: number,
-  withBase: boolean
+  withBase: boolean,
+  limited = true
 ): CommitFile | CommitFileInput | string {
   const where = `File ${index + 1} of the commit`;
   if (typeof item !== "object" || item === null || Array.isArray(item)) {
@@ -476,12 +477,12 @@ function parseCommitFile(
   if (!withBase && (oldMode === null || newMode === null)) {
     return `${where}: a mode is text, or left out`;
   }
-  if (!Array.isArray(hunks) || hunks.length > MAX_COMMIT_HUNKS_PER_FILE) {
+  if (!Array.isArray(hunks) || (limited && hunks.length > MAX_COMMIT_HUNKS_PER_FILE)) {
     return `${where}: hunks is a list of at most ${MAX_COMMIT_HUNKS_PER_FILE}`;
   }
   const parsed: CommitHunk[] = [];
   for (const [at, hunk] of hunks.entries()) {
-    const found = parseHunk(hunk, `${where}, hunk ${at + 1}`);
+    const found = parseHunk(hunk, `${where}, hunk ${at + 1}`, limited);
     if (typeof found === "string") return found;
     parsed.push(found);
   }
@@ -552,7 +553,8 @@ function checkFileList(files: readonly { oldPath: string | null; newPath: string
 
 function parseFileList(
   value: unknown,
-  withBase: boolean
+  withBase: boolean,
+  limited = true
 ): CommitFile[] | CommitFileInput[] | string {
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_COMMIT_FILES) {
     return `A commit is a list of 1 to ${MAX_COMMIT_FILES} files.`;
@@ -560,10 +562,12 @@ function parseFileList(
   const files: (CommitFile | CommitFileInput)[] = [];
   let lines = 0;
   for (const [index, item] of value.entries()) {
-    const file = parseCommitFile(item, index, withBase);
+    const file = parseCommitFile(item, index, withBase, limited);
     if (typeof file === "string") return `${file}.`;
     lines += file.hunks.reduce((total, hunk) => total + hunk.lines.length, 0);
-    if (lines > MAX_COMMIT_LINES) return `A commit holds at most ${MAX_COMMIT_LINES} hunk lines.`;
+    if (limited && lines > MAX_COMMIT_LINES) {
+      return `A commit holds at most ${MAX_COMMIT_LINES} hunk lines.`;
+    }
     files.push(file);
   }
   const shared = checkFileList(files);
@@ -578,6 +582,16 @@ export function parseCommitFiles(value: unknown): CommitFileInput[] | string {
 /** The files as they travel to the window, with their HEAD entries settled. */
 export function parseProposalFiles(value: unknown): CommitFile[] | string {
   return parseFileList(value, true) as CommitFile[] | string;
+}
+
+/**
+ * Git's own diff of the built tree, read back for the dialog. The lines Git
+ * adds there (its context, and both sides of a rename it did not pair) are
+ * not the agent's input, so the agent's size limits do not count them; the
+ * shape of a file and of every hunk is still checked as strictly.
+ */
+export function parseShownCommitFiles(value: unknown): CommitFile[] | string {
+  return parseFileList(value, true, false) as CommitFile[] | string;
 }
 
 /** The commit message as shown and as stored, or what is wrong with it. */
@@ -611,7 +625,11 @@ export function buildPatch(files: readonly CommitFile[]): string {
       if (file.oldPath !== file.newPath) {
         out.push(`rename from ${file.oldPath}`, `rename to ${file.newPath}`);
       }
-      if (file.oldMode !== file.newMode) {
+      // A change of kind (a file becomes a link, or the other way) has no
+      // mode lines Git accepts beside hunks; the applier sets that mode
+      // on the applied blob instead (see `seedAndApply`).
+      const kindChanges = (file.oldMode === "120000") !== (file.newMode === "120000");
+      if (file.oldMode !== file.newMode && !kindChanges) {
         out.push(`old mode ${file.oldMode}`, `new mode ${file.newMode}`);
       }
     }

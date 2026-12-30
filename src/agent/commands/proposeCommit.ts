@@ -9,7 +9,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { checkCommitPatch } from "@/backend/actions/commitProposal";
+import { checkCommitPatch, parseStage } from "@/backend/actions/commitProposal";
 
 import { askWindows, type Survey, sendCommitProposal } from "../channel/client";
 import type { StatusAnswer } from "../channel/protocol";
@@ -21,6 +21,7 @@ import {
   type CommitFile,
   type CommitFileInput,
   type CommitProposal,
+  commitIndexConflict,
   parseCommitFiles,
   parseCommitMessage,
   readHeadEntries,
@@ -145,6 +146,13 @@ async function buildProposal(
   );
   const settled = settleCommitFiles(inputs, await readHeadEntries(realGit, head, paths));
   if (typeof settled === "string") throw new AgentError("bad_input", settled);
+  const staged = commitIndexConflict(
+    settled,
+    parseStage(await realGit(["ls-files", "-v", "-s", "-z"]))
+  );
+  if (staged !== null) {
+    throw new AgentError("bad_input", `"${staged}" already holds staged work.`);
+  }
   try {
     buildPatch(settled);
   } catch (error: unknown) {
@@ -153,9 +161,10 @@ async function buildProposal(
   try {
     await checkCommitPatch({ repo: repo.root, binary: context.gitBinary, head, files: settled });
   } catch (error: unknown) {
+    const detail = describeFailure(error).replace(/\.+$/, "");
     throw new AgentError(
       "bad_input",
-      `The hunks do not apply to HEAD: ${describeFailure(error)}. Make a new plan from diff.`
+      `The hunks do not apply to HEAD: ${detail}. Make a new plan from diff.`
     );
   }
   const { commonDir, root: worktree } = repo;

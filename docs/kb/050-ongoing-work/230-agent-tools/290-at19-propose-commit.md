@@ -169,6 +169,40 @@ Done as the five subslices above say.
   so a branch holding `{1}` is shown as it is. A rename with heavy edits
   that Git no longer reads as a rename is refused; name it as a deletion
   and a new file instead.
+- **Second re-review (`2026-12-30`, of `f6c3e17c`).** Five more musts
+  and four minors, each with a test that failed first (the 19 tests of
+  the second-re-review block in `commitProposals.test.ts`; the older
+  hook-repository test now also proves the hook's own commit really
+  happened, since it had passed only because that commit failed). The commit's index now
+  sits directly in the Git folder, named `.git/ggl-index-<id>` in an
+  ordinary worktree and by its full path in a linked one, as Git names
+  its own for hooks, so a hook that makes a repository of its own and
+  stages there no longer writes into the person's commit. Permission
+  (the setting and the trust list) is read last of all, synchronously,
+  inside the run right before `git commit` is spawned; the policy and
+  every other check that waits for something run before that read. The
+  follow-up in the real index now covers every path that differs
+  between the old HEAD and the made commit whose entry still holds the
+  old HEAD — files a hook added, changed or deleted, and a post-commit
+  amend included — so the next ordinary commit no longer carries the
+  made one backwards, and it writes with `-c index.sparse=false` so a
+  sparse index gains no duplicate folder entry. Git's shown diff is read
+  with `-c diff.suppressBlankEmpty=false`, `--no-color`,
+  `--src-prefix=a/`, `--dst-prefix=b/`, `--text` and `--no-renames`, so
+  the person's `diff.noprefix`, prefixes, colors, blank-line and `-diff`
+  settings no longer refuse sound proposals; a rename (or a file that
+  becomes a link) arrives as a deletion and a new file and is paired by
+  the plan's own names, the line Git adds as context is not counted
+  against the agent's limits, and the heavy-edits refusal above no
+  longer holds. A change of kind has no patch form Git accepts, so its
+  hunks are applied as content and its mode is then set on the blob.
+  Minors: staged work in a proposed file is noticed on arrival (in `ggl`
+  and again in the window, channel word `staged`), a file that is both
+  skip-worktree and assume-unchanged keeps both marks, the made commit
+  is named by the branch it was shown on when a post-commit hook points
+  HEAD elsewhere, `GIT_AUTHOR_*` and `GIT_COMMITTER_*` stay in the
+  commit's environment, and the doubled full stop in the `ggl` refusal
+  is gone.
 
 Re-review checks (same machine, after the fixes above): the new tests failed
 first on the reviewed code (23 of 50 in `commitProposals.test.ts`, 2 of 10 in
@@ -179,6 +213,14 @@ the tests, strict Biome and format on the changed files, `esbuild.js`,
 `l10n:check` (1391 bundle keys, 185 package keys) and `kb:check` are clean.
 The full backend and webview suites were not rerun for the re-review; the
 comparison against the branch base below is from the first delivery.
+
+Second re-review checks (same machine): the new tests failed first on
+`f6c3e17c` (19 failed in the first run; the symbolic-link case was
+added next and failed first too), then passed:
+`commitProposals.test.ts` 69, `proposalDialog.test.ts` 10,
+`proposals`, `check` and `channel` together 271 passed with 6 skipped,
+and `cli` and `mcp` together 31. The full backend and webview suites
+were not rerun for this fix either; Sonar: integrator.
 
 Checks (on Windows, Git 2.56.1, in this worktree only):
 

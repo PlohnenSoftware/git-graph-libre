@@ -153,6 +153,7 @@ export type OutcomeAnswer = {
  * - `changed`: HEAD, the branch or the base is not what the plan was made for
  * - `operation`: a rebase, merge, cherry-pick or revert is in progress
  * - `elsewhere`: the branch is also checked out in another worktree
+ * - `staged`: a file of the proposed commit already holds staged work
  * - `plan`: it doesn't fit the commits
  * - `failed`: the window could not read the repository
  * - `display`: the graph could not show it
@@ -171,6 +172,7 @@ export const REFUSALS = [
   "changed",
   "operation",
   "elsewhere",
+  "staged",
   "plan",
   "failed",
   "display",

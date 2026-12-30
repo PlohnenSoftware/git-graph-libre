@@ -736,6 +736,8 @@ export function createProposals(deps: ProposalDeps) {
     );
     const entries = await readHeadEntries(agentGitOf(repo), proposal.head, paths);
     if (!commitBasesMatch(proposal.files, entries)) return "changed";
+    const index = parseStage(await agentGitOf(repo)(["ls-files", "-v", "-s", "-z"]));
+    if (commitIndexConflict(proposal.files, index) !== null) return "staged";
     let checked: Awaited<ReturnType<typeof checkCommitPatch>>;
     try {
       checked = await checkCommitPatch(
@@ -895,8 +897,10 @@ export function createProposals(deps: ProposalDeps) {
     if (checked.tree !== plan.tree) throw refuseClick("patch");
     if (!(await policyAllowsCommit(plan.folders))) throw refuseClick("policy");
 
-    // Repeated inside the run, immediately before `git commit`, so that
-    // nothing checked here can be taken back in between unnoticed.
+    // Repeated inside the run before `git commit`, so that nothing checked
+    // here can change in between unnoticed. Permission is not read here:
+    // the run reads it last, synchronously, before it spawns the commit,
+    // after this and its own last reads are done.
     const beforeCommit = async (): Promise<void> => {
       let again: CommitStartRefusal | null;
       try {
@@ -906,9 +910,6 @@ export function createProposals(deps: ProposalDeps) {
         again = "failed";
       }
       if (again !== null) throw new CommitRefusalError(again, commitRefusalText(again));
-      if (!permitted(mine.commonDir)) {
-        throw new CommitRefusalError("trust", commitRefusalText("trust"));
-      }
       if (!(await policyAllowsCommit(plan.folders))) {
         throw new CommitRefusalError("policy", commitRefusalText("policy"));
       }
@@ -927,7 +928,8 @@ export function createProposals(deps: ProposalDeps) {
           tree: plan.tree,
           files: plan.files,
           message,
-          beforeCommit
+          beforeCommit,
+          permitted: () => permitted(mine.commonDir)
         },
         deps.record
       );
