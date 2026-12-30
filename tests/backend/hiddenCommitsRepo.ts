@@ -60,6 +60,31 @@ export function orphan(dir: string, parent: string, message: string): string {
   return at(dir, ["commit-tree", "-p", parent, "-m", message, `${parent}^{tree}`]);
 }
 
+/**
+ * Like {@link orphan}, with an author or committer line of its own, which may be
+ * one that `git commit` would not write.
+ */
+export function orphanBy(
+  dir: string,
+  parent: string,
+  message: string,
+  lines: { author?: string; committer?: string }
+): string {
+  clock += 60;
+  const ada = `Ada <ada@x.com> ${clock} +0000`;
+  const tree = at(dir, ["rev-parse", `${parent}^{tree}`]);
+  const input = [
+    `tree ${tree}`,
+    `parent ${parent}`,
+    `author ${lines.author ?? ada}`,
+    `committer ${lines.committer ?? ada}`,
+    "",
+    `${message}\n`
+  ].join("\n");
+  const args = ["hash-object", "-t", "commit", "-w", "--literally", "--stdin"];
+  return cp.execFileSync("git", args, { cwd: dir, encoding: "utf8", input }).trim();
+}
+
 export function stash(dir: string, message: string, untracked = false): string {
   fs.writeFileSync(path.join(dir, "a.txt"), message);
   if (untracked) fs.writeFileSync(path.join(dir, `${message}.txt`), message);

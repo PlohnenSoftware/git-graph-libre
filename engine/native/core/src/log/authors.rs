@@ -39,7 +39,7 @@ impl<'m> AuthorPatterns<'m> {
     pub(crate) fn matches(&self, commit: &gix::Commit<'_>) -> Result<bool> {
         let author = commit
             .author()
-            .git_ctx("Could not decode the commit author")?;
+            .or_decline("Could not decode the commit author")?;
         let text = CommitText::of(commit)?;
         let mut name = text.decode(author.name)?.into_owned();
         let mut email = text.decode(author.email)?.into_owned();

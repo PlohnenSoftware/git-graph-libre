@@ -12,6 +12,7 @@ import {
   initRepo,
   makeEverything,
   orphan,
+  orphanBy,
   removeRepos,
   stash,
   tick
@@ -358,6 +359,23 @@ describe("engine/CLI parity: Deep Search, one at a time", () => {
     expect(didEngineServeRead()).toBe(false);
     expect(found.commits.map((entry) => entry.hash)).toEqual([newest]);
     expect(found.error).toContain(gone);
+  }, 120_000);
+
+  it("leaves a commit with a malformed author line to Git, which lists it", async () => {
+    const dir = initRepo("malformed");
+    const base = commit(dir, "a.txt", "first");
+    // Git splits no name, address or date from a line without an address.
+    const malformed = orphanBy(dir, base, "no address", { author: "Nobody 1700000000 +0000" });
+    for (const [text, mode, expected] of [
+      ["", INCLUDE, "unreachable"],
+      ["", ONLY, "unreachable"],
+      ["address", INCLUDE, "unreachable"],
+      [malformed, INCLUDE, "unreachable"],
+      ["nobody", INCLUDE, "absent"],
+      ["", { ...INCLUDE, filters: { authors: ["Ada"] } }, "absent"]
+    ] as [string, Overrides, string][]) {
+      expect(kind(await sameSearch(dir, text, mode, false), malformed), text).toBe(expected);
+    }
   }, 120_000);
 
   it("answers a canceled search with nothing", async () => {

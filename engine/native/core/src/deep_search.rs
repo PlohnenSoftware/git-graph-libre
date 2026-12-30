@@ -205,7 +205,7 @@ impl<'a> Query<'a> {
         }
         let author = commit
             .author()
-            .git_ctx("Could not decode the commit author")?;
+            .or_decline("Could not decode the commit author")?;
         let mut name = text.decode(author.name)?.into_owned();
         let mut email = text.decode(author.email)?.into_owned();
         if let Some(mailmap) = self.mailmap {

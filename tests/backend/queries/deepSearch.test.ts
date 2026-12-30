@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { deepSearchInput } from "@tests/backend/deepSearchInput";
 import { git } from "@tests/backend/helpers";
-import { commit, initRepo, orphan, removeRepos } from "@tests/backend/hiddenCommitsRepo";
+import { commit, initRepo, orphan, orphanBy, removeRepos } from "@tests/backend/hiddenCommitsRepo";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { deepSearch } from "@/backend/queries/deepSearch";
@@ -117,6 +117,17 @@ describe("deepSearch through the Git CLI", () => {
       unreachable: true,
       inReflog: null
     });
+  }, 60_000);
+
+  it("takes a commit without a readable date for the oldest, as Git does", async () => {
+    const own = initRepo("undated");
+    const first = commit(own, "a.txt", "first");
+    const older = orphan(own, first, "older");
+    const undated = orphanBy(own, first, "undated", { committer: "Nobody 1700000000 +0000" });
+    const newer = orphan(own, first, "newer");
+    const { found } = await traced(own, { query: INCLUDE });
+    expect(found.commits.map((entry) => entry.hash)).toEqual([newer, older, first, undated]);
+    expect(found.commits.at(-1)?.date).toBe(0);
   }, 60_000);
 
   it("cancels the scan of the object database", async () => {

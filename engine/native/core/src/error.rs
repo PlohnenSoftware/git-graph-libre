@@ -85,10 +85,16 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub trait ResultExt<T> {
     /// Map the error to [`ErrorKind::Git`], prefixed with `context`.
     fn git_ctx(self, context: &str) -> Result<T>;
+    /// Map the error to [`ErrorKind::Unsupported`], prefixed with `context`, where Git itself reads
+    /// on and the caller should ask it.
+    fn or_decline(self, context: &str) -> Result<T>;
 }
 
 impl<T, E: Display> ResultExt<T> for std::result::Result<T, E> {
     fn git_ctx(self, context: &str) -> Result<T> {
         self.map_err(|e| Error::git(format!("{context}: {e}")))
+    }
+    fn or_decline(self, context: &str) -> Result<T> {
+        self.map_err(|e| Error::unsupported(format!("{context}: {e}")))
     }
 }

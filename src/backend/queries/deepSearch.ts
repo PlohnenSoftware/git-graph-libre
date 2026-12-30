@@ -73,6 +73,11 @@ function recordFormat(useMailmap: boolean | undefined): string {
   return `--format=${fields.join("%x00")}`;
 }
 
+/** Git prints no date for a line it cannot read, and orders such a commit by 0. */
+function seconds(printed: string): number {
+  return Number.parseInt(printed, 10) || 0;
+}
+
 /** Turns the output of a `git log` with {@link recordFormat} into the commits that match. */
 function matchReader(
   { query, filters, dateType }: DeepSearchInput,
@@ -96,10 +101,10 @@ function matchReader(
         parentHashes: parents === "" ? [] : parents.split(" "),
         author,
         email,
-        date: Number.parseInt(dateType === "Author Date" ? authored : committed, 10),
+        date: seconds(dateType === "Author Date" ? authored : committed),
         message
       },
-      committed: Number.parseInt(committed, 10)
+      committed: seconds(committed)
     });
   };
   let unfinished = "";

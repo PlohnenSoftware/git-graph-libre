@@ -82,6 +82,50 @@ fn orphan(repo: &TestRepo, parents: &[&str], second: u32, message: &str) -> Stri
     repo.git_in(repo.path(), &args, &envs).trim().to_string()
 }
 
+/// Git prints what it can of a commit whose author or committer line it cannot split; the engine
+/// leaves such a commit to it, whichever part of the search meets it first.
+#[test]
+fn a_malformed_identity_is_left_to_git() {
+    require_git!();
+    let good = "Test <test@example.com> 1600000300 +0000";
+    let bad = "Nobody 1600000300 +0000";
+    for (author, committer) in [(bad, good), (good, bad)] {
+        let mut repo = TestRepo::new();
+        let head = repo.commit("first");
+        let tree = repo.rev_parse("HEAD^{tree}");
+        let object = format!(
+            "tree {tree}\nparent {head}\nauthor {author}\ncommitter {committer}\n\nmalformed\n"
+        );
+        let hash = repo.git_stdin(
+            &[
+                "hash-object",
+                "-t",
+                "commit",
+                "-w",
+                "--literally",
+                "--stdin",
+            ],
+            &object,
+        );
+        let engine = open(&repo);
+        let kind = |options: &DeepSearchOptions| {
+            deep_search::search(&engine, options, &AtomicBool::new(false))
+                .expect_err("the engine answered")
+                .kind
+        };
+        assert_eq!(kind(&with_hidden("")), ErrorKind::Unsupported);
+        assert_eq!(kind(&only_hidden("malformed")), ErrorKind::Unsupported);
+        assert_eq!(kind(&with_hidden(hash.trim())), ErrorKind::Unsupported);
+        if author == bad {
+            // Neither the message nor the hash matches, so the author is looked at.
+            assert_eq!(kind(&with_hidden("somebody")), ErrorKind::Unsupported);
+            let mut by_author = with_hidden("");
+            by_author.authors = Some(vec!["Test".to_string()]);
+            assert_eq!(kind(&by_author), ErrorKind::Unsupported);
+        }
+    }
+}
+
 #[test]
 fn finds_literal_text_in_any_case_in_the_whole_message() {
     require_git!();

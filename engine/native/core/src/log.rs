@@ -490,13 +490,16 @@ fn passes_filters(
 ///
 /// `shallow` is the repository's shallow boundary: a boundary commit is reported without parents,
 /// as git reports it, rather than with parents that were never fetched.
+///
+/// A commit whose author or committer line cannot be split is left to Git, which prints it with
+/// the fields it can read.
 pub fn read_commit(commit: &gix::Commit<'_>, shallow: &Shallow) -> Result<CommitRecord> {
     let author = commit
         .author()
-        .git_ctx("Could not decode the commit author")?;
+        .or_decline("Could not decode the commit author")?;
     let committer = commit
         .committer()
-        .git_ctx("Could not decode the commit committer")?;
+        .or_decline("Could not decode the commit committer")?;
     let text = CommitText::of(commit)?;
 
     Ok(CommitRecord {
