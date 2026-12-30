@@ -46,7 +46,9 @@ const posix = process.platform !== "win32";
 const files = vi.hoisted(() => ({
   beforeRename: null as ((to: string) => void) | null,
   beforeChmod: null as ((file: string) => void) | null,
-  beforeOpen: null as ((file: string) => void) | null
+  beforeOpen: null as ((file: string) => void) | null,
+  /** As with Node 22.15 on Windows, where only an open handle tells the device. */
+  hidesDevice: false
 }));
 
 vi.mock("node:fs/promises", async (original) => {
@@ -64,6 +66,11 @@ vi.mock("node:fs/promises", async (original) => {
     open: async (file: string, flags: string | number) => {
       files.beforeOpen?.(file);
       return real.open(file, flags);
+    },
+    lstat: async (file: string, options?: { bigint?: boolean }) => {
+      const stat = await real.lstat(file, options);
+      if (files.hidesDevice) Object.assign(stat, { dev: options?.bigint ? BigInt(0) : 0 });
+      return stat;
     }
   };
 });
@@ -72,6 +79,7 @@ afterEach(() => {
   files.beforeRename = null;
   files.beforeChmod = null;
   files.beforeOpen = null;
+  files.hidesDevice = false;
 });
 
 const get = (repo: string, file: string) => fs.readFileSync(path.join(repo, file), "utf8");
@@ -246,6 +254,14 @@ describe("a lock on the index", () => {
     expect(await refusalOf(save(repo, null, checkout))).toEqual(["changing"]);
     expect(checkpointRefs(repo)).toEqual([id]);
   });
+});
+
+it("knows its own lock where the path of a file does not tell the device", async () => {
+  const { repo, id } = await cleanRepo();
+  files.hidesDevice = true;
+  await restore(repo, id);
+  expect(get(repo, "version.txt")).toBe("1.14.9\n");
+  expect(fs.existsSync(lockOf(repo))).toBe(false);
 });
 
 describe("a restore that is cut off", () => {

@@ -74,11 +74,14 @@ export async function takeLock(gitDir: string): Promise<IndexLock> {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     throw (await holder(gitDir)) ?? new CheckpointRefused("locked");
   }
-  const mine = await handle.stat({ bigint: true });
+  // Both times by its path: with Node 22.15 on Windows that gives another device
+  // than the handle does, and our own lock would never be ours.
+  const atPath = () => fs.lstat(lockOf(gitDir), { bigint: true }).catch(() => null);
+  const mine = await atPath();
   /** Somebody can have deleted it, and another command can have made its own. */
   const isOurs = async () => {
-    const now = await fs.lstat(lockOf(gitDir), { bigint: true }).catch(() => null);
-    return now?.ino === mine.ino && now.dev === mine.dev;
+    const now = await atPath();
+    return now !== null && now.ino === mine?.ino && now.dev === mine.dev;
   };
   return {
     async mark(id) {

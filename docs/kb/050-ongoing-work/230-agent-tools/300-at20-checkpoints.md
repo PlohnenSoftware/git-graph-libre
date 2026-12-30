@@ -83,7 +83,10 @@ If an engine source change is needed, stop: it needs its own slice.
   saying whose they are.
 - Nothing expires unless a person has accepted a policy that says so and the
   worktree's own file says it too; the longer time counts. What was accepted goes
-  by the folder's path, and another repository can be there now.
+  by the folder's path, and another repository can be there now. If that one has
+  the rule in its own file as well, it counts there too.
+- Whether a lock is ours is asked by its path both times. A handle and a path can
+  give another device for one file (Node 22.15 on Windows, so VS Code 1.101).
 - Expiry runs after a save or a restore that is done, only for that worktree, and
   never for the checkpoints that this used or made. A list deletes nothing.
 - A tree from a ref can come from anywhere: every path goes through Git's own
