@@ -68,7 +68,9 @@ function stepOf(input: CommandInput): Step {
       target: text(input, "target"),
       onto: text(input, "onto"),
       root: input.root === true,
-      forceRebase: input["force-rebase"] === true
+      forceRebase: input["force-rebase"] === true,
+      // The window runs a proposed plan with `rebase.updateRefs` off.
+      updateRefs: input["force-rebase"] === true ? false : undefined
     };
   }
   let force: "plain" | "lease" | undefined;
@@ -141,7 +143,7 @@ export const checkCommand: Command = {
     "force-rebase": {
       type: "boolean",
       description:
-        "rebase: it rewrites the commits it replays even in place, as a proposed plan does (--force-rebase)"
+        "rebase: it rewrites the commits it replays even in place and moves no other branch along, as a proposed plan does (--force-rebase)"
     }
   },
   positional: "operation",

@@ -1577,6 +1577,16 @@ describe.concurrent("ggl policy and check as commands", () => {
     expect(text).toContain("main is protected");
   });
 
+  it("judges --force-rebase with no branch moving along, as the window does", async () => {
+    const repo = freshRepo();
+    await trust(repo);
+    await accept(repo, { protectedBranches: ["release"] });
+    git(["branch", "-q", "release", "HEAD~1"], repo);
+    git(["config", "rebase.updateRefs", "true"], repo);
+    const { envelope } = await gglJson(["check", "rebase", "--root", "--force-rebase"], repo);
+    expect(envelope.data).toMatchObject({ policyAllows: true, branches: ["main"] });
+  });
+
   it("changes nothing in the repository", async () => {
     const repo = freshRepo();
     await trust(repo);

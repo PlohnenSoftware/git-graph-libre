@@ -474,7 +474,8 @@ node out/ggl.js window proposal --id <id from propose-rebase>
   `--force`, `--mode hard` or `--target <rev>`; for a rebase plan that
   `propose-rebase` would send, `--force-rebase` (and `--root` for the whole
   history) asks about that plan, which rewrites in place where a plain rebase
-  would find nothing to do. The answer is `refused` (the
+  would find nothing to do, and moves no other branch along, whatever
+  `rebase.updateRefs` says. The answer is `refused` (the
   policy forbids it, or can't be read), `reasons found`, `not known` or `no
   reason found`, with each reason and its files. It never calls a step safe. It
   warns, for example, when staged lines differ from the file on disk, when
