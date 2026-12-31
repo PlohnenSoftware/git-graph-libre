@@ -86,6 +86,28 @@ async function trustedRepo(): Promise<string> {
   return repo;
 }
 
+const expectedToolNames = [
+  "brief",
+  "diff",
+  "show",
+  "batch",
+  "conflict-packet",
+  "conflicts",
+  "overlap",
+  "ancestry",
+  "contribution",
+  "handoff",
+  "changes",
+  "search",
+  "why",
+  "lost",
+  "check",
+  "window",
+  "propose-rebase",
+  "propose-commit",
+  "checkpoint"
+];
+
 describe("the older lifecycle", () => {
   it("negotiates a version, pings and lists the tools", async () => {
     const { ask, written } = session();
@@ -99,27 +121,7 @@ describe("the older lifecycle", () => {
     written.length = 0;
     expect((await ask(line("p", "ping"))).result).toEqual({});
     const { tools } = (await ask(line(2, "tools/list"))).result;
-    expect(tools.map((tool) => tool.name)).toEqual([
-      "brief",
-      "diff",
-      "show",
-      "batch",
-      "conflict-packet",
-      "conflicts",
-      "overlap",
-      "ancestry",
-      "contribution",
-      "handoff",
-      "changes",
-      "search",
-      "why",
-      "lost",
-      "check",
-      "window",
-      "propose-rebase",
-      "propose-commit",
-      "checkpoint"
-    ]);
+    expect(tools.map((tool) => tool.name)).toEqual(expectedToolNames);
     for (const tool of tools) {
       expect(tool.inputSchema.required).toContain("repo");
       expect(tool.inputSchema.additionalProperties).toBe(false);
@@ -167,7 +169,7 @@ describe("the 2026-07-28 lifecycle", () => {
     expect(found.ttlMs).toBeGreaterThan(0);
     const list = (await ask(line(2, "tools/list", { _meta: meta }))).result;
     expect(list).toMatchObject({ resultType: "complete", cacheScope: "public" });
-    expect(list.tools).toHaveLength(18);
+    expect(list.tools.map((tool) => tool.name)).toEqual(expectedToolNames);
   });
 
   it("refuses another version and a request without its fields", async () => {
