@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 import * as assert from "node:assert";
 import * as fs from "node:fs";
+import * as path from "node:path";
 import { makeRepo } from "@tests/backend/helpers";
 import type { Config } from "@/config";
 import { createRepoManager } from "@/extension/repoManager";
@@ -218,19 +219,29 @@ suite("repoManager", () => {
       assert.ok(Object.keys(store.repos).includes(repo));
     });
 
-    test("returns true and removes repos that no longer exist", async () => {
-      fs.rmSync(repo, { recursive: true, force: true });
+    test("returns true and removes a folder that is no longer a Git repository", async () => {
+      fs.rmSync(path.join(repo, ".git"), { recursive: true, force: true });
       const { manager, store } = makeManager({ [repo]: { columnWidths: null } });
       const changed = await manager.checkReposExist();
       assert.strictEqual(changed, true);
       assert.ok(!Object.keys(store.repos).includes(repo));
+      assert.ok(!Object.keys(manager.getRepos()).includes(repo));
     });
 
-    test("calls sendRepos when repos are removed", async () => {
+    test("returns true and hides an unavailable folder without deleting stored settings", async () => {
       fs.rmSync(repo, { recursive: true, force: true });
+      const { manager, store } = makeManager({ [repo]: { columnWidths: null } });
+      const changed = await manager.checkReposExist();
+      assert.strictEqual(changed, true);
+      assert.ok(!Object.keys(manager.getRepos()).includes(repo));
+      assert.ok(Object.keys(store.repos).includes(repo));
+    });
+
+    test("calls sendRepos when repos become unavailable or are removed", async () => {
+      fs.rmSync(path.join(repo, ".git"), { recursive: true, force: true });
       const { manager, statusBar } = makeManager({ [repo]: { columnWidths: null } });
       await manager.checkReposExist();
-      assert.ok(statusBar.lastCount >= 0);
+      assert.strictEqual(statusBar.lastCount, 0);
     });
   });
 });

@@ -525,15 +525,12 @@ jobs:
           if [ "${EVENT_NAME}" = "pull_request" ] && [ "${has_branch_plugin}" = "true" ]; then
             echo "Detected communityBranchPlugin; running isolated PR #${PR_NUMBER} analysis (${HEAD_REF} -> ${BASE_REF})."
             echo "args=\"-Dsonar.pullrequest.key=${PR_NUMBER}\" \"-Dsonar.pullrequest.branch=${HEAD_REF}\" \"-Dsonar.pullrequest.base=${BASE_REF}\" \"-Dsonar.scm.revision=${PR_HEAD_SHA}\"" >> "$GITHUB_OUTPUT"
-            echo "pr_key=${PR_NUMBER}" >> "$GITHUB_OUTPUT"
           elif [ "${EVENT_NAME}" = "pull_request" ]; then
             echo "::notice::communityBranchPlugin was not detected on SonarQube; falling back to single-branch analysis."
             echo "args=" >> "$GITHUB_OUTPUT"
-            echo "pr_key=" >> "$GITHUB_OUTPUT"
           else
             echo "Running main-branch release analysis."
             echo "args=" >> "$GITHUB_OUTPUT"
-            echo "pr_key=" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Run SonarQube scan
@@ -545,6 +542,9 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ steps.sonar_env.outputs.host_url }}
 
+      # Enforces the server-side `ZAM` Quality Gate (including
+      # `new_security_hotspots_reviewed >= 100`) using only a least-privilege
+      # Project Analysis Token.
       - name: Enforce SonarQube Quality Gate
         if: steps.sonar_env.outputs.enabled == 'true'
         uses: SonarSource/sonarqube-quality-gate-action@v1.2.1
@@ -553,28 +553,6 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ steps.sonar_env.outputs.host_url }}
-
-      - name: Verify zero unreviewed security hotspots in new code
-        if: steps.sonar_env.outputs.enabled == 'true'
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_HOST_URL: ${{ steps.sonar_env.outputs.host_url }}
-          PR_KEY: ${{ steps.sonar_mode.outputs.pr_key }}
-        run: |
-          set -euo pipefail
-          query="project=git-graph-libre&status=TO_REVIEW"
-          if [ -n "${PR_KEY}" ]; then
-            query="${query}&pullRequest=${PR_KEY}"
-          else
-            query="${query}&inNewCodePeriod=true"
-          fi
-          response="$(curl --silent --fail --show-error --user "${SONAR_TOKEN}:" "${SONAR_HOST_URL}/api/hotspots/search?${query}")"
-          count="$(printf '%s' "${response}" | jq -r '.paging.total // (.hotspots | length)')"
-          echo "Unreviewed security hotspots in scope: ${count}"
-          if [ "${count}" != "0" ]; then
-            printf '%s' "${response}" | jq -r '.hotspots[] | "::error::Unreviewed hotspot \(.key) in \(.component):\(.line // 0) - \(.message)"'
-            exit 1
-          fi
 
   # Single required status check targeted by the `main` branch ruleset.
   ci:
