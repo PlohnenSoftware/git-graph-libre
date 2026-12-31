@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.15.2] - 2026-12-31
+
 ### Added
 
 - **Deep Search tab.** **Search full history** in the Find box now opens an
@@ -57,6 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Full history search has its own tab.** The results used to be a dialog that
   stopped at 50 matches. The history button now also works with an empty Find
   box, and the **Search Git Graph Commits** command opens the tab directly.
+- **Rust engine and dependencies.** The Rust engine is now `2.0.5` (built on
+  updated `gitoxide` `fed0e3ff` and `wasm-bindgen` `0.2.131`), serving hidden
+  commits and Deep Search natively.
 
 ### Removed
 
@@ -2361,7 +2366,10 @@ system. Includes everything prepared for 1.5.1, which was never released.
 
 Initial release
 
-[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.14.0...HEAD
+[Unreleased]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.15.2...HEAD
+[1.15.2]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.15.1...v1.15.2
+[1.15.1]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.15.0...v1.15.1
+[1.15.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.13.1...v1.14.0
 [1.13.1]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.13.0...v1.13.1
 [1.13.0]: https://github.com/PlohnenSoftware/git-graph-libre/compare/v1.12.5...v1.13.0

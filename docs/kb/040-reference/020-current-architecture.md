@@ -1,9 +1,9 @@
 ---
 summary: >-
   Layer map (`extension.ts`, `gitClient.ts`, queries, actions,
-  `messageHandler.ts`, webview); Biome and SonarQube setup (`pnpm run
-  sonar:scan`, no empty `SONAR_TOKEN=`); dated `sonar.projectVersion` advances
-  up to `1.12.3`; `ZAM` gate conditions; feature route.
+  `messageHandler.ts`, webview); Biome and CI SonarQube setup (`.github/workflows/ci.yml`
+  with `communityBranchPlugin`, `ZAM` gate, `Zam` profiles); dated
+  `sonar.projectVersion` advances; feature route.
 ---
 
 # Current Architecture
@@ -42,34 +42,20 @@ The extension is already split into clean layers:
   CI, maintainers, and future agents have one stable command surface. Use
   `biome.jsonc` for repository-wide migration-friendly checks and
   `biome.strict.jsonc` as the stricter target for new files and touched code.
-- SonarQube is the required deeper pre-commit analysis gate beside Biome. Use
-  `sonar-project.properties` for project metadata and exclusions, run
-  `pnpm run test:coverage` to generate `coverage/lcov.info`, then run
-  `pnpm run sonar:scan` — plain `sonar-scanner`, which takes host and token
-  from the system-wide scanner configuration
-  (`/opt/sonar-scanner/conf/sonar-scanner.properties`). There is no local
-  SonarQube server in use: never override the host or token
-  (`-Dsonar.host.url`, `SONAR_HOST_URL`, `SONAR_TOKEN`), and never record
-  the configured address or token anywhere in this repository. Do not
-  commit tokens, generated `.scannerwork/` output, or generated
-  `coverage/` output.
+- SonarQube runs automatically in GitHub Actions (`.github/workflows/ci.yml`)
+  on every pull request tip and as a required pre-release gate from
+  `.github/workflows/publish.yml` (maintainer, `2026-12-31`). Local pre-commit
+  SonarQube scans are no longer required: agents run only the tests and checks
+  relevant to their change locally. `sonar-project.properties` holds the project
+  metadata, exclusions, `engine/Cargo.toml` manifest path, and
+  `coverage/lcov.info` report path; CI supplies `SONAR_TOKEN` (Actions secret)
+  and `SONAR_HOST_URL` (Actions variable/secret). Never record the configured
+  address or token anywhere in this repository, and do not commit tokens,
+  generated `.scannerwork/` output, or generated `coverage/` output.
   The project key is `git-graph-libre`.
-- SonarQube state on this machine (re-verified `2026-10-17`): no local
-  server; the maintainer's remote instance is reached through the global
-  config above. `sonar-scanner` is installed at `/opt/sonar-scanner`
-  (`SONAR_SCANNER_HOME`). Read the address from that file when you need it
-  for an API poll; never record the address or the token anywhere in this
-  repository. **Never prefix the command with an empty `SONAR_TOKEN=`**:
-  the environment variable takes precedence over `sonar.token` from the
-  config file, so the scan authenticates anonymously and fails with
-  `HTTP 401 Unauthorized` on `/api/v2/analysis/version` even though a valid
-  token is present. A `401` is not by itself evidence that no credential
-  exists. The separate SonarQube CLI is absent, so `pnpm run sonar:auth`,
-  `sonar:auth:status`, and `sonar:secrets` cannot run on this machine; the
-  old `sonar:scan:local` script and `sonar:auth`'s `-s http://127.0.0.1:9000`
-  were removed `2026-10-17`. That day's final scan (task
-  `9ffe7ba5-e235-49c3-9d59-99072d226e8e`, analysis
-  `fc6fbf5e-e5d7-4a9d-9922-b8c2ec90da12`) polled back gate `OK`.
+- If running `sonar-scanner` locally for ad-hoc debugging, never prefix the
+  command with an empty `SONAR_TOKEN=` (the empty env var overrides
+  `sonar.token` in the system config and triggers `HTTP 401`).
 - Quality profiles on the server (`2026-10-19`): every language this project
   scans has a profile named `Zam` inheriting from the built-in **Sonar way
   comprehensive**.
@@ -100,15 +86,10 @@ The extension is already split into clean layers:
   than set as server defaults. JavaScript was not yet assigned when this
   was recorded. Read the current state off the server (`/api/qualityprofiles/search`)
   rather than trusting this list.
-- Scan the completed, uncommitted working tree with fresh coverage **before**
-  committing. SonarQube logs `Missing blame information` for changed/new files
-  and identifies the report with the current HEAD revision; those warnings are
-  expected in this pre-commit workflow and do not replace the requirement to
-  poll the compute-engine task and quality-gate APIs. A scan without
-  `coverage/lcov.info` records no coverage, so always run
-  `pnpm run test:coverage` immediately before the scan. Fix gate findings, rerun
-  affected checks and coverage, rescan until the gate is `OK`, and only then
-  commit.
+- Historical note: before `.github/workflows/ci.yml` moved SonarQube to PR CI
+  on `2026-12-31`, scans ran locally on the uncommitted working tree with
+  `pnpm run test:coverage` before committing. The dated version-advance log
+  below preserves that history.
 - The `Previous Version` new-code window is only as tight as
   `sonar.projectVersion`. It remained `1.0.0` from the `0.4.1-ai-dev` analysis
   of `2026-07-03` through the completed 1.0.0 quality work. On `2026-07-27` it
@@ -383,6 +364,22 @@ The extension is already split into clean layers:
   0.0 %, 0 new hotspots, 48 open issues. Since that day `vitest.config.ts` sets
   the longer limits for Windows, so the coverage run there needs only
   `--coverage.reportOnFailure=true`.
+- On `2026-12-31` `package.json` and `sonar.projectVersion` advanced together
+  `1.15.1` → `1.15.2` for the `1.15.2` release (Deep Search tab & hidden
+  commits #177 with engine `2.0.5` on `gitoxide` `fed0e3ff` / `wasm-bindgen`
+  `0.2.131`, documentation website #174, toolbar padding fix #186, and
+  redesigned PR-tip CI/CD gate #187 with `Require CI on main` ruleset
+  `30940871`). The last analysis on `main` at `1.15.1` (`fb101fa8`, using the
+  100%-passing Linux LCOV artifact from PR #187 CI run `52869957585`), is task
+  `7fd27ca4-a186-424c-a013-ec3b9f970bd1`, analysis
+  `f42a51d4-a9d7-4c14-a1b3-8e8cbd97871d`: quality gate **`OK`**
+  (`new_coverage` 94.6 %, `new_violations` 0, `new_duplicated_lines_density`
+  0.0 %, 0 new hotspots, 7 project-wide maintainability issues, 0 reliability
+  and 0 security issues). The first `1.15.2` baseline analysis (task
+  `3f1ff127-0958-4806-a496-73860125c3af`, analysis
+  `1d9bab0f-4ae8-465a-b2c6-74b7b07c809e`) also returned **`OK`** with `0` new
+  violations and `0` new hotspots. `sonar.projectVersion` stays `1.15.2` until
+  the next release opens its window.
 - The project uses the maintainer's `ZAM` quality gate, and **not all of its
   conditions are scoped to new code**. As of `2026-07-29` it has six conditions:
   `new_duplicated_lines_density` at most `1` and `new_violations` at most `3` on

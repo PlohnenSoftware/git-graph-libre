@@ -1,23 +1,34 @@
 ---
 summary: >-
-  Now (`2026-12-30`): 1.15.1 is published. Unreleased on `main`: hidden commits and
-  Deep Search (#177), engine `2.0.5`. The documentation website (#174) is on the
-  branch `website`. Earlier (`2026-12-28`): `main` had 70 commits after release
-  1.14.0 (`v1.14.0`): extension `1.14.1`, engine `2.0.4`. Merged since: RM1 to RM3, RM5
-  to RM8, OI5, and the blame and Git 2.98 fixes. RM4 is merged. Next: the
-  release. OI3 is measured. Open issues: `#120` (detailed memo in Future
-  work, `sznorbert07` will build it) and `#42` (on hold). Earlier (`2026-12-26`):
-  release 1.14.0, with Rust engine `2.0.3` on gitoxide `3dbdcc6e`, and
-  before that (`2026-12-24`) 1.13.0 published as `v1.13.0`. Earlier records follow,
-  newest first.
+  Now (`2026-12-31`): release 1.15.2 is prepared and tagged locally on `main`
+  as `v1.15.2` (unpushed, per maintainer request), shipping Deep Search and
+  hidden commits (#177, engine `2.0.5` on gitoxide `fed0e3ff` and `wasm-bindgen`
+  `0.2.131`), the documentation website (#174), the toolbar scroll-padding fix
+  (#186), and the redesigned PR-tip CI/CD gate + SonarQube branch-plugin
+  integration (#187) with active `Require CI on main` ruleset `30940871`.
+  Earlier (`2026-12-30`): 1.15.1 published (`v1.15.1`). Open issues: `#120`
+  (Option D pending) and `#42` (on hold). Earlier records follow, newest first.
 always_read: true
 ---
 
 # Near-Term Work Order
 
-**Documentation website (`2026-12-30`), on the branch `website`.** Closes #174 when its
-pull request is merged. The maintainer's one-time setup is still to do, before the next
-stable release. Record: "Website" (Reference).
+**Release 1.15.2 (`2026-12-31`), prepared and tagged locally on `main` as
+`v1.15.2` (not pushed).** Extension `1.15.2`, engine `2.0.5` (built on
+`gitoxide` `fed0e3ff` and `wasm-bindgen` `0.2.131`; `stats.rs` adapted for
+`TrustedPath<'_>`). Ships Deep Search tab and hidden commits in the engine
+(#177, #175), the documentation website (#174, with Node 26 Dockerfile `pnpm`
+install fix), the toolbar 8 px padding fix when `#statusStrip` scrolls out of
+view (#186), and the redesigned PR-tip CI/CD workflow with full caching,
+extension-host tests, website checks, release pre-gate, and SonarQube
+(`communityBranchPlugin@26.12.0`) (#187), enforced on `main` by GitHub ruleset
+`30940871` (`Require CI on main`). Verified via PR #187 CI run `52869957585`
+(all 9 jobs green, ~4,800 Vitest tests + 59 extension-host tests + full Linux
+Rust workspace + Docs website container smoke test + SonarQube PR gate) and
+`main`-branch SonarQube `ZAM` `OK` under both `1.15.1` and `1.15.2`. Push
+`main` and `v1.15.2` when ready to publish.
+
+**Documentation website (`2026-12-30`), merged as pull request #178 (closes #174).** Record: "Website" (Reference).
 
 **Hidden commits in the engine (`2026-12-29`), merged as pull request #177
 (`2026-12-30`), unreleased.** The branch names below are from before the merge. Engine `2.0.5`
