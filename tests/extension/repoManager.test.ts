@@ -9,13 +9,20 @@ import type { StatusBarItem } from "@/statusBarItem";
 import type { GitRepoSet } from "@/types";
 
 function makeManager(initialRepos: GitRepoSet = {}) {
-  const store = { repos: { ...initialRepos } };
+  const store = {
+    repos: { ...initialRepos },
+    lastOpened: {} as Record<string, number>
+  };
   let saveCount = 0;
   const extensionState = {
     getRepos: () => store.repos,
     saveRepos: (r: GitRepoSet) => {
       store.repos = r;
       saveCount++;
+    },
+    getRepoLastOpened: () => store.lastOpened,
+    saveRepoLastOpened: (m: Record<string, number>) => {
+      store.lastOpened = m;
     }
   };
   const statusBar = {

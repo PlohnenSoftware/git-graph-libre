@@ -1,8 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { simpleGit } from "simple-git";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadEngineAddon } from "@/backend/engine/addon";
 import {
@@ -11,6 +11,7 @@ import {
   type ReflogDeps,
   readReflog
 } from "@/backend/engine/reflog";
+import { createSimpleGit } from "@/backend/gitClient";
 import { loadReflog, type ReflogRequest } from "@/backend/queries/reflog";
 import type { GitReflogResult } from "@/backend/types";
 import { setOperationLog } from "@/backend/utils/operationLog";
@@ -119,11 +120,11 @@ async function expectParity(
   const log = setOperationLog((line) => lines.push(line));
   let result: GitReflogResult;
   try {
-    result = await readReflog(simpleGit(dir), dir, request, engineOnly());
+    result = await readReflog(createSimpleGit(dir), dir, request, engineOnly());
   } finally {
     log.dispose();
   }
-  const viaCli = await loadReflog(simpleGit(dir), dir, request);
+  const viaCli = await loadReflog(createSimpleGit(dir), dir, request);
   expect(result).toEqual(viaCli);
   const route =
     served === "engine"
@@ -203,11 +204,12 @@ describe("parseEngineReflogPage", () => {
 });
 
 describe("readReflog routing", () => {
-  const repo = (() => {
-    const dir = initRepo();
-    commitFile(dir, "only");
-    return dir;
-  })();
+  let repo = "";
+
+  beforeAll(() => {
+    repo = initRepo();
+    commitFile(repo, "only");
+  });
 
   function addonReturning(result: string | Error) {
     const loadReflogFn = vi.fn(() =>
@@ -224,7 +226,7 @@ describe("readReflog routing", () => {
     const labels: string[] = [];
     const log = setOperationLog((line) => lines.push(line));
     try {
-      const result = await readReflog(simpleGit(repo), repo, request, deps, (entryInfo) =>
+      const result = await readReflog(createSimpleGit(repo), repo, request, deps, (entryInfo) =>
         labels.push(entryInfo.label)
       );
       return { result, lines, labels };
@@ -325,7 +327,7 @@ describe("readReflog routing", () => {
   it.each(cliCases)("goes to the CLI for %s", async (_name, request, deps, reason) => {
     const { result, lines } = await readLogged(request, deps);
 
-    expect(result).toEqual(await loadReflog(simpleGit(repo), repo, request));
+    expect(result).toEqual(await loadReflog(createSimpleGit(repo), repo, request));
     expect(lines).toContainEqual(
       expect.stringContaining(`operation=loadReflog backend=cli reason=${reason}`)
     );

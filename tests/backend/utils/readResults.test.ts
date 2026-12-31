@@ -1,11 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { git, makeRepo } from "@tests/backend/helpers";
-import { simpleGit } from "simple-git";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { EngineAddon } from "@/backend/engine/addon";
 import { createRepoReader } from "@/backend/engine/index";
+import { createSimpleGit } from "@/backend/gitClient";
 import {
   describeCommitCounts,
   describeRepoInfoCounts,
@@ -73,7 +74,7 @@ async function readRepoInfo(addon: EngineAddon | null, preference: "auto" | "git
       preference,
       gitPath: "git",
       addonProvider: () => addon
-    }).loadRepoInfo({ repoPath: repo, showStashes: false, git: simpleGit(repo) });
+    }).loadRepoInfo({ repoPath: repo, showStashes: false, git: createSimpleGit(repo) });
     logReadResponse("loadRepoInfo", describeRepoInfoCounts(result), result.error);
     return result;
   });
