@@ -1,0 +1,618 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: CI
+
+# Unified quality gate for pull request tips and releases.
+#
+# Runs only on pull request tips (with stale runs canceled automatically when
+# new commits are pushed) and when called by `.github/workflows/publish.yml`
+# before building or publishing a release. Never runs on normal branch pushes,
+# keeping testing compute off local machines and off intermediate pushes.
+#
+# The final `CI` job aggregates every required job into one status check so the
+# `main` branch ruleset enforces a single stable check name.
+
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: Tag or ref to check out; empty uses the triggering ref
+        type: string
+        default: ""
+      require_sonar:
+        description: Fail when SONAR_TOKEN or SONAR_HOST_URL is unavailable
+        type: boolean
+        default: false
+    secrets:
+      SONAR_TOKEN:
+        required: false
+      SONAR_HOST_URL:
+        required: false
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Rust workspace formatting, compilation, clippy, full tests, and the Linux
+  # x64 native addon shared with downstream TypeScript, differential, and
+  # extension-host suites so the addon is compiled only once per run.
+  engine:
+    name: Engine (Rust)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref || '' }}
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile --filter git-graph-libre
+
+      - name: Ensure pinned Rust toolchain
+        run: |
+          rustc --version
+          cargo --version
+          cargo clippy --version
+          rustfmt --version
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: engine
+          shared-key: engine-linux
+
+      - name: cargo fmt
+        run: pnpm run engine:fmt
+
+      - name: cargo check
+        run: pnpm run engine:check
+
+      - name: cargo clippy
+        run: pnpm run engine:lint
+
+      - name: cargo test
+        run: cargo test --manifest-path engine/Cargo.toml --workspace --no-fail-fast
+
+      - name: Build Linux x64 addon
+        run: pnpm run engine:build
+
+      - name: Smoke test Linux x64 addon
+        run: pnpm run engine:smoke
+
+      - name: Upload Linux x64 addon
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ci-linux-x64-addon
+          path: engine/native/linux-x64/git-graph-libre.node
+          retention-days: 1
+          if-no-files-found: error
+
+  engine-deny:
+    name: Engine dependencies (cargo deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref || '' }}
+
+      - name: cargo deny check
+        uses: EmbarkStudios/cargo-deny-action@v2.1.5
+        with:
+          manifest-path: engine/Cargo.toml
+
+  # Five-arm differential diff suite (WASM + native addon). Reuses the Linux x64
+  # addon built by `engine` and caches both `wasm-bindgen-cli` (keyed on the
+  # exact crate version in `engine/Cargo.lock`) and Cargo's wasm target artifacts.
+  diff-wasm:
+    name: Diff WASM & differential suite
+    needs: engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref || '' }}
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile --filter git-graph-libre
+
+      - name: Download Linux x64 addon
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ci-linux-x64-addon
+          path: engine/native/linux-x64
+
+      - name: Add wasm32 target
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: Resolve wasm-bindgen version
+        id: wasm_bindgen
+        run: |
+          pkgid="$(cargo pkgid --manifest-path engine/Cargo.toml --locked wasm-bindgen)"
+          version="${pkgid##*[#@]}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "wasm-bindgen ${version} (from engine/Cargo.lock)"
+
+      - name: Cache wasm-bindgen-cli
+        id: wasm_bindgen_cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-cli-${{ runner.os }}-${{ steps.wasm_bindgen.outputs.version }}
+
+      - name: Install wasm-bindgen-cli
+        if: steps.wasm_bindgen_cache.outputs.cache-hit != 'true'
+        run: cargo install --locked wasm-bindgen-cli --version "${{ steps.wasm_bindgen.outputs.version }}"
+
+      - name: Cache Cargo wasm artifacts
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: engine
+          shared-key: diff-wasm
+
+      - name: Build diff crate for Node (WASM)
+        run: |
+          pnpm run diff:wasm
+          test -f engine/target/diff-wasm/ggl_diff.js
+
+      - name: Smoke test Linux x64 addon
+        run: pnpm run engine:smoke
+
+      - name: Run differential and oracle suites
+        run: pnpm exec vitest run --project backend tests/backend/vscodeDiffDifferential.test.ts tests/backend/vscodeDiffOracles.test.ts
+
+  # Fast static checks: TypeScript typecheck, Biome lint (plus strict Biome
+  # lint & format on PR-changed files), production esbuild bundle, localization
+  # completeness, and knowledge-base index consistency.
+  checks:
+    name: Typecheck, Biome, bundle, l10n, KB
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref || '' }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile --filter git-graph-libre
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Biome lint (repository)
+        run: pnpm run lint
+
+      - name: Strict Biome check (PR changed files)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if ! git rev-parse --verify "refs/remotes/origin/${BASE_REF}" >/dev/null 2>&1; then
+            git fetch --no-tags origin "${BASE_REF}"
+          fi
+          pnpm exec biome check --config-path biome.strict.jsonc --changed --since="origin/${BASE_REF}" --no-errors-on-unmatched --error-on-warnings .
+
+      - name: Production bundle
+        run: pnpm run bundle:prod
+
+      - name: Localization check
+        run: pnpm run l10n:check
+
+      - name: Knowledge base check
+        run: pnpm run kb:check
+
+  # Full backend, webview, and engine-parity Vitest suite with LCOV coverage
+  # uploaded for the SonarQube job.
+  tests:
+    name: TypeScript & engine parity tests
+    needs: engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref || '' }}
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile --filter git-graph-libre
+
+      - name: Download Linux x64 addon
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ci-linux-x64-addon
+          path: engine/native/linux-x64
+
+      - name: Smoke test Linux x64 addon
+        run: pnpm run engine:smoke
+
+      - name: Run full Vitest suite with coverage
+        run: pnpm run test:coverage
+
+      - name: Upload LCOV coverage report
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ci-coverage-lcov
+          path: coverage/lcov.info
+          retention-days: 1
+          if-no-files-found: error
+
+  # Real VS Code extension-host Mocha tests (git-workspace + non-git-workspace)
+  # under Xvfb, with the downloaded VS Code test binary cached.
+  extension-tests:
+    name: VS Code extension host tests
+    needs: engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref || '' }}
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile --filter git-graph-libre
+
+      - name: Download Linux x64 addon
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ci-linux-x64-addon
+          path: engine/native/linux-x64
+
+      - name: Cache VS Code test binary
+        uses: actions/cache@v6.1.0
+        with:
+          path: .vscode-test
+          key: vscode-test-${{ runner.os }}-${{ hashFiles('.vscode-test.mjs', 'pnpm-lock.yaml') }}
+          restore-keys: vscode-test-${{ runner.os }}-
+
+      - name: Run extension host tests
+        run: xvfb-run -a pnpm run test:ext
+
+  # Documentation website: reference generation (README features + manifest
+  # settings/commands), Astro Starlight build, Rust `site-entry` checks/tests,
+  # and a BuildKit-cached Docker container smoke test with production security
+  # constraints.
+  website:
+    name: Docs website
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref || '' }}
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install website dependencies
+        run: pnpm install --frozen-lockfile --filter git-graph-libre-website
+
+      - name: Generate reference pages & build Astro site
+        run: pnpm --filter git-graph-libre-website run build
+
+      - name: Ensure pinned Rust toolchain
+        run: |
+          rustc --version
+          cargo clippy --version
+          rustfmt --version
+
+      - name: Cache website/entry Cargo artifacts
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: website/entry
+          shared-key: website-entry
+
+      - name: Check & test website/entry
+        run: |
+          cargo fmt --manifest-path website/entry/Cargo.toml --check
+          cargo clippy --manifest-path website/entry/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path website/entry/Cargo.toml --locked
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Build website container image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: website/Dockerfile
+          load: true
+          tags: site-check
+          cache-from: type=gha,scope=website-docker
+          cache-to: type=gha,mode=max,scope=website-docker
+
+      - name: Smoke test website container
+        run: |
+          set -euo pipefail
+          cleanup() { docker rm --force site >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+
+          docker run --detach --name site --read-only \
+            --tmpfs /run/site:size=64m,uid=65532,gid=65532,noexec,nosuid,nodev \
+            --cap-drop ALL --security-opt no-new-privileges:true --memory 64m \
+            --env CUSTOM_SCRIPT_SRC=https://example.com/check.js \
+            --publish 127.0.0.1:3000:3000 site-check
+
+          if ! curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors \
+            http://127.0.0.1:3000/docs/ | grep --quiet 'https://example.com/check.js'; then
+            docker logs site
+            exit 1
+          fi
+
+          for route in "/" "/docs/features/" "/docs/reference/settings/" "/docs/reference/commands/" "/privacy/" "/health"; do
+            code="$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:3000${route}")"
+            if [ "${code}" != "200" ]; then
+              echo "::error::Expected HTTP 200 for ${route}, got ${code}"
+              docker logs site
+              exit 1
+            fi
+          done
+
+          not_found="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/does-not-exist/)"
+          if [ "${not_found}" != "404" ]; then
+            echo "::error::Expected HTTP 404 for /does-not-exist/, got ${not_found}"
+            docker logs site
+            exit 1
+          fi
+
+          docker exec site /site-entry health
+
+  # SonarQube analysis + ZAM quality gate + new security hotspots check.
+  # Auto-detects `communityBranchPlugin` (mc1arke) on the server:
+  #   - Installed + PR: isolated PR analysis (`sonar.pullrequest.*`) without
+  #     modifying `main`'s dashboard.
+  #   - Absent + PR: falls back to single-branch scan with a notice.
+  #   - Release (`workflow_call`): scans the tagged tree on the main branch and
+  #     fails if SONAR_TOKEN / SONAR_HOST_URL is missing.
+  #   - Fork / Dependabot PR without secret: skips cleanly with a warning.
+  sonarqube:
+    name: SonarQube quality gate
+    needs: [engine, tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check SonarQube credentials
+        id: sonar_env
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || secrets.SONAR_HOST_URL }}
+          REQUIRE_SONAR: ${{ inputs.require_sonar }}
+        run: |
+          set -euo pipefail
+          host_url="$(printf '%s' "${SONAR_HOST_URL:-}" | tr -d ' \r\n')"
+          host_url="${host_url%/}"
+          if [ -z "${SONAR_TOKEN:-}" ] || [ -z "${host_url}" ]; then
+            if [ "${REQUIRE_SONAR}" = "true" ]; then
+              echo "::error::SONAR_TOKEN secret and SONAR_HOST_URL variable/secret are required for release runs."
+              exit 1
+            fi
+            echo "::warning::SONAR_TOKEN or SONAR_HOST_URL is unavailable in this PR context (external fork, Dependabot, or unconfigured); skipping SonarQube scan."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "host_url=${host_url}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        if: steps.sonar_env.outputs.enabled == 'true'
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref || '' }}
+          fetch-depth: 0
+
+      - name: Ensure base branch ref is present for PR diff
+        if: steps.sonar_env.outputs.enabled == 'true' && github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if ! git rev-parse --verify "refs/remotes/origin/${BASE_REF}" >/dev/null 2>&1; then
+            git fetch --no-tags origin "${BASE_REF}"
+          fi
+
+      - name: Setup pnpm
+        if: steps.sonar_env.outputs.enabled == 'true'
+        uses: pnpm/action-setup@v6.1.1
+
+      - name: Setup Node.js
+        if: steps.sonar_env.outputs.enabled == 'true'
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        if: steps.sonar_env.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile --filter git-graph-libre
+
+      - name: Ensure pinned Rust toolchain
+        if: steps.sonar_env.outputs.enabled == 'true'
+        run: |
+          rustc --version
+          cargo clippy --version
+
+      - name: Restore Cargo cache for Sonar Rust sensor
+        if: steps.sonar_env.outputs.enabled == 'true'
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: engine
+          shared-key: engine-linux
+          save-if: "false"
+
+      - name: Cache SonarQube scanner
+        if: steps.sonar_env.outputs.enabled == 'true'
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.sonar/cache
+            ~/.sonar/native-sonar-scanner
+          key: sonar-${{ runner.os }}-${{ hashFiles('sonar-project.properties') }}
+          restore-keys: sonar-${{ runner.os }}-
+
+      - name: Download LCOV coverage report
+        if: steps.sonar_env.outputs.enabled == 'true'
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ci-coverage-lcov
+          path: coverage
+
+      - name: Verify coverage report is non-empty
+        if: steps.sonar_env.outputs.enabled == 'true'
+        run: test -s coverage/lcov.info
+
+      - name: Detect SonarQube branch plugin & configure scan mode
+        id: sonar_mode
+        if: steps.sonar_env.outputs.enabled == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ steps.sonar_env.outputs.host_url }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          has_branch_plugin="false"
+          if plugins_json="$(curl --silent --fail --show-error --user "${SONAR_TOKEN}:" "${SONAR_HOST_URL}/api/plugins/installed")"; then
+            if printf '%s' "${plugins_json}" | jq -e '.plugins[] | select(.key == "communityBranchPlugin")' >/dev/null 2>&1; then
+              has_branch_plugin="true"
+            fi
+          fi
+
+          if [ "${EVENT_NAME}" = "pull_request" ] && [ "${has_branch_plugin}" = "true" ]; then
+            echo "Detected communityBranchPlugin; running isolated PR #${PR_NUMBER} analysis (${HEAD_REF} -> ${BASE_REF})."
+            echo "args=\"-Dsonar.pullrequest.key=${PR_NUMBER}\" \"-Dsonar.pullrequest.branch=${HEAD_REF}\" \"-Dsonar.pullrequest.base=${BASE_REF}\" \"-Dsonar.scm.revision=${PR_HEAD_SHA}\"" >> "$GITHUB_OUTPUT"
+            echo "pr_key=${PR_NUMBER}" >> "$GITHUB_OUTPUT"
+          elif [ "${EVENT_NAME}" = "pull_request" ]; then
+            echo "::notice::communityBranchPlugin was not detected on SonarQube; falling back to single-branch analysis."
+            echo "args=" >> "$GITHUB_OUTPUT"
+            echo "pr_key=" >> "$GITHUB_OUTPUT"
+          else
+            echo "Running main-branch release analysis."
+            echo "args=" >> "$GITHUB_OUTPUT"
+            echo "pr_key=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run SonarQube scan
+        if: steps.sonar_env.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-scan-action@v9.0.0
+        with:
+          args: ${{ steps.sonar_mode.outputs.args }}
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ steps.sonar_env.outputs.host_url }}
+
+      - name: Enforce SonarQube Quality Gate
+        if: steps.sonar_env.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-quality-gate-action@v1.2.1
+        with:
+          pollingTimeoutSec: 300
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ steps.sonar_env.outputs.host_url }}
+
+      - name: Verify zero unreviewed security hotspots in new code
+        if: steps.sonar_env.outputs.enabled == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ steps.sonar_env.outputs.host_url }}
+          PR_KEY: ${{ steps.sonar_mode.outputs.pr_key }}
+        run: |
+          set -euo pipefail
+          query="project=git-graph-libre&status=TO_REVIEW"
+          if [ -n "${PR_KEY}" ]; then
+            query="${query}&pullRequest=${PR_KEY}"
+          else
+            query="${query}&inNewCodePeriod=true"
+          fi
+          response="$(curl --silent --fail --show-error --user "${SONAR_TOKEN}:" "${SONAR_HOST_URL}/api/hotspots/search?${query}")"
+          count="$(printf '%s' "${response}" | jq -r '.paging.total // (.hotspots | length)')"
+          echo "Unreviewed security hotspots in scope: ${count}"
+          if [ "${count}" != "0" ]; then
+            printf '%s' "${response}" | jq -r '.hotspots[] | "::error::Unreviewed hotspot \(.key) in \(.component):\(.line // 0) - \(.message)"'
+            exit 1
+          fi
+
+  # Single required status check targeted by the `main` branch ruleset.
+  ci:
+    name: CI
+    needs:
+      - engine
+      - engine-deny
+      - diff-wasm
+      - checks
+      - tests
+      - extension-tests
+      - website
+      - sonarqube
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all CI jobs succeeded
+        env:
+          RESULTS_JSON: ${{ toJSON(needs) }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const needs = JSON.parse(process.env.RESULTS_JSON);
+            const rows = Object.entries(needs).map(([name, info]) => ({ name, result: info.result }));
+            const failed = rows.filter((r) => r.result !== "success");
+            const lines = [
+              "## CI summary",
+              "",
+              "| Job | Result |",
+              "| --- | --- |",
+              ...rows.map((r) => `| \`${r.name}\` | ${r.result === "success" ? "passed" : `**${r.result}**`} |`),
+              ""
+            ];
+            const summary = lines.join("\n");
+            console.log(summary);
+            if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+            if (failed.length > 0) {
+              console.error(`::error::CI failed: ${failed.map((r) => `${r.name}=${r.result}`).join(", ")}`);
+              process.exit(1);
+            }
+          '

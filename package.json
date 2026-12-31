@@ -85,7 +85,8 @@
   "main": "./out/extension.js",
   "scripts": {
     "typecheck": "tsc -p ./src --noEmit && tsc -p ./src/webview --noEmit && tsc -p ./tests --noEmit",
-    "vscode:prepublish": "pnpm run clean && pnpm run package",
+    "bundle:prod": "pnpm run clean && node esbuild.js --production",
+    "vscode:prepublish": "node -e \"const {execSync}=require('node:child_process');execSync(process.env.GGL_SKIP_PREPUBLISH_CHECKS==='1'?'pnpm run bundle:prod':'pnpm run clean && pnpm run package',{stdio:'inherit'})\"",
     "package": "pnpm run typecheck && pnpm run lint && node esbuild.js --production",
     "build": "pnpm run engine:build:release && pnpm run engine:smoke && pnpm run package",
     "build:all": "pnpm run engine:build:all && pnpm run engine:smoke && pnpm run package",

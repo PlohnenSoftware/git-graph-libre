@@ -49,8 +49,17 @@ The release installs in `publish.yml` use `--filter git-graph-libre`, so
 website packages are not installed where the VSIX is packaged and published.
 The VSIX leaves `website/` out (`.vscodeignore` is a whitelist).
 
-CI does not build the website. A change that breaks the site shows up in the
-release run, after the extension is already published.
+`.github/workflows/ci.yml` builds and tests the website on every pull request
+tip and before every release: it runs `pnpm --filter git-graph-libre-website run build`
+(verifying README feature generation, manifest settings/commands generation, and
+the Astro Starlight build), checks and tests `website/entry` (`cargo fmt`,
+`cargo clippy`, `cargo test`), and builds + smoke-tests the `website/Dockerfile`
+container under `compose.prod.yaml`'s read-only/dropped-caps constraints
+(checking `CUSTOM_SCRIPT_SRC` injection, routes, 404, and `/site-entry health`).
+When `publish.yml` invokes `website.yml` after `ci.yml` passes, it passes
+`skip_check: true` so the container smoke test is not repeated redundantly;
+standalone manual `workflow_dispatch` runs of `website.yml` still run the smoke
+test.
 
 ## One-time setup
 

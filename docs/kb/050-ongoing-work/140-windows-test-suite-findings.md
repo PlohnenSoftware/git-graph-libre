@@ -183,8 +183,11 @@ Extension `1.14.1` and engine `2.0.4`, with updated dependencies:
   separator-agnostic path assertions, platform guards for file names
   Windows forbids.
 - Take the clock out of `blameParity` (above).
-- Give the settings in `tests/extension/repoManager.test.ts` a `backend()`, and
-  run `test:ext` in CI (above).
+- ~~Give the settings in `tests/extension/repoManager.test.ts` a `backend()`, and
+  run `test:ext` in CI (above).~~ Done `2026-12-31`: `repoManager.test.ts` now
+  stubs `backend`, `repositoryOrder`, and `worktreesOutsideWorkspace`, and
+  `.github/workflows/ci.yml` runs `xvfb-run -a pnpm run test:ext` with a cached
+  `.vscode-test` binary.
 - Cut the `git` starts per test. The limits for Windows are set since
   `2026-12-22` (above).
 - Add a Windows leg running `pnpm run test` and `engine:test` to CI, so

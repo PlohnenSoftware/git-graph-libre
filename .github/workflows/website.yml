@@ -13,6 +13,10 @@ on:
         description: Stable release tag, v<major>.<minor>.<patch>
         type: string
         required: true
+      skip_check:
+        description: Skip container smoke test when caller already verified the image in CI
+        type: boolean
+        default: false
     secrets:
       COOLIFY_TOKEN:
         required: false
@@ -71,9 +75,12 @@ jobs:
             echo "revision=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
 
-      # The action pushes what it builds, so the image is tried first, with
-      # the restrictions of website/compose.prod.yaml.
+      # The action pushes what it builds, so standalone runs try the image first
+      # with the restrictions of website/compose.prod.yaml. Release calls from
+      # `publish.yml` pass `skip_check: true` because `ci.yml` already built and
+      # verified the container on the same tag.
       - name: Check that the image serves the site
+        if: ${{ !inputs.skip_check }}
         run: |
           docker build --file website/Dockerfile --tag site-check .
           docker run --detach --name site --read-only \

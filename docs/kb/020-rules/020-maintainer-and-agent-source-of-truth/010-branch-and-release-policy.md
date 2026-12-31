@@ -174,11 +174,14 @@ Workflow rules:
   every affected check plus coverage and Sonar before committing. If the server
   is unavailable or the gate cannot run, do not silently substitute a
   post-commit scan; record the exact reason and remaining risk in the handoff.
-- The Rust arm runs **only when `engine/**` changed**: `pnpm run engine:check`,
+- The Rust arm runs **only when `engine/**` changed** locally: `pnpm run engine:check`,
   `pnpm run engine:test`, `pnpm run engine:lint`, `pnpm run engine:fmt`
-  (each with `--manifest-path engine/Cargo.toml`), plus the `engine.yml` CI
-  job on GitHub. Biome never sees `engine/` (its allowlist misses it), so a
-  slice that touches no Rust file skips this arm entirely, and a slice that
+  (each with `--manifest-path engine/Cargo.toml`). In GitHub Actions,
+  `.github/workflows/ci.yml` (which replaced `engine.yml` on `2026-12-31`) runs
+  the complete Rust, TypeScript, extension-host, docs website, and SonarQube
+  gate on **PR tips only** (never on normal branch pushes) and as a required
+  pre-release gate called by `.github/workflows/publish.yml`. Biome never sees `engine/` (its allowlist misses it), so a
+  slice that touches no Rust file skips the local Rust arm entirely, and a slice that
   does must pass it before committing alongside the TypeScript gates above.
   **SonarQube does see `engine/native`** (corrected `2026-10-19`): since
   `cba7ca6` (`2026-10-18`) `sonar.sources` and `sonar.tests` include it, with

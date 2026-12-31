@@ -417,11 +417,20 @@ The extension is already split into clean layers:
   listing seven `OK` conditions is not evidence the eighth is gone — read
   `/api/qualitygates/show?name=ZAM` for the conditions and
   `/api/hotspots/search?...&inNewCodePeriod=true&status=TO_REVIEW` for what
-  would trip it. The server is Community Edition (`26.10.0.133078` as of
-  `2026-10-16`; it was `26.9.0` when the eight conditions above were read), so there is no
-  branch or pull-request analysis: every scan lands on the project's single
-  branch, which is why the pre-commit working-tree workflow is the only one
-  available and why reviewing a branch means scanning its checked-out tree.
+  would trip it. Until `2026-12-31`, the server ran plain Community Edition
+  without branch/PR analysis (`26.10.0.133078` → `26.12.0.136340`), so every
+  scan landed on the single `main` branch. On `2026-12-31`,
+  `PlohnenSoftware/sonarqube-coolify` switched its base image to
+  `mc1arke/sonarqube-with-community-branch-plugin` (matching `26.12.0.136340`)
+  and `.github/workflows/ci.yml` integrated SonarQube into PR-tip CI and
+  `publish.yml` via `SONAR_TOKEN` (Actions secret) and `SONAR_HOST_URL`
+  (Actions variable or secret, never committed to git). The CI job
+  auto-detects `communityBranchPlugin` via `/api/plugins/installed`, running
+  isolated PR analysis (`sonar.pullrequest.*`) when present and falling back to
+  single-branch analysis otherwise; on external forks or Dependabot PRs where
+  GitHub withholds Actions secrets, the PR check skips SonarQube cleanly with a
+  warning while `publish.yml` still enforces SonarQube (`require_sonar: true`)
+  before building or publishing a release.
 - Polling the API from the CLI: `sonar.host.url` in the scanner config has
   trailing whitespace, so `curl` fails with exit `3` (malformed URL) unless the
   value is sanitized, e.g.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 name: native
 
 # Builds the engine for all six shipped platforms on one Linux runner, by
@@ -32,15 +33,18 @@ jobs:
         with:
           ref: ${{ inputs.ref || '' }}
 
+      - uses: pnpm/action-setup@v6.1.1
+
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
+          cache: pnpm
 
       # `build-addon.mjs` delegates the cargo plumbing to `@napi-rs/cli`, a
       # devDependency, so the install is not optional here the way it is for a
       # pure `cargo` job.
-      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter git-graph-libre
 
       # Three caches, because the run populates three unrelated things and the
       # first one is by far the largest. Every key carries the toolchain pin,

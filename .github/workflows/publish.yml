@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 name: release
 
 # Least privilege: every job asks for what it needs. Only `release` writes
@@ -123,10 +124,26 @@ jobs:
           PACKAGE_JSON: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && '_target/package.json' || 'package.json' }}
         run: node scripts/release-verify-gate.mjs plan
 
-  # Waits for the plan so a bad manual input fails before the 20-minute build.
+  # Full CI gate (Rust, TypeScript, extension host, docs website, SonarQube)
+  # must pass on the release ref before the 20-minute cross-build starts.
+  ci:
+    name: Run CI checks
+    needs: plan
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ inputs.tag || '' }}
+      require_sonar: true
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+
+  # Waits for plan + CI so a failing test or bad input stops before the
+  # 20-minute native cross-build starts.
   native:
     name: Build engine binaries
-    needs: plan
+    needs: [plan, ci]
     permissions:
       contents: read
     uses: ./.github/workflows/native-build.yml
@@ -135,7 +152,7 @@ jobs:
 
   package:
     name: Package universal VSIX
-    needs: [plan, native]
+    needs: [plan, ci, native]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -144,12 +161,15 @@ jobs:
         with:
           ref: ${{ inputs.tag || '' }}
 
+      - uses: pnpm/action-setup@v6.1.1
+
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
+          cache: pnpm
 
-      - run: corepack enable && pnpm install --frozen-lockfile --filter git-graph-libre
+      - run: pnpm install --frozen-lockfile --filter git-graph-libre
 
       # One VSIX carries every platform's engine and `vsce` is given no
       # `--target`, so a single artifact installs everywhere: the loader picks
@@ -179,14 +199,17 @@ jobs:
           fi
           ls -l engine/native/*/git-graph-libre.node
 
-      # `vsce package` runs `vscode:prepublish`, which typechecks, lints, and
-      # builds the production bundle before writing the VSIX. It does not
-      # rebuild the engine — the binaries staged above are what ships.
+      # `vsce package` runs `vscode:prepublish`. Because the `ci` job already
+      # passed typecheck, Biome lint, tests, and SonarQube on this exact ref,
+      # `GGL_SKIP_PREPUBLISH_CHECKS=1` tells `vscode:prepublish` to run only the
+      # production esbuild bundle here without repeating lint or typecheck. It
+      # does not rebuild the engine — the binaries staged above are what ships.
       # Pre-release tags override the packaged version in memory so git files
       # stay untouched and both registries receive the `PreRelease` property.
       - name: Package extension
         id: package
         env:
+          GGL_SKIP_PREPUBLISH_CHECKS: "1"
           PRE_RELEASE: ${{ needs.plan.outputs.pre_release }}
           VSIX_VERSION: ${{ needs.plan.outputs.vsix_version }}
           OVERRIDE_VERSION: ${{ needs.plan.outputs.override_version }}
@@ -308,12 +331,15 @@ jobs:
         with:
           ref: ${{ inputs.tag || '' }}
 
+      - uses: pnpm/action-setup@v6.1.1
+
       - name: Setup Node.js
         uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
+          cache: pnpm
 
-      - run: corepack enable && pnpm install --frozen-lockfile --filter git-graph-libre
+      - run: pnpm install --frozen-lockfile --filter git-graph-libre
 
       - name: Download VSIX
         uses: actions/download-artifact@v8.0.2
@@ -399,7 +425,9 @@ jobs:
         run: pnpm exec ovsx publish --trusted-publishing --packagePath "$VSIX" --skip-duplicate
 
   # The website follows a published stable release, so its pages never describe
-  # something that cannot be installed yet.
+  # something that cannot be installed yet. The `ci` job already built and
+  # container-tested the website on this tag, so `skip_check: true` avoids a
+  # redundant test build before pushing and deploying.
   website:
     name: Website
     needs: [plan, release]
@@ -410,5 +438,6 @@ jobs:
     uses: ./.github/workflows/website.yml
     with:
       tag: ${{ needs.plan.outputs.release_tag }}
+      skip_check: true
     secrets:
       COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
