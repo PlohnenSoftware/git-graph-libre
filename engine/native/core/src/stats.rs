@@ -130,7 +130,7 @@ impl Mailmap {
         let sources = [
             default_mailmap_source(git, blob_spec.is_some())?,
             blob_mailmap_source(git, blob_spec.as_ref().map(|spec| spec.as_bstr()))?,
-            file_mailmap_source(git, file_path)?,
+            file_mailmap_source(git, file_path.as_deref())?,
         ];
         let mut snapshot = gix::mailmap::Snapshot::default();
         for data in sources.iter().flatten() {
@@ -237,16 +237,18 @@ fn blob_mailmap_source(
 }
 
 /// `mailmap.file`, a relative path taken from the base Git resolves it against.
-fn file_mailmap_source(git: &gix::Repository, path: Option<PathBuf>) -> Result<Option<Vec<u8>>> {
+fn file_mailmap_source(git: &gix::Repository, path: Option<&Path>) -> Result<Option<Vec<u8>>> {
     let Some(path) = path else {
         return Ok(None);
     };
+    let resolved;
     let path = if path.is_relative() {
-        mailmap_file_base(git).join(path)
+        resolved = mailmap_file_base(git).join(path);
+        resolved.as_path()
     } else {
         path
     };
-    read_mailmap_file(&path, true)
+    read_mailmap_file(path, true)
 }
 
 fn read_worktree_mailmap(root: &Path) -> Result<Option<Vec<u8>>> {

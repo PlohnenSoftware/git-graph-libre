@@ -82,7 +82,7 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * `2.0.5` serves a graph that includes the commits only a reflog, another ref
  * or nothing holds, each on its own option, and names those other refs. It
  * searches the whole history for the Deep Search tab, hidden commits included,
- * which replaces the search of the Find dialog. It links gitoxide `5ead4faa`.
+ * which replaces the search of the Find dialog. It links gitoxide `fed0e3ff`.
  * Following first parents only, it lists a merge before each of its parents on
  * the page, as Git does without a commit-graph file.
  */
