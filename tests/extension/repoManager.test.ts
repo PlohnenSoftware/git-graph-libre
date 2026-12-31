@@ -1,13 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later AND MIT
 import * as assert from "node:assert";
 import * as fs from "node:fs";
-
-import { Config } from "@/config";
-import { createRepoManager } from "@/extension/repoManager";
-import { ExtensionState } from "@/extensionState";
-import { StatusBarItem } from "@/statusBarItem";
-import { GitRepoSet } from "@/types";
-
 import { makeRepo } from "@tests/backend/helpers";
+import type { Config } from "@/config";
+import { createRepoManager } from "@/extension/repoManager";
+import type { ExtensionState } from "@/extensionState";
+import type { StatusBarItem } from "@/statusBarItem";
+import type { GitRepoSet } from "@/types";
 
 function makeManager(initialRepos: GitRepoSet = {}) {
   const store = { repos: { ...initialRepos } };
@@ -25,7 +24,12 @@ function makeManager(initialRepos: GitRepoSet = {}) {
       this.lastCount = n;
     }
   };
-  const config = { gitPath: () => "git" };
+  const config = {
+    gitPath: () => "git",
+    backend: () => "auto",
+    repositoryOrder: () => "path",
+    worktreesOutsideWorkspace: () => true
+  };
   const manager = createRepoManager(
     extensionState as unknown as ExtensionState,
     statusBar as unknown as StatusBarItem,
@@ -163,7 +167,8 @@ suite("repoManager", () => {
         cbCount = n;
       });
       manager.sendRepos();
-      assert.deepStrictEqual(Object.keys(cbRepos!), ["/a", "/z"]);
+      assert.ok(cbRepos !== null);
+      assert.deepStrictEqual(Object.keys(cbRepos), ["/a", "/z"]);
       assert.strictEqual(cbCount, 2);
     });
 

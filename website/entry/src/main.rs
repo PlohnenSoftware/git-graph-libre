@@ -97,9 +97,13 @@ fn is_script_address(source: &str) -> bool {
         None => (authority, None),
     };
     !host.is_empty()
-        && host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
         && port.is_none_or(|p| p.parse::<u16>().is_ok())
-        && source.bytes().all(|b| b.is_ascii_graphic() && !b"\"'<>\\`".contains(&b))
+        && source
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && !b"\"'<>\\`".contains(&b))
 }
 
 fn script_element(source: &str) -> String {
@@ -134,7 +138,9 @@ mod tests {
 
     #[test]
     fn accepts_web_addresses() {
-        assert!(is_script_address("https://stats.example.com/s.js?site=1&a=2"));
+        assert!(is_script_address(
+            "https://stats.example.com/s.js?site=1&a=2"
+        ));
         assert!(is_script_address("http://10.0.0.1:8080/s.js"));
     }
 
@@ -171,7 +177,10 @@ mod tests {
         fs::write(from.join("docs/index.html"), "<head></head>").unwrap();
         fs::write(from.join("a.css"), "</head>").unwrap();
         copy_pages(&from, &to, "<x>").unwrap();
-        assert_eq!(fs::read_to_string(to.join("docs/index.html")).unwrap(), "<head><x></head>");
+        assert_eq!(
+            fs::read_to_string(to.join("docs/index.html")).unwrap(),
+            "<head><x></head>"
+        );
         assert_eq!(fs::read_to_string(to.join("a.css")).unwrap(), "</head>");
         fs::remove_dir_all(base).unwrap();
     }
