@@ -1,8 +1,9 @@
 ---
 summary: >-
   Standing rules: tests ship with behavior changes; touched code meets
-  `biome.strict.jsonc`; Biome and SonarQube gate `OK` before commit; fix
-  touched-file issues; no `var`; small commits; record the checks run.
+  `biome.strict.jsonc`; locally run only checks relevant to the change while PR
+  CI enforces the full suite and SonarQube; fix touched-file issues; no `var`;
+  small commits; record the checks run.
 always_read: true
 ---
 
@@ -14,13 +15,14 @@ always_read: true
 - Keep all new code and code touched in a slice compatible with
   `biome.strict.jsonc`; do not use the migration-friendly baseline as the quality
   target for fresh work.
-- Delegated multi-agent slices and sub-slices use focused checks and small,
-  frequent signed commits; they do not require the full gate before committing
-  (maintainer instruction, `2026-10-19`). Record exact checks and gaps.
-  The full gate, including fresh coverage and SonarQube `OK`, applies at
-  integration and to work without multi-agent delegation. See Branch and
-  release policy for its order. Strict Biome and all other quality rules
-  remain in force; never weaken a check to make a slice pass.
+- **Run only the checks relevant to the change locally (maintainer,
+  `2026-12-31`).** `.github/workflows/ci.yml` runs the complete Rust,
+  TypeScript, Biome, localization, KB, extension-host, docs website, coverage,
+  and SonarQube (`ZAM` gate) suite automatically on every pull request tip and
+  before every release. Do not run local SonarQube scans or full-repository
+  pre-commit gate sequences by default — run the focused checks that fit the
+  situation and record what ran. Strict Biome on touched files and all other
+  quality rules remain in force; never weaken a check to make a change pass.
 - While touching a file in an agile cycle, fix existing local code issues in
   that file when they are reasonable to address in the slice, including findings
   reported by Biome, SonarQube, typechecking, and obvious maintainability

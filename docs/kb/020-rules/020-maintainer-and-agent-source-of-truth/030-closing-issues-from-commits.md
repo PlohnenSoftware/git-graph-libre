@@ -1,7 +1,7 @@
 ---
 summary: >-
   Standing rule (`2026-11-05`): work on a GitHub issue ends in a commit, made
-  after the gate passes, whose body says `Closes
+  once the relevant checks pass, whose body says `Closes
   PlohnenSoftware/git-graph-libre#<n>`, as `a109e9a` (PR #47, issue #46)
   does, so the issue closes when that commit reaches `main`. Earlier commits
   only reference it (`Refs`); in a multi-agent release the description of the
@@ -44,11 +44,10 @@ How to write it:
   commit of the same issue, and every slice that only advances it, mentions
   the issue without a keyword: `Refs PlohnenSoftware/git-graph-libre#<n>`.
   That still links the commit in the issue's timeline.
-- **After the gate.** The closing commit comes after the gate that applies
-  to the work has passed, as Branch and release policy defines it. Without
-  multi-agent delegation, that is the full gate up to SonarQube `OK`, and the
-  closing line goes in the final commit of the issue's work. If the gate
-  fails, or the work is handed back unfinished, no commit carries the line.
+- **Only when complete.** The closing commit comes once the work is done and
+  the checks relevant to the change pass (PR CI in `.github/workflows/ci.yml`
+  enforces the full suite and SonarQube before merge). If the work is handed
+  back unfinished, no commit carries the line.
 - **Multi-agent releases.** Slice agents never write `Closes` in a commit.
   Their commits use `Refs`. Since `2026-12-22` they hand off by pull request,
   and the one that completes the issue says `Closes #<n>` in its description.

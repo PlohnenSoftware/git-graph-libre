@@ -57,8 +57,8 @@ above.
   one.
 - **The extension's number** is in two places, changed together: `version` in
   `package.json` and `sonar.projectVersion` in `sonar-project.properties`. The
-  second one starts a new window for new code. So scan the finished work under
-  the old number first, then again under the new one.
+  second one starts a new window for new code on `main` when `publish.yml`
+  runs CI and SonarQube on the release tag.
 - **The changelog** names the new engine version, if there is one, in its entry
   about the dependencies.
 

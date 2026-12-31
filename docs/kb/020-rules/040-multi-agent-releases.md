@@ -189,27 +189,20 @@ These come from this knowledge base's rules and apply to every slice.
   by cognitive complexity and every other quality rule, speed, reliability,
   coupling and cohesion. Report the line count honestly.
 
-### 5. Slice checks and integration gates
+### 5. Checks and CI gate
 
-- **Slice checks are focused.** Run the checks that fit the change, record each
-  command and its numbers honestly, and commit small completed increments. A
-  slice commit never claims that the integration gate has passed.
-- **The integration gate belongs to the integrator**, and runs on the combined
-  result:
-
-  ```bash
-  npx biome check --config-path biome.strict.jsonc --error-on-warnings <every touched .ts/.mjs/.json file>
-  pnpm run typecheck
-  pnpm run test                       # both projects; record the counts
-  pnpm run l10n:check                 # when l10n or user-visible text changed
-  pnpm run kb:check                   # when anything under docs/kb changed
-  # native arm, only when engine/** changed:
-  pnpm run engine:fmt && pnpm run engine:lint && pnpm run engine:check && pnpm run engine:test
-  ```
-
-  Coverage and the SonarQube scan run at integration too (see Wave gates).
-- Every slice report says `Sonar: integrator`.
-- If a gate fails outside the slice's area on a clean integration branch, it
+- **Local checks are focused and relevant only (maintainer, `2026-12-31`).**
+  Run only the tests and checks relevant to the change (for example strict
+  Biome on touched files, targeted Vitest or `cargo test` suites, `l10n:check`
+  when strings changed, `kb:check` when KB docs changed), record each command
+  and its numbers honestly, and commit small completed increments.
+- **PR CI runs the full gate.** `.github/workflows/ci.yml` runs the full Rust,
+  TypeScript, Biome, localization, KB, extension-host, docs website, coverage,
+  and SonarQube (`ZAM` gate) checks on every PR tip (and before every release
+  in `.github/workflows/publish.yml`). Neither slice agents nor integrators
+  need to run local SonarQube scans or whole-repository test sweeps.
+- Every slice report says `Sonar: CI`.
+- If a check fails outside the slice's area on a clean integration branch, it
   is pre-existing: record it and don't fix it. If your change causes it, fix it.
 
 ### 6. Commits and pull request
@@ -482,25 +475,19 @@ before this rule, more than sixty `wt-1.10.0/*`, `engine-review/*` and
   maintainer instead. Dependabot removes its own when its pull request
   closes.
 
-### Wave gates
+### Wave checks
 
-After each wave of slices, and before the release is packaged, run:
-
-```bash
-pnpm run package && pnpm run test && pnpm run l10n:check && pnpm run test:coverage
-pnpm run sonar:scan      # then poll the task and the quality gate until it reads OK
-pnpm run kb:index && pnpm run kb:check && pnpm run kb:graph
-```
-
-A wave passes only when the SonarQube quality gate reads `OK`. A release may
-add gates of its own in its integrator file, such as a rebuild of every
-platform binary after a dependency refresh. A dependency refresh also raises
-the extension's version, and the engine's if the engine changed (One version,
-one binary).
+CI (`.github/workflows/ci.yml`) enforces the full test matrix, coverage, docs
+website, and SonarQube `ZAM` quality gate on every PR tip and release run, so
+local full-tree sweeps and local `pnpm run sonar:scan` runs are no longer
+required between waves. Run only the checks relevant to what changed (such as
+`pnpm run kb:index && pnpm run kb:check` after KB updates, or targeted tests
+after conflict resolution). A dependency refresh still raises the extension's
+version, and the engine's if the engine changed (One version, one binary).
 
 Append one line to the overview's integration log: the date, the slices, the
-HEAD commit, the test counts, the coverage, the Sonar task id with the gate
-verdict, and the agent and model choices made in that wave.
+HEAD commit, the checks or PR CI run, and the agent and model choices made in
+that wave.
 
 ### Release slice: credits
 

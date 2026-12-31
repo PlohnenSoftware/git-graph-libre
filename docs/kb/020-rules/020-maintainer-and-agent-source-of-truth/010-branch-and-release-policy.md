@@ -4,9 +4,10 @@ summary: >-
   reading order; workflow (direct requests in the local checkout, never a new
   worktree; pull requests only for features, fixes, and user-facing changes,
   never KB-only updates; rebase not merge, signing, strict Biome, OKLCH,
-  American English, gate order up to SonarQube `OK`, Rust arm on `engine/**`;
-  agents working for the maintainer tick the license boxes in pull requests);
-  handoff rules.
+  American English; CI runs the full test/lint/website/SonarQube gate on PR
+  tips and releases — locally run only tests relevant to the change; agents
+  working for the maintainer tick the license boxes in pull requests); handoff
+  rules.
 always_read: true
 ---
 
@@ -112,8 +113,16 @@ Workflow rules:
   `Co-Authored-By: Codex <codex@openai.com>`. When `main` is fast-forwarded for
   a release, retain the validated commits and their trailers unchanged.
 - Add or update tests for every feature or behavior change.
-- Use focused checks during a slice and the documented full gate at phase
-  boundaries or before calling a larger slice complete.
+- **CI owns the full quality gate; run only relevant checks locally
+  (maintainer, `2026-12-31`).** `.github/workflows/ci.yml` runs all Rust,
+  TypeScript, Biome, localization, KB, VS Code extension-host, docs website,
+  coverage, and SonarQube (`ZAM` gate) checks automatically on every pull
+  request tip (required on `main` by ruleset `30940871`) and before every
+  release in `.github/workflows/publish.yml`. Agents should **not** run local
+  SonarQube scans or full-repository pre-commit gate sequences; run only the
+  tests and checks relevant to the specific change being worked on, report
+  honestly what ran, and let PR CI run the full suite. Never weaken any test,
+  lint rule, threshold, or gate.
 - Every agile slice should leave touched files cleaner than it found them:
   address existing Biome, SonarQube, type-safety, and obvious maintainability
   issues in files touched by the slice instead of knowingly carrying local debt
@@ -156,46 +165,23 @@ Workflow rules:
   fallback with its removal condition. Historical prose in this document is
   exempt; new prose follows the rule.
 - Before committing code changes, run Biome over touched/staged files and fix
-  findings. The default target is `pnpm run lint:strict:staged` after staging,
-  or an equivalent `biome.strict.jsonc` command over the touched files before
-  staging. Do not commit with known Biome failures in touched code.
-- **Multi-agent gate policy (maintainer, `2026-10-19`):** delegated slices
-  and sub-slices do not require the full gate before their signed commits.
-  Run focused checks appropriate to the change, keep commits small and
-  frequent, and report exactly what ran. The integrator runs the full gate
-  on the combined result at integration. Work without multi-agent delegation
-  still requires the full pre-commit gate. No test, lint rule, threshold or
-  gate may be weakened.
-- For integration and work without multi-agent delegation, all gates run
-  **before the completed result is committed**. The required order is: strict Biome on touched files, full package/typecheck/lint, full
-  tests, localization checks, fresh `pnpm run test:coverage`, then
-  `pnpm run sonar:scan` and an explicit server-side quality-gate poll. Commit
-  only after the SonarQube quality gate is `OK`. If any gate changes code, rerun
-  every affected check plus coverage and Sonar before committing. If the server
-  is unavailable or the gate cannot run, do not silently substitute a
-  post-commit scan; record the exact reason and remaining risk in the handoff.
-- The Rust arm runs **only when `engine/**` changed** locally: `pnpm run engine:check`,
-  `pnpm run engine:test`, `pnpm run engine:lint`, `pnpm run engine:fmt`
-  (each with `--manifest-path engine/Cargo.toml`). In GitHub Actions,
-  `.github/workflows/ci.yml` (which replaced `engine.yml` on `2026-12-31`) runs
-  the complete Rust, TypeScript, extension-host, docs website, and SonarQube
-  gate on **PR tips only** (never on normal branch pushes) and as a required
-  pre-release gate called by `.github/workflows/publish.yml`. Biome never sees `engine/` (its allowlist misses it), so a
-  slice that touches no Rust file skips the local Rust arm entirely, and a slice that
-  does must pass it before committing alongside the TypeScript gates above.
-  **SonarQube does see `engine/native`** (corrected `2026-10-19`): since
-  `cba7ca6` (`2026-10-18`) `sonar.sources` and `sonar.tests` include it, with
-  `sonar.rust.cargo.manifestPaths=engine/Cargo.toml` and the Rust **Zam**
-  profile. So engine Rust, and scripts such as the Phase 17 oracle
-  generators under `engine/native/**/tests/oracle/`, count in the quality
-  gate like the TypeScript does. The `2026-09-22` exclusion (`6bf1705`) no
-  longer applies.
-- SonarQube's local new-code definition is `Previous Version`. The
-  `sonar.projectVersion` value is therefore an analysis baseline, not only a
-  package-release label. Advance it deliberately when starting a stricter local
-  quality-gate epoch, and document the reason in this knowledge base.
-- If a full gate cannot be run, record the reason, the exact checks run instead,
-  and the remaining risk.
+  findings (`pnpm run lint:strict:staged` or `biome.strict.jsonc` on the
+  touched files). Do not commit with known Biome failures in touched code.
+- **SonarQube and full-suite checks run in GitHub Actions (maintainer,
+  `2026-12-31`).** `.github/workflows/ci.yml` (which replaced `engine.yml`)
+  runs the full Rust (`engine:fmt`, `engine:check`, `engine:lint`, workspace
+  tests, `cargo-deny`, diff WASM), TypeScript (`typecheck`, Biome, full Vitest
+  coverage, `l10n:check`, `kb:check`), VS Code extension-host, docs website,
+  and SonarQube (`ZAM` gate, covering both TypeScript/JS and `engine/native`
+  Rust under `Zam` profiles) checks on **PR tips only** (never on normal branch
+  pushes) and as a required pre-release gate from `.github/workflows/publish.yml`.
+  Locally, run only the tests and checks relevant to the change at hand; do not
+  run local SonarQube scans or full-tree gate sweeps unless troubleshooting a
+  specific failure.
+- SonarQube's main-branch new-code definition is `Previous Version`, so
+  `sonar.projectVersion` advances together with `package.json` on each release
+  (see One version, one binary).
+- Report the exact checks run and any known gaps honestly.
 - Update docs in the same slice as behavior changes: roadmap status,
   verification evidence, known limitations, and next steps.
 - Keep generated outputs, caches, local scratch folders, and operating-system
