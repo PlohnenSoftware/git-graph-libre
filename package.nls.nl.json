@@ -179,11 +179,19 @@
   "config.uncommittedChanges.fileViewMode.list": "Niet-vastgelegde wijzigingen als platte padlijst weergeven",
   "command.showReflog": "Reflog weergeven",
   "command.showStatistics": "Statistieken weergeven",
+  "command.showWorktreeBoard": "Worktree-overzicht weergeven",
   "command.showFileHistory": "Bestandsgeschiedenis weergeven",
   "command.showBlame": "Blame voor huidig bestand weergeven",
   "command.showBlame.shortTitle": "Blame weergeven",
   "command.addToGitignore": "Toevoegen aan .gitignore",
   "command.addToGitignore.shortTitle": "Toevoegen aan .gitignore",
   "config.explorer.addToGitignore": "De actie \"Toevoegen aan .gitignore\" weergeven in het contextmenu van de Verkenner. Standaard ingeschakeld.",
-  "config.explorer.addToGitignore.title": "Verkenner: Toevoegen aan .gitignore"
+  "config.explorer.addToGitignore.title": "Verkenner: Toevoegen aan .gitignore",
+  "command.setUpAgentTools": "Agenthulpmiddelen instellen",
+  "command.writeAgentInstructions": "Instructies voor agents schrijven",
+  "command.saveCheckpoint": "Controlepunt opslaan",
+  "command.restoreCheckpoint": "Controlepunt terugzetten",
+  "command.deleteCheckpoint": "Controlepunt verwijderen",
+  "config.agentTools.enabled": "Laat programmeeragenten `ggl` gebruiken: zet het op het pad van de terminals van VS Code en bied de MCP-server aan de agenten van VS Code aan. Voer **Git Graph Libre: Agenthulpmiddelen instellen** uit om te kiezen welke repository's het mag lezen. Open vensters luisteren dan ook naar `ggl` op deze computer. Het kan vragen of zo'n repository geopend is, een rebase of een commit voorstellen, die pas wordt uitgevoerd nadat je op **Rebase starten** of **Vastleggen** klikt, en je vragen om een controlepunt op te slaan of terug te zetten.",
+  "config.agentTools.enabled.title": "Agenthulpmiddelen"
 }

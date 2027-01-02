@@ -158,6 +158,7 @@ import type {
   ResponseMessage
 } from "@/types";
 
+import type { Proposals } from "./agentTools/proposals";
 import { createBlameSource } from "./blameTab/blameData";
 import { openBlameTab as openGglBlameTab } from "./blameTab/blameTabPanel";
 import { buildComponentStatus } from "./componentStatus";
@@ -806,6 +807,11 @@ export function registerMessageHandlers(
     telemetry?: Pick<TelemetryReporter, "logFeature">;
     /** Re-opens the consent notification for the screen's Set now button. */
     telemetryConsentPrompt?: { promptIfUnset: () => Promise<void> };
+    /** What agents propose (AT18, AT19). Without it, none can be started. */
+    proposals?: Pick<
+      Proposals,
+      "start" | "startCommit" | "pageSays" | "pageSaysCommit" | "predict"
+    >;
     /**
      * Opens the GGL Diff tab for a commit-details file. Defaults to D44's
      * panel fed by D45's engine source, assembled from this handler's live
@@ -1302,12 +1308,36 @@ export function registerMessageHandlers(
   registerAction("rebaseCurrentBranch", (msg) =>
     rebaseCurrentBranch(gitClient.getInstance(), msg, recordGitCommand)
   );
+  /** The person's own rebase, or one that an agent proposed and they started. */
+  async function startInteractiveRebase({
+    proposal,
+    ...own
+  }: Extract<RequestMessage, { command: "interactiveRebase" }>) {
+    if (proposal === undefined) {
+      return runInteractiveRebase(
+        gitClient.getInstance(),
+        { ...own, binary: config.gitPath() },
+        recordGitCommand
+      );
+    }
+    if (deps.proposals === undefined) throw new Error("Unknown proposal.");
+    const { entries, autostash = false } = own;
+    return deps.proposals.start(proposal.id, { entries, edited: proposal.edited, autostash });
+  }
+
+  bridge.onMessage("rebaseProposalState", ({ id, state }) => deps.proposals?.pageSays(id, state));
+  bridge.onMessage("commitProposalState", ({ id, state }) =>
+    deps.proposals?.pageSaysCommit(id, state)
+  );
+  registerAction("commitProposal", async (msg) => {
+    if (deps.proposals === undefined) throw new Error("Unknown proposal.");
+    await deps.proposals.startCommit(msg.proposal.id, {
+      message: msg.message,
+      edited: msg.proposal.edited
+    });
+  });
   registerAction("interactiveRebase", async (msg) => {
-    const result = await runInteractiveRebase(
-      gitClient.getInstance(),
-      { ...msg, binary: config.gitPath() },
-      recordGitCommand
-    );
+    const result = await startInteractiveRebase(msg);
     // A pause is a successful start (the in-progress surface takes over);
     // a refusal surfaces Git's own words as the action's error.
     if (result.outcome === "failed" || result.outcome === "invalid-todo") {
@@ -1907,18 +1937,28 @@ export function registerMessageHandlers(
     });
   });
 
+  /** For the person's own plan, or for an agent's, which starts no program before the click. */
+  function predictPlan({
+    repo,
+    base,
+    entries,
+    proposalId
+  }: Extract<RequestMessage, { command: "rebasePrediction" }>) {
+    if (proposalId !== undefined) {
+      if (deps.proposals === undefined) throw new Error("Unknown proposal.");
+      return deps.proposals.predict(proposalId, entries);
+    }
+    const binary = config.gitPath();
+    const input = { repo, base, entries, binary, recordGitCommand };
+    return predictRebaseConflicts(gitClient.getInstance(), input);
+  }
+
   bridge.onMessage("rebasePrediction", async (msg) => {
     bridge.post({
       command: "rebasePrediction",
       requestId: msg.requestId,
       repo: msg.repo,
-      ...(await predictRebaseConflicts(gitClient.getInstance(), {
-        repo: msg.repo,
-        base: msg.base,
-        entries: msg.entries,
-        binary: config.gitPath(),
-        recordGitCommand
-      }))
+      ...(await predictPlan(msg))
     });
   });
 

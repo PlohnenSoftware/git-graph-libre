@@ -85,8 +85,12 @@ import type { EngineComponentStatus, EngineUnavailableReason } from "@/types";
  * which replaces the search of the Find dialog. It links gitoxide `fed0e3ff`.
  * Following first parents only, it lists a merge before each of its parents on
  * the page, as Git does without a commit-graph file.
+ * `2.0.6` refactors `ggl-fsck` into a pure `gix-fsck`-style plumbing crate
+ * (`CommitReachability` over `gix-object` / `gix-hashtable`, without depending
+ * on `gix`) and moves GGL's hidden-commit root collection and ref
+ * classification into `ggl-core`. Answers match `2.0.5`.
  */
-export const EXPECTED_ENGINE_VERSION = "2.0.5";
+export const EXPECTED_ENGINE_VERSION = "2.0.6";
 
 /**
  * The napi surface slice 16.3 uses. Extended read by read in later slices —

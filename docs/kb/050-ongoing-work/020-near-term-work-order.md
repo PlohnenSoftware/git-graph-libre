@@ -13,6 +13,16 @@ always_read: true
 
 # Near-Term Work Order
 
+**Planned next (`2027-01-02`): uncapped rebase conflict prediction (RP1 + RP2).**
+Plan recorded in "Rebase conflict prediction: uncapped CLI streaming and Rust
+engine" (`270-rebase-conflict-prediction-uncapped.md`, Ongoing work): RP1 lifts
+the 20-commit cap by streaming `git merge-tree --stdin` in one process with a
+scratch object directory and cancellation (measured 359.6 ms for 200 commits on
+Windows); RP2 layers an in-process Rust engine path over `gix-merge`
+(`with_object_memory()`) with decline guards and real-history parity, keeping
+RP1 as the CLI fallback. Three small maintainer decisions are listed at the end
+of the plan.
+
 **Release 1.15.2 (`2026-12-31`), prepared and tagged locally on `main` as
 `v1.15.2` (not pushed).** Extension `1.15.2`, engine `2.0.5` (built on
 `gitoxide` `fed0e3ff` and `wasm-bindgen` `0.2.131`; `stats.rs` adapted for

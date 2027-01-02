@@ -3,7 +3,6 @@
 import * as vscode from "vscode";
 
 import { DEFAULT_REFLOG_PAGE_SIZE, MAX_REFLOG_PAGE_SIZE } from "@/backend/queries/reflog";
-import { buildExtensionUri } from "@/backend/utils/path";
 import { config } from "@/config";
 import {
   copyCommitHash,
@@ -16,6 +15,7 @@ import {
 import { buildCommitTabHtml } from "@/extension/commitTabHtml";
 import type { RepoManager } from "@/extension/repoManager";
 import { tabIconPaths } from "@/extension/tabIcon";
+import { buildExtensionUri } from "@/extension/utils/extensionUri";
 import * as l10n from "@/l10n";
 import {
   defaultReflogQuery,
@@ -325,7 +325,10 @@ function createReflogTab(deps: ReflogTabDeps) {
 }
 
 /** The graph's display settings for one load, and whether the graph shows reflog-only commits. */
-function readDisplay(activeRepo: string, deps: ReflogTabDeps): ReflogDisplay {
+export function readDisplay(
+  activeRepo: string,
+  deps: Pick<ReflogTabDeps, "repoManager">
+): ReflogDisplay {
   return {
     ...readCommitDisplay(),
     // "Show all hidden commits" draws the reflog's commits too.

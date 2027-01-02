@@ -13,6 +13,7 @@ import type {
   ComponentStatus,
   EngineComponentStatus,
   GitRepoSet,
+  ProposedRebase,
   RepoLayout,
   TelemetryConsent
 } from "@/types";
@@ -121,6 +122,7 @@ function createHarness(opts?: {
   const extensionState = { getLastActiveRepo: vi.fn(() => "/repo") };
   const onDispose = vi.fn();
   const onPanelShown = vi.fn();
+  const onPageGone = vi.fn();
   const outputChannel = { appendLine: vi.fn() };
   const telemetryEvents: Array<{ feature: string; ok: boolean }> = [];
 
@@ -148,7 +150,8 @@ function createHarness(opts?: {
       }
     },
     onDispose,
-    onPanelShown
+    onPanelShown,
+    onPageGone
   });
 
   return {
@@ -165,6 +168,7 @@ function createHarness(opts?: {
       viewStateHandler?.();
     },
     onDispose,
+    onPageGone,
     onPanelShown,
     outputChannel,
     panel,
@@ -694,5 +698,55 @@ describe("createWebviewPanel", () => {
     expect(bridge.post).not.toHaveBeenCalledWith(
       expect.objectContaining({ command: "showCommit" })
     );
+  });
+
+  it("hands a proposed rebase to the graph once it listens, and only once", () => {
+    const { bridge, send, webviewPanel } = createHarness();
+    const proposal = { id: "1" } as ProposedRebase;
+    expect(webviewPanel.showProposal(proposal)).toBe(true);
+    expect(bridge.post).not.toHaveBeenCalled();
+    send("graphReady", { command: "graphReady" });
+    send("graphReady", { command: "graphReady" });
+    expect(bridge.post).toHaveBeenCalledTimes(1);
+    expect(bridge.post).toHaveBeenCalledWith({ command: "showRebaseProposal", proposal });
+    webviewPanel.closeProposal("1", "why");
+    expect(bridge.post).toHaveBeenLastCalledWith({
+      command: "closeRebaseProposal",
+      id: "1",
+      reason: "why"
+    });
+  });
+
+  it("does not show a proposed rebase that was taken back before the graph listened", () => {
+    const { bridge, send, webviewPanel } = createHarness();
+    webviewPanel.showProposal({ id: "1" } as ProposedRebase);
+    webviewPanel.closeProposal("1", "why");
+    send("graphReady", { command: "graphReady" });
+    expect(bridge.post).not.toHaveBeenCalled();
+  });
+
+  it("shows no proposed rebase on the startup screen", () => {
+    const { bridge, webviewPanel } = createHarness({ initialIsGraphLoaded: false });
+    expect(webviewPanel.showProposal({ id: "1" } as ProposedRebase)).toBe(false);
+    expect(bridge.post).not.toHaveBeenCalled();
+  });
+
+  it("says that a document ended, with every dialog in it", () => {
+    const { bridge, disposeHandler, onPageGone, send, webviewPanel } = createHarness();
+    onPageGone.mockClear();
+    webviewPanel.showProposal({ id: "1" } as ProposedRebase);
+    send("setTemporaryLanguage", { command: "setTemporaryLanguage", language: "nl" });
+    expect(onPageGone).toHaveBeenCalledTimes(1);
+    // The new document is not the one the proposal was for.
+    send("graphReady", { command: "graphReady" });
+    expect(bridge.post).not.toHaveBeenCalled();
+    disposeHandler()?.();
+    expect(onPageGone).toHaveBeenCalledTimes(2);
+  });
+
+  it("comes to the front without taking the focus", () => {
+    const { panel, webviewPanel } = createHarness();
+    webviewPanel.revealQuietly();
+    expect(panel.reveal).toHaveBeenCalledWith(undefined, true);
   });
 });

@@ -20,9 +20,19 @@
  *   reported explicitly.
  * - Requires Git 2.45 or newer: the steps hand `merge-tree` trees, which
  *   `--merge-base` accepts only since then.
+ * - For the person's own plan, the trees Git writes stay in the repository
+ *   until its next cleanup, a merge driver runs as it would in the rebase, and
+ *   a partial clone fetches the files it lacks and keeps them.
+ * - For a plan that somebody else proposed (`hardenedGit`), nothing is written
+ *   to the repository and no program or fetch is started: the trees go to a
+ *   temporary object folder, a repository with a merge driver is reported
+ *   `"unavailable"`, and a file that a partial clone lacks is an `"error"`.
  */
 
 import { spawn } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 
 import type { SimpleGit } from "simple-git";
 
@@ -32,7 +42,12 @@ import type {
   GitRebasePredictionEntry,
   GitRebasePredictionResult
 } from "@/backend/types";
-import { type GitCommandRecorder, runGitCommand, runGitRaw } from "@/backend/utils/gitRunner";
+import {
+  GitCommandError,
+  type GitCommandRecorder,
+  runGitCommand,
+  runGitRaw
+} from "@/backend/utils/gitRunner";
 import { toGitQueryError } from "@/backend/utils/queryError";
 
 /** Maximum number of non-dropped commits simulated before reporting `"capped"`. */
@@ -66,6 +81,17 @@ export type GitMajorMinorVersion = {
  */
 export type MergeTreeSupportCheck = () => Promise<boolean>;
 
+/**
+ * Runs one Git process that must not write to the repository, start a program
+ * or run without end, and returns its stdout. Any exit but 0 rejects with a
+ * {@link GitCommandError} that carries the exit code and, on its cause, stdout.
+ */
+export type HardenedPredictionGit = (
+  args: string[],
+  label: string,
+  extraEnv?: Readonly<Record<string, string>>
+) => Promise<string>;
+
 export type RebasePredictionInput = {
   readonly repo: string;
   /** Exclusive base revision (`base..HEAD`), or `null` for `--root` rebases. */
@@ -77,6 +103,8 @@ export type RebasePredictionInput = {
   readonly probeLimit?: number;
   /** Injectable capability check (defaults to `git --version` >= 2.45). */
   readonly checkMergeTreeSupport?: MergeTreeSupportCheck;
+  /** Set for a proposed plan: every Git process of the prediction then goes through it. */
+  readonly hardenedGit?: HardenedPredictionGit;
   readonly recordGitCommand?: GitCommandRecorder;
 };
 
@@ -90,6 +118,13 @@ type MergeTreeRun = {
   readonly stderr: string;
   readonly exitCode: number | null;
 };
+
+type Reader = (args: string[], label: string) => Promise<string>;
+
+/** Runs one `git merge-tree`, whose arguments begin after the subcommand. */
+type MergeTreeRunner = (args: string[]) => Promise<MergeTreeRun>;
+
+const MERGE_TREE_LABEL = "rebasePrediction.mergeTree";
 
 type ReplayStepState =
   | { readonly kind: "continue"; readonly accumulatedTree: string; readonly probedCount: number }
@@ -238,36 +273,99 @@ function spawnMergeTree(binary: string, args: string[], cwd: string): Promise<Me
   });
 }
 
-async function checkDefaultMergeTreeSupport(
-  git: SimpleGit,
-  repo: string,
-  record?: GitCommandRecorder
-): Promise<boolean> {
-  const stdout = await runGitRaw(git, {
-    label: "rebasePrediction.version",
-    kind: "query",
-    args: ["--version"],
-    repo,
-    record
-  });
+/** The trial merge of the person's own plan, as the rebase itself would merge. */
+function plainMergeTree({
+  binary,
+  repo,
+  recordGitCommand
+}: RebasePredictionInput): MergeTreeRunner {
+  return (mergeArgs) => {
+    const args = ["-c", "core.quotePath=false", "merge-tree", ...mergeArgs];
+    return runGitCommand(() => spawnMergeTree(binary, args, repo), {
+      label: MERGE_TREE_LABEL,
+      kind: "query",
+      args,
+      repo,
+      record: recordGitCommand
+    });
+  };
+}
+
+/** An entry of `GIT_ALTERNATE_OBJECT_DIRECTORIES`, quoted so no character splits it. */
+function quotedAlternate(folder: string): string {
+  return `"${folder.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+}
+
+/**
+ * Gives `use` a trial merge that writes its trees to a temporary folder only,
+ * which reads the repository's objects as an alternate and is deleted
+ * afterwards. `merge.renormalize` is off, since it would run the repository's
+ * filters.
+ */
+async function withScratchMergeTree<T>(
+  git: HardenedPredictionGit,
+  use: (merge: MergeTreeRunner) => Promise<T>
+): Promise<T> {
+  const objects = await git(
+    ["rev-parse", "--path-format=absolute", "--git-path", "objects"],
+    "rebasePrediction.objects"
+  );
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ggl-predict-"));
+  const scratchEnv = {
+    GIT_OBJECT_DIRECTORY: scratch,
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: quotedAlternate(objects.replace(/\r?\n$/, ""))
+  };
+  const options = ["-c", "core.quotePath=false", "-c", "merge.renormalize=false"];
+  const merge: MergeTreeRunner = async (args) => {
+    try {
+      const stdout = await git([...options, "merge-tree", ...args], MERGE_TREE_LABEL, scratchEnv);
+      return { stdout, stderr: "", exitCode: 0 };
+    } catch (error: unknown) {
+      const failed = error instanceof GitCommandError ? error.record.error : null;
+      // No exit code: it was stopped at its time limit, or never started.
+      if (typeof failed?.exitCode !== "number") throw error;
+      const { stdout } = (error as GitCommandError).cause as { stdout?: unknown };
+      return {
+        stdout: typeof stdout === "string" ? stdout : "",
+        stderr: failed.stderr ?? "",
+        exitCode: failed.exitCode
+      };
+    }
+  };
+  try {
+    return await use(merge);
+  } finally {
+    // Windows can hold a file for a moment after Git has ended.
+    fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+async function checkDefaultMergeTreeSupport(read: Reader): Promise<boolean> {
+  const stdout = await read(["--version"], "rebasePrediction.version");
   return supportsMergeTreeMergeBase(parseGitVersion(stdout));
 }
 
-async function resolveBaseTree(
-  git: SimpleGit,
-  repo: string,
-  base: string,
-  record?: GitCommandRecorder
-): Promise<string | null> {
+/** A merge driver is a program of the repository's config, so no merge is tried then. */
+async function hasConfiguredMergeDriver(read: Reader): Promise<boolean> {
+  try {
+    const stdout = await read(
+      ["config", "--name-only", "-z", "--get-regexp", String.raw`^merge\..*\.driver$`],
+      "rebasePrediction.mergeDrivers"
+    );
+    return stdout.split(NUL).some((name) => name !== "");
+  } catch (error: unknown) {
+    if (error instanceof GitCommandError && error.record.error?.exitCode === 1) return false;
+    throw error;
+  }
+}
+
+async function resolveBaseTree(read: Reader, base: string): Promise<string | null> {
   try {
     const value = (
-      await runGitRaw(git, {
-        label: "rebasePrediction.baseTree",
-        kind: "query",
-        args: ["rev-parse", "--verify", "--quiet", "--end-of-options", `${base}^{tree}`],
-        repo,
-        record
-      })
+      await read(
+        ["rev-parse", "--verify", "--quiet", "--end-of-options", `${base}^{tree}`],
+        "rebasePrediction.baseTree"
+      )
     ).trim();
     return FULL_HASH.test(value) ? value.toLowerCase() : null;
   } catch {
@@ -276,10 +374,8 @@ async function resolveBaseTree(
 }
 
 async function readFirstParents(
-  git: SimpleGit,
-  repo: string,
-  entries: readonly GitRebasePredictionEntry[],
-  record?: GitCommandRecorder
+  read: Reader,
+  entries: readonly GitRebasePredictionEntry[]
 ): Promise<Map<string, string | null>> {
   const uniqueHashes: string[] = [];
   const seen = new Set<string>();
@@ -290,10 +386,8 @@ async function readFirstParents(
       uniqueHashes.push(key);
     }
   }
-  const stdout = await runGitRaw(git, {
-    label: "rebasePrediction.parents",
-    kind: "query",
-    args: [
+  const stdout = await read(
+    [
       "log",
       "--no-walk=unsorted",
       "--no-show-signature",
@@ -302,9 +396,8 @@ async function readFirstParents(
       ...uniqueHashes,
       "--"
     ],
-    repo,
-    record
-  });
+    "rebasePrediction.parents"
+  );
   const parents = new Map<string, string | null>();
   for (const line of stdout.split("\n")) {
     const trimmed = line.trim();
@@ -322,16 +415,13 @@ async function readFirstParents(
 }
 
 async function probeSingleStep(
-  input: RebasePredictionInput,
+  merge: MergeTreeRunner,
   accumulatedTree: string,
   entryHash: string,
   mergeBase: string,
   probedCount: number
 ): Promise<ReplayStepState> {
-  const args = [
-    "-c",
-    "core.quotePath=false",
-    "merge-tree",
+  const run = await merge([
     "--write-tree",
     "-z",
     "--name-only",
@@ -340,14 +430,7 @@ async function probeSingleStep(
     "--end-of-options",
     accumulatedTree,
     entryHash
-  ];
-  const run = await runGitCommand(() => spawnMergeTree(input.binary, args, input.repo), {
-    label: "rebasePrediction.mergeTree",
-    kind: "query",
-    args,
-    repo: input.repo,
-    record: input.recordGitCommand
-  });
+  ]);
 
   if (run.exitCode === 129) {
     return { kind: "unavailable", probedCount };
@@ -381,7 +464,7 @@ async function probeSingleStep(
 }
 
 function replayEntries(
-  input: RebasePredictionInput,
+  merge: MergeTreeRunner,
   initialTree: string,
   entries: readonly GitRebasePredictionEntry[],
   firstParents: ReadonlyMap<string, string | null>
@@ -405,7 +488,7 @@ function replayEntries(
       };
     }
     const mergeBase = firstParent ?? emptyTreeForHash(hash);
-    return probeSingleStep(input, previous.accumulatedTree, hash, mergeBase, index + 1);
+    return probeSingleStep(merge, previous.accumulatedTree, hash, mergeBase, index + 1);
   }, Promise.resolve(initialState));
 }
 
@@ -458,97 +541,66 @@ function buildFinalResult(
   }
 }
 
+type Unprobed = Pick<GitRebasePredictionResult, "status" | "reason" | "error">;
+
 /**
  * Predicts whether the planned todo will stop on a conflict, and names the
- * first conflicting commit and its conflicted files. Read-only with respect to
- * the working tree and index (`git merge-tree --write-tree` operates on the
- * object database only).
+ * first conflicting commit and its conflicted files. The working tree and the
+ * index are left as they are; see the limits above for the object folder and
+ * for a plan that somebody else proposed.
  */
 export async function predictRebaseConflicts(
   git: SimpleGit,
   input: RebasePredictionInput
 ): Promise<GitRebasePredictionResult> {
+  const { repo, base, hardenedGit, recordGitCommand: record } = input;
   const probeLimit = normalizeProbeLimit(input.probeLimit);
   const activeEntries = input.entries.filter((entry) => entry.action !== "drop");
   const totalSteps = activeEntries.length;
+  const unprobed = (result: Unprobed): GitRebasePredictionResult => ({
+    conflictHash: null,
+    conflictFiles: [],
+    probedCount: 0,
+    totalSteps,
+    probeLimit,
+    ...result
+  });
 
-  const inputProblem = validateInput(input.base, input.entries);
+  const inputProblem = validateInput(base, input.entries);
   if (inputProblem !== null) {
-    return {
-      status: "error",
-      conflictHash: null,
-      conflictFiles: [],
-      probedCount: 0,
-      totalSteps,
-      probeLimit,
-      error: queryError(inputProblem)
-    };
+    return unprobed({ status: "error", error: queryError(inputProblem) });
   }
 
+  const read: Reader =
+    hardenedGit ?? ((args, label) => runGitRaw(git, { label, kind: "query", args, repo, record }));
+
   try {
-    const supported =
-      input.checkMergeTreeSupport === undefined
-        ? await checkDefaultMergeTreeSupport(git, input.repo, input.recordGitCommand)
-        : await input.checkMergeTreeSupport();
-    if (!supported) {
-      return {
-        status: "unavailable",
-        conflictHash: null,
-        conflictFiles: [],
-        probedCount: 0,
-        totalSteps,
-        probeLimit,
-        error: null
-      };
-    }
+    const checkSupport = input.checkMergeTreeSupport ?? (() => checkDefaultMergeTreeSupport(read));
+    if (!(await checkSupport())) return unprobed({ status: "unavailable", error: null });
+    if (totalSteps === 0) return unprobed({ status: "clean", error: null });
 
-    if (totalSteps === 0) {
-      return {
-        status: "clean",
-        conflictHash: null,
-        conflictFiles: [],
-        probedCount: 0,
-        totalSteps: 0,
-        probeLimit,
-        error: null
-      };
-    }
-
-    const firstHash = activeEntries[0]?.hash ?? "";
     const initialTree =
-      input.base === null
-        ? emptyTreeForHash(firstHash)
-        : await resolveBaseTree(git, input.repo, input.base, input.recordGitCommand);
+      base === null
+        ? emptyTreeForHash(activeEntries[0]?.hash ?? "")
+        : await resolveBaseTree(read, base);
     if (initialTree === null) {
-      return {
-        status: "error",
-        conflictHash: null,
-        conflictFiles: [],
-        probedCount: 0,
-        totalSteps,
-        probeLimit,
-        error: queryError(`"${input.base ?? ""}" is not an existing commit.`)
-      };
+      const error = queryError(`"${base ?? ""}" is not an existing commit.`);
+      return unprobed({ status: "error", error });
+    }
+    if (hardenedGit !== undefined && (await hasConfiguredMergeDriver(read))) {
+      return unprobed({ status: "unavailable", reason: "mergeDriver", error: null });
     }
 
     const entriesToProbe = activeEntries.slice(0, probeLimit);
-    const firstParents = await readFirstParents(
-      git,
-      input.repo,
-      entriesToProbe,
-      input.recordGitCommand
-    );
-    const finalState = await replayEntries(input, initialTree, entriesToProbe, firstParents);
+    const firstParents = await readFirstParents(read, entriesToProbe);
+    const replay = (merge: MergeTreeRunner) =>
+      replayEntries(merge, initialTree, entriesToProbe, firstParents);
+    const finalState = await (hardenedGit === undefined
+      ? replay(plainMergeTree(input))
+      : withScratchMergeTree(hardenedGit, replay));
     return buildFinalResult(finalState, totalSteps, probeLimit);
   } catch (error: unknown) {
-    return {
-      status: "error",
-      conflictHash: null,
-      conflictFiles: [],
-      probedCount: 0,
-      totalSteps,
-      probeLimit,
-      error: toGitQueryError(error, "Unable to predict rebase conflicts")
-    };
+    const reason = toGitQueryError(error, "Unable to predict rebase conflicts");
+    return unprobed({ status: "error", error: reason });
   }
 }

@@ -74,6 +74,10 @@
   color: var(--vscode-editorWidget-foreground, var(--vscode-editor-foreground));
 }
 
+.rebaseEditorScroll {
+  display: contents;
+}
+
 .rebaseEditorNotices {
   flex: none;
   display: flex;
@@ -700,7 +704,133 @@
   }
 }
 
+/*
+ * A plan that an agent proposed (AT18). Everything is shown in full: notices and
+ * commits share one scroll area, so that no notice can push the plan out of
+ * sight, and no text is cut.
+ */
+#dialog.isProposal .rebaseEditorScroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+#dialog.isProposal .rebaseEditorBody {
+  flex: none;
+  overflow: visible;
+}
+
+#dialog.isProposal .rebaseEditorTable thead th {
+  position: static;
+}
+
+#dialog.isProposal .rebaseEditorPublishedList {
+  max-height: none;
+}
+
+#dialog.isProposal .rebaseEditorSubject,
+.rebaseEditorRevealed {
+  white-space: pre-wrap;
+}
+
+#dialog.isProposal .rebaseEditorAuthorCell {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+#dialog.isProposal .rebaseEditorMessageInput {
+  field-sizing: content;
+}
+
+#rebaseEditorProposal:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.rebaseEditorProposalPath,
+.rebaseEditorRevealed {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.rebaseEditorMarker {
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 1px solid var(--vscode-editorWarning-foreground, var(--ngg-warning));
+  border-radius: 3px;
+  color: var(--vscode-editorWarning-foreground, var(--ngg-warning));
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.rebaseEditorHiddenText {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 17px;
+}
+
+.rebaseEditorRevealed {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-panel-border, var(--ngg-neutral-border));
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* Too narrow for five columns: each commit becomes a block, and its subject gets a line. */
+@media (max-width: 620px) {
+  #dialog.isProposal .rebaseEditorTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  #dialog.isProposal .rebaseEditorTable,
+  #dialog.isProposal .rebaseEditorTable tbody,
+  #dialog.isProposal .rebaseEditorMessageRow,
+  #dialog.isProposal .rebaseEditorMessageCell {
+    display: block;
+  }
+
+  #dialog.isProposal .rebaseEditorRow {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  #dialog.isProposal .rebaseEditorSubjectCell,
+  #dialog.isProposal .rebaseEditorAuthorCell {
+    grid-column: 1 / -1;
+  }
+
+  #dialog.isProposal .rebaseEditorOrderCell {
+    grid-row: 1;
+    grid-column: 3;
+  }
+}
+
+/* Too low for a fixed head: everything above the buttons scrolls together. */
+@media (max-height: 520px) {
+  #dialog.isProposal .rebaseEditorContent {
+    overflow-y: auto;
+  }
+
+  #dialog.isProposal .rebaseEditorScroll {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 @media (forced-colors: active) {
+  .rebaseEditorMarker,
+  .rebaseEditorRevealed,
   .rebaseEditorAutosquashBar,
   .rebaseEditorNotice,
   .rebaseEditorLongRangePrompt,

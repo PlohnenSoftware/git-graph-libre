@@ -843,3 +843,119 @@ dl.tagDetailsFields dd {
   color: var(--vscode-descriptionForeground);
   overflow-wrap: anywhere;
 }
+
+/* A commit an agent proposed (AT19): the message and every hunk in full.
+   Wider than a plain dialog, because hunk lines must stay readable. */
+#dialog.commitProposalDialog {
+  width: min(760px, 94vw);
+}
+.commitProposalNotice {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid
+    color-mix(
+      in oklab,
+      var(--vscode-editorWarning-foreground, var(--ngg-warning)) 45%,
+      var(--vscode-panel-border, var(--ngg-neutral-border))
+    );
+  border-radius: 4px;
+  background-color: color-mix(
+    in oklab,
+    var(--vscode-editorWarning-foreground, var(--ngg-warning)) 12%,
+    var(--vscode-editorWidget-background, var(--vscode-editor-background))
+  );
+}
+.commitProposalNotice:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+.commitProposalNoticeIcon {
+  color: var(--vscode-editorWarning-foreground, var(--ngg-warning));
+}
+.commitProposalPath {
+  overflow-wrap: anywhere;
+}
+.commitProposalLabel {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.commitProposalMessage {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  color: var(--vscode-input-foreground, var(--vscode-foreground));
+  background-color: var(--vscode-input-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-input-border, var(--ngg-neutral-border));
+  border-radius: 4px;
+  padding: 6px;
+}
+.commitProposalMessage:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+.commitProposalHint,
+.commitProposalMode,
+.commitProposalNoHunks {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+.commitProposalHidden {
+  margin: 8px 0;
+}
+.commitProposalRevealed {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.commitProposalFile {
+  margin-top: 14px;
+}
+.commitProposalFileName {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.commitProposalHunk {
+  margin-bottom: 8px;
+  border: 1px solid var(--vscode-panel-border, var(--ngg-neutral-border));
+  border-radius: 4px;
+  overflow-x: auto;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+  line-height: 18px;
+}
+.commitProposalHunkHeader {
+  padding: 2px 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--vscode-descriptionForeground);
+  background-color: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+}
+.commitProposalLine {
+  padding: 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.commitProposalLine-add {
+  background-color: color-mix(
+    in oklab,
+    var(--vscode-gitDecoration-addedResourceForeground, var(--ngg-success)) 16%,
+    var(--vscode-editor-background)
+  );
+}
+.commitProposalLine-del {
+  background-color: color-mix(
+    in oklab,
+    var(--vscode-gitDecoration-deletedResourceForeground, var(--ngg-error)) 16%,
+    var(--vscode-editor-background)
+  );
+}
+.commitProposalLine-note {
+  color: var(--vscode-descriptionForeground);
+}
+/* Off for the first second, for a click meant for something else. */
+.commitProposalArmedOff {
+  pointer-events: none;
+  opacity: 0.55;
+}

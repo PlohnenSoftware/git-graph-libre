@@ -26,6 +26,43 @@ The extension is already split into clean layers:
   still recorded through `runGitCommand`.
 - Backend actions: `src/backend/actions/*` contains small functions for branch,
   tag, merge, and commit operations.
+- Checkpoints: `src/backend/checkpoint/` saves a worktree's uncommitted work as
+  a tree under `refs/ggl/checkpoints/` and puts it back. `format.ts` says what
+  the tree holds and why something is refused, `state.ts` reads the worktree
+  and `contents.ts` the bytes of its files, `store.ts` writes the tree,
+  `plan.ts` decides what a restore touches and `apply.ts` does it and can undo
+  it, `lock.ts` is `index.lock` and `unfinished.ts` the note of a restore that
+  did not end, which outlives the lock; `actions/checkpoint.ts` and
+  `queries/checkpoints.ts` are what others call. Files go in and out as bytes,
+  past Git's filters and hooks, through `runGuardedGit`. A ref to a tree and not
+  to a commit stays out of every walk over all refs, in Git and in the engine,
+  so no reader filters it (`tests/backend/agent/checkpointViews.test.ts`).
+- Agent command: `src/agent/` is built to `out/ggl.js`, runs without VS Code
+  and never imports `vscode`. `cli.ts` parses, `commands/index.ts` lists the
+  commands (`commands/batch.ts` asks several at once), `mcp.ts` serves them as
+  an MCP server without an SDK, `repo.ts` and `trust.ts` bind a request to one trusted repository,
+  `git.ts` hardens every Git read over `runGitWithTimeout`, and `envelope.ts`
+  redacts and limits the answer. Its rules are "Interface and safety contract"
+  (Ongoing work). The backend reaches `vscode` only through the lazy `@/l10n`
+  imports (`tests/backend/agent/noVscode.test.ts`); `buildExtensionUri()` is
+  in `src/extension/utils/extensionUri.ts`.
+- Agent tools in VS Code: `src/extension/agentTools/` sits behind the
+  off-by-default, machine-scoped `agentTools.enabled`. `launcher.ts` writes the
+  `ggl` scripts into global storage, `register.ts` puts that folder on the
+  terminals' path and registers `out/ggl.js mcp`, and `setup.ts` (loaded on
+  demand) adds ticked repositories to the trust list. `channelServer.ts` lets
+  `ggl` reach the window: a named pipe or a Unix socket whose messages, folder
+  and file format are in `src/agent/channel/protocol.ts`, with `client.ts` as
+  the other side. Its threat model is on the page of slice AT17 (Ongoing work).
+  `proposals.ts` in the same folder takes a rebase plan sent over that channel
+  (`src/agent/proposal.ts` parses it, strictly, on both sides), checks it
+  against the window's own Git reads, shows it in the rebase editor, and runs
+  it only for the person's click, after checking again (slice AT18).
+  `checkpointDialog.ts` asks before a checkpoint is saved, restored or deleted,
+  for the palette's commands and for a request from the channel (slice AT20);
+  its commands need neither the setting nor the trust list. For a request it asks
+  the safety policy (`src/agent/policy.ts`), which can also let old checkpoints
+  expire: `checkpointExpiry` wants the rule both accepted and in the worktree.
 - Message contracts: `src/types.ts` and `src/backend/types/*` define typed request
   and response payloads.
 - Webview bridge: `src/extension/webviewBridge.ts` maps messages between the

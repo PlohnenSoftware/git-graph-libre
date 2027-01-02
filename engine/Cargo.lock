@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "ggl-blame"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "gix-date",
  "gix-diff",
@@ -459,7 +459,7 @@ dependencies = [
 
 [[package]]
 name = "ggl-core"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "bstr",
  "encoding_rs",
@@ -474,16 +474,15 @@ dependencies = [
 
 [[package]]
 name = "ggl-diff"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "wasm-bindgen",
 ]
 
 [[package]]
 name = "ggl-fsck"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
- "gix",
  "gix-error",
  "gix-hash",
  "gix-hashtable",
@@ -494,7 +493,7 @@ dependencies = [
 
 [[package]]
 name = "ggl-node"
-version = "2.0.5"
+version = "2.0.6"
 dependencies = [
  "ggl-core",
  "ggl-diff",

@@ -9,14 +9,15 @@ import type {
   GitRebaseRangeCommit,
   GitRebaseRangeResult
 } from "@/backend/types";
-
 import {
+  DEFAULT_COMMENT_PREFIX,
   guardSquashRows,
   hasEmptyRebaseMessage,
   messageAfterActionChange,
   payloadMessagesByHash,
   withActionAndMessage
 } from "./groups";
+import type { RebaseProposalDetails } from "./proposal";
 
 /** Every action the editor offers, in todo order (all six since F2-05). */
 export const REBASE_EDITOR_ACTIONS: readonly TodoAction[] = [
@@ -40,6 +41,8 @@ export type RebaseEditorRow = {
   readonly hash: string;
   readonly subject: string;
   readonly body: string;
+  /** The stored message, when subject and body don't rebuild it. */
+  readonly fullMessage?: string;
   readonly author: string;
   readonly email: string;
   readonly parents: readonly string[];
@@ -77,6 +80,10 @@ export type RebaseEditorState = {
   readonly hasAutosquashMarkers: boolean;
   /** Whether Git's autosquash arrangement is currently applied (F2-06). */
   readonly autosquashEnabled: boolean;
+  /** What starts a comment line, which Git leaves out of what a `squash` combines. */
+  readonly commentPrefix: string;
+  /** Set when an agent proposed the plan and the person has yet to decide (AT18). */
+  readonly proposal: RebaseProposalDetails | null;
 };
 
 export type CreateRebaseEditorStateOptions = {
@@ -123,6 +130,7 @@ function toInitialRow(commit: GitRebaseRangeCommit): RebaseEditorRow {
     hash: commit.hash,
     subject: commit.subject,
     body: commit.body,
+    ...(commit.fullMessage === undefined ? {} : { fullMessage: commit.fullMessage }),
     author: commit.author,
     email: commit.email,
     parents: [...commit.parents],
@@ -177,7 +185,9 @@ export function createRebaseEditorState(
     otherWorktreePath: options.otherWorktreePath ?? null,
     longRangeConfirmPending: false,
     hasAutosquashMarkers: markersPresent,
-    autosquashEnabled
+    autosquashEnabled,
+    commentPrefix: range.commentPrefix ?? DEFAULT_COMMENT_PREFIX,
+    proposal: null
   };
 }
 
@@ -266,7 +276,7 @@ export function moveRebaseRowBy(
 }
 
 export function resetRebaseEditorState(state: RebaseEditorState): RebaseEditorState {
-  const rows = state.initialCommits.map(toInitialRow);
+  const rows = state.proposal?.rows ?? state.initialCommits.map(toInitialRow);
   return {
     ...state,
     rows,
@@ -324,7 +334,21 @@ export function setLongRangeConfirmPending(
   };
 }
 
+function isSameRow(row: RebaseEditorRow, other: RebaseEditorRow | undefined): boolean {
+  return (
+    row.hash === other?.hash &&
+    row.action === other.action &&
+    row.message === other.message &&
+    row.fixupFlag === other.fixupFlag
+  );
+}
+
+/** Whether the rows differ from the plan the editor opened with. */
 export function isRebaseStateModified(state: RebaseEditorState): boolean {
+  if (state.proposal !== null) {
+    const proposed = state.proposal.rows;
+    return !state.rows.every((row, index) => isSameRow(row, proposed[index]));
+  }
   if (state.rows.length !== state.initialHashes.length) return true;
   for (let i = 0; i < state.rows.length; i++) {
     const row = state.rows[i];
@@ -357,7 +381,13 @@ export function canStartInteractiveRebase(state: RebaseEditorState): boolean {
   if (state.rows.length === 0) return false;
   if (!canActionBeFirstEntry(state.rows[0].action)) return false;
   if (hasEmptyRebaseMessage(state.rows)) return false;
-  if (!isRebaseStateModified(state)) return false;
+  // A proposed rebase can only drop a merge commit; keeping one in any
+  // other way leaves Git stopped in the middle of the rebase.
+  if (state.proposal !== null && state.rows.some((row) => row.isMerge && row.action !== "drop")) {
+    return false;
+  }
+  // The person's own plan has to do something; a proposed one is a change as it stands.
+  if (state.proposal === null ? !isRebaseStateModified(state) : !state.proposal.armed) return false;
   if (state.requirePublishedAck && getPublishedCommits(state).length > 0 && !state.publishedAcked) {
     return false;
   }
@@ -367,7 +397,7 @@ export function canStartInteractiveRebase(state: RebaseEditorState): boolean {
 export function toInteractiveRebasePayload(
   state: RebaseEditorState
 ): InteractiveRebaseStartPayload {
-  const messages = payloadMessagesByHash(state.rows);
+  const messages = payloadMessagesByHash(state.rows, state.commentPrefix, state.proposal?.rows);
   return {
     base: state.base,
     entries: state.rows.map((row) => ({

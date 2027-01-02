@@ -1,0 +1,137 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The Worktree Board (AT16): theme tokens first, `--ngg-*` OKLCH fallbacks
+   second, per the Webview UI Styling Guide. */
+
+.ggl-board {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  background: var(--vscode-editor-background, oklch(20% 0 0));
+  color: var(--vscode-editor-foreground, oklch(88% 0 0));
+  font-family: var(--vscode-font-family, sans-serif);
+  font-size: var(--vscode-font-size, 13px);
+}
+.ggl-board .board-header {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--vscode-panel-border, var(--ngg-neutral-border-subtle));
+}
+.ggl-board .board-title { font-weight: 600; min-width: 0; }
+.ggl-board .board-refresh {
+  flex: none;
+  margin-left: auto;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--vscode-button-border, var(--ngg-neutral-border));
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground, var(--ngg-neutral-overlay-subtle));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground, oklch(88% 0 0)));
+  font: inherit;
+  cursor: pointer;
+}
+.ggl-board .board-refresh:hover:not([aria-disabled="true"]) {
+  background: var(--vscode-button-secondaryHoverBackground, var(--ngg-neutral-overlay-muted));
+}
+.ggl-board .board-refresh[aria-disabled="true"] { cursor: default; opacity: 0.6; }
+.ggl-board .board-refresh:focus-visible,
+.ggl-board summary:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, oklch(70% 0.15 240));
+  outline-offset: 1px;
+}
+.ggl-board .board-main { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; }
+.ggl-board .board-message { margin: 12px 0 0; }
+.ggl-board .board-muted { color: var(--vscode-descriptionForeground, oklch(70% 0 0)); }
+.ggl-board .board-failure { color: var(--vscode-errorForeground, var(--ngg-error)); }
+
+.ggl-board .board-table { width: 100%; border-collapse: collapse; }
+.ggl-board .board-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 12px 6px 0;
+  text-align: left;
+  vertical-align: bottom;
+  font-weight: 600;
+  overflow-wrap: normal;
+  background: var(--vscode-editor-background, oklch(20% 0 0));
+  box-shadow: inset 0 -1px var(--vscode-panel-border, var(--ngg-neutral-border-subtle));
+}
+.ggl-board .board-table td {
+  padding: 8px 12px 8px 0;
+  vertical-align: top;
+  border-bottom: 1px solid var(--vscode-panel-border, var(--ngg-neutral-border-subtle));
+}
+.ggl-board .board-worktree,
+.ggl-board .board-overlaps { width: 24%; min-width: 180px; }
+.ggl-board .board-name { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; font-weight: 600; }
+.ggl-board .board-folder { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.ggl-board .board-folder > span:last-child { min-width: 0; }
+.ggl-board .board-branch { display: flex; gap: 6px; align-items: baseline; }
+.ggl-board .board-branch > span:last-child { min-width: 0; }
+.ggl-board .board-icon { flex: none; display: inline-flex; align-self: center; fill: currentColor; opacity: 0.8; }
+.ggl-board .board-path { margin-top: 2px; font-size: 0.9em; }
+.ggl-board .board-dirty { color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--ngg-warning)); }
+.ggl-board .board-operation,
+.ggl-board .board-likely { color: var(--vscode-editorWarning-foreground, var(--ngg-warning)); }
+.ggl-board .board-badge {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--vscode-panel-border, var(--ngg-neutral-border));
+  border-radius: 8px;
+  font-size: 0.85em;
+  font-weight: 400;
+}
+.ggl-board .board-badge.locked,
+.ggl-board .board-badge.likely {
+  border-color: var(--vscode-editorWarning-foreground, var(--ngg-warning));
+}
+.ggl-board .board-overlap summary { cursor: pointer; }
+.ggl-board .board-files { margin: 4px 0; padding-left: 18px; }
+
+/* A narrow tab: each worktree is a block of labeled lines. */
+@media (max-width: 1100px) {
+  .ggl-board .board-table,
+  .ggl-board .board-table tbody,
+  .ggl-board .board-table tr,
+  .ggl-board .board-table td { display: block; }
+  /* Out of sight, and still the column headers for a screen reader. */
+  .ggl-board .board-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ggl-board .board-table tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--vscode-panel-border, var(--ngg-neutral-border-subtle));
+  }
+  .ggl-board .board-table td {
+    display: flex;
+    gap: 8px;
+    width: auto;
+    min-width: 0;
+    padding: 2px 0;
+    border-bottom: none;
+  }
+  .ggl-board .board-table td::before {
+    content: attr(data-label);
+    flex: 0 0 min(34%, 220px);
+    color: var(--vscode-descriptionForeground, oklch(70% 0 0));
+  }
+  .ggl-board .board-value { flex: 1; min-width: 0; }
+  .ggl-board .board-table td.board-worktree::before,
+  .ggl-board .board-table td.board-reason::before { content: none; }
+}
+
+@media (forced-colors: active) {
+  .ggl-board .board-refresh,
+  .ggl-board .board-badge { border: 1px solid currentColor; }
+}

@@ -6,11 +6,15 @@ import type {
   CommitOrdering,
   GitFileChangeType,
   GitQueryError,
+  GitRebaseRangeResult,
   QueryRequest,
   QueryResponse
 } from "@/backend/types";
 import type { DeepSearchOpening } from "@/deepSearchTabTypes";
 import type { RefBadgeOverflowMode } from "@/refBadgeOverflowMode";
+
+import type { CommitFile } from "./agent/proposal";
+import type { TodoEntry } from "./backend/rebase/todo";
 
 export type {
   GitOperationStateResult,
@@ -706,6 +710,74 @@ export type ResponseEnableRepoSetting = {
 };
 
 /**
+ * A rebase that an agent proposes (AT18). Only `entries` comes from the agent;
+ * the window has read everything else itself.
+ */
+export type ProposedRebase = {
+  id: string;
+  /** The worktree as this window names it, and its real folder. */
+  repo: string;
+  worktree: string;
+  /** Null for the whole history. */
+  base: string | null;
+  /** The full ref that named the base, if one did. */
+  baseRef: string | null;
+  entries: TodoEntry[];
+  range: GitRebaseRangeResult;
+};
+/** Opens the rebase editor with a proposal, unless a dialog is open. */
+export type ResponseShowRebaseProposal = {
+  command: "showRebaseProposal";
+  proposal: ProposedRebase;
+};
+/** Takes a proposal off the screen. An empty reason closes it without a word. */
+export type ResponseCloseRebaseProposal = {
+  command: "closeRebaseProposal";
+  id: string;
+  reason: string;
+};
+/** What became of a proposal on the page, apart from its start. */
+export type RequestRebaseProposalState = {
+  command: "rebaseProposalState";
+  id: string;
+  state: "shown" | "busy" | "closed";
+};
+
+/**
+ * A commit that an agent proposes (AT19). The hunks are shown in full; at
+ * the click they come from the extension's own record, never from the page.
+ */
+export type ProposedCommit = {
+  id: string;
+  /** The worktree as this window names it, and its real folder. */
+  repo: string;
+  worktree: string;
+  /** Null before the first commit. */
+  head: string | null;
+  /** The full name of the checked-out branch, or null for a detached HEAD. */
+  branch: string | null;
+  message: string;
+  files: CommitFile[];
+};
+/** Opens the commit dialog with a proposal, unless a dialog is open. */
+export type ResponseShowCommitProposal = {
+  command: "showCommitProposal";
+  proposal: ProposedCommit;
+};
+/** Takes a commit proposal off the screen. An empty reason closes it without a word. */
+export type ResponseCloseCommitProposal = {
+  command: "closeCommitProposal";
+  id: string;
+  reason: string;
+};
+/** What became of a commit proposal on the page, apart from its commit. */
+export type RequestCommitProposalState = {
+  command: "commitProposalState";
+  id: string;
+  state: "shown" | "busy" | "closed";
+};
+
+/**
  * Sent to the graph when the Reflog or Deep Search tab runs "Show in Graph"
  * (F1-06): reveals `commitHash` in `repo`. `enable` names the setting the user
  * agreed to turn on for `repo` first, or is null when none is needed.
@@ -900,6 +972,8 @@ export type RequestMessage =
   | RequestShowTelemetryConsent
   | RequestPickFolder
   | RequestGraphReady
+  | RequestRebaseProposalState
+  | RequestCommitProposalState
   | RequestFileIcons;
 
 export type ResponseMessage =
@@ -932,8 +1006,12 @@ export type ResponseMessage =
   | ResponseShowFileHistory
   | ResponseShowPruneWorktrees
   | ResponseShowCommit
+  | ResponseShowRebaseProposal
+  | ResponseCloseRebaseProposal
   | ResponseSubversionTrace
   | ResponseEnableRepoSetting
+  | ResponseShowCommitProposal
+  | ResponseCloseCommitProposal
   | ResponsePickFolder
   | ResponseFileIcons
   | ResponseFileIconThemeChanged;

@@ -270,9 +270,16 @@ export function runGitWithInput(
 export type GitEnvOptions = GitCommandOptions & {
   /**
    * Extra environment variables for this one process, layered over
-   * `process.env`. Nothing here is written back to the process environment.
+   * `baseEnv`. An `undefined` value removes a variable. Nothing here is
+   * written back to the process environment.
    */
-  env: Readonly<Record<string, string>>;
+  env: Readonly<Record<string, string | undefined>>;
+  /**
+   * The environment under `env`; this process's own when unset. A caller
+   * that must not inherit the host's `GIT_*` variables passes
+   * {@link guardedEnvironment}.
+   */
+  baseEnv?: NodeJS.ProcessEnv;
   /** Resolved git binary path, threaded in like {@link GitInputOptions.binary}. */
   binary: string;
 };
@@ -284,10 +291,19 @@ type GitSpawnOptions = Pick<GitEnvOptions, "args" | "binary" | "repo"> & {
   env: NodeJS.ProcessEnv;
   /** Kills the child and everything it started once it has run this long. */
   timeoutMs?: number;
+  /** Bytes for the child's stdin, which is closed without it. */
+  input?: string | Uint8Array;
+  /** What it may print; {@link MAX_SPAWN_OUTPUT_BYTES} without it. */
+  maxOutputBytes?: number;
 };
 
 function spawnGitWithEnv(options: GitEnvOptions): Promise<string> {
-  return spawnGit({ ...options, env: { ...process.env, ...options.env } });
+  const env: NodeJS.ProcessEnv = { ...(options.baseEnv ?? process.env) };
+  for (const [name, value] of Object.entries(options.env)) {
+    if (value === undefined) delete env[name];
+    else env[name] = value;
+  }
+  return spawnGit({ ...options, env });
 }
 
 /** Like runGitRaw, but keep the bytes for output that mixes encodings. */
@@ -300,16 +316,19 @@ async function spawnGit(options: GitSpawnOptions): Promise<string> {
 }
 
 function spawnGitBytes(options: GitSpawnOptions): Promise<Buffer> {
-  const { timeoutMs } = options;
+  const { timeoutMs, input, maxOutputBytes = MAX_SPAWN_OUTPUT_BYTES } = options;
   return new Promise((resolve, reject) => {
     const child = spawn(options.binary, options.args, {
       cwd: options.repo ?? undefined,
       env: options.env,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       // `killProcessTree` needs the child to lead its own process group.
       detached: timeoutMs !== undefined && process.platform !== "win32"
     });
+    // A child that ends before it has read everything: its exit code says why.
+    child.stdin.on("error", () => undefined);
+    child.stdin.end(input);
     const expire = (limit: number) => {
       // A child that has already ended may have lost its pid to another process.
       if (child.exitCode === null && child.signalCode === null) killProcessTree(child);
@@ -324,12 +343,12 @@ function spawnGitBytes(options: GitSpawnOptions): Promise<Buffer> {
     let failure: Error | null = null;
     const collect = (chunks: Buffer[]) => (chunk: Buffer) => {
       outputBytes += chunk.length;
-      if (outputBytes <= MAX_SPAWN_OUTPUT_BYTES) {
+      if (outputBytes <= maxOutputBytes) {
         chunks.push(chunk);
         return;
       }
       failure ??= new Error(
-        `git ${options.args.join(" ")} exceeded the ${MAX_SPAWN_OUTPUT_BYTES} byte output limit`
+        `git ${options.args.join(" ")} exceeded the ${maxOutputBytes} byte output limit`
       );
       child.kill("SIGKILL");
     };
@@ -428,6 +447,8 @@ export type GitTimeoutOptions = GitCommandOptions & {
   binary: string;
   /** How long the process may run, in milliseconds. */
   timeoutMs: number;
+  /** Layered over the guarded environment; an `undefined` value removes a variable. */
+  extraEnv?: Readonly<NodeJS.ProcessEnv>;
 };
 
 /**
@@ -455,6 +476,27 @@ export function guardedEnvironment(): NodeJS.ProcessEnv {
  * works, and a lock left behind blocks the user's next commit.
  */
 export function runGitWithTimeout(options: GitTimeoutOptions): Promise<string> {
-  const env = { ...guardedEnvironment(), GIT_OPTIONAL_LOCKS: "0" };
+  const env = { ...guardedEnvironment(), GIT_OPTIONAL_LOCKS: "0", ...options.extraEnv };
   return runGitCommand(() => spawnGit({ ...options, env }), options);
+}
+
+export type GuardedGitOptions = GitCommandOptions & {
+  /** Resolved git binary path, threaded in like {@link GitInputOptions.binary}. */
+  binary: string;
+  input?: string | Uint8Array;
+  maxOutputBytes?: number;
+  /** For reads only: a killed process can't clean up after itself. No limit without it. */
+  timeoutMs?: number;
+  /** Layered over the guarded environment; an `undefined` value removes a variable. */
+  extraEnv?: Readonly<NodeJS.ProcessEnv>;
+};
+
+/**
+ * Runs a Git command with bytes in and bytes out, in the environment of
+ * {@link runGitWithTimeout}: no ambient `GIT_DIR` or `GIT_INDEX_FILE` can point
+ * a write at another repository or index.
+ */
+export function runGuardedGit(options: GuardedGitOptions): Promise<Buffer> {
+  const env = { ...guardedEnvironment(), GIT_OPTIONAL_LOCKS: "0", ...options.extraEnv };
+  return runGitCommand(() => spawnGitBytes({ ...options, env }), options);
 }

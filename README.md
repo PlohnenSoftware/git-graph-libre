@@ -55,6 +55,17 @@ lists every feature, setting and command, with a search.
   ranking with `.mailmap` parity (`git shortlog -sne --all --no-merges`) and a
   7 × 24 **Commits by weekday and hour** activity heatmap across all refs,
   cached per repository and updated when the repository changes.
+- **Worktree Board**: **Show Worktree Board** (from the Command Palette) opens a
+  tab with one row per worktree: its branch, its local changes, how far it is
+  ahead of and behind its upstream, its last commit or checkout, the operation
+  that is stopped in it, and which other worktrees change the same files, with a
+  note where the changed lines likely overlap. It only reads, and offers no
+  action that changes a repository. It updates on **Refresh** and on changes it
+  sees in the open folder, which may miss work in other worktrees. It shows up
+  to 50 worktrees, compares each with up to 20 others, and gives each one 30
+  seconds; a missing or slow worktree shows why in its row, and a folder that
+  does not answer within 2 seconds is left alone. Submodules are not looked
+  into, so a worktree whose only changes are inside one shows as "clean".
 - **File history**: **Show File History** (from the Command Palette and editor
   or Explorer file context menus) lists commits touching a file across all refs,
   following renames (`git log --follow`), in a results dialog to reveal any
@@ -163,6 +174,10 @@ lists every feature, setting and command, with a search.
   keep, or hard)
 - **Stashes**: See stashes in a list above the graph, as rows beside the commit
   each was taken from, or both; apply, pop, drop, or branch from any of them
+- **Checkpoints**: **Save Checkpoint** (from the Command Palette) keeps a
+  worktree's staged, unstaged and untracked work as it is, without changing a
+  file, and **Restore Checkpoint** puts it back byte for byte; see
+  [Checkpoints](#checkpoints)
 - **Staging**: Click the uncommitted-changes row to stage and unstage files, or
   whole folders, by dragging them between the staged and unstaged panes;
   right-click the row to switch between the folder tree and a flat path list
@@ -205,6 +220,541 @@ lists every feature, setting and command, with a search.
   log directly. Nothing is sent until you paste or submit it
 - **Devcontainer ready**: Works in remote and container environments
 - **Internationalization**: English, Dutch, Polish, zh-CN, and zh-TW
+
+## Checkpoints
+
+A checkpoint is a copy of one worktree's uncommitted work: what is staged, what
+is not, and untracked files. Use one before a change you may want to take back.
+The commands are in the Command Palette, under **Git Graph Libre**, and each of
+them asks in a dialog first:
+
+- **Save Checkpoint** changes no file, no branch and not the staging area. You
+  can say what it is for.
+- **Restore Checkpoint** puts the files and the staging area back as they were,
+  byte for byte. What is there now is saved as a checkpoint first, so that you
+  can go back. HEAD and the branches stay where they are, and untracked files
+  that the checkpoint doesn't know stay too.
+- **Delete Checkpoint** removes one, of any worktree of the repository. None is
+  ever deleted without you, unless you accepted a [safety policy](#safety-policy)
+  that sets an age for them. Then the dialogs of a save and a restore say so.
+
+**Do not run `git push --mirror` in a repository with checkpoints.** Each one is
+a ref below `refs/ggl/checkpoints/` in your repository. An ordinary push, a
+fetch or a clone leaves these refs alone, but `git push --mirror` publishes
+them, with files that you never committed. The refs show up in no graph,
+search or statistics.
+
+**Not saved:** ignored files, changes that are only in an editor, file times,
+access lists, empty folders, a file name's case where Git doesn't notice that it
+changed (Windows and macOS), and folders with a repository of their own, which
+the dialog counts. A checkpoint belongs to its worktree and folder: after you
+move the folder it can't be restored there.
+
+**Refused, with nothing changed:**
+
+- conflicts, or a rebase, merge, cherry-pick or revert in progress (for a
+  restore);
+- another Git command that is using the worktree, or files that can't be read or
+  that change meanwhile;
+- submodules that have changes or are at another commit;
+- files marked assume-unchanged, skip-worktree or intent-to-add;
+- a folder that is a link to a place outside the worktree, or a file name that
+  is not UTF-8;
+- more than 20,000 changed files or 512 MiB to store or to restore;
+- for a restore also: a file that Git ignores where the checkpoint has a file, a
+  repository of its own where a file would be written or removed, files with
+  changes that are only in an editor, or anything that changed since the dialog
+  was opened.
+
+If a restore fails halfway, it puts back what it had changed and says so if that
+wasn't possible for a file. If VS Code or the computer stops in the middle of
+one, the next command names the checkpoint with what was there before: delete the
+file `index.lock` in the Git folder, then restore that one. The list marks every
+checkpoint that leads back like this. No checkpoint of the worktree expires until
+you have restored or deleted each of them.
+
+A save reads every file of the worktree, since an edit can leave a file's size
+and times as they were, so it takes a while in a large one. No hook runs, and no
+filter such as Git LFS changes the bytes. An agent can ask you to save or restore
+one; see `checkpoint` under "Run it from source".
+
+## Command line for coding agents
+
+`ggl` answers questions about a repository for coding agents and scripts,
+without VS Code, on the command line or as an MCP server. It only reads your
+repositories. Two commands go one step further: `propose-rebase` shows a
+rebase plan and `propose-commit` shows a commit in an open VS Code window, and
+`checkpoint` asks there to save or restore a checkpoint. Only you can start any
+of them. It needs Git 2.36 or newer.
+
+### Set it up from VS Code
+
+Run **Git Graph Libre: Set Up Agent Tools**. It asks before turning on
+`git-graph-libre.agentTools.enabled` (off by default), lists the repositories of
+your workspace that `ggl` may not read yet, trusts the ones you tick, and opens
+the text to copy for agents. While the setting is on:
+
+- `ggl` is on the path of new VS Code terminals. It runs with VS Code's own
+  program and the Git the extension uses, so you need no Node.
+- VS Code's agents are offered the MCP server.
+- Each window with a trusted workspace can be reached by `ggl` on this computer;
+  see [Reach an open window](#reach-an-open-window).
+- A launcher script for terminals outside VS Code is kept in the extension's
+  storage folder, at the path the setup shows. It is rewritten at each start,
+  because updates move the extension, and it keeps working with VS Code closed.
+  After an update, start VS Code once. A running MCP server can keep the old
+  extension folder on Windows until it is restarted.
+
+Turning the setting off takes back the path entry and the registration, deletes
+the launcher and stops windows from listening. The trust list stays;
+`ggl trust --remove` takes a repository off it. Workspaces can't turn the
+setting on.
+
+### Instructions for agents
+
+Run **Git Graph Libre: Write Agent Instructions** to add a short section about
+`ggl` to `AGENTS.md` or to `.claude/skills/ggl/SKILL.md` in a workspace folder.
+It shows the change in a diff editor and writes only after you press **Write**.
+The section sits between `<!-- ggl:start -->` and `<!-- ggl:end -->`; running
+the command again replaces only that part and keeps the rest of the file byte
+for byte, with its line endings. Nothing is written when the markers are broken,
+the file has unsaved changes or is not UTF-8 text of at most 1 MiB, or a link
+leads out of the folder. The section names no path of your computer, so it can
+be committed. `ggl instructions` (with `--skill` for the skill header) prints
+the same text and writes nothing.
+
+### Reach an open window
+
+`ggl window status` tells whether an open VS Code window has the repository
+open, with its folders and the version of the extension, and changes nothing.
+`ggl propose-rebase` sends a rebase plan and `ggl propose-commit` sends a
+commit to the one window that has the worktree open, and
+`ggl window proposal --id <id>` later says what became of it; see both under
+"Run it from source". `ggl checkpoint save` and `ggl checkpoint restore` ask in
+the same way. If no window has the worktree open, or several do, nothing is sent
+and the answer says so. Only
+windows on the same system can be found: one in WSL, in a container or behind
+SSH is reached by the `ggl` that is installed there. A `ggl` in a sandbox that
+hides other processes can't see that a window is running. It passes over the
+window and says so under `limits`.
+
+**How it works.** While the setting is on and the workspace is trusted, each
+window listens on a named pipe (Windows) or a Unix socket, never on a network
+port. It makes two random secrets. The first is written into a file of the
+window's own in `%LOCALAPPDATA%\git-graph-libre\channel`, or in `channel` beside
+the trust list elsewhere, and `ggl` has to show it before the window says
+anything. The second is not written down: the file holds only its SHA-256 hash,
+by which `ggl` checks the window before it names a repository. The secrets change
+each time a window starts, and the file is deleted when it closes.
+The window answers only about repositories on your trust list. What it receives is
+compared, never run or opened, and there are limits on size, time and number.
+A plan or commit it is sent is read again in the window and checked against
+what Git says there; no request can start it, only your click can. A request for
+a checkpoint shows a notification, and only your click in the dialog behind it
+saves or restores one.
+
+**What it protects against.**
+
+- *Other users of the computer.* On Linux and macOS they can't open the folder
+  with the socket and the secrets, and a folder with wider rights is refused. On
+  Windows they can see the pipe and connect to it, but not send anything, so the
+  window tells them nothing.
+- *Web pages*, which can't open a pipe or a socket.
+- *Hostile repositories.* Nothing about the channel is read from a repository.
+- *Somebody who takes the name of a crashed window.* `ggl` passes over windows
+  whose process is gone, and nobody can show the second secret, not even with the
+  window's file.
+
+**What it does not protect against.**
+
+- *Other programs that you run.* They can read the first secret in the file,
+  ask the window and show you a plan, a commit or a question about a checkpoint,
+  just as they could run Git or `ggl`. They cannot answer for you. A sandbox helps only if it hides that
+  folder.
+- *Administrators*, root, and the Windows system account.
+- *Wide rights on your Windows profile.* Windows has no counterpart to the modes
+  used elsewhere, so the file is as private as your profile. If a program gave
+  another account the right to read all of it, that account can read the first
+  secret too. It still can't send it to a window, because the pipe doesn't let it
+  write, and it can't pose as a window.
+- *Being kept busy.* Another user on Windows can hold all connections open, and
+  `ggl` then says that the window did not answer.
+
+### Run it from source
+
+Without the extension, build it with `node esbuild.js`, which writes
+`out/ggl.js`. It needs Node 20.18 or newer.
+
+```bash
+node out/ggl.js trust            # once per repository, typed by you
+node out/ggl.js brief --json     # or: brief --repo <folder>
+node out/ggl.js diff             # then: diff --path <file>
+node out/ggl.js show <commit>
+node out/ggl.js conflict-packet --contents
+node out/ggl.js conflicts <rev>  # or: conflicts <rev> --operation rebase
+node out/ggl.js overlap          # or: overlap --branches "topic origin/next"
+node out/ggl.js ancestry <rev>    # or: ancestry <rev> --target origin/main
+node out/ggl.js contribution <rev>
+node out/ggl.js handoff --purpose "what the work is for"   # or with --base <rev>
+node out/ggl.js changes          # then: changes <token from the last answer>
+node out/ggl.js search "some text"   # or: search --path <file>
+node out/ggl.js why <file> --line 12-30
+node out/ggl.js lost             # or: lost --path <file> --since 2026-01-31
+node out/ggl.js check push --force-with-lease   # or: check commit, reset, rebase
+node out/ggl.js policy           # then: policy accept or policy revoke, typed by you
+node out/ggl.js window status
+node out/ggl.js propose-rebase --base <rev> --entries '<JSON list>'   # or: --entries-file <file>, or --entries - for stdin
+node out/ggl.js propose-commit --message '<message>' --files '<JSON list>'   # or: --files-file / --message-file <file>, or - for stdin
+node out/ggl.js window proposal --id <id from propose-rebase or propose-commit>
+node out/ggl.js checkpoint       # or: checkpoint save --label "why", checkpoint restore --id <id>
+```
+
+- **`brief`** reports the branch or detached HEAD, upstream with commits ahead
+  and behind, staged, unstaged, untracked and conflicted files, a running
+  rebase, merge, cherry-pick, revert, `git am` or bisect, stashes, worktrees
+  with lock reasons, and the last 10 commits. It shows at most 200 files, 50
+  stashes and 50 worktrees in an answer of at most 64 KiB, gives each Git
+  process 10 seconds, and lists under `limits` what was cut or not looked at.
+- **`diff`** lists the changed files of the work tree, of what is staged
+  (`--staged`) or between two revisions (`--from` and `--to`), with status and
+  the line counts of `git diff --numstat`. Untracked files are listed without
+  counts. `--path <file>` (from the repository's root) then gives that file's
+  hunks, or an untracked file's text up to 1 MiB.
+- **`show [commit]`** (default `HEAD`) reports a commit and its files in the same
+  way, compared with its first parent.
+- **Size limits of `diff` and `show`.** At most 200 files, or 400 hunk lines and
+  about 32 KiB, in one answer; `nextCursor` with `--cursor` gives the rest, and
+  a cursor is refused when the diff changed. A line is cut after 1,000
+  characters. Lock and generated files (judged by name) keep their hunks back
+  unless `--full` is given. A block of at least 3 lines that is removed in one
+  place and added in another is marked "likely moved".
+- **`conflict-packet`** describes a stopped merge, rebase, cherry-pick, revert
+  or `git am`: each conflicted file with the object IDs of its base, current and
+  incoming versions, whether it is binary, and which side deleted it; both sides
+  by branch and commit (never "ours" or "theirs", which a rebase swaps) with
+  their commits since the base; and the Git commands that continue, skip or
+  abort. It runs none of them. `--contents` adds the text of the versions, and
+  `--path <file>` with `--from-line <n>` reads the rest of a long one. It shows
+  at most 50 files and 20 commits a side, and does not read versions over 1 MiB.
+- **`conflicts <revision>`** says whether merging it into `HEAD` would
+  conflict, and in which files, with Git's conflict types, so that a rename or
+  delete conflict shows too. `--operation cherry-pick` asks about picking it,
+  and `--operation rebase` about rebasing `HEAD` onto it: that replays at most
+  20 commits and stops at the first that conflicts. `--head <rev>` asks about
+  another branch than `HEAD`. A merge needs Git 2.38, a cherry-pick 2.40 and a
+  rebase 2.45; an older Git answers "unavailable", as does a repository with a
+  merge driver configured, which would have to run. It looks at commits only,
+  and a real merge or rebase can differ. `.gitattributes` come from the side
+  that would change (with Git older than 2.43 from the checked-out files, as
+  `limits` then says). The work tree and index stay as they are, and Git writes
+  new objects into a temporary folder that is deleted. In the object folder, Git
+  may still refresh the time of an existing file that a merge would write again;
+  contents never change.
+- **`overlap`** tells which other worktrees change the same files as this one,
+  uncommitted and untracked work included, and with `--branches` which of the
+  named local or remote branches do. Each is compared from its merge base with
+  this HEAD. A shared file says how each side changes it, and whether the lines
+  likely overlap (with line numbers of the base version), are apart, or are
+  unknown, as for binary, untracked or conflicted files. A match through a
+  rename says "likely renamed". It compares at most 20 worktrees and branches,
+  lists 100 shared files for each and checks the lines of 200 files; a missing
+  worktree is named in `limits`, and a locked one is named and still compared.
+- **`ancestry <revision>`** says whether a commit or branch is in a target
+  (`--target`, default `HEAD`). `yes` means the target's history holds it, which
+  a later revert, or a `merge -s ours`, does not change. `likely` means it does
+  not, but merging the revision would change no file there, as after a rebase,
+  cherry-pick or squash. `no` means merging it would still change files.
+  Anything else is `unknown`, with the reason: a shallow clone, unrelated
+  histories, replace refs, a conflict, equal patches that no longer match the
+  files, or commits that leave no change to look for. For `no` and `unknown`
+  with several commits it also answers for the last commit alone, which is
+  `likely` only with an equal patch in the target and a merge that changes
+  nothing. It shows the merge base, and lists the local branches,
+  remote-tracking branches and tags that hold this exact commit, not the stash,
+  notes or reflogs. Deleting a branch after a `likely` loses its commits.
+- **`contribution <revision>`** says what merging it would still add to the
+  target: the files with their line counts, or `nothing`, `conflict`, `unknown`
+  or `unavailable`, and the commits the target's history lacks. It shows at most
+  50 commits and 200 files. Like `conflicts`, both commands leave the
+  repository as it is, need Git 2.38 for the trial merge and run no merge driver.
+- **`handoff --purpose <text>`** prints one package for the next agent or
+  person, and writes nothing to the repository: your purpose, marked as your
+  words; the base; the commits and files since it; unfinished work (staged,
+  unstaged, untracked and conflicted files, a stopped operation, stashes); and
+  whether merging the base into `HEAD` would conflict. Without `--base` the base
+  is the default branch that `origin` records (`refs/remotes/origin/HEAD`), or
+  that of the only remote that records one; with neither, the answer says so
+  and guesses nothing. It says that uncommitted work and stashes exist only on
+  this machine, and counts the commits on no remote-tracking branch, as far as
+  the repository knows. During a stopped rebase or bisect it names the branch the
+  work started from and what is left to do, since `HEAD` is not all of the work
+  then, and it shows what an autostash put aside. It compares by history only:
+  work that the base already has as a squash or copy is still listed (ask
+  `contribution`). Each part is read on its own: one that fails shows its
+  reason, and a conflict check that did not run is "unknown". The package holds
+  names and counts, never file contents, and no uncommitted work of other
+  worktrees. At most 800 characters of the purpose are kept, and it lists at
+  most 50 commits, 200 files, 200 uncommitted files, 50 stashes and 100
+  conflicted files, each within its share of 64 KiB; `limits` names each cut
+  with the real total.
+- **`changes [token]`** tells what changed since your last call. Every answer
+  carries a new token; pass it next time. It lists moved, new, gone and
+  rewritten refs, new commits, the files that differ between the old and the
+  new HEAD, and of the uncommitted work only the hunks that are new, changed or
+  gone, staged and unstaged apart. A gone hunk has no text. Untracked and
+  conflicted files are compared as a whole. Without a token, or with one that
+  expired, is unknown or belongs to another worktree, the answer lists
+  everything and says why: current refs, the last 10 commits and all
+  uncommitted work. It shows at most 100 refs, 50 commits, 100 committed and
+  100 uncommitted files, 50 hunks of a file and about 24 KiB of hunk lines, in
+  an answer of at most 64 KiB. An uncommitted file that does not fit is not
+  counted as seen: the call with the new token lists it. Anything else that is
+  cut counts as seen, and `limits` says so; `diff` shows the hunks of a file.
+- **`search <text>`** finds the commits, on every ref, that changed how often
+  the text appears, with the files that did. `--in lines` finds every commit
+  with the text in an added or removed line, and `--in code` searches the files
+  of one revision (`--rev`, default `HEAD`). The text is a fixed string unless
+  `--regex` is given; write `--text=--like-this` for text that starts with two
+  dashes. `--path` alone lists one file's commits through its renames.
+  `--path` and `--rev` narrow any search. A page holds at most 30 commits or
+  100 lines and `nextCursor` gives the rest. A search is stopped after 30
+  seconds. Merge commits are not looked into, `refs/ggl/`, `refs/notes/` and
+  commits that only the reflog holds are not searched, and a followed file can
+  lose history at a rewrite or a merge; `limits` says what applies.
+- **`why <file> --line <n or n-m>`** gives, for the work tree or `--rev`, the
+  commit behind each line as `git blame` sees it, with its whole message, the
+  version before it, and the file and line it came from. A line that Git follows
+  from elsewhere is marked "likely moved". It answers at most 50 lines, and
+  `nextLine` says where to go on.
+- **`lost`** finds work that no branch, tag or other ref holds: the stash list
+  (also a stash whose reflog is gone), commits that only a reflog keeps, and the
+  unreachable commits that `git fsck` names, such as dropped stashes. The old
+  versions of amended and rebased commits are among them. `--path`, `--message`,
+  `--since` and `--until` (commit time, dates in UTC) narrow the answer; a path
+  starts at the repository's root. Each commit comes with its files, the newest
+  reflog entry that names it, and the command that would bring it back, which
+  `ggl` never runs. A page holds at most 30 commits and `nextCursor` gives the
+  rest. The `fsck` scan is stopped after 30 seconds, and `limits` then says so.
+  Only what Git still has can be found: contents that were staged but never
+  committed are not searched.
+- **`check <commit|push|reset|rebase>`** says what speaks against a step before
+  it is run. It takes the step's own options, such as `--amend`, `--to <branch>`,
+  `--force`, `--mode hard` or `--target <rev>`; for a rebase plan that
+  `propose-rebase` would send, `--force-rebase` (and `--root` for the whole
+  history) asks about that plan, which rewrites in place where a plain rebase
+  would find nothing to do, and moves no other branch along, whatever
+  `rebase.updateRefs` says. The answer is `refused` (the
+  policy forbids it, or can't be read), `reasons found`, `not known` or `no
+  reason found`, with each reason and its files. It never calls a step safe. It
+  warns, for example, when staged lines differ from the file on disk, when
+  commits, uncommitted changes, untracked or ignored files would be lost or
+  overwritten, and when a push goes to a branch that Git's configuration picks.
+  It asks no remote and runs no hook, and it judges the plain form of the
+  command; `limits` names what that leaves out. It is advice: it stops nothing,
+  and it exits `0` also when the answer is `refused`; read `policyAllows` in the
+  JSON.
+- **`policy`** shows the rules that `check` applies; see
+  [Safety policy](#safety-policy).
+- **`propose-rebase`** shows a rebase plan in the one open window that has
+  this worktree open, in the Interactive Rebase editor, under a heading that
+  says an agent proposed it and for which worktree. `--entries` is a JSON
+  list of every commit after `--base` (or of the whole history with `--root`);
+  `--entries-file <file>` reads the same list from a file and `--entries -`
+  or `--entries-file -` from standard input, which is how a long plan survives
+  a Windows command line. The file may be UTF-8 or UTF-16, as Windows
+  PowerShell 5.1 writes it. Prefer the file there: what that PowerShell sends
+  to a program's standard input is ASCII by default, so other characters of a
+  message are lost before `ggl` reads them. The list holds every commit after
+  the base, exactly once and oldest first, each with its full ID and one of `pick`,
+  `reword`, `edit`, `squash`, `fixup` and `drop`; a new message belongs to a
+  `reword` or to the `pick` that heads a squash group. Nothing else fits in a
+  plan: no other verb, field, command, editor or Git option. The window reads
+  the plan again itself and refuses it when HEAD, the checked-out branch, the
+  base or its ref is not what the plan was made for, when another operation is
+  running, or when another dialog or proposal is already open. The answer
+  only says that the plan is shown. Only the person's click starts it, and
+  the window then checks everything once more, including the upstream and
+  uncommitted changes, and takes the base and the range from its own record.
+  A plan that no longer fits is refused at the click and starts nothing.
+  Git offers no way to lock HEAD and the refs between that last check and the
+  start of the rebase, so a gap of a moment stays. `ggl window proposal --id`
+  says what became of a plan: still shown, closed, started, done, stopped or
+  refused, and whether the person changed it first. A plan holds at most 500
+  commits and 64 KiB. Closing one pauses proposals for 30 seconds, and at
+  most 5 are shown in 10 minutes. `batch` cannot ask this command.
+- **`propose-commit`** shows a commit in the one open window that has this
+  worktree open: the message, which you can change, and every hunk in full,
+  under a heading that says an agent proposed it and for which worktree,
+  branch and HEAD. `--message` is the whole message and `--files` a JSON list
+  of the files with their exact hunks against HEAD; `--message-file` and
+  `--files-file` read them from files and `-` from standard input, with the
+  same note about Windows PowerShell 5.1 as for a rebase plan. A file names
+  its path in HEAD (`oldPath`, null for a new file) and in the commit
+  (`newPath`, null for a deleted file), its modes when they change, and its
+  hunks as an `@@` line with its lines, each starting with a space, `+` or
+  `-`. Nothing else fits in a commit: no whole files, commands, editors or
+  Git options, and no binary files. The window reads it again itself, builds
+  the tree the hunks make on HEAD in an index of its own, and shows Git's
+  own diff of that tree: where each hunk lands, with every mode, and a
+  symbolic link or an executable file named as such. Replace refs are
+  ignored while a proposed commit is read, built and made, so what is shown
+  is the real HEAD. It refuses the commit when HEAD, the checked-out branch
+  or a file in HEAD is not what the hunks were made against, when the hunks
+  do not apply to HEAD exactly as named, when a file of the commit already
+  holds work you staged, when another operation is running, when the
+  repository's safety policy (see below) forbids a commit here, or when
+  another dialog or proposal is already open; a rebase and a commit share
+  the one desk, with the same pause after a close. The answer only says
+  that the commit is shown. Only your click commits it, and the window then
+  checks everything once more — the tools, trust, worktree, operation,
+  branch, HEAD, files, staged work and policy together, last of all inside
+  the commit itself — and takes the hunks from its own record, rebuilt to
+  the same tree that was shown. When nothing else is staged, this is a plain
+  `git commit`: the shown hunks are staged, your hooks and signing run as for
+  your own commit, and the message is stored as shown. If a hook or the
+  signing refuses, the hunks are taken out of the index again, except in a file
+  that was staged anew meanwhile, which the error names. As in any commit, what
+  is staged while the hooks run goes in too. Work you have staged in other files
+  stays staged and out of the commit, but only where no commit hooks are set
+  up: they would run with a temporary index, and a hook that also works in
+  another repository could delete files there. With hooks, such a commit is
+  refused until you commit or unstage that work. The window never writes to
+  your files. If the commit differs from what was shown, or your index could
+  not follow it, it still counts and a warning names what to check first.
+  As with a rebase, a gap of a moment stays between the last check and Git
+  reading HEAD itself. `ggl window proposal --id` says what became of it,
+  with the new commit's ID once it is done. A commit holds at most 50 files
+  and 4000 hunk lines, and the diff that is shown at most 8000 lines and a
+  million characters; a change past that is refused whole, never cut. `batch`
+  cannot ask this command.
+- **`checkpoint`** lists the repository's [checkpoints](#checkpoints), the newest
+  50, and says which belong to this worktree; that needs no open window.
+  `checkpoint save` and `checkpoint restore --id <id>` ask the person in the one
+  open window that has this worktree open, with a notification that opens the
+  same dialog as the commands. The answer only says that the person was asked.
+  `ggl window proposal --id` says what became of it, and its number is also that
+  of the checkpoint that the click makes: the saved one, or the one with what
+  was there before the restore. `--label` is one line of at most 100
+  characters, and the person sees it as the agent's words, which nobody has
+  checked. What can't be done, or what the [safety policy](#safety-policy)
+  forbids, is refused before anybody is asked. A request waits 10 minutes, one at
+  a time; closing one pauses them for 30 seconds, and at most 5 are shown in 10
+  minutes. No agent can delete a checkpoint, and `batch` cannot ask this command.
+- **`batch`** takes 1 to 10 questions about one repository, runs four at a
+  time, and gives each its own answer or error:
+  `node out/ggl.js batch --questions '[{"command":"brief"}]'` (bash or
+  PowerShell 7.3+). The whole answer stays within about 64 KiB; an answer that
+  does not fit is named, so that you can ask it on its own.
+- **Trust.** `ggl` reads only repositories on your own list. `ggl trust
+  [folder]` adds one after you type its folder name on a terminal, and covers
+  all its worktrees; `--list` shows the list and `--remove` takes one off. It
+  is `trusted.json` in `%APPDATA%\git-graph-libre` on Windows, else in
+  `$XDG_CONFIG_HOME/git-graph-libre` or `~/.config/git-graph-libre`. Git Bash's
+  own window (mintty) does not count as a terminal; use PowerShell, cmd,
+  Windows Terminal or `winpty`.
+- **What trust does not do.** It is not a sandbox. An agent with a raw shell can
+  run Git itself and could type the confirmation. The list protects clients that
+  only have `ggl`, and stops accidental reads of a repository nobody looked at.
+  A trusted repository's clean filters can still run while its changes are read.
+- **Snapshots.** For `changes`, `ggl` writes a small file of object IDs, paths,
+  hashes and line numbers, never file text, to `git-graph-libre\cache` in
+  `%LOCALAPPDATA%` on Windows, else to `$XDG_CACHE_HOME/git-graph-libre` or
+  `~/.cache/git-graph-libre`, readable by you only. It keeps at most 50 per
+  repository; those older than 7 days are removed when `changes` next runs, in
+  any repository.
+- **Reads stay reads.** No index refresh, fetch, hooks, file system monitor or
+  external diff program, and submodule work trees are not entered.
+- Exit codes: `0` answered, `1` failed, `2` bad input, `3` not trusted. A
+  `batch` in which single questions failed still exits `0`.
+
+### Safety policy
+
+A file `.ggl-policy.json` at the top of the repository adds rules. It can only
+restrict; every key but `version` is optional:
+
+```json
+{
+  "version": 1,
+  "protectedBranches": ["main", "release/*"],
+  "forbidOnProtected": ["commit", "push"],
+  "forbidForce": ["push-without-lease", "reset-hard"],
+  "requireCleanTree": ["reset", "rebase"],
+  "forbidCheckpoints": true,
+  "expireCheckpointsAfterDays": 90
+}
+```
+
+- **`protectedBranches`** are never force-pushed, deleted by a push, amended, or
+  reset or rebased so that commits drop out. `*` stands for any text without
+  `/`, `**` for any text, and case is ignored. For a push the name on the remote
+  counts. Write plain `main`, which covers every remote: `origin/main` covers
+  only `origin`, and remotes with one of its addresses. A symbolic ref and its
+  branch are one: protecting either protects both. A branch named for a remote,
+  with `--to` or deleted there, is a branch of its own on that remote, so it
+  counts under its own name and the names that stand for it here. At most 50
+  names.
+- **`forbidOnProtected`** also forbids `commit` or `push` on them, and needs
+  `protectedBranches`.
+- **`forbidForce`** forbids on every branch: `push` (any forced push),
+  `push-without-lease`, `reset-hard`.
+- **`requireCleanTree`** forbids `commit`, `push`, `reset` or `rebase` while
+  there are uncommitted or untracked files. For a commit, what is staged is
+  fine, because the commit takes it; for a proposed commit it counts too,
+  because that commit holds only the hunks that were shown and leaves out what
+  else is staged. Changes inside submodules are not looked at, so the rule
+  can't be met while the folder of one holds files.
+- **`forbidCheckpoints`** keeps agents from asking you to save or restore a
+  [checkpoint](#checkpoints). Your own commands go on working.
+- **`expireCheckpointsAfterDays`** (1 to 3650) deletes the checkpoints of a
+  worktree that are older, yours too. It happens after you save or restore one
+  there, never to the ones that you have just used, and not at a set time. This
+  rule counts only while you have accepted it and the file of that worktree
+  holds it too, and the longer time wins. So a file that comes with a branch
+  can't delete your work on its own. What you accept is kept by folder: if you
+  put another repository in the same folder, and its file holds this rule too,
+  the rule counts there without asking you again, until you revoke it. Without
+  the rule checkpoints never expire.
+
+**Accept it.** Run `ggl policy accept` on a terminal. It shows the rules and asks
+you to type the folder's name. The accepted rules are kept beside the trust list,
+for all worktrees of the repository. If the file is changed or removed later,
+or another branch has a different one, the accepted rules still apply, those in
+the file apply too, and the answer says so. Loosening a rule therefore takes
+your confirmation. A file nobody accepted applies only as long as it is there. A
+file with an unknown key, a key twice or any other error refuses every step, and
+so does a damaged record of what was accepted.
+
+**Take it back.** Run `ggl policy revoke` on a terminal. It shows what you
+accepted, asks for the folder's name again and forgets it, also when the record
+is damaged or you no longer trust the repository. The rules in a file go on
+applying to its own worktree. No option and no MCP tool answers either question
+for you.
+
+The policy binds only Git Graph Libre's own tools for agents. Git itself doesn't
+know it, and an agent with a raw shell can go around it. Use the branch
+protection of your Git server for rules that must hold.
+
+### MCP server
+
+`ggl mcp` offers `brief`, `diff`, `show`, `batch`, `conflict-packet`,
+`conflicts`, `overlap`, `ancestry`, `contribution`, `handoff`, `changes`,
+`search`, `why`, `lost`, `check`, `window`, `propose-rebase`, `propose-commit`
+and `checkpoint` over stdin and stdout. All but the last three are marked as
+reads; `propose-rebase` and `propose-commit` only show a plan or a commit to the
+person, who starts it or closes it, and `checkpoint` lists checkpoints or asks
+the person for one. Each call must name the repository in
+`repo`, and there is no tool that gives trust or accepts a policy, so do that
+yourself first. The setup above shows the command with the launcher's path. From a
+checkout, for Claude Code:
+
+```bash
+claude mcp add ggl -- node /path/to/git-graph-libre/out/ggl.js mcp
+claude mcp list   # ggl: ... Connected
+```
+
+Other agents that start a stdio MCP server take the same command and
+arguments. The server speaks MCP `2026-07-28`, and the `initialize` handshake
+of `2025-11-25` and `2025-06-18`. A line it receives may be at most 64 KiB.
 
 ## Performance
 
@@ -339,6 +889,7 @@ All settings use the `git-graph-libre` prefix.
 | `showPushAllTagsButton`                        | `false`         | Show a Push All Tags button in the graph toolbar (opt-in) |
 | `showPullButton`                               | `false`         | Show a Pull button in the graph toolbar (opt-in) |
 | `showSyncBranch`                               | `false`         | Show Sync for a branch with its upstream (opt-in) |
+| `agentTools.enabled`                           | `false`         | Set up `ggl` for coding agents (opt-in)           |
 | `backend`                                      | `"auto"`        | `"auto"` (Rust engine with Git CLI fallback) or `"git-cli"` |
 | `contextMenuActionsVisibility`                 | `{}`            | Hide individual context menu actions, for example `{"commitDetailsViewFile": {"showBlame": false}, "branch": {"pruneMerged": false}}` |
 

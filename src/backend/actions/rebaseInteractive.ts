@@ -36,7 +36,12 @@ import {
 } from "@/backend/rebase/todo";
 import type { ActionPayload } from "@/backend/types";
 import { resolveGitDirs } from "@/backend/utils/gitDirs";
-import { GitCommandError, type GitCommandRecorder, runGitWithEnv } from "@/backend/utils/gitRunner";
+import {
+  GitCommandError,
+  type GitCommandRecorder,
+  guardedEnvironment,
+  runGitWithEnv
+} from "@/backend/utils/gitRunner";
 
 /**
  * The sequence editor command. Git appends its todo file's path (shell
@@ -47,10 +52,39 @@ import { GitCommandError, type GitCommandRecorder, runGitWithEnv } from "@/backe
  */
 export const SEQUENCE_EDITOR_COMMAND = 'cp -- "$GGL_TODO_FILE"';
 
-export type InteractiveRebaseInput = ActionPayload<"interactiveRebase"> & {
+/**
+ * The guarded editor: it copies the prepared todo only when HEAD is still
+ * the commit and the branch the plan was checked against. So a commit made in
+ * the gap between that check and the start is not silently left out of the
+ * todo and lost, and no other branch is rebased. Otherwise the editor fails,
+ * and Git aborts before it has changed anything.
+ */
+export const GUARDED_SEQUENCE_EDITOR_COMMAND = [
+  'test "$(git rev-parse HEAD)" = "$GGL_EXPECTED_HEAD"',
+  'test "$(git symbolic-ref -q HEAD)" = "$GGL_EXPECTED_BRANCH"',
+  'cp -- "$GGL_TODO_FILE"'
+].join(" && ");
+
+/** What a plan that an agent proposed is held to, beyond the person's own. */
+export type ProposedRun = {
+  /**
+   * The HEAD the todo was prepared for. The sequence editor refuses to hand
+   * the todo to a rebase that would start from another one (see
+   * {@link GUARDED_SEQUENCE_EDITOR_COMMAND}).
+   */
+  head: string;
+  /** The full name of the branch that is checked out then, or null for a detached HEAD. */
+  branch: string | null;
+  /** What started a comment line when the combined messages were shown. */
+  commentPrefix: string;
+};
+
+export type InteractiveRebaseInput = Omit<ActionPayload<"interactiveRebase">, "proposal"> & {
   repo?: string | null;
   /** Resolved git binary path for the dedicated spawn (`config.gitPath()`). */
   binary: string;
+  /** Set for an agent's plan: its messages are stored exactly as they were shown. */
+  proposed?: ProposedRun;
   /**
    * Overrides the sequence editor command. A test seam for the
    * editor-failure case; production callers leave it unset.
@@ -144,15 +178,66 @@ type PlannedTodo = {
 };
 
 /**
+ * The amend of the person's own plan. Git tidies the text as it does for every
+ * `git commit -F`, by the repository's own `commit.cleanup`.
+ */
+const AMEND_COMMAND = "git commit --amend";
+
+/**
+ * The amend of a proposed plan: the text that was shown is the text that is
+ * stored. `commit.cleanup` does not rewrite it (`strip` drops lines that start
+ * with `#`), and `i18n.commitEncoding` does not label it as something else: the
+ * message file is UTF-8 whatever that says.
+ */
+const VERBATIM_AMEND_COMMAND = "git -c i18n.commitEncoding=UTF-8 commit --amend --cleanup=verbatim";
+
+/**
+ * What the person would get who opened the text of a squash group in an editor
+ * and closed it: Git's own tidying, comment lines left out.
+ */
+const TIDY_EDITOR_COMMAND = `sh -c 'git stripspace --strip-comments <"$1" >"$1.ggl" && mv -f -- "$1.ggl" "$1"' ggl`;
+
+/**
+ * Makes Git store the messages nobody edited as the plan showed them: as they
+ * are, or combined and then tidied by {@link TIDY_EDITOR_COMMAND}. By itself
+ * Git would also apply `commit.cleanup` here: `strip` drops the `#` lines of
+ * commits that are only picked, and `whitespace` leaves the comments in that
+ * Git puts between the messages of a squash group.
+ */
+function proposedConfig({ commentPrefix }: ProposedRun): string[] {
+  return [
+    // The prepared todo replaces Git's own, so the `update-ref` lines that
+    // `rebase.updateRefs` would add are gone either way; saying so also
+    // keeps Git from writing them, and the policy is told the same fact.
+    ...["-c", "rebase.updateRefs=false"],
+    ...["-c", "commit.cleanup=verbatim"],
+    // Its diff would stay in a verbatim message.
+    ...["-c", "commit.verbose=false"],
+    // For `auto`. Before Git 2.45 only one character is a valid value.
+    ...(commentPrefix.length === 1 ? ["-c", `core.commentChar=${commentPrefix}`] : [])
+  ];
+}
+
+/** With the final newline that a `commit-msg` hook relies on when it appends a line. */
+function messageFileText(message: string): string {
+  return message.endsWith("\n") ? message : `${message}\n`;
+}
+
+/**
  * Builds the todo text Git runs: {@link serializeTodo} line by line, with
- * one `exec git commit --amend -F '<file>'` after each squash group whose
+ * one `exec <amendCommand> -F '<file>'` after each squash group whose
  * target carries a message (see {@link amendAfterIndex}). A message on
  * any other entry (a member, an `edit`, a `drop`) is not applied: a
  * member's text is Git's to combine, and an `edit` stops for a manual
  * amend. A `reword` without a message is an unchanged reword and
  * serializes as plain `pick`, so no editor ever opens.
  */
-function planTodo(entries: readonly TodoEntry[], messageDir: string, runId: string): PlannedTodo {
+function planTodo(
+  entries: readonly TodoEntry[],
+  messageDir: string,
+  runId: string,
+  amendCommand: string
+): PlannedTodo {
   const messageFiles: { filePath: string; content: string }[] = [];
   const amends = amendAfterIndex(entries);
   let text = "";
@@ -164,8 +249,8 @@ function planTodo(entries: readonly TodoEntry[], messageDir: string, runId: stri
     const amendTarget = amends.get(index);
     if (amendTarget !== undefined) {
       const filePath = path.join(messageDir, `msg-${runId}-${messageFiles.length}`);
-      messageFiles.push({ filePath, content: amendTarget.message as string });
-      text += `exec git commit --amend -F ${shellQuote(filePath)}\n`;
+      messageFiles.push({ filePath, content: messageFileText(amendTarget.message as string) });
+      text += `exec ${amendCommand} -F ${shellQuote(filePath)}\n`;
     }
   }
   return { text, messageFiles };
@@ -207,6 +292,9 @@ async function readHasUnmergedPaths(
       args: ["diff", "--name-only", "--diff-filter=U", "-z"],
       repo: input.repo ?? null,
       binary: input.binary,
+      // A proposed run is judged against this repository; the host's `GIT_*`
+      // variables must not point its Git at another one.
+      ...(input.proposed === undefined ? {} : { baseEnv: guardedEnvironment() }),
       env: { LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" },
       record
     });
@@ -261,6 +349,8 @@ export async function runInteractiveRebase(
   const validation = validateTodo(input.entries, input.rangeHashes, input.base ?? "");
   if (!validation.ok) throw rejectionError(validation.rejection);
   if (input.base !== null) requireValue(input.base, "Rebase base");
+  const { proposed } = input;
+  if (proposed !== undefined) requireValue(proposed.head, "Expected HEAD");
 
   // Resolved to an absolute path: the todo file's path travels to Git's
   // sequence editor in `GGL_TODO_FILE`, whose working directory is Git's.
@@ -270,7 +360,12 @@ export async function runInteractiveRebase(
   const runId = crypto.randomUUID();
   const todoFile = path.join(gitDir, `ggl-rebase-todo-${runId}`);
   const messageDir = path.join(gitDir, "ggl-rebase");
-  const planned = planTodo(input.entries, messageDir, runId);
+  const planned = planTodo(
+    input.entries,
+    messageDir,
+    runId,
+    proposed === undefined ? AMEND_COMMAND : VERBATIM_AMEND_COMMAND
+  );
 
   let keepMessageFiles = false;
   try {
@@ -278,7 +373,10 @@ export async function runInteractiveRebase(
     for (const file of planned.messageFiles) fs.writeFileSync(file.filePath, file.content, "utf8");
     fs.writeFileSync(todoFile, planned.text, "utf8");
 
-    const args = buildInteractiveRebaseArgs(input.base, input.autostash);
+    const args = [
+      ...(proposed === undefined ? [] : proposedConfig(proposed)),
+      ...buildInteractiveRebaseArgs(input.base, input.autostash)
+    ];
     let exitCode: number | null = 0;
     let stderr = "";
     try {
@@ -288,10 +386,16 @@ export async function runInteractiveRebase(
         args,
         repo,
         binary: input.binary,
+        ...(proposed === undefined ? {} : { baseEnv: guardedEnvironment() }),
         env: {
-          GIT_SEQUENCE_EDITOR: input.sequenceEditor ?? SEQUENCE_EDITOR_COMMAND,
+          GIT_SEQUENCE_EDITOR:
+            input.sequenceEditor ??
+            (proposed === undefined ? SEQUENCE_EDITOR_COMMAND : GUARDED_SEQUENCE_EDITOR_COMMAND),
           GGL_TODO_FILE: todoFile,
-          GIT_EDITOR: "true",
+          ...(proposed === undefined
+            ? {}
+            : { GGL_EXPECTED_HEAD: proposed.head, GGL_EXPECTED_BRANCH: proposed.branch ?? "" }),
+          GIT_EDITOR: proposed === undefined ? "true" : TIDY_EDITOR_COMMAND,
           LC_ALL: "C",
           GIT_TERMINAL_PROMPT: "0"
         },

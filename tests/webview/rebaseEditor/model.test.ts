@@ -45,6 +45,7 @@ function makeCommit(
     author: "Alice",
     email: "alice@example.test",
     parents: [BASE_HASH],
+    tree: "7".repeat(40),
     isMerge: false,
     isPublished: false,
     ...overrides
@@ -458,6 +459,68 @@ describe("rebaseEditor model", () => {
       hash: HASH_1,
       message: "All three, combined"
     });
+  });
+
+  it("previews a fixup -C group as Git combines it", () => {
+    const range = makeRange({
+      commits: [
+        makeCommit(HASH_1, "Subject A", { body: "Body A" }),
+        makeCommit(HASH_2, "SECRET subject B", { body: "Body B" }),
+        makeCommit(HASH_3, "Subject C", { body: "Body C" })
+      ]
+    });
+    const state = createRebaseEditorState(range, { base: BASE_HASH, baseLabel: "00000000" });
+    const rowsWith = (actions: ("pick" | "squash" | "fixup")[], amend = false) =>
+      state.rows.map((row, index) => ({
+        ...row,
+        ...(amend && index === 1
+          ? { subject: "amend! Subject A", body: "New subject\n\nNew body" }
+          : {}),
+        action: actions[index],
+        ...(actions[index] === "fixup" && index > 0 ? { fixupFlag: "-C" as const } : {})
+      }));
+    const full = (subject: string) =>
+      ({
+        "Subject A": "Subject A\n\nBody A",
+        "SECRET subject B": "SECRET subject B\n\nBody B",
+        "Subject C": "Subject C\n\nBody C"
+      })[subject];
+    // A commit that is no amend! keeps its subject: the whole message is used.
+    expect(combinedGroupMessage(rowsWith(["pick", "fixup", "pick"]), 0, [1])).toBe(
+      full("SECRET subject B")
+    );
+    expect(combinedGroupMessage(rowsWith(["pick", "squash", "fixup"]), 0, [1, 2])).toBe(
+      `${full("Subject A")}\n\n${full("SECRET subject B")}\n\n${full("Subject C")}`
+    );
+    expect(combinedGroupMessage(rowsWith(["pick", "fixup", "squash"]), 0, [1, 2])).toBe(
+      `${full("SECRET subject B")}\n\n${full("Subject C")}`
+    );
+    expect(combinedGroupMessage(rowsWith(["pick", "fixup", "pick"], true), 0, [1])).toBe(
+      "New subject\n\nNew body"
+    );
+  });
+
+  it("previews what Git leaves of a squash: no markers, no comments, single empty lines", () => {
+    const wrapped = "Subject A\nin two lines  \n\n\n#1 of the body\n; two";
+    const range = makeRange({
+      commits: [
+        makeCommit(HASH_1, "Subject A in two lines", { body: "", fullMessage: wrapped }),
+        makeCommit(HASH_2, "squash! Subject A", { body: "more" }),
+        makeCommit(HASH_3, "fixup! Subject A")
+      ],
+      commentPrefix: ";"
+    });
+    const initial = createRebaseEditorState(range, { base: BASE_HASH, baseLabel: "00000000" });
+    const squashed = setRebaseRowAction(setRebaseRowAction(initial, 1, "squash"), 2, "squash");
+    const texts = (prefix?: string) =>
+      messageEditorsFor(squashed.rows, prefix).map(({ text }) => text);
+    expect(texts(squashed.commentPrefix)).toEqual([
+      "Subject A\nin two lines\n\n#1 of the body\n\nmore"
+    ]);
+    expect(texts()).toEqual(["Subject A\nin two lines\n\n; two\n\nmore"]);
+    // Without a squash no editor opens, and the message stays as it is.
+    const fixed = setRebaseRowAction(setRebaseRowAction(initial, 1, "fixup"), 2, "fixup");
+    expect(messageEditorsFor(fixed.rows, ";")[0]?.text).toBe(wrapped);
   });
 
   it("keeps a group's edited message on its target when rows are reordered around it", () => {

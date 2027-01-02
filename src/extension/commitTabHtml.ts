@@ -3,7 +3,7 @@
 import type * as vscode from "vscode";
 
 import { getNonce } from "@/backend/utils/nonce";
-import { buildExtensionUri } from "@/backend/utils/path";
+import { buildExtensionUri } from "@/extension/utils/extensionUri";
 
 /** What sets one commit-listing tab's document apart from another's. */
 export type CommitTabDocument = {

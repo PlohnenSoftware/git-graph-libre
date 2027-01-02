@@ -5,7 +5,7 @@
 //!
 //! - the **history** the graph's branch, tag and remote filters show, in the order of `git log`;
 //! - the **extras** that `git log` does not lead to: the stashes, and on request the hidden commits,
-//!   which only a reflog, another ref or nothing at all still holds ([`ggl_fsck::hidden_commits`]).
+//!   which only a reflog, another ref or nothing at all still holds ([`crate::hidden::hidden_commits`]).
 //!
 //! The history is walked only as far as the page needs. Finding the hidden commits means reading
 //! every ref's history and listing the object database, so their list is kept with the repository
@@ -21,14 +21,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
-use ggl_fsck::{HiddenRoots, Holder};
 use gix::ObjectId;
 
 use crate::error::{Error, Result, ResultExt};
 use crate::graph;
+use crate::hidden::{self, HiddenRoots, Holder};
 use crate::log::{self, AuthorPatterns};
 use crate::refs::read_refs;
-use crate::repository::{Repo, Shallow};
+use crate::repository::{self, Repo, Shallow};
 use crate::stash::read_stashes;
 use crate::stats::Mailmap;
 use crate::text::{self, CommitText};
@@ -45,7 +45,7 @@ pub fn search(
 ) -> Result<DeepSearchPage> {
     let git = repo.borrow();
     // Right after a `git gc`, the commits the refs name are in a pack gix may not have seen yet.
-    ggl_fsck::refresh(&git);
+    repository::refresh_objects(&git);
     text::ensure_utf8_output(&git)?;
     let mailmap = Mailmap::for_request(&git, options.use_mailmap)?;
     let query = Query::new(options, mailmap.as_ref());
@@ -416,17 +416,17 @@ impl HiddenCache {
         let stashes = stashes
             .iter()
             .filter_map(|stash| ObjectId::from_hex(stash.hash.as_bytes()).ok());
-        let roots = HiddenRoots::read(git, stashes).map_err(graph::search_failed)?;
+        let roots = HiddenRoots::read(git, stashes)?;
         if let Some(known) = &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
             if known.objects == objects && known.shallow == shallow && known.roots == roots {
                 return Ok(Arc::clone(&known.hidden));
             }
         }
 
-        let found = ggl_fsck::hidden_commits(git, &roots, stop);
+        let found = hidden::hidden_commits(git, &roots, &shallow, stop)?;
         go_on(stop)?;
         let mut hidden = Hidden::default();
-        for (id, holder) in found.map_err(graph::search_failed)? {
+        for (id, holder) in found {
             // A ref's history may name a commit the repository does not have.
             if let Ok(commit) = git.find_commit(id) {
                 hidden.newest_first.push((commit_date(&commit), id));

@@ -2,7 +2,7 @@
 
 [package]
 name = "ggl-fsck"
-description = "Connectivity checks derived from gix-fsck, with a search for unreachable commits"
+description = "Connectivity checks derived from gix-fsck, with commit reachability and unreachable-commit discovery"
 version.workspace = true
 edition = "2024"
 rust-version.workspace = true
@@ -13,11 +13,10 @@ publish.workspace = true
 doctest = false
 
 [features]
-sha1 = ["gix-hash/sha1", "gix/sha1"]
-sha256 = ["gix-hash/sha256", "gix/sha256"]
+sha1 = ["gix-hash/sha1"]
+sha256 = ["gix-hash/sha256"]
 
 [dependencies]
-gix = { workspace = true, features = ["parallel"] }
 gix-error.workspace = true
 gix-hash.workspace = true
 gix-hashtable.workspace = true

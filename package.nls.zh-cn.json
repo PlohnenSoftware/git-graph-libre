@@ -179,11 +179,19 @@
   "config.uncommittedChanges.fileViewMode.list": "以平铺路径列表显示未提交更改",
   "command.showReflog": "显示 reflog",
   "command.showStatistics": "显示统计信息",
+  "command.showWorktreeBoard": "显示工作树看板",
   "command.showFileHistory": "显示文件历史",
   "command.showBlame": "显示当前文件的 blame",
   "command.showBlame.shortTitle": "显示 blame",
   "command.addToGitignore": "添加到 .gitignore",
   "command.addToGitignore.shortTitle": "添加到 .gitignore",
   "config.explorer.addToGitignore": "在文件资源管理器的上下文菜单中显示“添加到 .gitignore”操作。默认开启。",
-  "config.explorer.addToGitignore.title": "资源管理器：添加到 .gitignore"
+  "config.explorer.addToGitignore.title": "资源管理器：添加到 .gitignore",
+  "command.setUpAgentTools": "设置代理工具",
+  "command.writeAgentInstructions": "写入代理说明",
+  "command.saveCheckpoint": "保存检查点",
+  "command.restoreCheckpoint": "恢复检查点",
+  "command.deleteCheckpoint": "删除检查点",
+  "config.agentTools.enabled": "让编程代理使用 `ggl`：将其添加到 VS Code 终端的路径，并向 VS Code 的代理提供 MCP 服务器。运行 **Git Graph Libre: 设置代理工具** 以选择它可以读取的仓库。此后，打开的窗口也会在本机上监听 `ggl`。它可以询问此类仓库是否已打开，并提议变基或提交；只有在您点击 **开始变基** 或 **提交** 后才会执行。它还可以请您保存或恢复检查点。",
+  "config.agentTools.enabled.title": "代理工具"
 }

@@ -116,7 +116,10 @@ function describePrediction(
       return {
         tone: "unavailable",
         icon: "info",
-        text: l10n.rebasePredictionUnavailable,
+        text:
+          result.reason === "mergeDriver"
+            ? l10n.rebasePredictionMergeDriver
+            : l10n.rebasePredictionUnavailable,
         conflictFiles: []
       };
     case "error":

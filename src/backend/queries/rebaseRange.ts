@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { SimpleGit } from "simple-git";
@@ -16,23 +17,35 @@ import { type GitCommandRecorder, runGitRaw } from "@/backend/utils/gitRunner";
 import { toGitQueryError } from "@/backend/utils/queryError";
 
 const NUL = "\0";
-const UNIT_SEPARATOR = "\u001f";
+const DEFAULT_COMMENT_PREFIX = "#";
 
 /** A range longer than this is reported `tooLong`; F2-07 prompts, nothing refuses it. */
 export const REBASE_RANGE_LENGTH_LIMIT = 500;
 
 /**
- * The commit fields. The body comes last because it is free text, so a stray
- * separator inside it cannot shift the other fields.
+ * The commit fields, NUL-separated. Git allows a unit separator in an author
+ * name, so no printable or control separator inside a field can be trusted;
+ * a record is a fixed number of NUL-separated fields instead. The free text
+ * comes last: the body, and the whole message as it is stored.
  */
-const RANGE_FORMAT = ["%H", "%P", "%an", "%ae", "%s", "%b"].join("%x1f");
+const RANGE_FIELDS = ["%H", "%P", "%T", "%an", "%ae", "%s", "%b", "%B"] as const;
+const RANGE_FORMAT = RANGE_FIELDS.join("%x00");
 
 const objectName = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: the point is to reject control characters in a revision name.
 const controlCharacter = /[\u0000-\u001f\u007f]/;
 
+/** Runs one Git read for the range and returns its stdout. */
+export type RebaseRangeReader = (args: string[], label: string) => Promise<string>;
+
 export type RebaseRangeInput = {
   repo: string;
+  /**
+   * The Git read to use instead of the plain client. A caller that must not
+   * write or start programs (a shown proposal) passes its hardened,
+   * time-limited reader; omitted, reads go through the given client.
+   */
+  runRead?: RebaseRangeReader;
   /**
    * The exclusive start of the range, as any revision Git resolves to a
    * commit. `null` asks for the whole history up to `HEAD`, root included.
@@ -95,7 +108,7 @@ function baseProblem(base: string): string | null {
   return null;
 }
 
-type Reader = (args: string[], label: string) => Promise<string>;
+type Reader = RebaseRangeReader;
 
 /** The reader's trimmed answer, or null when the read failed or answered empty. */
 async function readTrimmedOrNull(
@@ -168,6 +181,28 @@ async function readAutoSquashConfig(read: Reader): Promise<boolean | null> {
   if (value === "true") return true;
   if (value === "false") return false;
   return null;
+}
+
+/**
+ * What starts a comment line for Git. The last of the two names in the config
+ * wins, as in Git. With `auto` Git picks one for each message; the plain `#` is
+ * then the guess here, and a proposed rebase tells Git to use it.
+ */
+async function readCommentPrefix(read: Reader): Promise<string> {
+  let output: string;
+  try {
+    output = await read(
+      ["config", "-z", "--get-regexp", String.raw`^core\.comment(char|string)$`],
+      "rebaseRange.commentPrefix"
+    );
+  } catch {
+    // Unset, which Git reports as a failure.
+    return DEFAULT_COMMENT_PREFIX;
+  }
+  // Each record is the name, a newline and the value.
+  const last = output.split(NUL).findLast((record) => record !== "") ?? "";
+  const value = last.slice(last.indexOf("\n") + 1);
+  return value === "" || value === "auto" ? DEFAULT_COMMENT_PREFIX : value;
 }
 
 /**
@@ -254,42 +289,67 @@ function trimTrailingNewlines(value: string): string {
   return value.slice(0, end);
 }
 
+/** Without the blank lines that Git skips before a message. */
+function trimLeadingBlankLines(value: string): string {
+  const lines = value.split("\n");
+  const first = lines.findIndex((line) => !/^[ \t\r]*$/.test(line));
+  return first === -1 ? "" : lines.slice(first).join("\n");
+}
+
+/** The stored message, when it is not just its subject, an empty line and its body. */
+function unlikeItsParts(stored: string, subject: string, body: string): string | null {
+  const message = trimTrailingNewlines(trimLeadingBlankLines(stored));
+  const rebuilt = body === "" ? subject : `${subject}\n\n${body}`;
+  return message === rebuilt ? null : message;
+}
+
 /**
- * Parses the range log (`-z`, so every record ends with a NUL) into range
- * commits, oldest first as Git printed them. `unpublished` is the set from
- * {@link readUnpublished}; a commit outside it is published, and with no set
- * (no upstream) nothing is.
+ * Parses the range log (`-z` with NUL-separated fields, so a record is a
+ * fixed count of fields) into range commits, oldest first as Git printed
+ * them. `unpublished` is the set from {@link readUnpublished}; a commit
+ * outside it is published, and with no set (no upstream) nothing is. A field
+ * count that is not a whole number of records means a field held a NUL or
+ * the output was cut, and is refused rather than shifted into place.
  */
 export function parseRebaseRangeRecords(
   stdout: string,
   unpublished: ReadonlySet<string> | null
 ): GitRebaseRangeCommit[] {
-  const records = stdout.split(NUL);
-  if (records.at(-1) === "") records.pop();
-  return records.map((record) => {
-    const fields = record.split(UNIT_SEPARATOR);
-    if (fields.length < 6) throw new RebaseRangeFormatError("Range record has too few fields.");
-    const [hash, parentsField, author, email, subject, ...body] = fields;
+  const fields = stdout.split(NUL);
+  if (fields.at(-1) === "") fields.pop();
+  if (fields.length % RANGE_FIELDS.length !== 0) {
+    throw new RebaseRangeFormatError("Range record has an unexpected number of fields.");
+  }
+  const commits: GitRebaseRangeCommit[] = [];
+  for (let at = 0; at < fields.length; at += RANGE_FIELDS.length) {
+    const [hash, parentsField, tree = "", author, email, subject = "", rawBody = "", stored = ""] =
+      fields.slice(at, at + RANGE_FIELDS.length);
     const parents =
       parentsField === undefined || parentsField === "" ? [] : parentsField.split(" ");
     if (
       hash === undefined ||
       !objectName.test(hash) ||
+      !objectName.test(tree) ||
       parents.some((parent) => !objectName.test(parent))
     ) {
       throw new RebaseRangeFormatError("Range record has an unexpected shape.");
     }
-    return {
+    const body = trimTrailingNewlines(rawBody);
+    const fullMessage = unlikeItsParts(stored, subject, body);
+    commits.push({
       hash,
       parents,
+      tree,
       author: author ?? "",
       email: email ?? "",
-      subject: subject ?? "",
-      body: trimTrailingNewlines(body.join(UNIT_SEPARATOR)),
+      subject,
+      body,
+      ...(fullMessage === null ? {} : { fullMessage }),
       isMerge: parents.length > 1,
       isPublished: unpublished !== null && !unpublished.has(hash)
-    };
-  });
+    });
+  }
+  return commits;
 }
 
 async function readCommits(
@@ -304,6 +364,8 @@ async function readCommits(
     "--topo-order",
     "--reverse",
     "--no-show-signature",
+    // Not `i18n.logOutputEncoding`: what is read here is taken for UTF-8.
+    "--encoding=UTF-8",
     `--format=${RANGE_FORMAT}`,
     ...(baseHash === null ? ["--root"] : []),
     "--end-of-options",
@@ -352,14 +414,16 @@ export async function loadRebaseRange(
     const problem = baseProblem(input.base);
     if (problem !== null) return failure(queryError(problem));
   }
-  const read: Reader = (args, label) =>
-    runGitRaw(git, {
-      label,
-      kind: "query",
-      args,
-      repo: input.repo,
-      record: input.recordGitCommand
-    });
+  const read: Reader =
+    input.runRead ??
+    ((args, label) =>
+      runGitRaw(git, {
+        label,
+        kind: "query",
+        args,
+        repo: input.repo,
+        record: input.recordGitCommand
+      }));
 
   try {
     const { branch, detached } = await readBranch(read);
@@ -378,7 +442,10 @@ export async function loadRebaseRange(
     const commits =
       headHash === null ? [] : await readCommits(read, baseHash, headHash, unpublished);
     const alreadyUsedElsewhere = await readAlreadyUsedElsewhere(git, input, branch);
-    const autoSquash = await readAutoSquashConfig(read);
+    const [autoSquash, commentPrefix] = await Promise.all([
+      readAutoSquashConfig(read),
+      readCommentPrefix(read)
+    ]);
     return {
       commits,
       mergeCount: commits.filter((commit) => commit.isMerge).length,
@@ -392,6 +459,7 @@ export async function loadRebaseRange(
       alreadyUsedElsewhere,
       tooLong: commits.length > REBASE_RANGE_LENGTH_LIMIT,
       autoSquash,
+      commentPrefix,
       preflight: evaluateRebasePreflight({
         commitCount: commits.length,
         dirty,

@@ -231,6 +231,7 @@ describe("command manager", () => {
       "git-graph-libre.clearAvatarCache",
       "git-graph-libre.copyDiagnostics",
       "git-graph-libre.copyRecentLog",
+      "git-graph-libre.deleteCheckpoint",
       "git-graph-libre.openDiffTab.index",
       "git-graph-libre.openDiffTab.untracked",
       "git-graph-libre.openDiffTab.workingTree",
@@ -238,17 +239,22 @@ describe("command manager", () => {
       "git-graph-libre.openWorktree",
       "git-graph-libre.pruneStaleWorktrees",
       "git-graph-libre.removeRepo",
+      "git-graph-libre.restoreCheckpoint",
       "git-graph-libre.revealWorktree",
+      "git-graph-libre.saveCheckpoint",
       "git-graph-libre.searchCommits",
+      "git-graph-libre.setUpAgentTools",
       "git-graph-libre.showBlame",
       "git-graph-libre.showDiagnostics",
       "git-graph-libre.showFileHistory",
       "git-graph-libre.showReflog",
       "git-graph-libre.showStatistics",
+      "git-graph-libre.showWorktreeBoard",
       "git-graph-libre.switchGraphToWorktree",
       "git-graph-libre.trustRepository",
       "git-graph-libre.view",
-      "git-graph-libre.viewActiveEditorRepo"
+      "git-graph-libre.viewActiveEditorRepo",
+      "git-graph-libre.writeAgentInstructions"
     ]);
     expect(
       manager
@@ -262,6 +268,7 @@ describe("command manager", () => {
       "git-graph-libre.clearAvatarCache",
       "git-graph-libre.copyDiagnostics",
       "git-graph-libre.copyRecentLog",
+      "git-graph-libre.deleteCheckpoint",
       "git-graph-libre.openDiffTab.index",
       "git-graph-libre.openDiffTab.untracked",
       "git-graph-libre.openDiffTab.workingTree",
@@ -269,17 +276,22 @@ describe("command manager", () => {
       "git-graph-libre.openWorktree",
       "git-graph-libre.pruneStaleWorktrees",
       "git-graph-libre.removeRepo",
+      "git-graph-libre.restoreCheckpoint",
       "git-graph-libre.revealWorktree",
+      "git-graph-libre.saveCheckpoint",
       "git-graph-libre.searchCommits",
+      "git-graph-libre.setUpAgentTools",
       "git-graph-libre.showBlame",
       "git-graph-libre.showDiagnostics",
       "git-graph-libre.showFileHistory",
       "git-graph-libre.showReflog",
       "git-graph-libre.showStatistics",
+      "git-graph-libre.showWorktreeBoard",
       "git-graph-libre.switchGraphToWorktree",
       "git-graph-libre.trustRepository",
       "git-graph-libre.view",
-      "git-graph-libre.viewActiveEditorRepo"
+      "git-graph-libre.viewActiveEditorRepo",
+      "git-graph-libre.writeAgentInstructions"
     ]);
   });
 

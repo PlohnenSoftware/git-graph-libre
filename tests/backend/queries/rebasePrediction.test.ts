@@ -4,18 +4,21 @@ import * as cp from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 
-import { simpleGit } from "simple-git";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type SimpleGit, simpleGit } from "simple-git";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { hardenedArgs, hardenedEnvironment } from "@/agent/git";
 import {
   DEFAULT_PREDICTION_PROBE_LIMIT,
+  type HardenedPredictionGit,
   parseGitVersion,
   parseMergeTreeOutput,
   predictRebaseConflicts,
   supportsMergeTreeMergeBase
 } from "@/backend/queries/rebasePrediction";
-import type { GitCommandRecord } from "@/backend/utils/gitRunner";
+import { type GitCommandRecord, runGitWithTimeout } from "@/backend/utils/gitRunner";
 
 const tempDirs: string[] = [];
 const savedEnv: Record<string, string | undefined> = {};
@@ -409,6 +412,30 @@ describe("predictRebaseConflicts (real Git)", () => {
     expect(records).toHaveLength(0);
   });
 
+  it.each([
+    ["2.44.0", "unavailable"],
+    ["2.45.0", "clean"]
+  ])("with Git %s the default check answers %s", async (version, status) => {
+    const hash = "a".repeat(40);
+    const calls: string[] = [];
+    const git = {
+      raw: (args: string[]) => {
+        calls.push(args[0]);
+        return Promise.resolve(`git version ${version}\n`);
+      }
+    } as unknown as SimpleGit;
+
+    const result = await predictRebaseConflicts(git, {
+      repo: os.tmpdir(),
+      base: null,
+      entries: [{ action: "drop", hash }],
+      binary: "git"
+    });
+
+    expect(result.status).toBe(status);
+    expect(calls).toEqual(["--version"]);
+  });
+
   it("handles --root rebases (base === null) and all-dropped todos", async () => {
     const repo = initRepo();
     writeFile(repo, "root.txt", "root\n");
@@ -440,6 +467,135 @@ describe("predictRebaseConflicts (real Git)", () => {
     expect(allDropped.status).toBe("clean");
     expect(allDropped.probedCount).toBe(0);
     expect(allDropped.totalSteps).toBe(0);
+  });
+
+  /** The Git that a proposed plan is predicted with. */
+  function hardened(repo: string, timeoutMs = 60_000): HardenedPredictionGit {
+    return (args, label, extraEnv = {}) =>
+      runGitWithTimeout({
+        label,
+        args: hardenedArgs(args),
+        repo,
+        binary: "git",
+        timeoutMs,
+        extraEnv: { ...hardenedEnvironment(), ...extraEnv }
+      });
+  }
+
+  const objectsOf = (repo: string) =>
+    fs
+      .readdirSync(path.join(repo, ".git", "objects"), { recursive: true })
+      .map(String)
+      .filter((name) => !name.startsWith("info"))
+      .sort();
+
+  /** Two commits that change one file far apart, in reverse order: a real content merge. */
+  function reorder(repo: string) {
+    const lines = Array.from({ length: 12 }, (_value, index) => `l${index}`);
+    const put = (index: number, text: string) => {
+      lines[index] = text;
+      writeFile(repo, "x.txt", `${lines.join("\n")}\n`);
+      return commitAll(repo, text);
+    };
+    const base = put(0, "zero");
+    const [first, second] = [put(5, "five"), put(10, "ten")];
+    const entries = [second, first].map((hash) => ({ action: "pick" as const, hash }));
+    return { base, entries };
+  }
+
+  /** A clone without file contents, whose remote notes in `flag` that it was asked for some. */
+  function partialClone(remote: (flag: string) => [string, string][]) {
+    const from = initRepo();
+    const plan = reorder(from);
+    run(["config", "uploadpack.allowFilter", "true"], from);
+    run(["config", "uploadpack.allowAnySHA1InWant", "true"], from);
+    const repo = path.join(tempDir("ggl-rebase-predict-clone-"), "clone");
+    run(["clone", "-q", "--filter=blob:none", pathToFileURL(from).href, repo], from);
+    const flag = path.join(repo, ".git", "fetched").replaceAll("\\", "/");
+    for (const [name, value] of remote(flag)) run(["config", name, value], repo);
+    const fetches = () =>
+      fs.existsSync(flag) ? fs.readFileSync(flag, "utf8").split("\n").length : 0;
+    return { repo, fetches, ...plan };
+  }
+
+  it("runs no configured merge driver and writes no object for a proposed plan", async () => {
+    const repo = initRepo();
+    const input = { repo, binary: "git", hardenedGit: hardened(repo), ...reorder(repo) };
+    const before = objectsOf(repo);
+    expect((await predictRebaseConflicts(reader(repo), input)).status).toBe("clean");
+    expect(objectsOf(repo)).toEqual(before);
+
+    const flag = path.join(repo, ".git", "driver-ran").replaceAll("\\", "/");
+    fs.writeFileSync(path.join(repo, ".git", "info", "attributes"), "x.txt merge=mine\n");
+    run(["config", "merge.mine.driver", `echo ran >> '${flag}'; git merge-file %A %O %B`], repo);
+    const result = await predictRebaseConflicts(reader(repo), input);
+    expect(result).toMatchObject({ status: "unavailable", reason: "mergeDriver" });
+    expect(fs.existsSync(flag)).toBe(false);
+    expect(objectsOf(repo)).toEqual(before);
+  });
+
+  it("predicts the person's own plan where a merge driver is configured", async () => {
+    const repo = initRepo();
+    const input = { repo, binary: "git", ...reorder(repo) };
+    run(["config", "merge.unused.driver", "false"], repo);
+    expect((await predictRebaseConflicts(reader(repo), input)).status).toBe("clean");
+  });
+
+  it("runs a used merge driver for the person's own plan, as the rebase would", async () => {
+    const repo = initRepo();
+    const input = { repo, binary: "git", ...reorder(repo) };
+    const flag = path.join(repo, ".git", "driver-ran").replaceAll("\\", "/");
+    fs.writeFileSync(path.join(repo, ".git", "info", "attributes"), "x.txt merge=mine\n");
+    // The driver refuses, as one that cannot merge these files: a conflict.
+    run(["config", "merge.mine.driver", `echo ran >> '${flag}'; false`], repo);
+    const result = await predictRebaseConflicts(reader(repo), input);
+    expect(result.status).toBe("conflict");
+    expect(result.conflictFiles).toEqual(["x.txt"]);
+    expect(fs.existsSync(flag)).toBe(true);
+  });
+
+  it("starts no fetch in a partial clone for a proposed plan", async () => {
+    const { repo, fetches, base, entries } = partialClone((flag) => [
+      ["core.sshCommand", `echo ran >> '${flag}'; false`],
+      ["remote.origin.url", "ssh://example.invalid/x.git"]
+    ]);
+    const input = { repo, base, entries, binary: "git" };
+    const result = await predictRebaseConflicts(reader(repo), {
+      ...input,
+      hardenedGit: hardened(repo)
+    });
+    expect(result.status).toBe("error");
+    expect(fetches()).toBe(0);
+    // The person's own plan does ask the remote, so the test would notice.
+    await predictRebaseConflicts(reader(repo), input);
+    expect(fetches()).toBeGreaterThan(0);
+  });
+
+  it("fetches what a partial clone lacks only once for the person's own plans", async () => {
+    const { repo, fetches, base, entries } = partialClone((flag) => [
+      ["remote.origin.uploadpack", `echo ran >> '${flag}'; git-upload-pack`]
+    ]);
+    const input = { repo, base, entries, binary: "git" };
+    expect((await predictRebaseConflicts(reader(repo), input)).status).toBe("clean");
+    const after = fetches();
+    expect(after).toBeGreaterThan(0);
+    expect((await predictRebaseConflicts(reader(repo), input)).status).toBe("clean");
+    expect(fetches()).toBe(after);
+  });
+
+  it("gives up on a trial merge of a proposed plan at its time limit, and leaves nothing", async () => {
+    const repo = initRepo();
+    const input = { repo, binary: "git", ...reorder(repo) };
+    const temporary = tempDir("ggl-rebase-predict-tmp-");
+    vi.stubEnv("TMPDIR", temporary);
+    vi.stubEnv("TEMP", temporary);
+    const hardenedGit: HardenedPredictionGit = (args, ...rest) =>
+      hardened(repo, args.includes("merge-tree") ? 1 : undefined)(args, ...rest);
+    const result = await predictRebaseConflicts(reader(repo), { ...input, hardenedGit });
+    vi.unstubAllEnvs();
+    expect(result.status).toBe("error");
+    expect(result.error?.message).toContain("timed out after 1 ms");
+    expect(fs.readdirSync(temporary)).toEqual([]);
   });
 
   it("rejects unsafe base revisions and invalid hashes without invoking merge-tree", async () => {

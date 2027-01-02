@@ -76,6 +76,7 @@ function makeConfig(): Config {
     showPushAllTagsButton: () => true,
     showPullButton: () => true,
     showSyncBranch: () => true,
+    agentToolsEnabled: () => false,
     // Host-only: never called from the view state, but the mock is typed as
     // the whole config shape, so the accessor stays.
     backend: () => "auto",

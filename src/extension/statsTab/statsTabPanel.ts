@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as vscode from "vscode";
 
-import { buildExtensionUri } from "@/backend/utils/path";
 import { config } from "@/config";
 import { tabIconPaths } from "@/extension/tabIcon";
+import { buildExtensionUri } from "@/extension/utils/extensionUri";
 import * as l10n from "@/l10n";
 import { RepoFileWatcher } from "@/repoFileWatcher";
 import type {

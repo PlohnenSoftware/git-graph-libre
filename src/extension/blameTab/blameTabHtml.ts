@@ -3,7 +3,7 @@
 import type * as vscode from "vscode";
 
 import { getNonce } from "@/backend/utils/nonce";
-import { buildExtensionUri } from "@/backend/utils/path";
+import { buildExtensionUri } from "@/extension/utils/extensionUri";
 
 /**
  * The Blame tab's document, with the GGL Diff tab's CSP pattern

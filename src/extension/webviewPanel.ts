@@ -8,7 +8,13 @@ import type { RepoFileWatcher } from "@/repoFileWatcher";
 import type { TelemetryReporter } from "@/telemetry";
 import { isConsentPending } from "@/telemetry/consentPrompt";
 import { createTabOpenReporter, TAB_FEATURE_DEEP_SEARCH } from "@/telemetry/tabOpen";
-import type { GitRepoSet, GraphRevealSetting, RepoLayout } from "@/types";
+import type {
+  GitRepoSet,
+  GraphRevealSetting,
+  ProposedCommit,
+  ProposedRebase,
+  RepoLayout
+} from "@/types";
 
 import { buildComponentStatus, describeEngineStatus } from "./componentStatus";
 import type { RepoManager } from "./repoManager";
@@ -55,6 +61,8 @@ export function createWebviewPanel(opts: {
   telemetry?: Pick<TelemetryReporter, "logFeature">;
   onDispose: () => void;
   onPanelShown: () => void;
+  /** The graph's document ended, and every dialog in it: closed, or built again. */
+  onPageGone?: () => void;
 }) {
   const {
     panel,
@@ -69,7 +77,8 @@ export function createWebviewPanel(opts: {
     outputChannel,
     telemetry,
     onDispose,
-    onPanelShown
+    onPanelShown,
+    onPageGone
   } = opts;
 
   const disposables: vscode.Disposable[] = [];
@@ -105,6 +114,10 @@ export function createWebviewPanel(opts: {
     commitHash: string;
     enable: GraphRevealSetting | null;
   } | null = null;
+  /** A rebase that an agent proposed before the graph was listening. */
+  let pendingProposal: ProposedRebase | null = null;
+  /** A commit that an agent proposed before the graph was listening. */
+  let pendingCommitProposal: ProposedCommit | null = null;
   const recovery = opts.repoSearch
     ? registerRepositoryRecovery(bridge, {
         config,
@@ -137,6 +150,9 @@ export function createWebviewPanel(opts: {
     }
     panel.webview.html = result.html;
     webviewReady = false;
+    pendingProposal = null;
+    pendingCommitProposal = null;
+    onPageGone?.();
     // Recovery is the startup screen giving way to the graph. A graph rebuilt
     // in place (a language switch) recovered from nothing, so a failure still
     // on screen must not count as a new appearance.
@@ -182,6 +198,9 @@ export function createWebviewPanel(opts: {
     disposed = true;
     pendingFileHistory = null;
     pendingShowCommit = null;
+    pendingProposal = null;
+    pendingCommitProposal = null;
+    onPageGone?.();
     if (currentWebviewPanel === instance) currentWebviewPanel = undefined;
     onDispose();
     recovery?.dispose();
@@ -207,9 +226,19 @@ export function createWebviewPanel(opts: {
       pendingShowCommit = null;
       bridge.post({ command: "showCommit", ...next });
     }
+    if (pendingProposal !== null) {
+      const proposal = pendingProposal;
+      pendingProposal = null;
+      bridge.post({ command: "showRebaseProposal", proposal });
+    }
     if (pendingHistorySearch) {
       pendingHistorySearch = false;
       bridge.post({ command: "startHistorySearch" });
+    }
+    if (pendingCommitProposal !== null) {
+      const proposal = pendingCommitProposal;
+      pendingCommitProposal = null;
+      bridge.post({ command: "showCommitProposal", proposal });
     }
   });
 
@@ -266,6 +295,38 @@ export function createWebviewPanel(opts: {
     reveal(column?: vscode.ViewColumn) {
       panel.reveal(column);
       if (!isGraphViewLoaded && !hadRepositories) void recovery?.refresh();
+    },
+    /** Brings the graph to the front and leaves the keyboard focus where it is. */
+    revealQuietly() {
+      panel.reveal(undefined, true);
+    },
+    /**
+     * Hands a proposed rebase to the graph, which answers with
+     * `rebaseProposalState`. False on the startup and consent screens.
+     */
+    showProposal(proposal: ProposedRebase): boolean {
+      if (!isGraphViewLoaded) return false;
+      if (webviewReady) bridge.post({ command: "showRebaseProposal", proposal });
+      else pendingProposal = proposal;
+      return true;
+    },
+    closeProposal(id: string, reason: string) {
+      if (pendingProposal?.id === id) pendingProposal = null;
+      else if (isGraphViewLoaded) bridge.post({ command: "closeRebaseProposal", id, reason });
+    },
+    /**
+     * Hands a proposed commit to the graph, which answers with
+     * `commitProposalState`. False on the startup and consent screens.
+     */
+    showCommitProposal(proposal: ProposedCommit): boolean {
+      if (!isGraphViewLoaded) return false;
+      if (webviewReady) bridge.post({ command: "showCommitProposal", proposal });
+      else pendingCommitProposal = proposal;
+      return true;
+    },
+    closeCommitProposal(id: string, reason: string) {
+      if (pendingCommitProposal?.id === id) pendingCommitProposal = null;
+      else if (isGraphViewLoaded) bridge.post({ command: "closeCommitProposal", id, reason });
     },
     /**
      * Opens the Deep Search tab for the repository the graph shows, with its

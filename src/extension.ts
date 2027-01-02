@@ -8,10 +8,15 @@ import { AvatarManager } from "./avatarManager";
 import { closeAllEngineRepositories } from "./backend/engine/index";
 import { pruneInstalledEngineBinaries } from "./backend/engine/prune";
 import { gitClientFactory } from "./backend/gitClient";
+import { formatGitCommandRecord } from "./backend/utils/gitCommandLog";
 import { setOperationLog } from "./backend/utils/operationLog";
-import { buildExtensionUri } from "./backend/utils/path";
 import { config } from "./config";
 import { DiffDocProvider } from "./diffDocProvider";
+import { createWindowChannel } from "./extension/agentTools/channelServer";
+import { createCheckpoints } from "./extension/agentTools/checkpointDialog";
+import { createVsCodeCheckpointUi, unsavedFiles } from "./extension/agentTools/checkpointUi";
+import { createProposals } from "./extension/agentTools/proposals";
+import { createAgentTools } from "./extension/agentTools/register";
 import { createCommandManager } from "./extension/commandManager";
 import { openDiffTab } from "./extension/diffTab/diffTabPanel";
 import {
@@ -27,6 +32,7 @@ import { logSessionHeader } from "./extension/sessionHeader";
 import { setStatsTabAvailableContext } from "./extension/statsTab/availability";
 import { setSeasonalTabIconHoliday } from "./extension/tabIcon";
 import { createTimelineRegistration } from "./extension/timeline";
+import { buildExtensionUri } from "./extension/utils/extensionUri";
 import { createLogger } from "./extension/utils/logger";
 import { createVscodeDeprecationWarning } from "./extension/vscodeDeprecationWarning";
 import { type WebviewBridge, webviewBridgeFactory } from "./extension/webviewBridge";
@@ -130,9 +136,75 @@ export function activate(context: vscode.ExtensionContext) {
     telemetry
   });
   timelineRegistration.sync();
+  const agentTools = createAgentTools({
+    context,
+    extensionVersion: String(context.extension.packageJSON.version ?? "unknown"),
+    enabled: config.agentToolsEnabled,
+    gitPath: config.gitPath,
+    log: logger.log
+  });
+  void agentTools.sync();
   let currentPanel: WebviewPanel | undefined;
+  const proposals = createProposals({
+    enabled: config.agentToolsEnabled,
+    workspaceTrusted: () => vscode.workspace.isTrusted,
+    repositories: () => Object.keys(repoManager.getRepos()),
+    gitPath: config.gitPath,
+    record: (record) => logger.log(formatGitCommandRecord(record)),
+    log: logger.log,
+    view: {
+      show(proposal) {
+        if (currentPanel === undefined) openGraphView(undefined, undefined, true);
+        return currentPanel?.showProposal(proposal) ?? false;
+      },
+      showCommit(proposal) {
+        if (currentPanel === undefined) openGraphView(undefined, undefined, true);
+        return currentPanel?.showCommitProposal(proposal) ?? false;
+      },
+      reveal: () => currentPanel?.revealQuietly(),
+      close: (id, reason) => currentPanel?.closeProposal(id, reason),
+      closeCommit: (id, reason) => currentPanel?.closeCommitProposal(id, reason),
+      warnCommit: (message) => {
+        void vscode.window.showWarningMessage(message);
+      },
+      focusRepository(repo) {
+        if (extensionState.getLastActiveRepo() === repo) return;
+        extensionState.setLastActiveRepo(repo);
+        repoManager.sendRepos();
+      }
+    }
+  });
+  const checkpoints = createCheckpoints({
+    enabled: config.agentToolsEnabled,
+    workspaceTrusted: () => vscode.workspace.isTrusted,
+    repositories: () => {
+      const active = extensionState.getLastActiveRepo();
+      const known = Object.keys(repoManager.getRepos());
+      return known.sort((a, b) => Number(b === active) - Number(a === active));
+    },
+    gitPath: config.gitPath,
+    unsavedFiles,
+    ui: createVsCodeCheckpointUi(),
+    record: (record) => logger.log(formatGitCommandRecord(record)),
+    log: logger.log
+  });
+  const windowChannel = createWindowChannel({
+    extensionVersion: String(context.extension.packageJSON.version ?? "unknown"),
+    enabled: config.agentToolsEnabled,
+    workspaceTrusted: () => vscode.workspace.isTrusted,
+    repositories: () => Object.keys(repoManager.getRepos()),
+    proposals,
+    checkpoints,
+    log: logger.log
+  });
+  void windowChannel.sync();
 
-  function openGraphView(targetRepo?: string, restoredPanel?: vscode.WebviewPanel) {
+  function openGraphView(
+    targetRepo?: string,
+    restoredPanel?: vscode.WebviewPanel,
+    /** Leaves the keyboard focus where the person has it. */
+    preserveFocus = false
+  ) {
     logger.log(`[panel] open target=${JSON.stringify(targetRepo ?? null)}`);
     void consentPrompt.promptIfUnset();
     void holidayGreeting.maybeShow();
@@ -151,7 +223,7 @@ export function activate(context: vscode.ExtensionContext) {
       vscode.window.createWebviewPanel(
         "git-graph-libre",
         l10n.t("outputChannel.text"),
-        column ?? vscode.ViewColumn.One,
+        { viewColumn: column ?? vscode.ViewColumn.One, preserveFocus },
         {
           enableScripts: true,
           retainContextWhenHidden: true,
@@ -197,7 +269,8 @@ export function activate(context: vscode.ExtensionContext) {
       getLanguage: () => currentPanel?.getLanguage(),
       outputChannel: logger,
       telemetry,
-      telemetryConsentPrompt: consentPrompt
+      telemetryConsentPrompt: consentPrompt,
+      proposals
     });
     currentPanel = createWebviewPanel({
       panel,
@@ -216,7 +289,8 @@ export function activate(context: vscode.ExtensionContext) {
         currentPanel = undefined;
         disposeHandlers();
       },
-      onPanelShown
+      onPanelShown,
+      onPageGone: proposals.pageGone
     });
   }
 
@@ -243,7 +317,25 @@ export function activate(context: vscode.ExtensionContext) {
         { extensionPath: context.extensionPath, outputChannel: logger, telemetry }
       ),
     isVerified: (repo) => repoSearch.isVerified(repo),
-    telemetry
+    telemetry,
+    checkpoints,
+    setUpAgentTools: async () => {
+      // Loaded on demand: activation has no use for the agent's Git reads.
+      const { setUpAgentTools } = await import("./extension/agentTools/setup");
+      const { createVsCodeSetupUi } = await import("./extension/agentTools/setupUi");
+      await setUpAgentTools({
+        ui: createVsCodeSetupUi(),
+        enabled: config.agentToolsEnabled,
+        sync: agentTools.sync,
+        launcher: agentTools.launcher,
+        workspaceTrusted: () => vscode.workspace.isTrusted,
+        workspaceFolders: () =>
+          (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
+        repositories: () => Object.keys(repoManager.getRepos()),
+        gitPath: config.gitPath,
+        log: logger.log
+      });
+    }
   });
 
   // One activation event per session. It is the denominator every feature
@@ -332,6 +424,15 @@ export function activate(context: vscode.ExtensionContext) {
         // consent screen for the graph the moment the user chooses.
         currentPanel?.applyTelemetryConsentChange();
       }
+      if (
+        e.affectsConfiguration("git-graph-libre.agentTools.enabled") ||
+        e.affectsConfiguration("git.path")
+      ) {
+        void agentTools.sync();
+        void windowChannel.sync();
+        proposals.sync();
+        checkpoints.sync();
+      }
       if (e.affectsConfiguration("git.path")) {
         // The binary changed under us: known repositories were validated
         // with the old one, so point the client at the new binary and
@@ -352,7 +453,9 @@ export function activate(context: vscode.ExtensionContext) {
       }
     }),
     timelineRegistration,
-    repoWatcher
+    repoWatcher,
+    agentTools,
+    windowChannel
   );
 
   logger.log("Extension activated successfully");

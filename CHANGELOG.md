@@ -7,6 +7,122 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A Worktree Board.** **Show Worktree Board** opens a tab with one row per
+  worktree: branch, local changes, ahead and behind, last commit or checkout,
+  a stopped operation, and which worktrees change the same files or likely the
+  same lines. It only reads.
+- **A `ggl` command for coding agents (first step).** `ggl brief` reports a
+  repository's branch, upstream, changed files, running operation, stashes,
+  worktrees and last commits as text or JSON, without VS Code and without
+  writing anything. It reads only repositories you allowed with `ggl trust`.
+  See **Command line for coding agents** in the README.
+- **Set up `ggl` from VS Code.** Turn on `git-graph-libre.agentTools.enabled`
+  (off by default) and `ggl` is on the path of new VS Code terminals, and VS
+  Code's agents are offered its read-only MCP server. **Set Up Agent Tools**
+  lets you tick the repositories of your workspace that `ggl` may read, and
+  shows what to copy for agents in other terminals.
+- **Ready-made instructions for coding agents.** **Write Agent Instructions**
+  adds a short section about `ggl` to `AGENTS.md` or a skill file, after showing
+  you the change. `ggl instructions` prints the same text.
+- **An MCP server and batches for coding agents.** `ggl mcp` offers `brief` and
+  the new `batch` to agents that speak the Model Context Protocol. `batch` asks
+  up to 10 questions about one repository at once, and one that fails leaves the
+  others answered.
+- **Size-limited `diff` and `show` for coding agents.** `ggl diff` and
+  `ggl show` list changed files with their line counts first, then give one
+  file's hunks a page at a time, holding lock and generated files back and
+  marking blocks that likely only moved.
+- **Conflict details for coding agents.** `ggl conflict-packet` describes a
+  stopped merge, rebase, cherry-pick or revert: the conflicted files, both sides
+  by branch and commit, the commits behind each, file contents on request and
+  the commands that continue or abort. It only reads.
+- **Conflict check for coding agents.** `ggl conflicts` says whether a merge,
+  cherry-pick or rebase would conflict, and in which files, before it is run.
+  It looks at commits only and changes nothing in the repository.
+- **Ancestry and contribution for coding agents.** `ggl ancestry` says whether
+  a commit or branch is in a target, also when it was rebased, cherry-picked or
+  squashed, and which branches and tags hold it. `ggl contribution` shows what
+  it would still add. An answer that isn't certain says "likely" or "unknown".
+- **A safety check for coding agents.** `ggl check` says what speaks against a
+  commit, push, reset or rebase before it is run: work that would be lost,
+  staged lines that differ from the file on disk, or a rule of your own. Rules
+  come from a `.ggl-policy.json` in the repository, such as protected branches
+  and no forced pushes. You accept them with `ggl policy accept`, and after that
+  changing or removing the file doesn't loosen them; `ggl policy revoke` takes
+  that back. They bind only `ggl`, not Git itself. See **Safety policy** in the
+  README.
+- **Handoff packages for coding agents.** `ggl handoff --purpose <text>` prints
+  what the next agent or person needs: your purpose, the base, the commits and
+  files since it, unfinished work and whether the base would conflict. It says
+  what likely exists only on this machine, including a stopped rebase's branch
+  and work put aside by autostash, and writes nothing.
+- **Overlap warnings for coding agents.** `ggl overlap` tells which other
+  worktrees, and which branches you name, change the same files as this
+  worktree, uncommitted work included, and whether the changed lines likely
+  overlap. It only reads.
+- **"What changed since my last call" for coding agents.** `ggl changes` lists
+  the refs, commits and files that changed since the caller last asked, and of
+  the uncommitted work only the new, changed and gone parts.
+- **History search and "why is this line here" for coding agents.** `ggl search`
+  finds the commits that added or removed a text, the lines of one revision that
+  hold it, or the commits of a file through its renames. `ggl why` gives the
+  commits behind lines of a file, with their messages, and says when a line
+  likely moved there from somewhere else. Both only read.
+- **`ggl` can find an open VS Code window.** `ggl window status` tells whether a
+  window has the repository open. While `git-graph-libre.agentTools.enabled` is
+  on, each window with a trusted workspace listens on a pipe or socket of this
+  computer, protected by a random token, and answers only about repositories
+  you trusted. See **Reach an open window** in the README for what that
+  protects against and what not.
+- **An agent can propose a rebase for you to confirm.** `ggl propose-rebase`
+  sends a plan (every commit after a base, with `pick`, `reword`, `edit`,
+  `squash`, `fixup` or `drop`; the list can also come from a file or from
+  standard input, and a merge commit can only be dropped) to the open window
+  that has the worktree open, where the Interactive Rebase editor shows it as
+  an agent's proposal, with its worktree. Nothing runs until you click
+  **Start Rebase**, and the window checks HEAD, the branch, the base and the
+  upstream again at that click: a plan made for another state is refused and
+  starts nothing. A second proposal while one is open, or while any other
+  dialog is open, is refused too. `ggl window proposal --id` says what became
+  of a plan. Showing one runs no program of the repository: its conflict
+  prediction writes only to a temporary folder and is unavailable where a
+  merge driver is configured. The setting's description and the setup question
+  now say that `ggl` can reach open windows in this way.
+- **Checkpoints.** **Save Checkpoint** keeps a worktree's staged, unstaged and
+  untracked work without changing a file, and **Restore Checkpoint** puts it
+  back byte for byte, after saving what is there now. **Delete Checkpoint**
+  removes one. Ignored files are not saved, and what can't be kept exactly is
+  refused. A coding agent can list checkpoints with `ggl checkpoint` and ask you
+  to save or restore one; only your click does it. Checkpoints are refs below
+  `refs/ggl/checkpoints/`, which no graph, search or statistics shows, and which
+  only `git push --mirror` would publish, with files that were never committed.
+  They never expire, unless a safety policy that you accepted and that is still
+  in the worktree sets an age with `expireCheckpointsAfterDays`;
+  `forbidCheckpoints` in it keeps agents from asking. See **Checkpoints** in the
+  README.
+- **An agent can propose a commit for you to confirm.** `ggl propose-commit`
+  sends a commit (its message and exact hunks against HEAD; both can also come
+  from files or from standard input) to the open window that has the worktree
+  open, where a dialog shows the message, which you can change, and Git's own
+  diff of the tree the hunks make in full, symbolic links and executable files
+  named as such. Nothing is committed until you click **Commit**, and the
+  window checks HEAD, the branch, the files in HEAD, your staged work and your
+  safety policy again at that click: a commit made for another state, one whose
+  hunks no longer apply, or one whose files already hold work you staged is
+  refused and commits nothing. It is an ordinary `git commit`, so your hooks
+  and signing run as for your own, and a warning names anything in it that
+  differs from what was shown. What you have staged in other files stays
+  staged; in a repository with commit hooks, commit or unstage it first,
+  because the commit is refused beside it.
+  `ggl window proposal --id` says what became of it, with the new commit's ID
+  once it is done.
+- **Lost work finder for coding agents.** `ggl lost` lists stashes, dropped
+  ones too, and commits that no branch, tag or other ref holds any more, such as
+  reset-away and amended ones, filtered by path, message or time, each with the
+  command that brings it back. It only reads.
+
 ## [1.15.2] - 2026-12-31
 
 ### Added

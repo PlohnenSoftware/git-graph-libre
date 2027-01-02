@@ -43,6 +43,7 @@ function makeCommit(
     author: "Alice",
     email: "alice@example.test",
     parents: [ROOT_HASH],
+    tree: "7".repeat(40),
     isMerge: false,
     isPublished: false,
     ...overrides
@@ -229,6 +230,13 @@ describe("rebaseEditor conflict prediction", () => {
     const unavailableEl = dialog.querySelector<HTMLElement>(".rebasePredictionStatus");
     expect(unavailableEl?.dataset.status).toBe("unavailable");
     expect(unavailableEl?.textContent).toBe(strings.rebasePredictionUnavailable);
+
+    controller.applyPrediction(
+      seq,
+      makePrediction({ status: "unavailable", reason: "mergeDriver", probedCount: 0 })
+    );
+    const driverEl = dialog.querySelector<HTMLElement>(".rebasePredictionStatus");
+    expect(driverEl?.textContent).toBe(strings.rebasePredictionMergeDriver);
 
     controller.applyPrediction(
       seq,
@@ -509,6 +517,7 @@ describe("rebaseEditor conflict prediction", () => {
     expect(predictReqs).toHaveLength(1);
     const predictReq = predictReqs[0];
     if (predictReq.command !== "rebasePrediction") return;
+    expect(predictReq).not.toHaveProperty("proposalId");
 
     // Reply for a wrong repository is ignored.
     receive({

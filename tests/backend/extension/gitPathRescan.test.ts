@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { makeRepo, removeDir } from "@tests/backend/helpers";
+import { git, makeRepo, removeDir } from "@tests/backend/helpers";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const channelLines: string[] = [];
@@ -136,6 +137,7 @@ vi.mock("vscode", () => ({
     }
   },
   workspace: {
+    isTrusted: true,
     get workspaceFolders() {
       return vscodeMocks.workspaceFolders;
     },
@@ -190,7 +192,8 @@ vi.mock("@/avatarManager", () => ({
   }
 }));
 
-vi.mock("@/backend/gitClient", () => ({
+vi.mock("@/backend/gitClient", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   gitClientFactory: (...args: unknown[]) => gitClientStub.factory(...args)
 }));
 
@@ -276,6 +279,8 @@ vi.mock("@/extension/webviewBridge", () => ({
 vi.mock("@/extension/webviewPanel", () => ({
   createWebviewPanel: panelStub.create
 }));
+
+import * as vscode from "vscode";
 
 import { activate } from "@/extension";
 
@@ -529,6 +534,7 @@ describe("activate startup with real git client and discovery", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     for (const panel of vscodeMocks.createdPanels.splice(0)) panel.dispose();
     for (const ctx of activeContexts.splice(0)) {
       for (const sub of ctx.subscriptions) sub.dispose();
@@ -589,13 +595,13 @@ describe("activate startup with real git client and discovery", () => {
       gitPath: null,
       missingRepo: true
     }
-  ])("registers all 24 commands when $name", async ({ gitPath, missingRepo }) => {
+  ])("registers all 30 commands when $name", async ({ gitPath, missingRepo }) => {
     vscodeMocks.settings["git.path"] = gitPath;
     vscodeMocks.workspaceFolders = [{ uri: { fsPath: realRepo, path: realRepo } }];
 
     await activateReal(missingRepo ? goneRepo : realRepo);
 
-    expect(vscodeMocks.registeredCommands.size).toBe(24);
+    expect(vscodeMocks.registeredCommands.size).toBe(30);
     if (missingRepo) {
       expect(
         channelLines.some(
@@ -749,4 +755,108 @@ describe("activate startup with real git client and discovery", () => {
       ).toHaveLength(4)
     );
   });
+
+  /** A window with the agent tools on, and what its graph is told. */
+  async function openWithAgentTools() {
+    // Loaded here, where the Git client is the real one.
+    const { gglJson, trust } = await import("@tests/backend/agent/fixture");
+    const repo = makeRepo();
+    // Commits with a change each: the rebase runner's message amend refuses a
+    // commit that would be empty, which is not what this test is about.
+    for (const name of ["one", "two"]) {
+      fs.writeFileSync(path.join(repo, `${name}.txt`), name);
+      git(["add", "--", `${name}.txt`], repo);
+      git(["commit", "-q", "-m", name], repo);
+    }
+    const log = () => execFileSync("git", ["log", "--format=%H %s"], { cwd: repo }).toString();
+    const [two, one, base] = log()
+      .split("\n")
+      .map((line) => line.split(" ")[0]);
+    vi.stubEnv("GGL_CONFIG_DIR", fs.mkdtempSync(path.join(tempRoot, "g-")));
+    await trust(repo);
+    vscodeMocks.settings["git-graph-libre.agentTools.enabled"] = true;
+    vscodeMocks.workspaceFolders = [{ uri: { fsPath: repo, path: repo } }];
+    vi.mocked(vscode.window.createWebviewPanel).mockClear();
+    await activateReal(repo);
+    await vi.waitFor(async () => {
+      const { envelope } = await gglJson(["window", "status"], repo);
+      expect(envelope.data).toMatchObject({ windows: [{ worktree: true }] });
+    }, 10_000);
+
+    const entries = [
+      { action: "drop", hash: one },
+      { action: "reword", hash: two, message: "two, better" }
+    ];
+    const args = ["--base", base, "--entries", JSON.stringify(entries)];
+    const answer = gglJson(["propose-rebase", ...args], repo);
+    const panel = await vi.waitFor(() => {
+      const [created] = vscodeMocks.createdPanels;
+      expect(created).toBeDefined();
+      return created;
+    }, 10_000);
+    const posted = (command: string) =>
+      panel.webview.postMessage.mock.calls
+        .map(([message]) => message as { command: string; proposal?: { id: string } })
+        .filter((message) => message.command === command);
+    // Held until the graph listens.
+    expect(posted("showRebaseProposal")).toEqual([]);
+    await panel.receiveMessage({ command: "graphReady" });
+    const id = posted("showRebaseProposal")[0].proposal?.id ?? "";
+    await panel.receiveMessage({ command: "rebaseProposalState", id, state: "shown" });
+    expect((await answer).envelope.data).toMatchObject({ proposal: id, state: "shown" });
+    const click = () =>
+      panel.receiveMessage({
+        command: "interactiveRebase",
+        repo: "/elsewhere",
+        base: "0".repeat(40),
+        rangeHashes: [],
+        entries,
+        proposal: { id, edited: false }
+      });
+    return { repo, log, panel, posted, id, click, gglJson };
+  }
+
+  it("takes a rebase from ggl to the graph, and runs it for the click", async () => {
+    const { repo, log, panel, posted, click } = await openWithAgentTools();
+    // The graph came up without taking the keyboard from what the person does.
+    expect(vscode.window.createWebviewPanel).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      { viewColumn: 1, preserveFocus: true },
+      expect.anything()
+    );
+    expect(panel.reveal).toHaveBeenLastCalledWith(undefined, true);
+    expect(log()).toMatch(/two\n.* one\n/);
+    // Repository, base and range of the message are not what counts.
+    await click();
+    expect(posted("interactiveRebase")).toEqual([{ command: "interactiveRebase", status: null }]);
+    expect(log().replace(/\S+ /, "")).toMatch(/^two, better\n\S+ init\n$/);
+    removeDir(repo);
+  }, 30_000);
+
+  it("takes a proposed rebase back when the setting is turned off", async () => {
+    const { repo, log, posted, id, click } = await openWithAgentTools();
+    const before = log();
+    vscodeMocks.settings["git-graph-libre.agentTools.enabled"] = false;
+    changeSettings((section) => section === "git-graph-libre.agentTools.enabled");
+    expect(posted("closeRebaseProposal")).toEqual([
+      { command: "closeRebaseProposal", id, reason: expect.stringMatching(/\S/) }
+    ]);
+    await click();
+    expect(posted("interactiveRebase")).toMatchObject([{ status: expect.stringMatching(/\S/) }]);
+    expect(log()).toBe(before);
+    removeDir(repo);
+  }, 30_000);
+
+  it("ends a proposed rebase with the tab that shows it", async () => {
+    const { repo, log, panel, posted, id, click, gglJson } = await openWithAgentTools();
+    const before = log();
+    panel.dispose();
+    const { envelope } = await gglJson(["window", "proposal", "--id", id], repo);
+    expect(envelope.data).toMatchObject({ state: "closed" });
+    await click();
+    expect(posted("interactiveRebase")).toMatchObject([{ status: expect.stringMatching(/\S/) }]);
+    expect(log()).toBe(before);
+    removeDir(repo);
+  }, 30_000);
 });

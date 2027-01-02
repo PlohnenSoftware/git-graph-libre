@@ -93,7 +93,9 @@ function initRepoWithThreeCommits(): {
   return { repo, c1, c2, c3 };
 }
 
-function createTestHarness(repo: string) {
+type HandlerDeps = Parameters<typeof registerMessageHandlers>[1];
+
+function createTestHarness(repo: string, more: Partial<HandlerDeps> = {}) {
   const handlers = new Map<string, (msg: RequestMessage) => Promise<void> | void>();
   const posts: ResponseMessage[] = [];
 
@@ -124,7 +126,8 @@ function createTestHarness(repo: string) {
       mute: vi.fn(),
       unmute: vi.fn(),
       start: vi.fn()
-    } as unknown as RepoFileWatcher
+    } as unknown as RepoFileWatcher,
+    ...more
   });
 
   const dispatch = async (msg: RequestMessage) => {
@@ -301,5 +304,93 @@ describe("rebaseEditor messageHandler integration", () => {
     expect(latestResponse("interactiveRebase").status).not.toBeNull();
     // Nothing was rewritten.
     expect(runGit(["rev-parse", "HEAD"], repo).trim()).toBe(c3);
+  });
+
+  it("leaves the prediction for a proposed plan to the window's desk", async () => {
+    const { repo, c1, c2, c3 } = initRepoWithThreeCommits();
+    const result = {
+      status: "unavailable" as const,
+      reason: "mergeDriver" as const,
+      conflictHash: null,
+      conflictFiles: [],
+      probedCount: 0,
+      totalSteps: 2,
+      probeLimit: 20,
+      error: null
+    };
+    const predict = vi.fn(() => Promise.resolve(result));
+    const { dispatch, latestResponse } = createTestHarness(repo, {
+      proposals: {
+        start: vi.fn(),
+        startCommit: vi.fn(),
+        pageSays: vi.fn(),
+        pageSaysCommit: vi.fn(),
+        predict
+      }
+    });
+    const request = {
+      command: "rebasePrediction" as const,
+      requestId: 7,
+      repo,
+      base: c1,
+      entries: [
+        { action: "pick" as const, hash: c3 },
+        { action: "pick" as const, hash: c2 }
+      ]
+    };
+    await dispatch({ ...request, proposalId: "0123456789abcdef" });
+    expect(predict).toHaveBeenCalledWith("0123456789abcdef", request.entries);
+    expect(latestResponse("rebasePrediction")).toEqual({
+      command: "rebasePrediction",
+      requestId: 7,
+      repo,
+      ...result
+    });
+    // The person's own plan is no business of the desk.
+    await dispatch(request);
+    expect(predict).toHaveBeenCalledOnce();
+    expect(latestResponse("rebasePrediction").status).toBe("clean");
+  });
+
+  it("leaves a proposed rebase to the window's own record, and never runs the message", async () => {
+    const { repo, c1, c2, c3 } = initRepoWithThreeCommits();
+    const before = runGit(["reflog"], repo);
+    const start = vi.fn(() => Promise.reject(new Error("HEAD has moved.")));
+    const pageSays = vi.fn();
+    const click = {
+      command: "interactiveRebase" as const,
+      repo,
+      base: c1,
+      rangeHashes: [c2, c3],
+      entries: [
+        { action: "drop" as const, hash: c2 },
+        { action: "pick" as const, hash: c3 }
+      ],
+      proposal: { id: "0123456789abcdef", edited: true }
+    };
+    const { dispatch, latestResponse } = createTestHarness(repo, {
+      proposals: {
+        start,
+        startCommit: vi.fn(),
+        pageSays,
+        pageSaysCommit: vi.fn(),
+        predict: vi.fn()
+      }
+    });
+    await dispatch(click);
+    expect(start).toHaveBeenCalledWith("0123456789abcdef", {
+      entries: click.entries,
+      edited: true,
+      autostash: false
+    });
+    expect(latestResponse("interactiveRebase").status).toBe("HEAD has moved.");
+    await dispatch({ command: "rebaseProposalState", id: "0123456789abcdef", state: "closed" });
+    expect(pageSays).toHaveBeenCalledWith("0123456789abcdef", "closed");
+
+    // Nor does it run where nothing can check it.
+    const bare = createTestHarness(repo);
+    await bare.dispatch(click);
+    expect(bare.latestResponse("interactiveRebase").status).not.toBeNull();
+    expect(runGit(["reflog"], repo)).toBe(before);
   });
 });

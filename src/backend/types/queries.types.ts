@@ -329,6 +329,8 @@ type QueryPayloads = {
       repo: string;
       base: string | null;
       entries: GitRebasePredictionEntry[];
+      /** The proposal on the screen; the extension then takes the rest from its own record. */
+      proposalId?: string;
     };
     result: GitRebasePredictionResult;
     /** `repo` comes back so an answer for a repository no longer shown is dropped. */
@@ -588,11 +590,19 @@ export type GitRebaseRangeCommit = {
   hash: string;
   /** Full parent hashes, in Git's order; empty for a root commit. */
   parents: string[];
+  /** Full hash of its tree, which `git replace` can change while every other field stays. */
+  tree: string;
   author: string;
   email: string;
   subject: string;
   /** The message body after the subject, with trailing newlines trimmed; "" when there is none. */
   body: string;
+  /**
+   * The message as it is stored, from its first line with text on and without
+   * the newlines at its end. Set only when `subject` and `body` don't rebuild
+   * it, as for a subject that is wrapped over two lines.
+   */
+  fullMessage?: string;
   /** True when the commit has more than one parent. */
   isMerge: boolean;
   /**
@@ -654,6 +664,11 @@ export type GitRebaseRangeResult = {
    * `null` when unset). Drives the editor's autosquash switch default (F2-06).
    */
   autoSquash?: boolean | null;
+  /**
+   * What starts a comment line, by `core.commentChar`; `#` when omitted. Git
+   * leaves such lines out of the text that a `squash` combines.
+   */
+  commentPrefix?: string;
   preflight: GitRebasePreflight;
   error: GitQueryError | null;
 };
@@ -818,13 +833,18 @@ export type GitRebasePredictionEntry = {
  * - `"conflict"`: first conflicting step (`conflictHash`) and conflicted paths
  *   (`conflictFiles`).
  * - `"unavailable"`: Git is older than 2.45 (`merge-tree --merge-base` does
- *   not accept trees).
+ *   not accept trees), or what `reason` says.
  * - `"error"`: invalid input or an unexpected Git failure (`error` is set).
  */
 export type GitRebasePredictionStatus = "clean" | "capped" | "conflict" | "unavailable" | "error";
 
 export type GitRebasePredictionResult = {
   status: GitRebasePredictionStatus;
+  /**
+   * Why it is `"unavailable"`, if not for the version of Git. `mergeDriver`: the
+   * repository has a merge driver, and a proposed plan runs no program unseen.
+   */
+  reason?: "mergeDriver";
   /** Full hash of the first conflicting commit when `status === "conflict"`; null otherwise. */
   conflictHash: string | null;
   /** Conflicted paths from `merge-tree -z` when `status === "conflict"`; empty otherwise. */

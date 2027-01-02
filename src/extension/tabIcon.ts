@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type * as vscode from "vscode";
 
-import { buildExtensionUri } from "@/backend/utils/path";
+import { buildExtensionUri } from "@/extension/utils/extensionUri";
 
 import type { HolidayId } from "./holidayGreeting";
 

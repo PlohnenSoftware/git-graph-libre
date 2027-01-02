@@ -179,11 +179,19 @@
   "config.uncommittedChanges.fileViewMode.list": "以平面路徑清單顯示未提交變更",
   "command.showReflog": "顯示 reflog",
   "command.showStatistics": "顯示統計資訊",
+  "command.showWorktreeBoard": "顯示工作樹看板",
   "command.showFileHistory": "顯示檔案歷史",
   "command.showBlame": "顯示目前檔案的 blame",
   "command.showBlame.shortTitle": "顯示 blame",
   "command.addToGitignore": "新增至 .gitignore",
   "command.addToGitignore.shortTitle": "新增至 .gitignore",
   "config.explorer.addToGitignore": "在檔案總管的內容選單中顯示「新增至 .gitignore」操作。預設開啟。",
-  "config.explorer.addToGitignore.title": "檔案總管：新增至 .gitignore"
+  "config.explorer.addToGitignore.title": "檔案總管：新增至 .gitignore",
+  "command.setUpAgentTools": "設定代理工具",
+  "command.writeAgentInstructions": "寫入代理指示",
+  "command.saveCheckpoint": "儲存檢查點",
+  "command.restoreCheckpoint": "還原檢查點",
+  "command.deleteCheckpoint": "刪除檢查點",
+  "config.agentTools.enabled": "讓程式設計代理使用 `ggl`：將它加入 VS Code 終端機的路徑，並向 VS Code 的代理提供 MCP 伺服器。執行 **Git Graph Libre: 設定代理工具** 以選擇它可以讀取的存放庫。此後，開啟的視窗也會在這部電腦上接聽 `ggl`。它可以詢問這類存放庫是否已開啟，並提議重定基底或提交；只有在您按一下 **開始重定基底** 或 **提交** 後才會執行。它也可以請您儲存或還原檢查點。",
+  "config.agentTools.enabled.title": "代理工具"
 }
