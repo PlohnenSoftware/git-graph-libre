@@ -18,7 +18,7 @@
 //! refspec such as `+refs/tags/*:refs/remotes/<remote>/tags/*` creates, and both backends show it as
 //! a tag.
 //!
-//! An entry no configured remote owns is an "other" ref ([`ggl_fsck::other_refs`]) and no branch, so
+//! An entry no configured remote owns is an "other" ref ([`crate::hidden::other_refs`]) and no branch, so
 //! this scan leaves it out, the list of branch names included.
 
 use std::collections::HashMap;
@@ -219,7 +219,7 @@ fn read_remote_refs(
         .map(|pattern| format!("*/{pattern}"))
         .collect();
 
-    let configured = ggl_fsck::Remotes::of(git);
+    let configured = crate::hidden::Remotes::of(git);
 
     let platform = git.references().git_ctx("Could not read references")?;
     for mut reference in platform

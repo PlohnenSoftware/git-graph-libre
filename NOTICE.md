@@ -264,8 +264,9 @@ at commit `5ead4faade3c943e502dd6b61a30fb5b1c90949d`, dual-licensed
 original license texts are preserved in `engine/native/fsck/LICENSE-MIT` and
 `engine/native/fsck/LICENSE-APACHE`. The MIT notice ships in
 [LICENSE.mit](LICENSE.mit) and is described in
-[engine/NOTICE.md](engine/NOTICE.md). The addition made here (the search for
-unreachable commits, `src/hidden.rs`) is `AGPL-3.0-or-later`.
+[engine/NOTICE.md](engine/NOTICE.md). The addition made here (commit
+reachability and unreachable-commit discovery, `src/reachability.rs`) is
+`AGPL-3.0-or-later`.
 
 The upstream projects above remain available under the MIT license from their
 own repositories. The modifications and additions made in this fork are

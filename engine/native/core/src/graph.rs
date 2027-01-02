@@ -64,7 +64,7 @@ pub fn load_commits(repo: &Repo, options: &LogOptions) -> Result<GitCommitData> 
     if searches_hidden_commits(options) {
         // Before the refs are read: right after a `git gc`, the commits they name are in a pack
         // that gix may not have seen yet.
-        ggl_fsck::refresh(&repo.borrow());
+        crate::repository::refresh_objects(&repo.borrow());
     }
 
     let ref_options = RefReadOptions {
@@ -302,13 +302,9 @@ fn searches_hidden_commits(options: &LogOptions) -> bool {
     options.branches.is_none() && (includes_reflogs(options) || includes_other_refs(options))
 }
 
-pub(crate) fn search_failed(error: impl std::fmt::Display) -> Error {
-    Error::unsupported(format!("Could not search for hidden commits: {error}"))
-}
-
 /// The full name and commit of every ref outside heads, tags and the configured remotes.
 pub(crate) fn other_refs(repo: &Repo) -> Result<Vec<(String, gix::ObjectId)>> {
-    ggl_fsck::other_refs(&repo.borrow()).map_err(search_failed)
+    crate::hidden::other_refs(&repo.borrow())
 }
 
 /// Search for the commits no branch, tag or remote leads to.
@@ -324,10 +320,10 @@ fn hidden_commits(
     let mut hidden = Hidden::default();
     let git = repo.borrow();
     if includes_reflogs(options) {
-        hidden.logged = ggl_fsck::reflog_tips(&git).map_err(search_failed)?;
+        hidden.logged = crate::hidden::reflog_tips(&git)?;
     }
     if options.include_unreachable_commits {
-        hidden.searched = ggl_fsck::unreachable_commits(&git, false).map_err(search_failed)?;
+        hidden.searched = crate::hidden::unreachable_commits(&git, false)?;
     }
     hidden.searched.extend(others.iter().map(|(_, id)| *id));
     // Commits of one second, as a stash and what is behind it are, keep the order of the tips.
@@ -335,7 +331,7 @@ fn hidden_commits(
     hidden.searched.sort_unstable();
     if [&hidden.logged, &hidden.searched]
         .into_iter()
-        .any(|tips| ggl_fsck::has_missing_parent(&git, tips))
+        .any(|tips| crate::hidden::has_missing_parent(&git, tips))
     {
         return Err(Error::unsupported("A hidden commit has a missing parent"));
     }

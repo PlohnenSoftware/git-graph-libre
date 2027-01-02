@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later AND (MIT OR Apache-2.0)
 // Derived from `gix-fsck/src/lib.rs` (gitoxide 5ead4fa, MIT OR Apache-2.0).
-// Modified for Git Graph Libre (`AGPL-3.0-or-later`): added the `hidden` module.
+// Modified for Git Graph Libre (`AGPL-3.0-or-later`): added the `reachability` module.
 
-//! Object database connectivity checks, and the commits nothing leads to.
+//! Object database connectivity checks and commit reachability / unreachable-commit discovery.
 //!
-//! [`Connectivity`] is `gix-fsck`; the search in `hidden.rs` is this project's own.
+//! [`Connectivity`] is derived from `gix-fsck`; [`CommitReachability`] in `reachability.rs` is
+//! this project's plumbing addition built on the same `gix-object` / `gix-hashtable` traits.
 #![deny(unsafe_code, missing_docs)]
 
-mod hidden;
+mod reachability;
 
-pub use hidden::{
-    HiddenRoots, Holder, Remotes, has_missing_parent, hidden_commits, other_refs, reflog_tips,
-    refresh, unreachable_commits,
-};
+pub use reachability::CommitReachability;
 
 use std::collections::VecDeque;
 

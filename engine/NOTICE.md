@@ -403,6 +403,7 @@ authored by Cameron Esfahani and Sebastian Thiel. Its MIT and Apache-2.0 license
 texts are preserved in `native/fsck/LICENSE-MIT` and
 `native/fsck/LICENSE-APACHE`; the MIT notice ships in the root `LICENSE.mit`.
 
-Git Graph Libre's addition, the search for commits that nothing leads to
-(`src/hidden.rs`), is licensed under `AGPL-3.0-or-later`. Accordingly, the crate
-declares `license = "AGPL-3.0-or-later AND (MIT OR Apache-2.0)"`.
+Git Graph Libre's addition, commit reachability and unreachable-commit
+discovery (`src/reachability.rs`), is licensed under `AGPL-3.0-or-later`.
+Accordingly, the crate declares
+`license = "AGPL-3.0-or-later AND (MIT OR Apache-2.0)"`.

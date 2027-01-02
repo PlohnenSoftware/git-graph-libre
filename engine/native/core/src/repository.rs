@@ -426,6 +426,16 @@ impl Shallow {
         self.0.is_empty()
     }
 
+    /// Whether `id` sits on the shallow boundary.
+    pub(crate) fn contains(&self, id: &gix::ObjectId) -> bool {
+        self.0.contains(id)
+    }
+
+    /// The shallow boundary commit IDs.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = gix::ObjectId> + '_ {
+        self.0.iter().copied()
+    }
+
     /// A commit's parents as git reports them: none for a commit on the shallow boundary.
     pub fn parents(&self, commit: &gix::Commit<'_>) -> Vec<gix::ObjectId> {
         if self.0.contains(&commit.id) {
@@ -433,6 +443,17 @@ impl Shallow {
         }
         commit.parent_ids().map(|parent| parent.detach()).collect()
     }
+}
+
+/// Looks at the disk again for pack files written since the repository was opened. gix does that
+/// on a lookup that finds nothing, but by default only if it has not looked for a second, and
+/// listing all objects never looks at all.
+pub fn refresh_objects(git: &gix::Repository) {
+    let mut git = git.clone();
+    git.objects.refresh = gix::odb::store::RefreshMode::AfterAllIndicesLoaded;
+    // No object has this name.
+    let nobody = gix::ObjectId::from_bytes_or_panic(&vec![0xff; git.object_hash().len_in_bytes()]);
+    let _ = git.has_object(nobody);
 }
 
 /// The most open repository handles [`RepoManager`] keeps resident at once.
